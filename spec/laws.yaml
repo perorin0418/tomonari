@@ -49,7 +49,7 @@ laws:
       subject: { context: conflict }
       predicate: imports_external
       object: { target: "golang.org/x/crypto/**" }
-    rationale: 同期の暗号と鍵は写しだけが持つ（自動アップデートが持つのは、リリースの確かめの鍵だけ。spec/detail/strategy.md の受け持ちの分け方）
+    rationale: 同期の暗号と鍵は写しだけが持つ（spec/detail/strategy.md の受け持ちの分け方）
   - id: LAW-0007-DOMAIN-NO-EXTERNAL
     title: domain 層は外のモジュールを使わない（github.com）
     forbid:
@@ -113,7 +113,7 @@ laws:
       subject: { context: conflict }
       predicate: imports_external
       object: { target: "crypto/**" }
-    rationale: 同期の暗号と鍵は写しだけが持つ（自動アップデートが持つのは、リリースの確かめの鍵だけ）
+    rationale: 同期の暗号と鍵は写しだけが持つ
   - id: LAW-0030-UPDATE-NO-AWS
     title: 自動アップデートは AWS の部品を使わない
     forbid:
