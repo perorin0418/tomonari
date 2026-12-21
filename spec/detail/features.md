@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0001-ITEM-LIST, blob: e1d3b5f5397e212fb2d002e72006ed3fb4342541 }
+  - { id: FEAT-0001-ITEM-LIST, blob: 737abeef33196962f7e2a6f47eb7b92e74df4ace }
   - { id: FEAT-0002-PROPAGATE, blob: 0a6b0b2a3527b07a14cf0cadb6f8c3526d6837f4 }
   - { id: FEAT-0003-CONFLICT, blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac }
   - { id: FEAT-0004-RESTORE, blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101 }
