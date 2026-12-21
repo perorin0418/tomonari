@@ -310,3 +310,28 @@ func TestAC_0003_15_AddLocationLater(t *testing.T) {
 		t.Fatal("違う中身の置き場所を足したのに止まりません")
 	}
 }
+
+// AC-0002-01-LOCAL（置き場所の 1 つに書けなくても、ほかの置き場所とほかの PC には写り続ける）
+func TestAC_0002_01_OneLocationUnwritable(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Write(L1, "v1")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	_ = b.SetLocation("a", L1)
+	w.Settle()
+	var warns []error
+	a.Engine.OnWarn = func(err error) { warns = append(warns, err) }
+	a.FS.FailWrite = map[string]bool{L2: true}
+	b.Write(L1, "v2") // ほかの PC の変更：L1 には書けるが L2 には書けない
+	w.Settle()
+	a.Write(L1, "v3") // この PC の L1 の変更は、ほかの PC へ送られ続ける
+	_, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "v3") })
+	a.FS.FailWrite = nil
+	_, healed := w.Until(10*time.Second, func() bool { return a.Has(L2, "v3") })
+	t.Logf("実際: A の L1=%q、B に届いた=%v、知らせた誤り=%d 件、書けるようになって L2 に届いた=%v", mustRead(a, L1), ok, len(warns), healed)
+	if !a.Has(L1, "v3") || !ok || len(warns) == 0 || !healed {
+		t.Fatal("書けない置き場所が 1 つあるせいで、項目の同期全体が止まりました")
+	}
+}

@@ -47,6 +47,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 			}
 		}
 	}()
+	if d.Engine.OnWarn == nil {
+		d.Engine.OnWarn = d.OnError
+	}
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	first := true

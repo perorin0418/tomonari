@@ -52,6 +52,8 @@ type Engine struct {
 	// Autostart は、常駐の自動起動の登録です（無ければ使わない）。
 	Autostart domain.Autostart
 
+	// OnWarn は、見回りを止めずに知らせる誤り（置き場所に書けないなど）を受けます（無ければ捨てる）。
+	OnWarn func(error)
 	// Lock は、常駐とコマンドが同時に状態を書き換えないための、PC の中のロックです（無ければ使わない）。
 	Lock func() (unlock func(), err error)
 
@@ -753,11 +755,28 @@ func (e *Engine) reconcileOnce(t target, needVault bool) error {
 		return e.reconcileRejoinDeleted(t, rf, locals)
 	}
 	if len(rf.Rewrite) > 0 {
-		if err := e.rewritePending(rf, locals); err != nil {
-			return nil // まだ書けない：書き直し待ちのまま、変わったとは数えない
+		if werr := e.rewritePending(rf, locals); werr != nil {
+			e.warn(fmt.Errorf("%s の置き場所に、そろった版を書き直せません（書けるようになったら書き直します）：%w", t.name, werr))
 		}
 		if locals, _, err = e.observe(t.locs, false); err != nil {
 			return err
+		}
+		// まだ書けない置き場所は、変わったとは数えず、残りの置き場所で判定を続ける。
+		if len(rf.Rewrite) > 0 {
+			pending := map[string]bool{}
+			for _, l := range rf.Rewrite {
+				pending[l] = true
+			}
+			var rest []localState
+			for _, ls := range locals {
+				if !pending[ls.loc] {
+					rest = append(rest, ls)
+				}
+			}
+			locals = rest
+			if len(locals) == 0 {
+				return nil
+			}
 		}
 	}
 	base := rf.Base
@@ -977,9 +996,32 @@ func (e *Engine) writeLocals(rf *domain.ReplicaFile, locals []localState, exists
 		}
 		confirmed = append(confirmed, ls.loc)
 	}
+	// 今回の locals に入っていない書き直し待ちは、そのまま残す。
+	inLocals := map[string]bool{}
+	for _, ls := range locals {
+		inLocals[ls.loc] = true
+	}
+	for _, l := range rf.Rewrite {
+		if !inLocals[l] {
+			failed = append(failed, l)
+		}
+	}
 	rf.Confirmed = confirmed
 	rf.Rewrite = failed
+	if firstErr != nil {
+		e.warn(firstErr)
+	}
 	return firstErr
+}
+
+// soft は、置き場所に書けなかった誤りを、見回りを止めない誤りとして扱います（書き直し待ちに入っている）。
+func (e *Engine) soft(error) {}
+
+// warn は、見回りを止めずに知らせる誤りです（常駐はログに書く）。
+func (e *Engine) warn(err error) {
+	if e.OnWarn != nil {
+		e.OnWarn(err)
+	}
 }
 
 // rewritePending は、前に書けなかった置き場所に、そろった版を書き直します。
@@ -1017,7 +1059,8 @@ func (e *Engine) fillLocals(t target, rf *domain.ReplicaFile, locals []localStat
 		return nil
 	}
 	_ = e.save()
-	return e.writeLocals(rf, locals, !rf.Base.Deleted, rf.Base.Content)
+	e.soft(e.writeLocals(rf, locals, !rf.Base.Deleted, rf.Base.Content))
+	return nil
 }
 
 func (e *Engine) applyOffline(t target, rf *domain.ReplicaFile, locals []localState, side localState) error {
@@ -1031,7 +1074,8 @@ func (e *Engine) applyOffline(t target, rf *domain.ReplicaFile, locals []localSt
 	e.setBase(rf, vv, side.exists, side.content)
 	e.markQueued(t)
 	_ = e.save()
-	return e.writeLocals(rf, locals, side.exists, side.content)
+	e.soft(e.writeLocals(rf, locals, side.exists, side.content))
+	return nil
 }
 
 func (e *Engine) putEnvelope(t target, env envelope, vs vaultSide) (string, error) {
@@ -1072,7 +1116,8 @@ func (e *Engine) push(t target, rf *domain.ReplicaFile, locals []localState, sid
 	}
 	e.dropQueueIfSent(t)
 	_ = e.save()
-	return e.writeLocals(rf, locals, true, side.content)
+	e.soft(e.writeLocals(rf, locals, true, side.content))
+	return nil
 }
 
 // sendBackups は、送り待ちの消す前の版を送ります。30 日を過ぎたものは送りません（INV-0107）。
@@ -1130,7 +1175,8 @@ func (e *Engine) pushDelete(t target, rf *domain.ReplicaFile, locals []localStat
 	rf.LocalDeleted = time.Time{}
 	e.dropQueueIfSent(t)
 	_ = e.save()
-	return e.writeLocals(rf, locals, false, nil)
+	e.soft(e.writeLocals(rf, locals, false, nil))
+	return nil
 }
 
 // adopt は、保管庫の版をこの PC の置き場所に取り込みます（取り込み・消す）。
@@ -1140,7 +1186,8 @@ func (e *Engine) adopt(t target, rf *domain.ReplicaFile, locals []localState, vs
 	rf.LocalDeleted = time.Time{}
 	e.dropQueueIfSent(t)
 	_ = e.save()
-	return e.writeLocals(rf, locals, vs.env.Exists, vs.env.Content)
+	e.soft(e.writeLocals(rf, locals, vs.env.Exists, vs.env.Content))
+	return nil
 }
 
 // align は、両方が同じ中身（両方で消したときを含む）なので、そろった版を進めるだけにします。
@@ -1167,7 +1214,8 @@ func (e *Engine) align(t target, rf *domain.ReplicaFile, locals []localState, si
 	rf.LocalDeleted = time.Time{}
 	e.dropQueueIfSent(t)
 	_ = e.save()
-	return e.writeLocals(rf, locals, side.exists, side.content)
+	e.soft(e.writeLocals(rf, locals, side.exists, side.content))
+	return nil
 }
 
 func (e *Engine) versionsOf(t target, locals []localState, vs vaultSide, extra []domain.FileVersion) ([]domain.FileVersion, error) {
