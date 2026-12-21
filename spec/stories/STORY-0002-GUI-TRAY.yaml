@@ -1,0 +1,9 @@
+format: sdh/story@1
+id: STORY-0002-GUI-TRAY
+title: タスクトレイと GUI での操作
+as: "Windows で tomonari を使う開発者"
+want: "タスクトレイに常駐する tomonari から、GUI で同期の設定（項目の追加・置き場所の指定など）や join・状態の確認などを行いたい"
+so_that: "コマンドを覚えずに操作でき、同期の様子もトレイですぐ分かるから"
+questions:
+  - { stage: story, q: GUI を使いたい OS はどれか, a: Windows だけ（Linux・WSL は今までどおりコマンドで使う） }
+  - { stage: story, q: GUI からできるようにしたいことはどれか, a: "全部（join と PC の参加・やめる、同期の一覧の編集と置き場所の指定、ぶつかりの解消と消したファイルを戻す、状態の確認と常駐の一時停止・再開・終了・ログを開く）" }
