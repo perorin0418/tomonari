@@ -42,7 +42,7 @@ requirements:
     touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-10-REJOIN
     ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの設定ファイルの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（手元と保管庫で中身が違えばぶつかりとして止め、ほかの PC で消していて手元に残っているときも REQ-0003-02 のとおり止める。消した印が保管庫から消えた後は、REQ-0003-03 ではなく REQ-0003-02 のとおり新しいファイルとして配る。送り待ちの消した印と、参加していなかった間（自分でやめたときも、外されたときも）に手元で消したファイルは捨てずに、保管庫に中身の版があればぶつかりとして止め、無ければ止めずに消した状態でそろえる）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない
-    rationale: 人から聞いた：外された PC は加え直すまで止める。人から聞いた（verify）：加え直した PC に、ほかの PC で消したファイルが残っていたら止めて選ばせ、消した記録が保管庫から消えた後（1 か月より後）なら全 PC に配る。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
+    rationale: 人から聞いた：外された PC は加え直すまで止める。人から聞いた（verify）：加え直した PC に、ほかの PC で消したファイルが残っていたら止めて選ばせ、消した記録が保管庫から消えた後（1 か月より後）なら全 PC に配る。人から聞いた（verify）：自分で参加をやめていた PC で、やめている間に消したファイルも、加え直したときに止めて選ばせる（外されていた PC と同じ扱い。INV-0121 の例外を広げる）。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
     touches: { context: replication, elements: [DeviceMembership, INV-0101-COMPARE-WITH-BASE, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0006-04-SETUP, requirement: REQ-0006-03-SETUP, given: "まだ設定していない PC で、AWS の認証情報が環境変数にある", when: "バケット tomonari-test とリージョン ap-northeast-1 を指定して設定する", then: "その PC の設定にバケットとリージョンが残り、tomonari の設定ファイルにも保管庫にも認証情報は書かれない" }
@@ -67,7 +67,7 @@ acceptance:
   - { id: AC-0006-20-REJOIN-REMOVED, requirement: REQ-0006-10-REJOIN, given: "PC A から PC B の参加をやめさせ、外された記録に PC B の古いキューの識別がある", when: "PC B で加え直す", then: "外された記録は無くなり、PC B は前と同じ名前で加わり、古いキューと購読は無く、ほかの PC の突き合わせの後も PC B の新しいキューは残る" }
   - { id: AC-0006-24-REJOIN-DELETED-ELSEWHERE, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC A で a を消し、保管庫に a の消した印がある。PC B の a は変えていない", when: "PC B を加え直す", then: "a が PC B で止まり、PC B のファイルは上書きされず、1 分たっても PC A に a は作られない" }
   - { id: AC-0006-25-REJOIN-DELETED-LOCALLY, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を消した。保管庫には a の版がある", when: "PC B を加え直す", then: "a が PC B で止まり、1 分たっても PC A の a は消えず、保管庫の a の版も変わらない" }
-  - { id: AC-0006-26-REJOIN-DELETED-LONG-AGO, requirement: REQ-0006-10-REJOIN, given: "PC B が 31 日外されている間に、PC A で a を消して 32 日たち、保管庫に a の版・消した印・消す前の版が無い。PC B の置き場所に a が残っている", when: "PC B を加え直す", then: "ぶつかりは起きず、1 分以内に保管庫に a の版が置かれ、PC A にも同じ中身が届く" }
+  - { id: AC-0006-26-REJOIN-DELETED-LONG-AGO, requirement: REQ-0006-10-REJOIN, given: "PC B が 40 日外されている間に、PC A で a を消して 32 日たち、保管庫に a の版・消した印・消す前の版が無い。PC B の置き場所に a が残っている", when: "PC B を加え直す", then: "ぶつかりは起きず、1 分以内に保管庫に a の版が置かれ、PC A にも同じ中身が届く" }
   - { id: AC-0006-27-LEFT-DELETED-LOCALLY, requirement: REQ-0006-10-REJOIN, given: "PC B が自分で参加をやめた後に、PC B の置き場所の a を消した。保管庫には a の版がある", when: "PC B を加え直す", then: "a が PC B で止まり、1 分たっても PC B に a は戻らず、PC A の a も消えない" }
   - { id: AC-0006-28-REJOIN-BOTH-DELETED, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を消し、PC A でも a を消した（保管庫に a の消した印がある）", when: "PC B を加え直す", then: "ぶつかりは起きず、1 分たっても PC A にも PC B にも a は作られない" }
   - { id: AC-0006-21-REMOVE-ORDER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC B の常駐が動いていてつながっている", when: "PC A から PC B の参加をやめさせる", then: "外された記録が保管庫に書かれる前に PC B のキューが無くなることは無く、PC B はキューを作り直さずに止まる" }

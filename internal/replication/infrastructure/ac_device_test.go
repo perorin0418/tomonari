@@ -434,6 +434,7 @@ func TestAC_0006_26_RejoinDeletedLongAgo(t *testing.T) {
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()
 	b.Stopped = true
+	w.Step(8 * 24 * time.Hour) // 外されて 8 日後に PC A で消し、そこから 32 日たつ（外されていたのは 40 日）
 	a.Remove(L1)
 	w.Settle()
 	w.Step(32 * 24 * time.Hour)
