@@ -65,6 +65,7 @@ acceptance:
   - { id: AC-0006-18-LEAVE-OFFLINE-REGISTRATION, requirement: REQ-0006-05-AUTOSTART, given: "PC B がネットから切れている", when: "PC B で参加をやめて続けると選び、後でネットがつながる", then: "つながるまでは自動起動の登録が残り、つながって保管庫にやめたことが書かれた後に登録が消える" }
   - { id: AC-0006-19-REJOIN, requirement: REQ-0006-10-REJOIN, given: "PC B がネットから切れている間に参加をやめ、やめたことの書き込みがまだ PC の中に残っている", when: "PC B をつなぎ、もう一度加える", then: "残したやめたことの書き込みは送られず、保管庫の PC B のやめた記録は無く、古いキューと購読は無く、PC B は前と同じ名前で加わり、PC の一覧に PC B は 1 つだけあり、新しいキューと購読ができ、ほかの PC の突き合わせの後も PC B の新しいキューは残る" }
   - { id: AC-0006-20-REJOIN-REMOVED, requirement: REQ-0006-10-REJOIN, given: "PC A から PC B の参加をやめさせ、外された記録に PC B の古いキューの識別がある", when: "PC B で加え直す", then: "外された記録は無くなり、PC B は前と同じ名前で加わり、古いキューと購読は無く、ほかの PC の突き合わせの後も PC B の新しいキューは残る" }
+  - { id: AC-0006-24-REJOIN-DELETED-ELSEWHERE, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC A で a を消し、保管庫に a の消した印がある。PC B の a は変えていない", when: "PC B を加え直す", then: "a が PC B で止まり、PC B のファイルは上書きされず、PC A に a は作られない" }
   - { id: AC-0006-21-REMOVE-ORDER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC B の常駐が動いていてつながっている", when: "PC A から PC B の参加をやめさせる", then: "外された記録が保管庫に書かれる前に PC B のキューが無くなることは無く、PC B はキューを作り直さずに止まる" }
   - { id: AC-0006-22-LEFT-IDLE, requirement: REQ-0006-02-LEAVE, given: "PC B がネットから切れたまま参加をやめ、続けると選んだ", when: "PC B の置き場所 L1 を書き換える", then: "同じ PC の中の L2 へは写されず、送り待ちにも入らない" }
   - { id: AC-0006-23-REJOIN-EDITED, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を書き換え、PC A でも a を別の中身に書き換えた", when: "PC B を加え直す", then: "a はぶつかりとして止まり、PC B の a は上書きされない" }

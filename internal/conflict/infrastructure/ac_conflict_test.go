@@ -493,3 +493,21 @@ func TestAC_0003_06_EntryConflictShowsItemName(t *testing.T) {
 		t.Fatal("記載のぶつかりが項目の名前で見えません")
 	}
 }
+
+// AC-0003-20-DELETED-NOTHING-LOCAL
+func TestAC_0003_20_DeletedNothingLocal(t *testing.T) {
+	w, a, _ := world(t)
+	a.Remove(La)
+	w.Settle()
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Settle()
+	created, stopped := !c.Missing(La), c.IsStopped("a")
+	c.Write(La, "made-on-c")
+	_, ok := w.Until(time.Minute, func() bool { return a.Has(La, "made-on-c") })
+	t.Logf("実際: C に作られた=%v、ぶつかり=%v、その後 C で作ったファイルが A に届いた=%v", created, stopped, ok)
+	if created || stopped || !ok {
+		t.Fatal("消した印だけのとき、消した状態でそろいません")
+	}
+}

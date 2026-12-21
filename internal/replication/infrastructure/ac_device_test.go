@@ -394,3 +394,18 @@ func TestAC_0006_23_RejoinEdited(t *testing.T) {
 		t.Fatal("外されている間の書き換えがぶつかりにならないか、上書きされました")
 	}
 }
+
+// AC-0006-24-REJOIN-DELETED-ELSEWHERE
+func TestAC_0006_24_RejoinDeletedElsewhere(t *testing.T) {
+	w, a, b := twoPCs(t)
+	_ = a.Engine.RemoveOther("laptop")
+	w.Settle()
+	a.Remove(L1)
+	w.Settle()
+	err := b.Join()
+	w.Settle()
+	t.Logf("実際: 誤り=%v、B で止まった=%v、B の a=%q、A に作られた=%v", err, b.IsStopped("a"), mustRead(b, L1), !a.Missing(L1))
+	if err != nil || !b.IsStopped("a") || !b.Has(L1, "v1") || !a.Missing(L1) {
+		t.Fatal("加え直した PC に、ほかで消したファイルが残っていたのに止まりません")
+	}
+}
