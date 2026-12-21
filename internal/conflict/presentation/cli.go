@@ -12,7 +12,6 @@ import (
 	"github.com/perorin0418/tomonari/internal/conflict/application"
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	"github.com/perorin0418/tomonari/internal/conflict/infrastructure"
-	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 )
 
 // CLI は、ぶつかりの解決のコマンドです。
@@ -35,10 +34,18 @@ func (c *CLI) Conflicts(item string) error {
 		fmt.Fprintln(c.Out, "止めているぶつかりはありません。")
 		return nil
 	}
+	count := map[domain.ItemName]int{}
+	for _, cf := range c.Service.List() {
+		count[cf.Item]++
+	}
 	for _, cf := range list {
 		fmt.Fprintln(c.Out, infrastructure.Show(cf))
 		fmt.Fprintf(c.Out, "  見た版の印: %s\n", application.SeenToken(cf))
-		fmt.Fprintf(c.Out, "  選ぶには: tomonari resolve %s --seen <見た版の印> と、--pick <番号>", cf.Item)
+		key := string(cf.Item)
+		if count[cf.Item] > 1 {
+			key = "'" + string(cf.ID) + "'" // 同じ項目のぶつかりが 2 つ（設定ファイルと記載）あるときは識別で指す
+		}
+		fmt.Fprintf(c.Out, "  選ぶには: tomonari resolve %s --seen <見た版の印> と、--pick <番号>", key)
 		if !domain.IsEntry(cf) {
 			fmt.Fprint(c.Out, "・--merged <手で合わせたファイル>・--delete")
 		}
@@ -58,6 +65,15 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 		return errors.New("--seen に、tomonari conflicts が示した「見た版の印」を指定してください（見ている間に版が変わっていないかを確かめるため）")
 	}
 	ch := application.Choice{Seen: strings.Split(seen, ",")}
+	n := 0
+	for _, on := range []bool{pick != "", mergedFile != "", del} {
+		if on {
+			n++
+		}
+	}
+	if n > 1 {
+		return errors.New("--pick・--merged・--delete は、どれか 1 つだけで選んでください")
+	}
 	switch {
 	case pick != "":
 		n, err := strconv.Atoi(pick)
@@ -76,10 +92,16 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 	default:
 		return errors.New("--pick・--merged・--delete のどれかで選んでください")
 	}
-	if err := c.Service.Choose(cf, ch); errors.Is(err, rapp.ErrAlreadyResolved) {
+	err = c.Service.Choose(cf, ch)
+	if errors.Is(err, domain.ErrResolvedLocalWrite) {
+		fmt.Fprintf(c.Out, "%s のぶつかりを解き、選んだ結果をほかの PC へ届けています。ただし、この PC の置き場所に書けませんでした：%v\n", item, err)
+		return err
+	}
+	if errors.Is(err, domain.ErrAlreadyResolved) {
 		fmt.Fprintf(c.Out, "%s のぶつかりは、選ぶ前に解けていたので、選んだ結果は使いませんでした（ほかの PC で選ばれたか、すべての版が同じ中身になりました）。\n", item)
 		return nil
-	} else if err != nil {
+	}
+	if err != nil {
 		fmt.Fprintf(c.Out, "選んだ結果を受け付けられませんでした：%v\n", err)
 		if again, ferr := c.Service.Find(item); ferr == nil {
 			fmt.Fprintln(c.Out, "今の版を見せ直します。")

@@ -258,7 +258,7 @@ func TestAC_0001_15_BadEntryUnreadableRemote(t *testing.T) {
 	w.Settle()
 	_, pb, _ := b.List.List()
 	t.Logf("実際: 通知 B=%d、B の状態の表示=%+v", b.BadNotes.Count(), pb)
-	if b.BadNotes.Count() != 1 || len(pb) != 1 || !strings.Contains(pb[0].Reason, "記載が読めない") {
+	if b.BadNotes.Count() != 1 || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載が読めない") {
 		t.Fatal("記載が読めないことが示されません")
 	}
 }

@@ -14,31 +14,52 @@ type Location string
 // ErrRelativeLocation は、置き場所が絶対パスでないことを表します。
 var ErrRelativeLocation = errors.New("置き場所は絶対パスで指定してください（例：/home/u/.claude/CLAUDE.md、C:\\Users\\u\\.claude\\CLAUDE.md）")
 
-// NewLocation は、置き場所が絶対パスかを確かめます。
-func NewLocation(p string) (Location, error) {
-	if !IsAbsolute(p) {
+// Platform は、置き場所を書く PC の OS です（絶対パスの形と、大文字と小文字の扱いが違う）。
+type Platform string
+
+// PC の OS。
+const (
+	WSL     Platform = "wsl"     // WSL 側のパスと Windows 側のパスのどちらも書ける
+	Linux   Platform = "linux"   // / で始まるパスだけ
+	Windows Platform = "windows" // ドライブ付きのパスだけ
+)
+
+// NewLocation は、置き場所が絶対パスかを確かめます（WSL として。どちらの形も書ける）。
+func NewLocation(p string) (Location, error) { return NewLocationOn(p, WSL) }
+
+// NewLocationOn は、その PC の OS で絶対パスかを確かめます（INV-0005）。
+func NewLocationOn(p string, on Platform) (Location, error) {
+	if !IsAbsoluteOn(p, on) {
 		return "", fmt.Errorf("%w：%q", ErrRelativeLocation, p)
 	}
 	return Location(p), nil
 }
 
 // IsAbsolute は、WSL・Linux の絶対パスか、Windows のドライブ付きの絶対パスかを返します。
-func IsAbsolute(p string) bool {
-	if strings.HasPrefix(p, "/") {
-		return true
+func IsAbsolute(p string) bool { return IsAbsoluteOn(p, WSL) }
+
+// IsAbsoluteOn は、その PC の OS で絶対パスかを返します。
+func IsAbsoluteOn(p string, on Platform) bool {
+	unix := strings.HasPrefix(p, "/")
+	drive := len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
+	switch on {
+	case Linux:
+		return unix
+	case Windows:
+		return drive
 	}
-	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
-		return true
-	}
-	return false
+	return unix || drive
 }
 
 func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
 
-// Canonical は、同じ実ファイルかを比べるための正規の形にそろえます（INV-0006）。
-// Windows のパスは WSL の形（/mnt/<小文字のドライブ>/…）に直し、
-// Windows 側のドライブの中（/mnt/<x>/…）は大文字と小文字を区別しないので小文字にします。
-func (l Location) Canonical() string {
+// Canonical は、同じ実ファイルかを比べるための正規の形にそろえます（WSL として）。
+func (l Location) Canonical() string { return l.CanonicalOn(WSL) }
+
+// CanonicalOn は、同じ実ファイルかを比べるための正規の形にそろえます（INV-0006）。
+// Windows のパスは WSL の形（/mnt/<小文字のドライブ>/…）に直し、Windows 側のドライブの中は大文字と小文字を区別しないので
+// 小文字にします（WSL と Windows のときだけ。Linux の /mnt の下は区別する）。
+func (l Location) CanonicalOn(on Platform) string {
 	p := string(l)
 	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' {
 		drive := strings.ToLower(p[:1])
@@ -46,7 +67,7 @@ func (l Location) Canonical() string {
 		p = "/mnt/" + drive + rest
 	}
 	p = path.Clean(p)
-	if strings.HasPrefix(p, "/mnt/") && len(p) >= 6 && isLetter(p[5]) && (len(p) == 6 || p[6] == '/') {
+	if on != Linux && strings.HasPrefix(p, "/mnt/") && len(p) >= 6 && isLetter(p[5]) && (len(p) == 6 || p[6] == '/') {
 		p = strings.ToLower(p)
 	}
 	return p
@@ -74,11 +95,16 @@ func (d *DeviceLocations) SetLocation(name ItemName, loc Location) error {
 // SetLocationWith は、real で実体のパス（シンボリックリンクを辿った先）に直してから比べます（compare=canonical-real-file）。
 // 実体のパスを求めるのはファイルに触れるので、インフラストラクチャ層が渡します。
 func (d *DeviceLocations) SetLocationWith(name ItemName, loc Location, real func(Location) Location) error {
+	return d.SetLocationOn(name, loc, real, WSL)
+}
+
+// SetLocationOn は、その PC の OS の決まりで正規の形にそろえて比べます。
+func (d *DeviceLocations) SetLocationOn(name ItemName, loc Location, real func(Location) Location, on Platform) error {
 	key := func(l Location) string {
 		if real != nil {
 			l = real(l)
 		}
-		return l.Canonical()
+		return l.CanonicalOn(on)
 	}
 	c := key(loc)
 	for other, locs := range d.byItem {
@@ -93,6 +119,12 @@ func (d *DeviceLocations) SetLocationWith(name ItemName, loc Location, real func
 	}
 	d.byItem[name] = append(d.byItem[name], loc)
 	return nil
+}
+
+// Restore は、保存しておいた組を読み戻します（指定したときに確かめ済みなので、比べ直さない。
+// 比べ直すと、OS ごとの比べ方の違いで、読み戻せなくなることがある）。
+func (d *DeviceLocations) Restore(name ItemName, loc Location) {
+	d.byItem[name] = append(d.byItem[name], loc)
 }
 
 // UnsetLocation は、項目から置き場所を外します。外した後に置き場所が残っているかを返します。

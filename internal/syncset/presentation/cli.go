@@ -99,7 +99,7 @@ func (c *CLI) printProblems(problems []application.Problem) error {
 		if p.Item != "" {
 			name = string(p.Item)
 		}
-		fmt.Fprintf(c.Out, "記載の誤り: %s：%s（この項目は写していません。tomonari item add %s で直せます）\n", name, p.Reason, name)
+		fmt.Fprintf(c.Out, "記載の誤り: %s：%s（この項目は写していません。%s）\n", name, p.Reason, application.Remedy(p))
 	}
 	return nil
 }

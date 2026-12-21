@@ -34,3 +34,22 @@ func TestAC_0003_05_NotifyAfterWithdraw(t *testing.T) {
 		t.Fatal("通知の回数が違います")
 	}
 }
+
+type countingHost struct{ calls int }
+
+func (h *countingHost) Conflicts() []domain.Conflict     { return nil }
+func (h *countingHost) Resolve(domain.Resolution) error { h.calls++; return nil }
+
+// AC-0003-07-CHOOSE（前に選んだ処理が途中で終わり、submitted のまま残っていても選び直せる）
+func TestAC_0003_07_ChooseAfterInterrupted(t *testing.T) {
+	h := &countingHost{}
+	store := &application.MemoryReviews{}
+	c := domain.Conflict{ID: "a|config-file|x", Item: "a", Versions: []domain.FileVersion{{ID: "h:1", Exists: true}}}
+	_ = store.Save(map[domain.ConflictId]*domain.ConflictReview{c.ID: {ID: c.ID, Item: "a", State: domain.Submitted, Notified: true}})
+	s := &application.Service{Host: h, Store: store}
+	err := s.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: "h:1", Seen: []string{"h:1"}})
+	t.Logf("実際: 誤り=%v、写しへ渡した回数=%d", err, h.calls)
+	if err != nil || h.calls != 1 {
+		t.Fatal("submitted のまま残ったぶつかりを選び直せません")
+	}
+}

@@ -28,6 +28,7 @@ import (
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
 	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 	ssinfra "github.com/perorin0418/tomonari/internal/syncset/infrastructure"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
@@ -97,6 +98,7 @@ func build(needAWS bool) (*app, error) {
 		Notifier:  notifier,
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
 		RealPath:  ssinfra.RealPath(a.isWSL),
+		Platform:  platform(a.isWSL),
 	}
 	if !needAWS {
 		return a, nil
@@ -144,6 +146,16 @@ func build(needAWS bool) (*app, error) {
 		a.engine.Cipher = c
 	}
 	return a, nil
+}
+
+func platform(wsl bool) ssdomain.Platform {
+	switch {
+	case runtime.GOOS == "windows":
+		return ssdomain.Windows
+	case wsl:
+		return ssdomain.WSL
+	}
+	return ssdomain.Linux
 }
 
 type realClock struct{}
@@ -257,6 +269,11 @@ func run(args []string) error {
 		if err := a.replCLI().Status(); err != nil {
 			return err
 		}
+		unlock, err := rinfra.FileLock(a.paths.Lock())()
+		if err != nil {
+			return err
+		}
+		defer unlock()
 		return (&sspres.CLI{Service: a.list, Out: a.out}).Status()
 	case "conflicts":
 		item := ""
@@ -298,6 +315,12 @@ func runItem(rest []string) error {
 	if err != nil {
 		return err
 	}
+	// 常駐と同時に記載・通知の覚えを書き換えないよう、PC の中のロックを取る。
+	unlock, err := rinfra.FileLock(a.paths.Lock())()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c := &sspres.CLI{Service: a.list, Out: a.out}
 	if len(rest) == 0 {
 		return errors.New("tomonari item add|remove|set-location|unset-location|list")

@@ -351,6 +351,14 @@ func TestAC_0003_10_StaleChoice(t *testing.T) {
 	if err == nil || !a.Has(La, "a-newer\n") || !b.Has(La, "a3\nshared\n") || string(vault.Content) != "a-newer\n" {
 		t.Fatal("古い版を見て選んだ結果が拒まれないか、見せ直されません")
 	}
+	// 見せ直した版を見て、選び直せる。
+	v2, _ := rinfra.VersionAt(again, La)
+	err2 := b.svc.Choose(again, application.Choice{Kind: domain.ChooseVersion, VersionID: v2.ID, Seen: ids(again)})
+	_, ok := w.Until(time.Minute, func() bool { return a.Has(La, "a3\nshared\n") && b.Has(La, "a3\nshared\n") })
+	t.Logf("実際: 見せ直した後に選び直す→誤り=%v、すべての置き場所がそろった=%v", err2, ok)
+	if err2 != nil || !ok {
+		t.Fatal("見せ直した後に選び直せません")
+	}
 }
 
 // AC-0003-11-ELSEWHERE
@@ -434,8 +442,8 @@ func TestAC_0001_25_EntryChoicesViaReview(t *testing.T) {
 	}
 }
 
-// AC-0003-03-NEW-PC（新しい PC に、ほかの PC で 30 日以内に消したファイルが残っていたとき）
-func TestAC_0003_03_NewPCDeletedElsewhere(t *testing.T) {
+// AC-0003-19-DELETED-ELSEWHERE
+func TestAC_0003_19_DeletedElsewhere(t *testing.T) {
 	w, a, _ := world(t)
 	a.Remove(La)
 	w.Settle()
@@ -449,5 +457,39 @@ func TestAC_0003_03_NewPCDeletedElsewhere(t *testing.T) {
 	t.Logf("実際: 止まった=%v、C のファイル=%q、A に戻った=%v", c.IsStopped("a"), mustRead(c.Device, La), !a.Missing(La))
 	if !c.IsStopped("a") || !c.Has(La, "left-on-new-pc") || !a.Missing(La) {
 		t.Fatal("ほかの PC で消したファイルが、止まらずに戻りました")
+	}
+}
+
+// AC-0003-06-SHOW（大文字を含む名前の、項目の記載のぶつかりは、項目の名前で見せる）
+func TestAC_0003_06_EntryConflictShowsItemName(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := wire(w.AddDevice("desk", "P1"))
+	b := wire(w.AddDevice("laptop", "P1"))
+	a.AddItem("MyItem")
+	w.Settle()
+	a.Offline()
+	b.Offline()
+	_, _ = a.List.Remove("MyItem")
+	_, _ = b.List.Remove("MyItem")
+	w.Settle()
+	_, _ = b.List.Add("MyItem")
+	w.Settle()
+	a.Online()
+	w.Settle()
+	b.Online()
+	w.Settle()
+	var items []string
+	for _, c := range append(a.svc.List(), b.svc.List()...) {
+		items = append(items, string(c.Item))
+	}
+	var ferr error
+	if len(b.svc.List()) > 0 {
+		_, ferr = b.svc.Find("MyItem")
+	} else {
+		_, ferr = a.svc.Find("MyItem")
+	}
+	t.Logf("実際: ぶつかりの項目の名前=%v、MyItem で探した誤り=%v", items, ferr)
+	if len(items) == 0 || items[0] != "MyItem" || ferr != nil {
+		t.Fatal("記載のぶつかりが項目の名前で見えません")
 	}
 }

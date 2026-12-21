@@ -25,7 +25,7 @@ derives_from:
 - 期限切れのタグの日数：消してから保管庫へ送るまでの経過を e 日（小数）とすると、タグは expire-in-N、N = ceil(30 − e)（1 を下限）とする。S3 は置いてから N 日たった後の午前 0 時（UTC）以降に消すので、消してから 30 日以上残る（QLT-0003）。S3 の削除は遅れることがあるので、32 日以内に消すのは常駐の仕事とし（AC-0004-03）、S3 の期限切れは常駐が全部止まっているときの予備とする。
 - 差分：UTF-8 として読めない版は、行ごとの差分の代わりに、大きさと SHA-256 を示す。
 - バケットの知らせの設定：今の設定を読み、tomonari の分だけを足して書き戻す（ほかの設定は残す）。
-- 要る AWS の権限（利用者に示す）：S3 の GetObject・PutObject・DeleteObject・ListBucket・GetBucketNotification・PutBucketNotification・PutBucketLifecycleConfiguration・PutObjectTagging、SNS の CreateTopic・Subscribe・Unsubscribe・SetTopicAttributes、SQS の CreateQueue・DeleteQueue・ReceiveMessage・DeleteMessage・SetQueueAttributes・GetQueueAttributes。
+- 要る AWS の権限（利用者に示す）：S3 の GetObject・PutObject・DeleteObject・ListBucket・GetBucketNotification・PutBucketNotification・PutBucketLifecycleConfiguration・GetBucketLifecycleConfiguration（権限の名前は s3:GetLifecycleConfiguration）・DeleteBucketLifecycle（権限の名前は s3:PutLifecycleConfiguration）・PutObjectTagging、SNS の CreateTopic・Subscribe・Unsubscribe・SetTopicAttributes、SQS の CreateQueue・DeleteQueue・ReceiveMessage・DeleteMessage・SetQueueAttributes・GetQueueAttributes。
 - 項目の記載のファイル名：Windows の大文字と小文字を区別しないファイルシステムでも名前がぶつからないよう、記載のファイル名は項目の名前を可逆に置き換えた名前にする（大文字を「^ と小文字」に置き換える。例：Claude-md → ^claude-md）。syncset の INV-0001〜0003 と REQ-0001-09 の「ファイル名」は、この置き換えを戻した名前で読む（戻した名前が INV-0001 に合うか、記載の中の名前と一致するかで確かめる）。戻せない名前（^ の後が英小文字でない、^ で終わる、置き換えていない大文字が入っている）は「名前の決まりに合わない」として扱う。Windows の予約名（con・nul・aux・prn・com1〜9・lpt1〜9）と、_ で始まる名前は、置き換えた名前の前に「_」を付けて避ける（_ は戻すときに外す）。末尾が . の名前は、Windows が末尾の . を落とすので、置き換えた名前の末尾に「^」を足す（^ は戻すときに外す）。名前は最大 100 文字なので、置き換えた名前は最大 201 文字で、Windows のファイル名の上限（255 文字）に収まる。記載は tomonari の短い置き場所（例：%LOCALAPPDATA%\tomonari\entries）に置き、パス全体の長さの上限に収まるようにする。
 
 
@@ -46,7 +46,13 @@ derives_from:
 - 項目の記載は、同期の一覧が別名で書いてから置き換えるので、書きかけを待たずに見回りのたびに送る。設定ファイルより先に記載を送り、ほかの PC が足し直しを先に知るようにする。
 - 外した項目の設定ファイルの知らせが届いたら、保管庫の記載を全部読み直してから消すかを決める（SQS の知らせは順番が入れ替わり、足し直した記載より先に、足し直した PC が送った版の知らせが届くことがあるため）。記載のぶつかりが残っている間は、外した項目の保管庫の中身を消さない（AC-0001-25）。
 - 常駐とコマンドは、PC の中のロックのファイルで、状態を同時に書き換えないようにする。ほかのプロセスが状態を書き換えたら、読み直してから続ける。
-- 常駐は、SQS を 20 秒の長いポーリングで待ち、0.5 秒ごとに見回る。
+- 常駐は、SQS を 20 秒の長いポーリングで待つ。0.5 秒ごとに起きて、知らせが届いていれば取り込み、項目の記載は毎回、設定ファイルの置き場所は 2 秒ごとに見る。
 - 保管庫のキューの名前には、加わるたびに作る PC の識別を入れ、作り直すときはさらに短い乱数を足す（消したキューと同じ名前は、しばらく作れないため）。
 - 合言葉は端末で画面に出さずに読み、スクリプトから使うときは環境変数 TOMONARI_PASSPHRASE からも読める。
 - AC-0005-08（Windows の ACL）の試験は Windows の上でだけ動く（Linux の CI では飛ばす）。
+- ほかの PC で選ばれた結果に含まれない版で止め直したとき（restop）は、新しいぶつかりとして、もう一度デスクトップ通知を頼む（人から聞いた：前の選択ではこの PC の変更を見ていないので、知らせ直す。E2E-0011 の「同じぶつかり」には当たらないと読む）。新しい識別は、そろった版を使わず、止め直したときの保管庫の版の識別と、この PC の置き場所の版の識別の組で作る（ConflictId の決まりの「最初に止めたとき」の形）。
+- 写しの中では、項目の記載のファイル名（置き換えた名前。例：^claude-md）を、写すファイルの名前（ItemName の型）として持つ。写しは記載の中身を読まないので、ファイル名で見分けるため。利用者に見せるときは、同期の一覧から受け取った対応で項目の名前に戻す（対応が分からないときはファイル名のまま見せる）。
+- 項目の記載の形の誤りのうち、ファイル名が名前の決まりに合わないもの（項目の名前に戻せない）は、tomonari のコマンドでは直せないので、記載のフォルダーのそのファイルを、ほかの PC でも消すか正しい名前に直すよう案内する。
+- 置き場所の絶対パスは、その PC の OS で決める（Linux は / で始まるもの、Windows はドライブ付きのもの、WSL はどちらも）。Windows 側のドライブの中を大文字と小文字を区別せずに比べるのは、WSL と Windows のときだけ。
+- 読めない記載のファイル（権限が無い、ファイルでないものなど）は、その記載だけを「記載が読めない」誤りとして扱い、ほかの項目は写し続ける（E2E-0012）。
+- spec/detail/strategy.md の「形の誤りで SyncItem に入らなかった項目」は、INV-0003 のとおり「ファイル名が名前の決まりに合わず SyncItem に入らない項目、または invalid の項目」と読む。

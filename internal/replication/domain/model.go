@@ -257,6 +257,8 @@ func Decide(in DecideInput) Action {
 	vaultHas := v.Known && v.Exists
 	if in.Base == nil {
 		switch {
+		case !l.Exists && !vaultHas && v.Known:
+			return Align // 手元に無く、保管庫には消した印だけ：消した状態をそろった版にする（INV-0101）
 		case !l.Exists && !vaultHas:
 			return Nothing
 		case !l.Exists && vaultHas:
@@ -471,3 +473,10 @@ func (r *ReplicaFile) Restop(c Conflict) ConflictId {
 	r.Conflict = &c
 	return old
 }
+
+// ErrAlreadyResolved は、選んだ結果を写す前に、ほかの PC で解けていたか、すべての版が同じ中身になっていたことを表します
+// （REL-0002 の公開の口の返事）。
+var ErrAlreadyResolved = errors.New("選ぶ前に、ほかの PC で解けていたか、すべての版が同じ中身になっていたので、選んだ結果は使いませんでした")
+
+// ErrResolvedLocalWrite は、選んだ結果を受け付けて保管庫に書いたが、この PC の置き場所に書けなかったことを表します。
+var ErrResolvedLocalWrite = errors.New("選んだ結果は受け付け、ほかの PC へ届けています。ただし、この PC の置き場所に書けませんでした")

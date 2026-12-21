@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"errors"
 	"path"
 	"sort"
 	"strings"
@@ -11,7 +12,10 @@ import (
 	"github.com/perorin0418/tomonari/internal/syncset/infrastructure"
 )
 
-type memFS struct{ files map[string][]byte }
+type memFS struct {
+	files      map[string][]byte
+	unreadable map[string]bool
+}
 
 func (m *memFS) List(dir string) ([]string, error) {
 	var out []string
@@ -23,7 +27,12 @@ func (m *memFS) List(dir string) ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-func (m *memFS) Read(p string) ([]byte, error) { return m.files[p], nil }
+func (m *memFS) Read(p string) ([]byte, error) {
+	if m.unreadable[p] {
+		return nil, errors.New("permission denied")
+	}
+	return m.files[p], nil
+}
 func (m *memFS) Write(p string, b []byte) error {
 	m.files[p] = append([]byte(nil), b...)
 	return nil
@@ -36,7 +45,7 @@ func (n *notes) Notify(title, body string) error { n.n = append(n.n, body); retu
 const dir = "/entries"
 
 func newService() (*application.Service, *memFS, *notes) {
-	fs := &memFS{files: map[string][]byte{}}
+	fs := &memFS{files: map[string][]byte{}, unreadable: map[string]bool{}}
 	nt := &notes{}
 	return &application.Service{
 		Entries:   infrastructure.DirStore{FS: fs, Dir: dir},
@@ -112,7 +121,7 @@ func TestAC_0001_03_NameNG(t *testing.T) {
 	for _, n := range []string{"設定", "a b", "a/b", "", strings.Repeat("x", 101)} {
 		_, err := s.Add(n)
 		t.Logf("実際: 名前=%q の誤り=%v", n, err)
-		if err == nil {
+		if !errors.Is(err, domain.ErrBadName) || !strings.Contains(err.Error(), "英数字・-・_・. だけの 1〜100 文字") {
 			t.Fatalf("%q が足されました", n)
 		}
 	}
@@ -268,5 +277,65 @@ func TestAC_0001_29_FileNameEdges(t *testing.T) {
 			t.Fatalf("%q と %q のファイル名が、大文字小文字を区別しないとぶつかります", n, other)
 		}
 		seen[folded] = n
+	}
+}
+
+// AC-0001-20-RELATIVE（その PC の OS で絶対パスにならない形も受け付けない）
+func TestAC_0001_20_RelativeOnPlatform(t *testing.T) {
+	cases := []struct {
+		on   domain.Platform
+		path string
+		ok   bool
+	}{
+		{domain.Linux, `C:\Users\u\x`, false},
+		{domain.Linux, "/home/u/x", true},
+		{domain.Windows, "/home/u/x", false},
+		{domain.Windows, `C:\Users\u\x`, true},
+		{domain.WSL, `C:\Users\u\x`, true},
+		{domain.WSL, "/home/u/x", true},
+	}
+	for _, c := range cases {
+		s, _, _ := newService()
+		s.Platform = c.on
+		_, _ = s.Add("a")
+		_, err := s.SetLocation("a", c.path)
+		t.Logf("実際: %s で %q → 誤り=%v", c.on, c.path, err)
+		if (err == nil) != c.ok {
+			t.Fatalf("%s で %q の受け付けが違います", c.on, c.path)
+		}
+	}
+	// Linux では /mnt の下も大文字と小文字を区別する。
+	s, _, _ := newService()
+	s.Platform = domain.Linux
+	_, _ = s.Add("a")
+	_, _ = s.Add("b")
+	_, _ = s.SetLocation("a", "/mnt/c/Data/x")
+	_, err := s.SetLocation("b", "/mnt/c/data/x")
+	t.Logf("実際: Linux で /mnt/c/Data/x と /mnt/c/data/x → 誤り=%v", err)
+	if err != nil {
+		t.Fatal("Linux で大文字と小文字だけが違うファイルを同じとみなしました")
+	}
+}
+
+// AC-0001-15-BAD-ENTRY-UNREADABLE（読めない記載が 1 つあっても、ほかの項目は使い続ける）
+func TestAC_0001_15_UnreadableFileKeepsOthers(t *testing.T) {
+	s, fs, _ := newService()
+	_, _ = s.Add("a")
+	_, _ = s.Add("b")
+	fs.unreadable[path.Join(dir, "a")] = true
+	items, problems, err := s.List()
+	t.Logf("実際: 誤り=%v、一覧=%+v、状態の表示=%+v", err, items, problems)
+	if err != nil || len(items) != 2 || items[1].State != domain.Listed || len(problems) != 1 || problems[0].Item != "a" {
+		t.Fatal("読めない記載のせいで、ほかの項目が止まりました")
+	}
+}
+
+// AC-0001-16-BAD-ENTRY-NAME（直し方の案内）
+func TestAC_0001_16_BadNameRemedy(t *testing.T) {
+	p := application.Problem{FileName: "a b", Kind: application.BadFileName}
+	r := application.Remedy(p)
+	t.Logf("実際: 案内=%q", r)
+	if strings.Contains(r, "item add") || !strings.Contains(r, "a b") {
+		t.Fatal("ファイル名が決まりに合わない記載に、効かない直し方を案内しました")
 	}
 }

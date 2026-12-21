@@ -301,6 +301,7 @@ func (e *Engine) resetForRejoin() error {
 				deletedHere = missing
 			}
 		}
+		e.withdraw(rf) // 止めていたぶつかりは取り下げる（ぶつかりの解決に知らせる）
 		rf.DropBase()
 		rf.RejoinDeleted = deletedHere
 	}
@@ -320,16 +321,16 @@ func (e *Engine) Leave(force bool) error {
 	if m.State != domain.Joined {
 		return errors.New("この PC は加わっていません")
 	}
-	if len(e.st.Queue) > 0 {
+	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
 		if err := e.run(nil, false, true); err != nil && !errors.Is(err, domain.ErrOffline) {
 			return err
 		}
 	}
-	if len(e.st.Queue) > 0 {
+	if e.pendingCount() > 0 {
 		if !force {
-			return ErrPendingQueue{Count: len(e.st.Queue)}
+			return ErrPendingQueue{Count: e.pendingCount()}
 		}
 		e.st.Queue = map[string]*QueueEntry{}
 		e.st.Membership.State = domain.Left

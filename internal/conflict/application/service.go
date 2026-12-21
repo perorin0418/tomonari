@@ -3,6 +3,7 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -66,6 +67,11 @@ func (s *Service) withReviewsLocked(f func(map[domain.ConflictId]*domain.Conflic
 	if err := f(rs); err != nil {
 		return err
 	}
+	for id, r := range rs {
+		if r.State == domain.Withdrawn {
+			delete(rs, id) // 取り下げた覚えは通知の印も消えているので、残す意味が無い
+		}
+	}
 	return s.Store.Save(rs)
 }
 
@@ -121,7 +127,23 @@ func (s *Service) ResolutionRejected(c domain.Conflict) {
 }
 
 // List は、止めているぶつかりの一覧を返します（写しを照会する。INV-0203）。
-func (s *Service) List() []domain.Conflict { return s.Host.Conflicts() }
+// 写しの一覧に無いのに、選ぶのを待つ覚えが残っていれば片付けます（コマンドの側だけで行う）。
+func (s *Service) List() []domain.Conflict {
+	list := s.Host.Conflicts()
+	live := map[domain.ConflictId]bool{}
+	for _, c := range list {
+		live[c.ID] = true
+	}
+	s.report(s.withReviews(func(rs map[domain.ConflictId]*domain.ConflictReview) error {
+		for id, r := range rs {
+			if !live[id] && (r.State == domain.Awaiting || r.State == domain.Submitted) {
+				r.Accepted()
+			}
+		}
+		return nil
+	}))
+	return list
+}
 
 // Find は、項目の名前か識別でぶつかりを探します。
 func (s *Service) Find(key string) (domain.Conflict, error) {
@@ -169,13 +191,18 @@ func (s *Service) Choose(c domain.Conflict, ch Choice) error {
 			r = &domain.ConflictReview{ID: c.ID, Item: c.Item, State: domain.Awaiting, Notified: r != nil && r.Notified}
 			rs[c.ID] = r
 		}
+		if r.State == domain.Submitted {
+			// 前に選んだ処理が途中で終わり、submitted のまま残っていた：選び直せるよう戻す。
+			// 写しは見た版を今の版と比べ直して受け付けるので、選び直しても二重に届かない。
+			r.Rejected()
+		}
 		return r.Choose()
 	})
 	if err != nil {
 		return err
 	}
 	rerr := s.Host.Resolve(domain.ToResolution(c.ID, ch.Kind, ch.VersionID, ch.Merged, ch.Seen))
-	if rerr != nil {
+	if rerr != nil && !errors.Is(rerr, domain.ErrResolvedLocalWrite) {
 		// 写しが受け付けなかった（拒んだ・保管庫につながらない）：もう一度選べるよう awaiting に戻す。
 		s.report(s.withReviews(func(rs map[domain.ConflictId]*domain.ConflictReview) error {
 			if r := rs[c.ID]; r != nil {

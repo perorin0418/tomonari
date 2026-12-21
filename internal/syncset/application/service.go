@@ -11,7 +11,8 @@ import (
 )
 
 // EntryStore は、この PC の中の項目の記載のファイルを読み書きします。
-// キーは記載のファイル名（domain.EncodeFileName で置き換えた名前）です。
+// キーは記載のファイル名（domain.EncodeFileName で置き換えた名前）です。読めなかった記載は、中身を nil にして返します
+// （その記載だけを誤りとして扱い、ほかの項目は続けるため）。空のファイルは、nil でない空の中身にします。
 type EntryStore interface {
 	List() (map[string][]byte, error)
 	Write(fileName string, data []byte) error
@@ -35,14 +36,15 @@ type NotifiedMemory interface {
 }
 
 // ProblemKind は、記載の形の誤りの区分です（通知の覚えは、ファイル名と区分で持つ。INV-0007）。
-type ProblemKind string
+type ProblemKind = domain.ProblemKind
 
-// 記載の形の誤りの区分（spec/detail/strategy.md の「項目の記載の形」）。
+// 記載の形の誤りの区分。
 const (
-	BadFileName  ProblemKind = "bad-file-name"
-	Unreadable   ProblemKind = "unreadable"
-	NameMismatch ProblemKind = "name-mismatch"
+	BadFileName  = domain.BadFileName
+	Unreadable   = domain.Unreadable
+	NameMismatch = domain.NameMismatch
 )
+
 
 // Problem は、状態を見るコマンドに示す記載の誤りです。
 type Problem struct {
@@ -67,6 +69,15 @@ type Service struct {
 	Memory    NotifiedMemory
 	// RealPath は、置き場所を実体のパス（シンボリックリンクを辿った先）に直します（無ければ書いたまま比べる）。
 	RealPath func(string) string
+	// Platform は、この PC の OS です（置き場所の絶対パスの形。空なら WSL として両方の形を受け付ける）。
+	Platform domain.Platform
+}
+
+func (s *Service) platform() domain.Platform {
+	if s.Platform == "" {
+		return domain.WSL
+	}
+	return s.Platform
 }
 
 func (s *Service) read(name domain.ItemName) (domain.EntryRead, string, error) {
@@ -123,7 +134,7 @@ func (s *Service) SetLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	loc, err := domain.NewLocation(rawPath)
+	loc, err := domain.NewLocationOn(rawPath, s.platform())
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
@@ -142,7 +153,7 @@ func (s *Service) SetLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 	if s.RealPath != nil {
 		real = func(l domain.Location) domain.Location { return domain.Location(s.RealPath(string(l))) }
 	}
-	if err := locs.SetLocationWith(name, loc, real); err != nil {
+	if err := locs.SetLocationOn(name, loc, real, s.platform()); err != nil {
 		return domain.SyncItemChanged{}, err
 	}
 	if err := s.Locations.Save(locs); err != nil {
@@ -199,21 +210,26 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 	var items []domain.SyncItem
 	var problems []Problem
 	for file, data := range files {
-		name, nerr := domain.DecodeFileName(file)
-		if nerr != nil {
-			problems = append(problems, Problem{FileName: file, Kind: BadFileName, Reason: "ファイル名が名前の決まりに合わない"})
-			continue
+		var readErr error
+		if data == nil {
+			readErr = errors.New("記載のファイルを読めません（権限か、ファイルでないもの）")
 		}
-		r := domain.ReadEntry(name, data, true)
-		switch {
-		case errors.Is(r.Err, domain.ErrNameMismatch):
-			problems = append(problems, Problem{FileName: file, Item: name, Kind: NameMismatch, Reason: "記載の中の名前がファイル名と違う"})
-		case r.Err != nil:
-			problems = append(problems, Problem{FileName: file, Item: name, Kind: Unreadable, Reason: "記載が読めない（" + r.Err.Error() + "）"})
-		case !r.Canonical:
-			// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。
-			if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
-				return nil, nil, werr
+		name, r, kind := domain.Classify(file, data, readErr)
+		switch kind {
+		case domain.BadFileName:
+			problems = append(problems, Problem{FileName: file, Kind: kind, Reason: "ファイル名が名前の決まりに合わない"})
+			continue
+		case domain.NameMismatch:
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Reason: "記載の中の名前がファイル名と違う"})
+		case domain.Unreadable:
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Reason: "記載が読めない（" + r.Err.Error() + "）"})
+		default:
+			if !r.Canonical {
+				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
+				if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
+					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.Unreadable, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
+					r = domain.EntryRead{Exists: true, Err: werr}
+				}
 			}
 		}
 		items = append(items, domain.SyncItem{Name: name, State: r.State(), Locations: locs.Of(name), EntryFile: file})
@@ -234,20 +250,29 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	if err != nil {
 		return err
 	}
-	next := map[string]string{}
+	prev := map[string]domain.ProblemKind{}
+	for f, k := range seen {
+		prev[f] = domain.ProblemKind(k)
+	}
+	now := map[string]domain.ProblemKind{}
+	byFile := map[string]Problem{}
 	for _, p := range problems {
-		if seen[p.FileName] == string(p.Kind) {
-			next[p.FileName] = string(p.Kind)
-			continue
-		}
+		now[p.FileName] = p.Kind
+		byFile[p.FileName] = p
+	}
+	notify, nextKinds := domain.NotifyOnce(prev, now)
+	for _, f := range notify {
+		p := byFile[f]
 		ev := domain.BadEntryNotificationRequested{FileName: p.FileName, Reason: p.Reason}
 		if s.Notifier != nil {
-			if err := s.Notifier.Notify("tomonari：同期の一覧の記載に誤りがあります",
-				fmt.Sprintf("%s：%s。tomonari status で確かめ、tomonari item add で直せます", ev.FileName, ev.Reason)); err != nil {
+			if err := s.Notifier.Notify("tomonari：同期の一覧の記載に誤りがあります", fmt.Sprintf("%s：%s。%s", ev.FileName, ev.Reason, Remedy(p))); err != nil {
 				return err
 			}
 		}
-		next[p.FileName] = string(p.Kind)
+	}
+	next := map[string]string{}
+	for f, k := range nextKinds {
+		next[f] = string(k)
 	}
 	// 直った記載の覚えは消す（また誤ればもう一度知らせる）。
 	return s.Memory.SetNotified(next)
@@ -268,3 +293,11 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 
 // ErrNotListed は、項目が一覧にないことを表します。
 var ErrNotListed = domain.ErrNotInList
+
+// Remedy は、記載の誤りの直し方の案内です。
+func Remedy(p Problem) string {
+	if p.Kind == domain.BadFileName {
+		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
+	}
+	return "tomonari item add " + string(p.Item) + " で正しい記載に直せます（外すなら tomonari item remove " + string(p.Item) + "）"
+}

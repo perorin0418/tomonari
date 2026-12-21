@@ -25,6 +25,14 @@ type (
 // ChoiceKind は、利用者の選び方です。
 type ChoiceKind string
 
+// 写しの公開の口の返事（REL-0002）。
+var (
+	// ErrAlreadyResolved は、選ぶ前に解けていたので、選んだ結果を使わなかったことを表します。
+	ErrAlreadyResolved = rdomain.ErrAlreadyResolved
+	// ErrResolvedLocalWrite は、選んだ結果は受け付けたが、この PC の置き場所に書けなかったことを表します。
+	ErrResolvedLocalWrite = rdomain.ErrResolvedLocalWrite
+)
+
 // 選び方。
 const (
 	ChooseVersion ChoiceKind = "version"

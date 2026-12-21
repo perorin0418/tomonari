@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -258,3 +259,47 @@ func RemoveEntry(name ItemName, cur EntryRead) (ItemEntry, error) {
 
 // RemovedMark は、記載の中の外した印です。外したかどうかは、これだけで決めます（INV-0003）。
 type RemovedMark bool
+
+// ProblemKind は、記載の形の誤りの区分です（spec/detail/strategy.md の「項目の記載の形」）。
+type ProblemKind string
+
+// 記載の形の誤りの区分。
+const (
+	BadFileName  ProblemKind = "bad-file-name"
+	Unreadable   ProblemKind = "unreadable"
+	NameMismatch ProblemKind = "name-mismatch"
+)
+
+// Classify は、記載のファイル名と中身から、形の誤りの区分を決めます（INV-0001〜0003）。誤りが無ければ空です。
+func Classify(file string, data []byte, readErr error) (ItemName, EntryRead, ProblemKind) {
+	name, err := DecodeFileName(file)
+	if err != nil {
+		return "", EntryRead{}, BadFileName
+	}
+	if readErr != nil {
+		return name, EntryRead{Exists: true, Err: readErr}, Unreadable
+	}
+	r := ReadEntry(name, data, true)
+	switch {
+	case errors.Is(r.Err, ErrNameMismatch):
+		return name, r, NameMismatch
+	case r.Err != nil:
+		return name, r, Unreadable
+	}
+	return name, r, ""
+}
+
+// NotifyOnce は、記載の誤りごとに 1 回だけ通知を頼むかを決めます（INV-0007）。
+// seen は前に通知した誤り（ファイル名 → 区分）、now は今の誤りです。通知するものと、次に覚えるものを返します。
+// 直った記載の覚えは消えるので、また誤ればもう一度知らせます。
+func NotifyOnce(seen, now map[string]ProblemKind) (notify []string, next map[string]ProblemKind) {
+	next = map[string]ProblemKind{}
+	for file, kind := range now {
+		if seen[file] != kind {
+			notify = append(notify, file)
+		}
+		next[file] = kind
+	}
+	sort.Strings(notify)
+	return notify, next
+}

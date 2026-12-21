@@ -33,7 +33,11 @@ func (e EntryDir) List() (map[string][]byte, error) {
 		}
 		b, err := os.ReadFile(filepath.Join(e.Dir, de.Name()))
 		if err != nil {
-			return nil, err
+			out[de.Name()] = nil // 読めない記載は、その記載だけを誤りとして扱い、ほかの項目は続ける（E2E-0012）
+			continue
+		}
+		if b == nil {
+			b = []byte{}
 		}
 		out[de.Name()] = b
 	}
@@ -72,9 +76,7 @@ func (l LocationFile) Load() (*domain.DeviceLocations, error) {
 	sort.Strings(names)
 	for _, n := range names {
 		for _, p := range raw[n] {
-			if err := d.SetLocation(domain.ItemName(n), domain.Location(p)); err != nil {
-				return nil, err
-			}
+			d.Restore(domain.ItemName(n), domain.Location(p))
 		}
 	}
 	return d, nil

@@ -9,8 +9,8 @@ requirements:
     rationale: 人から聞いた：止めて差分を見せる。片方で消し、もう片方で変えたときも止めて選ばせる。ぶつかったファイルだけ止め、ほかは続ける
     touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE, INV-0102-STOPPED-NOT-WRITTEN], flows: [FLOW-0002-CONFLICT-RESOLVE] }
   - id: REQ-0003-02-NEW-PC
-    ears: この PC で項目の置き場所を指定したとき（新しい PC で始めたとき、一覧に足したとき、外した置き場所をもう一度指定したときを含む）、システムは、置き場所にファイルが無く保管庫に版があれば取ってきて置き、置き場所にファイルがあり保管庫に版が無ければ保管庫へ送り、両方にあって中身が違えばぶつかりとして止めなければならない
-    rationale: 人から聞いた：新しい PC で始めたときに中身が違えば止めて差分を見せる
+    ears: この PC で項目の置き場所を指定したとき（新しい PC で始めたとき、一覧に足したとき、外した置き場所をもう一度指定したときを含む）、システムは、置き場所にファイルが無く保管庫に版があれば取ってきて置き、置き場所にファイルがあり保管庫に版も消した印も無ければ保管庫へ送り、両方にあって中身が違えばぶつかりとして止め、置き場所にファイルがあり保管庫に消した印だけがあれば（ほかの PC で消していた）ぶつかりとして止めなければならない
+    rationale: 人から聞いた：新しい PC で始めたときに中身が違えば止めて差分を見せる。人から聞いた（verify）：新しく加えた PC（加え直した PC も）に、ほかの PC で消した設定ファイルが残っていたときは、止めて選ばせる（消したはずの設定が勝手に戻らない）
     touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
   - id: REQ-0003-03-LONG-OFFLINE
     ears: 30 日より長く保管庫と突き合わせていない PC の置き場所に、ほかの PC で消して 30 日を過ぎた設定ファイルが残っていたとき、システムはそのファイルを配り直さずに止めて選ばせなければならない（その PC でも消していたときは、REQ-0002-08 のとおり黙ってそろえる）
@@ -48,6 +48,7 @@ acceptance:
   - { id: AC-0003-16-PUSH, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版が無く、PC C の a の置き場所にファイルがある", when: "PC C で a の置き場所を指定する", then: "1 分以内に、保管庫に a の版が置かれ、ほかの PC の a の置き場所にも同じ中身が届く" }
   - { id: AC-0003-17-RESET, requirement: REQ-0003-02-NEW-PC, given: "PC C で a の置き場所の指定を外し、その間に PC A で a を書き換えた。PC C の元の置き場所のファイルは古い中身のまま", when: "PC C でもう一度同じ置き場所を指定する", then: "そろった版が無いまま中身が違うぶつかりとして止まり、PC C のファイルは上書きされない" }
   - { id: AC-0003-03-NEW-PC, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版があり、新しい PC C の a の置き場所に違う中身のファイルがある", when: "PC C を加えて a の置き場所を指定する", then: "a が止まり、PC C のファイルは上書きされない" }
+  - { id: AC-0003-19-DELETED-ELSEWHERE, requirement: REQ-0003-02-NEW-PC, given: "PC A で項目 a の設定ファイルを消し、保管庫に a の消した印がある。新しい PC C の a の置き場所にファイルが残っている", when: "PC C を加えて a の置き場所を指定する", then: "a が PC C で止まり、PC C のファイルは上書きされず、PC A に a は作られない" }
   - { id: AC-0003-12-NEW-PC-SAME, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版があり、新しい PC C の a の置き場所に同じ中身のファイルがある", when: "PC C を加えて a の置き場所を指定する", then: "a は止まらず、通知も出ない" }
   - { id: AC-0003-13-RELIST-NEW, requirement: REQ-0003-02-NEW-PC, given: "項目 a を外し、保管庫から a の中身が消えた。PC A と PC B の置き場所には違う中身の a が残っている", when: "a をもう一度足す", then: "a は、前にそろっていた版を使わずに、そろった版が無いまま中身が違うぶつかりとして止まる" }
   - { id: AC-0003-04-LONG-OFFLINE, requirement: REQ-0003-03-LONG-OFFLINE, given: "PC A が 31 日ネットから切れている間に、PC B で a を消して 30 日を過ぎ、保管庫から a の消した印と消す前の版が消えた", when: "PC A をつなぐ", then: "a が PC A で止まり、PC B には a が作られない" }

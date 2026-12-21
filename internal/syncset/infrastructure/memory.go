@@ -33,7 +33,11 @@ func (d DirStore) List() (map[string][]byte, error) {
 		}
 		b, err := d.FS.Read(path.Join(d.Dir, n))
 		if err != nil {
-			return nil, err
+			out[n] = nil // 読めない記載は、その記載だけを誤りとして扱う
+			continue
+		}
+		if b == nil {
+			b = []byte{}
 		}
 		out[n] = b
 	}
@@ -54,9 +58,7 @@ func (m *MemoryLocations) Load() (*domain.DeviceLocations, error) {
 	if m.d != nil {
 		for n, locs := range m.d.All() {
 			for _, l := range locs {
-				if err := out.SetLocation(n, l); err != nil {
-					return nil, err
-				}
+				out.Restore(n, l)
 			}
 		}
 	}
