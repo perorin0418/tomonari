@@ -36,4 +36,3 @@ relations:
     downstream: update
     pattern: open-host-service
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：新しい版に入れ替えたことを、保管庫の求める版の印でほかの PC に 1 分以内で知らせる（人から聞いた）。AI が決めた：保管庫を読み書きするのは replication だけなので、replication が公開の口（求める版の印を読む・置く、印の変化のイベント RequiredVersionChanged、リリースの合言葉と取ってくるリポジトリを暗号化して置く・取る、入れ替え待ちの停止を始める・解く）を開き、update はそれを使う側にそろえる。リリースの合言葉と取ってくるリポジトリは 1 台で設定して全 PC で共有する。版を比べて止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけにする（版の規則を 2 か所に散らさない）。入れ替え待ちの停止の間も、印を読む口とリリースの合言葉・取ってくるリポジトリを取る口は動き続ける（止めたまま抜け出せなくならないため）
-    carries: [RequiredVersion, ReleasePassphrase, ReleaseRepository]

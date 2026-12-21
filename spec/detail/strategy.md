@@ -1,13 +1,13 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: REL-0001-SYNCSET-ITEMS, blob: c0fb9600a6c1d05b2bb9f24d9b0737cf88a866c3 }
-  - { id: REL-0002-CONFLICT-HANDOFF, blob: c0fb9600a6c1d05b2bb9f24d9b0737cf88a866c3 }
+  - { id: REL-0001-SYNCSET-ITEMS, blob: 0e5f0fc7e0a4b2c4996bf3d4f715378cb9b35230 }
+  - { id: REL-0002-CONFLICT-HANDOFF, blob: 0e5f0fc7e0a4b2c4996bf3d4f715378cb9b35230 }
   - { id: FLOW-0001-ITEM-SHARE, blob: e693817a5d4d95105958d6efc63e785444139620 }
   - { id: FLOW-0002-CONFLICT-RESOLVE, blob: 3d68b2a7103666a19221e1daade6a81220cb7f62 }
   - { id: FLOW-0003-FILE-PROPAGATE, blob: c3354e6e4f8a5dc91f13757d52f75db739544ee6 }
-  - { id: REL-0006-UPDATE-REPLICATION, blob: c0fb9600a6c1d05b2bb9f24d9b0737cf88a866c3 }
-  - { id: FLOW-0005-UPDATE-ROLLOUT, blob: 159ce597248fcf2d518abe150c21876c6e164b48 }
+  - { id: REL-0006-UPDATE-REPLICATION, blob: 0e5f0fc7e0a4b2c4996bf3d4f715378cb9b35230 }
+  - { id: FLOW-0005-UPDATE-ROLLOUT, blob: 69956d10b9dbb7640b0138e49a043a045c2817a2 }
 ---
 # 戦略設計の詳細
 
@@ -77,6 +77,7 @@ derives_from:
 - 動き出したとき・つながり直したときは、update が先に印を読んで比べてから、停止を解くよう頼む。つながっていなければ、最後に読んだ印（PC の中に覚えておく）と比べる。つながり直したときは、送り待ちを送る前に印を読み直す。
 - 見に行く間隔は 30 分ごとと、常駐が動き出したとき（人から聞いた「30 分ごと」）。入れ替えに失敗したときのやり直しは 10 分ごと。GitHub の問い合わせの上限（認証なしで IP アドレスごとに 1 時間 60 回）は、同じ回線の PC で分け合うので、1 台あたり 1 時間に 2 回の見回りと、失敗したときの 6 回のやり直しで、7 台までなら収まる。超えて断られたときは、取ってこられない失敗として扱う。
 - 求める版の印・リリースの合言葉・取ってくるリポジトリは、保管庫の設定ファイル（f/）と項目の記載（e/）とは別の名前の場所に置く。写す対象（SyncItem・項目の記載）ではなく、ぶつかり・消した印・消す前の版・24 時間ごとの突き合わせの対象にしない。今の版（自動アップデートを持たない版）は f/ と e/ の下だけを見るので、これらを読み飛ばす（コードで確かめた：internal/replication/infrastructure/aws.go の知らせの設定と一覧は f/・e/ だけ）。新しい名前の場所の変更の知らせ（SNS）は、今の知らせの設定を消さずに足す（INV-0111 の「ほかの知らせの設定は消さない」）。
+- FLOW-0005 の運ぶ値（carries）は、今は既にある値オブジェクト FileVersion を仮に書き、REL-0006 には運ぶ値を書いていない。求める版の印・リリースの合言葉・取ってくるリポジトリの値オブジェクト（RequiredVersion・ReleasePassphrase・ReleaseRepository）は、戦術設計で作ってから、FLOW-0005 と REL-0006 に書く（戦略設計の確かめの前に戦術設計を書けず、無い値オブジェクトを書くと検査で止まるため）。
 - 求める版の印の置き場所と形は、自動アップデートを持つすべての版で読める形を保つ（変えると、古い版の PC が止まれなくなるため）。
 
 ### 確かめ方（E2E-0023・E2E-0024・E2E-0026）

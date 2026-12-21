@@ -1,7 +1,7 @@
 format: sdh/flow@1
 id: FLOW-0005-UPDATE-ROLLOUT
 title: 新しい版に入れ替えた PC の求める版の印を、ほかの PC の入れ替えに届ける
-carries: RequiredVersion
+carries: FileVersion
 steps:
   - context: replication
     produces: RequiredVersionChanged
