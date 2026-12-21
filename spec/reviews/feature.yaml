@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 1
-at: "2026-12-21T16:26:19Z"
+round: 2
+at: "2026-12-21T16:28:48Z"
 tool_version: 0.9.3
 files:
     - path: spec/contexts/conflict/model.yaml
@@ -25,7 +25,7 @@ files:
     - path: spec/features/FEAT-0006-DEVICE.yaml
       blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
-      blob: e567c8bde8f6051db2676dea08968732590761b2
+      blob: 4ed71db83f0c50fc6eec95b44ba3faf61dd14781
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
