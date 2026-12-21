@@ -13,7 +13,7 @@ requirements:
     rationale: 人から聞いた：新しい PC で始めたときに中身が違えば止めて差分を見せる。人から聞いた（verify）：新しく加えた PC（加え直した PC も）に、ほかの PC で消した設定ファイルが残っていたときは、止めて選ばせる（消したはずの設定が勝手に戻らない）。人から聞いた（verify）：消した印が保管庫から消えた後（消してから 1 か月より後）に加えた PC に残っていたファイルは、新しく作ったファイルと同じく保管庫へ送り、全 PC に配る
     touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
   - id: REQ-0003-03-LONG-OFFLINE
-    ears: 30 日より長く保管庫と突き合わせていない PC の置き場所に、ほかの PC で消して 30 日を過ぎた設定ファイルが残っていたとき、システムはそのファイルを配り直さずに止めて選ばせなければならない（その PC でも消していたときは、REQ-0002-08 のとおり黙ってそろえる）
+    ears: そろった版を持ったまま 30 日より長く保管庫と突き合わせていない PC（参加をやめて加え直した PC は除く。REQ-0006-10）の置き場所に、ほかの PC で消して 30 日を過ぎた設定ファイルが残っていたとき、システムはそのファイルを配り直さずに止めて選ばせなければならない（その PC でも消していたときは、REQ-0002-08 のとおり黙ってそろえる）
     rationale: 人から聞いた：止めて選ばせる（消したはずの設定が勝手に戻らない）
     touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
   - id: REQ-0003-04-NOTIFY

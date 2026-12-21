@@ -427,3 +427,57 @@ func TestAC_0006_25_RejoinDeletedLocally(t *testing.T) {
 		t.Fatal("外されている間に手元で消したファイルが、止まらずに伝わりました")
 	}
 }
+
+// AC-0006-26-REJOIN-DELETED-LONG-AGO
+func TestAC_0006_26_RejoinDeletedLongAgo(t *testing.T) {
+	w, a, b := twoPCs(t)
+	_ = a.Engine.RemoveOther("laptop")
+	w.Settle()
+	b.Stopped = true
+	a.Remove(L1)
+	w.Settle()
+	w.Step(32 * 24 * time.Hour)
+	left := vaultContent(w, a, "a") != "" || countPrefix(w, "b/") > 0 || tombstoned(w, a)
+	b.Stopped = false
+	err := b.Join()
+	took, ok := w.Until(time.Minute, func() bool { return a.Has(L1, "v1") })
+	t.Logf("実際: 32 日後に保管庫に残っていた=%v、誤り=%v、ぶつかり=%v、PC A に届くまで=%s（%v）", left, err, b.IsStopped("a"), took, ok)
+	if left || err != nil || b.IsStopped("a") || !ok {
+		t.Fatal("消した記録が消えた後に加え直した PC のファイルが、配られません")
+	}
+}
+
+// AC-0006-27-LEFT-DELETED-LOCALLY
+func TestAC_0006_27_LeftDeletedLocally(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(L1)
+	w.Settle()
+	err := b.Join()
+	w.Settle()
+	w.Step(time.Minute)
+	t.Logf("実際: 誤り=%v、B で止まった=%v、B に戻った=%v、A の a=%q", err, b.IsStopped("a"), !b.Missing(L1), mustRead(a, L1))
+	if err != nil || !b.IsStopped("a") || !b.Missing(L1) || !a.Has(L1, "v1") {
+		t.Fatal("自分でやめた後に手元で消したファイルが、加え直すと黙って戻るか伝わりました")
+	}
+}
+
+// AC-0006-28-REJOIN-BOTH-DELETED
+func TestAC_0006_28_RejoinBothDeleted(t *testing.T) {
+	w, a, b := twoPCs(t)
+	_ = a.Engine.RemoveOther("laptop")
+	w.Settle()
+	b.Remove(L1)
+	a.Remove(L1)
+	w.Settle()
+	err := b.Join()
+	w.Settle()
+	w.Step(time.Minute)
+	t.Logf("実際: 誤り=%v、ぶつかり=%v、A に作られた=%v、B に作られた=%v", err, b.IsStopped("a") || a.IsStopped("a"), !a.Missing(L1), !b.Missing(L1))
+	if err != nil || b.IsStopped("a") || a.IsStopped("a") || !a.Missing(L1) || !b.Missing(L1) {
+		t.Fatal("両方で消していたのに、ぶつかるか作られました")
+	}
+}
