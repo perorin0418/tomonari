@@ -1,14 +1,14 @@
 {
   "format": "sdh/attest@1",
   "commit": "6bb1dec224455381963e5e96a6d8d38d314421a4",
-  "dirty": true,
+  "dirty": false,
   "command": [
     "sh",
     "-c",
     "echo '# 先に GitHub Actions run 50774482711（windows-latest、commit 6bb1dec）の go test -json、続けてこの PC（Linux）の go test -json' \u003e\u00262; cat /tmp/claude-1000/-mnt-pool-workspace-git-perorin0418-tomonari/a8592bb6-f98e-4182-94c5-587e5c316ee4/scratchpad/ci/test-Windows.json; go vet -json ./... \u003e vet.json 2\u003e\u00261; go test -v -json -coverpkg=./... -coverprofile=cover.out ./..."
   ],
   "exit_code": 0,
-  "at": "2026-12-21T09:58:06Z",
+  "at": "2026-12-21T09:59:43Z",
   "tool_version": "0.6.2",
   "reader": "go-test-json",
   "results": {
