@@ -1,10 +1,10 @@
 format: sdh/field@1
-contexts: [syncset, replication, conflict, desktop]
+contexts: [syncset, replication, desktop]
 laws: [builtin/*, project/*]
 flows: [FLOW-*]
 code:
   include: ["internal/**/*.go"]
-  exclude: ["cmd/**"]
+  exclude: ["cmd/**", "internal/conflict/**"]
   readers:
     - { lang: go, by: telescope, encoding: utf-8 }
   contexts:
@@ -16,10 +16,6 @@ code:
     - { match: "internal/replication/application/**",    context: replication, layer: application }
     - { match: "internal/replication/infrastructure/**", context: replication, layer: infrastructure }
     - { match: "internal/replication/presentation/**",   context: replication, layer: presentation }
-    - { match: "internal/conflict/domain/**",            context: conflict,    layer: domain }
-    - { match: "internal/conflict/application/**",       context: conflict,    layer: application }
-    - { match: "internal/conflict/infrastructure/**",    context: conflict,    layer: infrastructure }
-    - { match: "internal/conflict/presentation/**",      context: conflict,    layer: presentation }
     - { match: "internal/desktop/domain/**",             context: desktop,     layer: domain }
     - { match: "internal/desktop/application/**",        context: desktop,     layer: application }
     - { match: "internal/desktop/infrastructure/**",     context: desktop,     layer: infrastructure }
@@ -29,8 +25,10 @@ out_of_field:
     reason: 外部のライブラリの内部で、sdh コマンドは暗号の強さを判定できない。代わりに、広く検証された部品だけを使い、合言葉を変えると復号できないことをテストで確かめる
   - item: AWS の S3・SNS・SQS の内部の振る舞い（条件付きの書き込み、読み書きの整合性、版の扱い、イベント通知の届き方・重複・順番）
     reason: 外部のサービスでソースが無く、観測できない。代わりに、置き場と知らせを差し替えられる作りにして手元のテストで確かめ、実際の AWS を相手にした結合テストで、使う操作の振る舞いを確かめる
-  - item: OS のファイル変更の知らせ（Linux の inotify、Windows の変更通知、WSL から Windows 側のドライブを見たときの知らせの欠け）
-    reason: OS の内部で、sdh コマンドは観測できない。代わりに、各 OS での手動の確かめで確認する
+  - item: OS のファイル変更の知らせ（Linux の inotify、Windows の変更通知）と、ファイルの更新時刻の記録
+    reason: OS の内部で、sdh コマンドは観測できない。代わりに、各 OS での手動の確かめで確認する。更新時刻は、ファイルを差し替えられる作りにして手元のテストで確かめる
+  - item: AWS（S3）が返す時刻の正しさ（PC の時計のずれを直すときの前提）
+    reason: 外部のサービスの時計で、観測できない。人から聞いた（STORY-0002）：OS の時計より信頼できる時計として、S3 の返事に添えられた時刻で PC の時計のずれを直す。ずれの計り方と差し引き方は、時計を差し替えられる作りにして手元のテストで確かめる
   - item: デスクトップ通知が実際に画面に出ること（Linux の通知デーモン、Windows のトースト）
     reason: OS とデスクトップ環境の振る舞いで、観測できない。代わりに、各 OS での手動の確かめで確認する
   - item: 利用者が書く同期の一覧の中身、AWS の接続先・認証情報、暗号化の合言葉
@@ -43,3 +41,5 @@ out_of_field:
     reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。振る舞いは、各コンテキストのテストと、入口から通す結合テストで確かめる
   - item: cmd/tomonari-tray（Windows のトレイの起動の入口。各コンテキストの部品を組み立てるだけ）
     reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。組み立てた後の操作は desktop の application 層のテストで確かめ、起動とログイン時に立ち上がることは Windows の PC での手動の確かめで確認する（画面を持つ Windows の実行ファイルなので、Linux の結合テストでは通せない）
+  - item: internal/conflict/（ぶつかりの解決の旧コード。移行中）
+    reason: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方を使うので、ぶつかりの解決の区切りをなくした。旧コードは実装の工程で消すか replication へ移すまで残り、cmd/tomonari から組み立てられて動き続ける。それまでは既存のテストで確かめ、実装の工程で視野から消す
