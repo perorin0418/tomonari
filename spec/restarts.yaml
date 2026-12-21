@@ -1,0 +1,8 @@
+format: sdh/restarts@1
+restarts:
+    - from: field
+      reason: |-
+          ぶつかりは更新時刻の新しい方を残す（古い方は30日戻せる）。WSL 
+          の判定と一時停止をやめる
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-21T13:13:31Z"
