@@ -1,0 +1,33 @@
+format: sdh/signoff@1
+kind: approval
+bundle: feature
+by: ai-panel
+at: "2026-12-21T06:10:53Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/features/FEAT-0001-ITEM-LIST.yaml
+      blob: 6868e97a79f9c332f76beb531340b1599cdb58e3
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 0a6b0b2a3527b07a14cf0cadb6f8c3526d6837f4
+    - path: spec/features/FEAT-0003-CONFLICT.yaml
+      blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101
+    - path: spec/features/FEAT-0005-VAULT-KEY.yaml
+      blob: b5890a056f6540106358ca92617df12475bec331
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: 560bc17e071182ac3d500e6d70c752e607b75bfc
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+round: 1
+epoch: 0
