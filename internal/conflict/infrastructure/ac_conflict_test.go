@@ -532,3 +532,36 @@ func TestAC_0003_20_DeletedNothingLocal(t *testing.T) {
 		t.Fatal("消した印だけのとき、消した状態でそろいません")
 	}
 }
+
+// AC-0003-05-NOTIFY（ほかの PC で選んだ結果に、この PC の版が入っておらず止め直したときは、もう一度通知する。人の答え）
+func TestAC_0003_05_RenotifyOnRestop(t *testing.T) {
+	// PC C が先に送り、ネットから切れていた PC A と PC B がそれぞれ違う中身に書き換えたので、両方で止まる。
+	w, a, b := world(t)
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Until(time.Minute, func() bool { return c.Has(La, "a1") })
+	a.Offline()
+	b.Offline()
+	c.Write(La, "from-c")
+	a.Write(La, "from-a")
+	b.Write(La, "from-b")
+	w.Settle()
+	a.Online()
+	b.Online()
+	w.Settle()
+	ca, errA := a.svc.Find("a")
+	if errA != nil || !b.IsStopped("a") {
+		t.Fatalf("前提：両方で止まっていません：%v", errA)
+	}
+	before := b.notes.Count()
+	// PC A で PC A の版を選ぶ。PC B の版（from-b）は、その選んだ結果に入っていない。
+	v, _ := rinfra.VersionAt(ca, La)
+	err := a.svc.Choose(ca, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(ca)})
+	w.Settle()
+	cb, _ := b.svc.Find("a")
+	t.Logf("実際: 誤り=%v、PC B はまだ止まっている=%v、止め直した識別=%s、PC B の通知 %d→%d、取り下げ=%d", err, b.IsStopped("a"), cb.ID, before, b.notes.Count(), len(b.Events.Withdrew))
+	if err != nil || !b.IsStopped("a") || b.notes.Count() != before+1 || len(b.Events.Withdrew) == 0 {
+		t.Fatal("止め直したときに、もう一度通知されません")
+	}
+}
