@@ -41,7 +41,7 @@ requirements:
     rationale: 人から聞いた：引数付きで自動アップデートを止めて起動すれば止まる。AI が決めた：止まるのは自動アップデートで、同期は続けると読んだ（INV-0506）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0506-DISABLED-DOES-NOTHING, INV-0510-HOLD-FOLLOWS-ROLLOUT], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-10-UNREADABLE
-    ears: 求める版の印が読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、印より古いことや入れ替えの失敗で止めていない、今の版が最後に読めた印以上の、資格のある PC だけが自分の版で置き直さなければならない
+    ears: 求める版の印が読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、印より古いことや入れ替えの失敗で止めていない、今の版が、覚えている読めた印以上の、資格のある PC だけが自分の版で置き直さなければならない
     rationale: AI が決めた：知らない形の印を上書きすると印を下げうる。壊れた印をだれも置き直さないと全 PC が止まり続ける（E2E-0022・INV-0509）
     touches: { context: update, elements: [Rollout, RequiredVersion, INV-0509-UNREADABLE-MARK], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-11-RECHECK
