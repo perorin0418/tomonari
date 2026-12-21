@@ -33,5 +33,5 @@ relations:
     upstream: replication
     downstream: desktop
     pattern: open-host-service
-    rationale: ストーリー STORY-0002-GUI-TRAY から：画面から join・PC の一覧・やめる・やめさせる・上書きされた版と消す前の版を戻す、状態の確認とログを開く、常駐の終了（答え「全部」。ぶつかりの解消と一時停止は、人から聞いた「常に新しいものを使う」「一時停止は作らない」で無くなった）。トレイのアイコンで同期の様子を示す（なぜなら「同期の様子もトレイですぐ分かる」）。AI が決めた：常駐・鍵・PC の参加・戻せる版は replication が持ち、公開の口（操作と、同期の様子の照会・変化のイベント SyncHealthChanged）を開く。desktop はそれを使う側にそろえ、合言葉は desktop に保たずにそのまま replication の口へ渡す。常駐を始める・止める口と、ログイン時のタスクの登録・書き換えも replication の口にする。replication は desktop と端末のコマンドの 2 つに同じ公開の口を開き、desktop は一番下流なので、open-host-service にした
+    rationale: ストーリー STORY-0002-GUI-TRAY から：画面から join・PC の一覧・やめる・やめさせる・上書きされた版と消す前の版を戻す、状態の確認とログを開く、常駐の終了（答え「全部」。ぶつかりの解消と一時停止は、人から聞いた「常に新しいものを使う」「一時停止は作らない」で無くなった）。トレイのアイコンで同期の様子を示す（なぜなら「同期の様子もトレイですぐ分かる」）。AI が決めた：常駐・鍵・PC の参加・戻せる版は replication が持ち、公開の口（操作と、同期の様子の照会・変化のイベント SyncHealthChanged）を開く。desktop はそれを使う側にそろえ、合言葉は desktop に保たずにそのまま replication の口へ渡す。常駐を始める・止める口と、ログイン時のタスクの登録・書き換えも replication の口にする。置き場所の選び待ちの状態と、手元のファイルと共有の中身のどちらにするかを選ぶ口も replication が持ち、desktop はその口を呼ぶ（人から聞いた「先に知らせて選ばせる」）。replication は desktop と端末のコマンドの 2 つに同じ公開の口を開き、desktop は一番下流なので、open-host-service にした
     carries: [SyncHealth, Passphrase, ItemName]
