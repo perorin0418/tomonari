@@ -1,73 +1,81 @@
 format: sdh/panel@1
 bundle: model
-story: STORY-0001-CONFIG-SYNC
-delegation: "2026-12-21T02:18:32Z"
+story: STORY-0003-AUTO-UPDATE
+delegation: "2026-12-21T14:05:45Z"
 round: 1
 result: approved
-at: "2026-12-21T09:10:54Z"
-tool_version: 0.6.2
+at: "2026-12-21T16:17:23Z"
+tool_version: 0.9.3
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+      blob: ce5472d486e190580eb246503b04c182951eee5f
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/contexts/update/model.yaml
+      blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a
     - path: spec/field.yaml
-      blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
+      blob: 7efcfcb3e14bb50f83cef0ae6b95006b1f13d6a3
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+    - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
+      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
     - path: spec/laws.yaml
-      blob: 6b6f817b94a3b81f6f7ac4db55ae09cc03278c8f
+      blob: bd0833ec1ce2561bc9a52162fa84d2a1f9506334
     - path: spec/strategic/context-map.yaml
-      blob: 85bb113047a48cb0f42bb58bd03e5161ea011009
+      blob: 46659ca840bdb20209c3042c91f024ceb45094ac
     - path: spec/strategic/glossary.yaml
-      blob: d6c4f81200ded1a7493bffcf5e0a2ee6e98bd344
+      blob: 26a85c8a08e1601d48be267948505e5ef197b8d8
     - path: spec/strategic/quality.yaml
-      blob: 36f1e68fc6ff486e1e995409ea278f0f188a6992
+      blob: 189e69e79d181383865d78ec4d955a074c3cfae1
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: verify で人から聞いた答え 3 件が model に食い違いなく入っている。新しい PC・加え直した PC に、ほかで消したファイルが残っていたら止める答えは INV-0101 の 5 つ目の条件になり、INV-0121 で加え直した PC にも当てはまる（AC-0006-24）。消した印が消えた後は全 PC に配る答えも、印があるときだけ止める形で守られ、QLT-0004 も変えていない。sdh check にエラーは無い。
+      reason: 今回は置き場所を変えただけで、ストーリーの答えへの応え方は変わっていません。答えは、入れ替えに失敗したら版に関わらず止める、確かめるまで止める、印を置けない間は PC の中も止める、取り下げられても止めたまま、GitHub の値（SHA-256）で確かめる、リポジトリは固定、の 6 つです。これらは今も INV-0502・0503・0508・0509、ReleaseDigest・Release と、replication の POL-0141〜0144 で守られています。sdh check のエラーも 0 件になり、E2E-0022 の止める約束が update と replication に分かれて書かれているので、機能仕様と実装は迷わず進められます。
       concerns:
-          - 用語集の「ぶつかり」と E2E-0003 の rationale が新しい条件に追いついていない。次に戦略設計を直すときに必ず合わせる
-          - 消してから 30〜32 日の消した印でも止めるのは AI が決めたこと
-          - AC-TEST の「仕様に無い」警告は sdh の側で直すべき
+          - 停止の状態が 2 か所にあります。決めるのは update の UpdateHold で、止めたり解いたりするのは replication です。しかも POL-0142 のとおり、replication は自分から停止に入ります。observe_self_hold でそろえる作りなのでずれは防げますが、実装では次の 2 つを AC（受け入れ条件）とテストで確かめてください。update が released のつもりでも replication が止まったまま、またはその逆、にならないこと。自動アップデートを止める引数を付けて起動した PC（disabled）が、started・reconnected・joined のたびに必ず停止を解く頼みを出すこと。
+          - UpdateHold のコマンドには、held から held へ、released から released へ移るものがありません。たとえば Rollout が held のまま RequiredVersionChanged を受けたとき、断る理由の文だけを更新できるかが読み取れません。機能仕様で、何もしない扱いにするのか、理由の文だけを差し替えるのかを決めてください。
+          - POL-0143 と POL-0144 は中身が不変条件です。「実装で replication に型を作るときに不変条件へ戻す」という持ち越しを、実装の工程の完了条件として必ず残してください。戻さないと、検査の対象から外れたままになります。
+          - 前回の concerns はそのままです。人の答えは「md5」で、SHA-256 への読み替えは AI の判断です。状態の表示や失敗の理由では「GitHub が出す値」という語にしてください。また、INV-0503・0508・0509 は 1 つの文に条件を多く詰めているので、機能仕様では場合ごとに AC を分けてください。
     - panelist: advocate-2
       stance: advocate
       vote: approve
-      reason: INV-0101 の 5 つ目の条件が答え 1 に応え、印が消えた後は送る側に流れて答え 3 と QLT-0004 に合う。加え直しは INV-0121・INV-0124 でそろった版を捨てるので止まる。strategy.md・FEAT-0003・FEAT-0006 も同じ向きにそろっている。
+      reason: ストーリーの so_that（古い版と新しい版を混ぜない、混在は 1 分以内まで）と、model 工程の人の答えに照らしました。答えの中身は変わっていません。失敗したら版に関わらず止める・取り下げられても止めたまま（INV-0508）、確かめられるまで止める（INV-0503）、印を置けない間は PC の中の写しも止める（INV-0503 と replication の POL-0141・0142）、GitHub の SHA-256 の digest で確かめる（ReleaseDigest・INV-0504）、取ってくるリポジトリを固定する（Release）。止めるかを決める持ち主を update の UpdateHold（INV-0510）1 つにまとめ、replication は印を中身を見ないバイト列として運ぶ形にしました。これで REL-0006 と LAW-0031 の向き（replication は update に依存しない）が前より素直になり、sdh check はエラー 0 件で、機能仕様は迷わず進められます。
       concerns:
-          - 30 日を過ぎて消えるまでの間も止めるのは人の答えの外で、AI が決めた
-          - 「保管庫に今の中身の版が無く」の言い回しは見直す余地がある
-          - feature の承認も取り直す必要がある
+          - UpdateHold の observe_self_hold は released から held への遷移しかありません。すでに held のとき（動き出した直後など）に同じイベントを受けたら何もしない、ということを機能仕様の例に書いてください。Rollout が running のまま一瞬 UpdateHold だけ held になる順番（observe_self_hold の後に reconfirm）も、同じ処理の中で行うと明記してほしいです。
+          - replication の POL-0143（印を条件付きで書く）と POL-0144（印の置き場所と暗号化）は、中身が不変条件なのに方針として書いています。実装で型を作るときに不変条件へ戻す、という持ち越しが spec/detail/model-update.md にしか無いので、実装の工程の作業一覧に必ず入れてください（入れ忘れると、印の条件付きの書き込みの確かめが弱くなります）。
+          - 用語集の「入れ替え待ちの停止」に「型は update の UpdateHold にある」と添える指摘と、視野の「暗号化の合言葉」の書き分けは、どちらも先送りです（spec/reviews/model.yaml）。重くはありませんが、次に戦略設計・視野を直すときに忘れずに合わせてください。
+          - 前回の懸念はそのまま残ります。INV-0503 と INV-0509 は 1 文に条件の分かれが多いので、機能仕様では分かれごとに受け入れの例へ割ってください。また、壊れた印の置き直しで印が下がっても、INV-0502 で held の PC は置き直す前の印の版以上へ入れ替えるまで止まったままです。これが意図どおりかを、機能仕様で 1 例として書き残してください。
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: 答え 1・3 は、INV-0101 の 5 つ目の条件と「消した印だけがあるときは両方で消した扱い」で食い違いなく表せている。足しすぎも無く、REQ-0003-02・AC-0003-19/20・AC-0006-24 も同じ内容で、次の工程が迷う所は無い。
+      reason: 置き場所を変えた後の戦術設計を、ストーリーと照らし合わせました。照らしたのは「なぜなら」の、版が混ざるのは 1 分以内まで（E2E-0022）と、model の工程で人に聞いた答えです（失敗したら版に関わらず止める・確かめられるまで止める・印を置けない間は PC の中の写しも止める・取り下げられても止めたまま・GitHub の digest で確かめる・取ってくるリポジトリは固定）。Rollout の不変条件と方針は前回と同じで、replication の停止の文も、言い換えただけで中身は変わっていません。update の UpdateHold（INV-0510）が「Rollout が confirming・held・restarting のあいだは止める」と書いたので、止める・解くを決めるのが update 1 つになり、次の工程はむしろ迷いにくくなったと判断しました。確かめたことは次のとおりです。RequiredVersion を update に移し、RequiredVersionChanged の項目を中身を見ないバイト列にしたことは、LAW-0031（replication は update に依存しない）と REL-0006 の向きに合っています。用語集の「求める版の印」「入れ替え待ちの停止」は replication と update の両方に意味があり、型の置き場所とも食い違いません。動き出したとき・つながり直したとき・加わったときに、replication が自分で入った停止は、observe_self_hold で held にそろえてから解く作りです。これで、自動アップデートを止めた PC も必ず解く頼みを出せます（INV-0506・POL-0142）。sdh check はエラー 0 件です。
       concerns:
-          - 30〜32 日の境目が仕様どおりに観測できているかを実装と検証で確かめる
-          - 用語集の「ぶつかり」と E2E-0003 は次に戦略設計を直すときに合わせる
-          - SPEC-BLUR（REQ-0004-04）は未対応のまま
+          - UpdateHold は held の中での自己遷移を持っていません。そのため、held のまま利用者のコマンドを断る理由の文だけが変わる場面で、新しい文をどう replication に伝えるかが、状態の遷移に書かれていません。場面はたとえば次のとおりです。confirming の「求める版の印を確かめている」から、held の「新しい版への入れ替えを待っている」へ。「求める版の印が壊れている」へ。機能仕様で、停止の頼みを理由の文を変えて出し直してよいのか、それともコマンドを足すのかを決めてください（次の工程で迷いうる点です）。
+          - replication の POL-0143・POL-0144 は、中身が不変条件です。「実装で型を作るときに不変条件へ戻す」という持ち越しは、spec/detail/model-update.md に書いてあるだけで、判断票にも検査にも載っていません。実装と検証の合議で、戻したかを確かめる必要があります。
+          - 「UpdateHold は Rollout の状態の写しで、同じ処理の中で変える」は、1 つの処理で 2 つの集約を変える形になっています。実装で片方だけ変わると、止めたつもりで止まっていない状態が起こりえます。機能仕様か実装で、両者がずれないことをテストで押さえてください。
+          - 前回の懸念も残っています（判断を左右しない改善の提案です）。長い不変条件（INV-0501・0503・0508・0509）の場合分けを、機能仕様の受け入れ条件に展開すること。「md5」を SHA-256 の digest と読み替えたことを、実際のリリースで確かめること。
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: 答え 1・3 に合い、ストーリーの「消したはずの設定が勝手に戻らない」と「写し漏れを無くす」の両方に応える。3 つの場面に受入基準がある（AC-0003-19・20・AC-0006-24）。止めるほどの抜けや食い違いは見つからない。
+      reason: ストーリーの「なぜなら」（版が混ざって同期が食い違うのを防ぐ。1 分以内の混在は許す）と、人の答えの「失敗したら版に関わらず止める・確かめられるまで止める・印を置けない間は PC の中も止める・取り下げられても止めたまま」に照らして見た。INV-0502・0503・0508・0509 と replication の POL-0140〜0142 の文は、置き場所を変えた後も中身が前と同じだった。停止を決めるのは update の UpdateHold（INV-0510）だけで、replication は頼まれたとおりに止める形になり、E2E-0022 と LAW-0031 に合っている。sdh check もエラー 0 件になった。
       concerns:
-          - features.md の「そろった版が消した状態で置き場所を足したら止める」は INV-0101 の文面からは直接読めない。REQ-0003-02 で決まっているので止めないが、根拠を詳細に書くとよい
-          - 30〜32 日の間を止めるのは AI が決めたこととして判断票に載せる
-          - 用語集と E2E-0003 は次に戦略設計を直すときに合わせる
+          - 今回の置き換えは、検査（MODEL-CODE-NAME）を通すための仮の形でもある。replication の POL-0143・0144 は中身が不変条件なのに、方針として書いてある。実装で replication に停止の型を作るときに不変条件へ戻すことが、spec/detail/model-update.md の持ち越しにしか書かれていない。機能仕様・実装の工程で、この持ち越しを落とさず片付けてほしい。
+          - 停止の状態を update（UpdateHold）と replication（常駐の中の 1 つの値）の両方が持っている。Rollout が held や confirming のまま、つながり直す・加わると、replication が自分で停止に入り、断る理由の文が既定の「求める版の印を確かめている」に戻りうる。INV-0510 では UpdateHold はもう held なので、update が理由の文を付けて頼み直すかが読み取れない。入れ替えに失敗して止めている PC で、利用者のコマンドを断るときの理由が「失敗」から「確かめている」にすり替わらないよう、機能仕様で、つながり直したとき・加わったときに理由の文を付けて頼み直すことを決めてほしい。
+          - 前回の concerns は今も残っている。1つ目は、INV-0509 で印が低い版に置き直されたときに、INV-0502 の held の PC は手で起動し直すしか抜けられないこと。2つ目は、人の答えの md5 を SHA-256 の digest に読み替えたことを人に伝えることと、GitHub が digest を出すことを実装の工程で確かめること。3つ目は、落ち続ける版を手で戻す案内を機能仕様に持ち越したこと。
+          - 用語集の「入れ替え待ちの停止」に、型が update にあることを添える指摘を見送っている（spec-reviewer）。今の形でも、型の名前 UpdateHold は update の型と合っているので、進めてよい。
     - panelist: skeptic-2
       stance: skeptic
       vote: approve
-      reason: INV-0101 の直しは答え 3 件と合う。答え 2（止め直したらもう一度通知）は restop と features.md に入っている。両方で消したときの決まりの補足も AC-0003-20 と合う。sdh check にエラーは無い。
+      reason: 置き場所の付け替え（RequiredVersion を update へ移す、UpdateHold を update の集約にして INV-0510 を足す、replication の INV-0140〜0143 を POL-0141〜0144 に置き換える）を、ストーリーの「古い版と新しい版の混在は 1 分以内しか許さない」と、人の答え「印を置けない間・確かめられない間は、PC の中も含めてすべて止める」「失敗したら版に関わらず止める」に照らしました。決まりの中身は前回賛成した版と変わっておらず（POL-0141 の止める範囲、POL-0142 の停止して動き出すこと、POL-0143 の条件付きの書き込み、POL-0144 の置き場所）、止めるかを決める持ち主を update にした分、LAW-0031 の向きも保たれています。sdh check のエラーも 0 件になったので、進めてよいと判断します。
       concerns:
-          - 「保管庫に今の中身の版が無く」は「保管庫のいちばん新しいものが消した印」と読む
-          - 30〜32 日の境目の両側をテストで確かめるとよい
-          - この条件で止めたときの選び方（消したまま・戻す）が FLOW-0002 に当てはまることを確かめる
-          - 用語集の「ぶつかり」は次に戦略設計を直すときに合わせる
+          - 停止の状態を、replication と update の UpdateHold の 2 か所が持っています。replication は、動き出したとき・つながり直したとき・加わったときに自分で停止し、update は observe_self_hold で後から自分の状態を合わせます。つながり直しで replication が停止した直後に、それより前に update が出した「解く」頼みが届くと、update が確かめ直す前に一瞬同期が動く余地があります。1 分以内の混在には収まる見込みですが、機能仕様で「自分で停止した後は、それより前の解く頼みを無視する（頼みに順番の番号を付けるなど）」と決めておくと、実装が迷いません。
+          - observe_self_hold は released から held へしか書かれていません。UpdateHold がすでに held のときに started・reconnected・joined を受けた場合の扱い（何もしない）を、機能仕様か実装で明示してください。
+          - POL-0143・POL-0144 は中身が不変条件なのに、方針として置いています。実装で型を作るときに不変条件へ戻すことが spec/detail/model-update.md に持ち越しとして書かれているので、実装と検証の合議で、戻したかを確かめる項目にしてください。
+          - 前回挙げたことは、今回の変更の範囲外なので残っています。(1) INV-0509 で前の印を読んだことが無い PC が置き直してよいか、(2) ダウンロードが一時的に切れただけで「取ってこられない」の失敗として止める・通知すること、(3) 起動し直した後に落ち続けるときの手での戻し方の案内。いずれも機能仕様で決めてください。
