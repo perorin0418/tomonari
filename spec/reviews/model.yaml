@@ -1,13 +1,13 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-21T04:57:39Z"
+at: "2026-12-21T05:02:12Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: 5966b21f34daf444e8202b42ee38de0d76384552
+      blob: 50829297ce72302d68fa18e4641aa8a28349961e
     - path: spec/contexts/syncset/model.yaml
       blob: 85d542d76ef17e40390b0b7bd6ae354813db6353
     - path: spec/field.yaml
@@ -39,6 +39,10 @@ reviews:
             at: spec/strategic/glossary.yaml
             resolution: declined
             reason: 戦略設計の側の文言で、モデルの ConflictId の convention と INV-0119 が正しい定義を持つ。次に戦略設計を直すときに合わせる
+          - summary: 用語集の「ぶつかり」が、INV-0101 の 4 つ目の条件と但し書き（項目の記載そのものには当てはめる）に追いついていない
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 戦略設計の側の文言で、意味はモデルの INV-0101・INV-0103 が決める。次に戦略設計を直すときに合わせる
     - reviewer: flow-reviewer
       findings:
           - summary: E2E-0011 の括弧の中の「同じぶつかり」の定義が、ConflictId（そろった版が無いとき）に合わせて直っていない
