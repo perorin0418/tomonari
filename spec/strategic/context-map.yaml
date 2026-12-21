@@ -15,6 +15,9 @@ contexts:
   - name: conflict
     title: ぶつかりの解決
     layers: [domain, application, infrastructure, presentation]
+  - name: desktop
+    title: デスクトップの操作
+    layers: [domain, application, infrastructure, presentation]
 relations:
   - id: REL-0001-SYNCSET-ITEMS
     upstream: syncset

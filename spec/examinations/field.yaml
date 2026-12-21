@@ -2,10 +2,10 @@ format: sdh/signoff@1
 kind: examination
 bundle: field
 by: ai-panel
-at: "2026-12-21T02:33:18Z"
-tool_version: 0.6.0
+at: "2026-12-21T11:31:55Z"
+tool_version: 0.9.1
 files:
     - path: spec/field.yaml
-      blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
+      blob: 2bf261c7a692250a5e23c7ee39ef77e0e62f0285
 round: 1
 epoch: 0

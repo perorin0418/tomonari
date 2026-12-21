@@ -1,5 +1,5 @@
 format: sdh/field@1
-contexts: [syncset, replication, conflict]
+contexts: [syncset, replication, conflict, desktop]
 laws: [builtin/*, project/*]
 flows: [FLOW-*]
 code:
@@ -20,6 +20,10 @@ code:
     - { match: "internal/conflict/application/**",       context: conflict,    layer: application }
     - { match: "internal/conflict/infrastructure/**",    context: conflict,    layer: infrastructure }
     - { match: "internal/conflict/presentation/**",      context: conflict,    layer: presentation }
+    - { match: "internal/desktop/domain/**",             context: desktop,     layer: domain }
+    - { match: "internal/desktop/application/**",        context: desktop,     layer: application }
+    - { match: "internal/desktop/infrastructure/**",     context: desktop,     layer: infrastructure }
+    - { match: "internal/desktop/presentation/**",       context: desktop,     layer: presentation }
 out_of_field:
   - item: 暗号の部品（Go の標準・準標準の暗号ライブラリ）の内部の正しさ
     reason: 外部のライブラリの内部で、sdh コマンドは暗号の強さを判定できない。代わりに、広く検証された部品だけを使い、合言葉を変えると復号できないことをテストで確かめる
@@ -31,5 +35,11 @@ out_of_field:
     reason: OS とデスクトップ環境の振る舞いで、観測できない。代わりに、各 OS での手動の確かめで確認する
   - item: 利用者が書く同期の一覧の中身、AWS の接続先・認証情報、暗号化の合言葉
     reason: 運用で利用者が登録するデータで、リポジトリに無い
-  - item: cmd/tomonari（起動の入口。各コンテキストの部品を組み立てるだけ）
+  - item: Windows のタスクトレイのアイコン・メニューと、画面の窓（WebView2）が実際に表示され、押せること。WebView2 の実行環境の内部の振る舞い
+    reason: OS と外部の部品（トレイの部品、WebView2 の実行環境）の振る舞いで、sdh コマンドは観測できない。代わりに、画面で行う操作の中身（何を表示し、押したら何をするか、入力の確かめ）は desktop の application 層に置いて手元のテストで確かめ、表示と押せることは Windows の PC での手動の確かめで確認する
+  - item: 画面の窓に埋め込む HTML・JS（internal/desktop/presentation の中。表示と、Go の口の呼び出しだけを置く）
+    reason: sdh コマンドの読み方（telescope の go）が読まない。入力の確かめや表示する中身の組み立ては Go の desktop の application 層に置いてテストで確かめ、HTML・JS には業務の規則を置かない。表示は Windows の PC での手動の確かめで確認する
+  - item: cmd/tomonari（端末のコマンドの起動の入口。各コンテキストの部品を組み立てるだけ）
     reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。振る舞いは、各コンテキストのテストと、入口から通す結合テストで確かめる
+  - item: cmd/tomonari-tray（Windows のトレイの起動の入口。各コンテキストの部品を組み立てるだけ）
+    reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。組み立てた後の操作は desktop の application 層のテストで確かめ、起動とログイン時に立ち上がることは Windows の PC での手動の確かめで確認する（画面を持つ Windows の実行ファイルなので、Linux の結合テストでは通せない）
