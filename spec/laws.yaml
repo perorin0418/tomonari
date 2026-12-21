@@ -114,3 +114,54 @@ laws:
       predicate: imports_external
       object: { target: "crypto/**" }
     rationale: 暗号と鍵は写しだけが持つ
+  - id: LAW-0015-SYNCSET-NO-DESKTOP
+    title: 同期の一覧はデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0003。spec/detail/strategy.md の「法則」）
+    question: 同期の一覧が画面の部品を使う理由は何ですか。application 層の口で足りない事情がありますか
+  - id: LAW-0016-REPLICATION-NO-DESKTOP
+    title: 写しはデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: replication }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0005）。写しは同期の様子をイベントで知らせ、desktop を呼ばない
+    question: 写しが画面の部品を呼ぶ理由は何ですか。SyncHealthChanged で足りない事情がありますか
+  - id: LAW-0017-CONFLICT-NO-DESKTOP
+    title: ぶつかりの解決はデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0004）
+    question: ぶつかりの解決が画面の部品を呼ぶ理由は何ですか
+  - id: LAW-0018-DESKTOP-NO-AWS
+    title: デスクトップの操作は AWS の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "github.com/aws/**" }
+    rationale: 保管庫とのやり取りは replication だけが持つ（REL-0005）
+  - id: LAW-0019-DESKTOP-NO-XCRYPTO
+    title: デスクトップの操作は暗号の部品を使わない（golang.org/x/crypto）
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "golang.org/x/crypto/**" }
+    rationale: 合言葉と鍵は replication だけが扱い、desktop はそのまま渡す（INV-0302）
+  - id: LAW-0020-DESKTOP-NO-STD-CRYPTO
+    title: デスクトップの操作は標準の暗号の部品も使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "crypto/**" }
+    rationale: LAW-0019 と同じ

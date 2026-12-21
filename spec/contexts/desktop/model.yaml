@@ -1,0 +1,49 @@
+format: sdh/model@1
+context: desktop
+value_objects:
+  - name: SyncHealth
+    convention: { flags: "running|conflicts|paused|offline|not-joined|removed|leave-pending|bad-entry", combine: set, conflicts: count, source: replication-application-port }
+  - name: TrayIcon
+    convention: { marks: "conflicts|paused|removed|offline|leave-pending|bad-entry|not-joined|ok", combine: "conflicts+paused", decided_by: POL-0301-ICON-PRIORITY }
+aggregates:
+  - name: Tray
+    root: Tray
+    states: [starting, running, exited]
+    terminal: [exited]
+    invariants:
+      - id: INV-0301-NO-BUSINESS-RULES
+        statement: トレイと画面は、業務の規則を持たない。操作ごとに上流の application 層の口（同期の一覧の編集は syncset、ぶつかりは conflict、join・PC・戻す・一時停止・様子・ログ・常駐は replication）を呼び、受け付けなかったときは、上流が返した理由をそのまま見せる
+        rationale: ストーリー STORY-0002-GUI-TRAY から：コマンドを覚えずに、画面から同じことができるようにする。AI が決めた：規則を画面の側で持ち直すと、端末と画面で受け付けるものがずれるため（E2E-0017）
+      - id: INV-0302-PASSPHRASE-PASS-THROUGH
+        statement: 画面で入れた合言葉は、replication の口へそのまま渡し、渡し終えたら捨てる。トレイの中に保たず、ログに出さず、画面の入力欄は伏せ字にし、自動入力と入力の記憶を切る。画面を閉じたら、入力欄の中身も捨てる
+        rationale: 人から聞いた：合言葉は保管庫に置かない（STORY-0001）。AI が決めた：画面から入れても、合言葉が tomonari のどこにも残らないようにする（E2E-0018）
+      - id: INV-0303-START-ORDER
+        statement: トレイを始めるときは、(1) replication に WSL 側での参加の印があるかを問い、あれば WSL 側のコマンドで操作するよう知らせ、「WSL 側ではもう使っていない」を選べるようにして、選ばなければ exited に移る。(2) 加わっていれば、ログイン時のタスクの起動先をトレイにするよう replication に頼む。(3) replication に常駐を始めるよう頼み、ほかの常駐が動いていて始められなければ、次にログインしたときからトレイで動くと知らせて exited に移る。(4) 始められたら running に移る。加わっていなければ、常駐を始めずに running に移り、join の画面を開けるようにする
+        rationale: 人から聞いた（STORY-0002）：トレイに置き換える。WSL 側で加わっている PC ではトレイを起動せず、その旨を知らせる。印だけが残ったときはトレイから取り消せる（E2E-0014）。AI が決めた：起動の順番は spec/detail/strategy.md の「常駐を 1 つにする」のとおり
+      - id: INV-0304-ICON-FOLLOWS-HEALTH
+        statement: running の間、replication から SyncHealthChanged を受けたら、5 秒以内に POL-0301 でアイコンを決め直す
+        rationale: 人から聞いた（STORY-0002）：様子に気づいてから 5 秒以内にトレイに出す（E2E-0013・QLT-0005）
+      - id: INV-0305-QUIT-STOPS-SYNC
+        statement: トレイを終了すると、replication に常駐を止めるよう頼んでから exited に移る（その PC の同期も止まる）。一時停止とは別で、一時停止の状態は変えない
+        rationale: 人から聞いた（STORY-0002）：トレイを終了するとその PC の同期も止まる。一時停止は再起動をまたいで続く（E2E-0015）
+      - id: INV-0306-NO-WEBVIEW-FALLBACK
+        statement: WebView2 の実行環境が無いときは、画面の窓を開く代わりに、入れ方の案内と、端末のコマンドで操作できることを知らせる。アイコンと同期は動かし続ける
+        rationale: AI が決めた：Windows 10 では WebView2 の実行環境が入っていない PC があるため（spec/detail/field.md）
+    commands:
+      - name: start
+        from: [starting]
+        to: running
+      - name: exit_for_wsl
+        from: [starting]
+        to: exited
+      - name: exit_for_other_daemon
+        from: [starting]
+        to: exited
+      - name: quit
+        from: [running]
+        to: exited
+policies:
+  - id: POL-0301-ICON-PRIORITY
+    name: IconPriority
+    statement: アイコンは、同期の様子の印から次の順で決める。ぶつかりがあれば必ずぶつかりを示し、一時停止中なら一時停止も重ねて示す。ぶつかりも一時停止も無ければ、外された・つながっていない・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す。示さなかった印は、メニューの状態の文にすべて出す
+    rationale: 人から聞いた（STORY-0002）：ぶつかりは必ず示し、一時停止中もアイコンで分かる（E2E-0013・E2E-0015）。AI が決めた：残りは、利用者が動かないと直らないもの（外された）から、待てば直るもの（つながっていない）、気づけば直せるもの（書けていない・形の誤り）の順にした

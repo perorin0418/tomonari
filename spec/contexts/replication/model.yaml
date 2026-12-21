@@ -17,6 +17,12 @@ value_objects:
     convention: { choice: "version|merged-content|delete", based_on: shown-versions }
   - name: VaultObjectName
     convention: { form: keyed-hash, plaintext: none }
+  - name: SyncHealth
+    convention: { flags: "running|conflicts|paused|offline|not-joined|removed|leave-pending|bad-entry", combine: set, conflicts: count, scope: device }
+  - name: Passphrase
+    convention: { kept: none, vault: never, log: never, state-file: never, use: derive-key-then-discard }
+  - name: WslMembershipMark
+    convention: { place: windows-side-tomonari-folder, holds: wsl-distribution-name, means: joined-on-wsl-not-running }
 aggregates:
   - name: ReplicaFile
     root: ReplicaFile
@@ -181,6 +187,18 @@ aggregates:
       - id: INV-0113-JOIN-AFTER-VERIFIED
         statement: 鍵が verified になるまで、PC は加われない（加え直すときも同じ）
         rationale: AI が決めた：合言葉を確かめる前に知らせを受け始めると、読めない中身を取り込もうとするため
+      - id: INV-0128-ONE-DAEMON-LOCK
+        statement: 同じ OS の側（Windows 側、または WSL のディストリビューション 1 つ）で常駐が動けるのは 1 つだけ。常駐は始める前に PC の中のロックを取り、取れなければ（ほかの常駐が動いていれば）同期を始めずに知らせて終わる。トレイから始めても、tomonari daemon から始めても同じ
+        rationale: 人から聞いた（STORY-0002）：1 台で常駐は 1 つにする（E2E-0014）。AI が決めた：同じ側の二重起動はロックで防ぎ、WSL 側と Windows 側の間は INV-0129 の印で防ぐ
+      - id: INV-0129-WSL-MARK
+        statement: WSL 側で join するときは、参加を確定する前に Windows 側の tomonari のフォルダーへ WSL 側での参加の印（ディストリビューションの名前を持つ）を置き、置けたら確定する。WSL 側の常駐が加わった状態で始まるときも、印が無ければ置く。印を消すのは、同じディストリビューションでやめたとき（leave）と、ほかの PC から外されたと知ったとき（removed_by_other）だけ。WSL 側で join する前に、Windows 側の tomonari のフォルダーに Windows 側の参加の記録か、ほかのディストリビューションの印があれば、join を受け付けずに知らせる。Windows 側では、join の前・常駐が始まる前・常駐の見回りのたびに印を探し、あれば join を受け付けず、常駐を始めず（動いていれば止め）、同期の様子を WSL 側で加わっているものとして返す。WSL から Windows 側の場所を求められないとき（Windows とのつながりを切った WSL）は、印を置かず、Windows 側でも tomonari を使うと同期が二重に動くと知らせたうえで、WSL 側だけで加える
+        rationale: 人から聞いた（STORY-0002）：WSL 側で常駐を動かしている PC ではトレイを使わず、その旨を知らせる。Windows 側が見えない WSL では、注意を出して加える。AI が決めた：WSL 側と Windows 側では tomonari のフォルダーが別で、ロック（INV-0128）が効かないため、Windows 側から見える場所に印を置く。印は加わっていることを表し、WSL が止まっていても 2 つ目の参加をさせない（spec/detail/strategy.md の「WSL 側での参加の印」）
+      - id: INV-0130-CLEAR-STALE-MARK
+        statement: Windows 側で印だけが残っている（WSL 側ではもう使っていない）ときは、利用者が確かめたうえで頼んだときだけ印を消す。消した後は、Windows 側で join できる。ほかの理由で印を消さない
+        rationale: 人から聞いた（STORY-0002）：印だけが残ったときは、トレイの知らせで「WSL 側ではもう使っていない」を選べ、確かめたうえで印を消して join の画面を開く（E2E-0014）
+      - id: INV-0131-AUTOSTART-TARGET
+        statement: Windows で join したとき、ログイン時のタスク（名前 tomonari の 1 つ）には、tomonari と同じフォルダーにトレイの実行ファイルがあればトレイを、無ければ tomonari daemon を登録する。トレイが加わった PC で起動したとき、タスクの起動先がトレイでなければトレイに書き換える。やめたときはタスクを消す。WSL 側・Linux では、これまでどおり systemd のユーザーサービスで tomonari daemon を登録する
+        rationale: 人から聞いた（STORY-0002）：Windows ではログイン時に見えない常駐の代わりにトレイを起動する。AI が決めた：配り方を作らないので、トレイの実行ファイルが無い PC では今までどおりの常駐を登録する。タスクの名前を 1 つにして上書きするので、2 つにはならない
     commands:
       - name: join
         from: [joining]
@@ -195,6 +213,28 @@ aggregates:
       - name: rejoin
         from: [left]
         to: joining
+  - name: DevicePause
+    root: DevicePause
+    states: [running, paused]
+    invariants:
+      - id: INV-0125-PAUSE-PERSISTS
+        statement: 一時停止の状態は、PC の中の状態のファイルに書き、トレイの終了・tomonari daemon の終了・PC の再起動をまたいで、利用者が再開するまで続く。端末の状態を見るコマンドも、このファイルを読んで一時停止中と示す。参加をやめたとき（leave・removed_by_other）は running に戻す
+        rationale: 人から聞いた（STORY-0002）：一時停止したままトレイを終了したり PC を再起動したりしたら、自分で再開するまで止めておく。トレイのアイコンと tomonari status で一時停止中と分かる（E2E-0015）。AI が決めた：やめた PC には止める同期が無いので、加わり直したときに覚えのない一時停止で始まらないよう戻す
+      - id: INV-0126-PAUSE-STOPS-PATROL
+        statement: paused の間、常駐は、置き場所の見回り・同じ PC の中への写し・保管庫への送りと取り込み・SQS の知らせの受け取り・24 時間ごとの突き合わせ・つながりと外されたことの判定をしない。利用者が頼んだ操作は受け付ける：項目と置き場所の編集は PC の中のファイルに書く。ぶつかりで選んだ結果と、消したファイルを戻す頼みは保っておく。参加をやめることは、送り待ちを送ってから行う（INV-0122）。PC の一覧・同期の様子・ぶつかりの差分は見られる（保管庫を読むものは、利用者が頼んだときだけ読み、その失敗は頼んだ操作の誤りとして返し、同期の様子には入れない）
+        rationale: 人から聞いた（STORY-0002）：一時停止の間は、同じ PC の中にも別の PC にも届けない（E2E-0007）。AI が決めた：一時停止は写しを止める頼みなので、見回りのためのやり取りもしない（E2E-0016）。利用者が頼んだ操作まで止めると、止めている間に設定を直せなくなるため、受け付けて再開まで保つ
+      - id: INV-0127-UNPAUSE-RECONCILE
+        statement: unpause したら、常駐が動き出したときと同じく、項目の記載を先に取り込み（POL-0101）、置き場所と保管庫の全体を突き合わせる。保っておいた選んだ結果は INV-0106 で、戻す頼みは INV-0108 で、今の版と比べてから届けるか見せ直す。同じ PC の中へは再開から 5 秒以内、別の PC へ・別の PC からは 1 分以内に届ける
+        rationale: 人から聞いた（STORY-0002）：再開したら、止まっていた間の変更をまとめて届け、ぶつかっていれば止めて選ばせる（E2E-0005・E2E-0007）
+    commands:
+      - name: pause
+        emits: [SyncHealthChanged]
+        from: [running]
+        to: paused
+      - name: unpause
+        emits: [SyncHealthChanged]
+        from: [paused]
+        to: running
 events:
   - name: ConflictDetected
     version: 1
@@ -226,6 +266,11 @@ events:
   - name: RestoreRequested
     version: 1
     published: false
+  - name: SyncHealthChanged
+    version: 1
+    published: false
+    fields:
+      - { name: health, type: SyncHealth }
 policies:
   - id: POL-0101-ENTRIES-FIRST
     name: EntriesFirst
@@ -249,3 +294,7 @@ policies:
     name: PurgeOnRemove
     statement: 項目に外した印が付いたら、その項目の写すファイルを untracked にし、保管庫からその項目の設定ファイルの版・消した印・消す前の版を消し（消す前の版は purged にする）、待っていたぶつかりを取り下げる。項目の記載は保管庫に残す
     rationale: 人から聞いた：一覧から外したら、各場所のファイルを残して同期だけやめ、S3 の中身は消す（E2E-0002）
+  - id: POL-0106-HEALTH-NOTICE
+    name: HealthNotice
+    statement: 常駐は、同期の様子（SyncHealth）のどれかの印が変わったと気づいたら、すぐに SyncHealthChanged を出す。つながっていないことは、保管庫か SQS とのやり取りが失敗したときに気づく。AWS とのやり取り 1 回の待ち時間の上限は 30 秒、つながらない間のやり直しの間隔は 10 秒（延ばさない）にする。paused の間はつながりと外されたことを判定しない（INV-0126）
+    rationale: 人から聞いた（STORY-0002）：ネットが切れてから気づくまでは 1 分以内（E2E-0016）。気づいてから 5 秒以内にトレイに出す（E2E-0013）。AI が決めた：SQS の待ち受け 20 秒より長い 30 秒を上限にし、やり直しの間隔を延ばさなければ、切れてから・つながり直してから 1 分以内に収まる（spec/detail/strategy.md）

@@ -1,11 +1,14 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: ReplicaFile, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: DeletedBackup, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: POL-0102-LOCAL-FIRST, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: POL-0103-RECONCILE, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: VaultKey, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: ReplicaFile, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: DeletedBackup, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: POL-0103-RECONCILE, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: DevicePause, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: DeviceMembership, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 31b46d5d88be133ebc6b6664ec59347dd87a5e90 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -29,3 +32,14 @@ derives_from:
 - 加え直すときの順（INV-0124）：(1) PC の中に残したやめたことの書き込みを捨てる。(2) 古いキューと購読を消す。消せなければ、新しい PC の識別とは別の片付け用のやめた記録（古いキューの識別入り）を書く。(3) PC の中に覚えた古い PC の識別で、保管庫の自分の古い一覧の中身・古いやめた記録・古い外された記録を取り下げる（(2) の片付け用の記録は取り下げの対象にしない）。(4) 「無いときだけ置く」で名前を取り直す（自分の古い中身は (3) で取り下げ済みなので、同じ名前で加え直せる）。(5) 新しいキューと購読を作る。
 - 別の PC から外すとき（INV-0123）：一覧の中身の取り下げも、名前ではなく PC の識別で見分ける（外している途中に相手が加え直しても、新しい中身を消さない）。
 
+
+## AI が決めたこと（STORY-0002-GUI-TRAY：タスクトレイと GUI での操作）
+
+- 一時停止（DevicePause・INV-0125〜0127）：PC の参加（DeviceMembership）とは別の集約にした。参加は保管庫と全 PC にかかわる状態で、一時停止はこの PC の中だけの状態で、変わる理由と書く場所が違うため。一時停止の状態は、tomonari のフォルダーの中の小さなファイル（pause.json）に書く。常駐は見回りのたびにこのファイルを読むので、端末から一時停止・再開を頼んでも、トレイの中の常駐に効く（プロセスの間の口を開かずに済む）。
+- 一時停止の操作は pause・unpause にした。形の誤りで 1 項目を止める既存の ReplicaFile の suspend・resume と取り違えないため（spec/detail/strategy.md の「型の名前の決め方」）。
+- 同期の様子（SyncHealth・POL-0106）：印の組（いくつかが同時に成り立つ）にした。ぶつかりの数・一時停止・つながり・参加の状態・やめたことの書き残し・項目の記載の形の誤り を、それぞれ持ち主（ReplicaFile・DevicePause・常駐の通信・DeviceMembership・syncset から受け取る SyncItem の invalid）から集める。application 層に、今の様子を返す口と、変わったときに知らせる口（購読）を置く。desktop はこの口を呼び、自分の domain の SyncHealth に写す（REL-0005。desktop が replication の domain の型を直接使わないため）。
+- つながっていないことの判定（POL-0106）：AWS の部品の設定で、やり取り 1 回の待ち時間の上限を 30 秒にする。今の常駐は、つながらないとき 10 秒待ってやり直す作りで、間隔を延ばさない。この 2 つで E2E-0016 の 1 分に収まる。
+- 常駐のロック（INV-0128）：今の作りは、見回りのたびに PC の中のロック（state.lock）を取っている。常駐そのものが 1 つだけであることは、別のロックのファイル（daemon.lock）を常駐が動いている間ずっと持つことで守る。端末のコマンドが見回りと同時に状態を書き換えないためのロック（state.lock）は、今のまま使う。
+- WSL 側での参加の印（WslMembershipMark・INV-0129・INV-0130）：Windows 側の tomonari のフォルダー（%APPDATA%\tomonari。今の Windows 側の設定の置き場所）に wsl-membership.json として置く。中身はディストリビューションの名前と、置いた時刻。WSL 側からは、Windows の環境変数 APPDATA を cmd.exe で読み、wslpath で WSL のパスに直して場所を求める。求められないときは、Windows とのつながりを切った WSL とみなす（INV-0129 の最後の場合）。Windows 側の参加の記録は、Windows 側の tomonari のフォルダーにある設定（config.json）と状態（state.json）のうち、加わっていることを示すものを使う。場所を求める部分は差し替えられる形にし、手元のテストでは一時フォルダーを Windows 側のフォルダーとして使う。
+- ログイン時のタスク（INV-0131）：今の TaskAutostart（schtasks でタスク名 tomonari を上書きで登録する）の起動先を、トレイの実行ファイル（tomonari-tray.exe）があればそれに替える。トレイが起動したときの書き換えも同じ登録の口を使う。
+- 合言葉（Passphrase）：鍵を作るためだけに受け取り、鍵を作ったら捨てる（今の作りどおり）。画面から入れたときも、同じ口に渡す（desktop の INV-0302）。
