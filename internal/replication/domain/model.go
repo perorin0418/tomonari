@@ -185,6 +185,8 @@ type ReplicaFile struct {
 	// Confirmed は、そろった版を書いたか、そろった版と同じと確かめた置き場所です。
 	// ここに無い置き場所（後から足した置き場所）は、そろった版が無いときと同じ判定にかけます（REQ-0003-02）。
 	Confirmed []string
+	// Rewrite は、そろった版を書こうとして書けなかった置き場所です（次の見回りで書き直す。変わったとは数えない）。
+	Rewrite []string
 }
 
 // IsConfirmed は、置き場所がそろった版と結び付いているかを返します。
@@ -205,6 +207,7 @@ func (r *ReplicaFile) DropBase() {
 	r.State = Untracked
 	r.Base = nil
 	r.Confirmed = nil
+	r.Rewrite = nil
 	r.LocalChanged = false
 	r.LocalDeleted = time.Time{}
 	r.Conflict = nil

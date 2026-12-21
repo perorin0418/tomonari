@@ -315,6 +315,18 @@ func TestAC_0001_20_RelativeOnPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatal("Linux で大文字と小文字だけが違うファイルを同じとみなしました")
 	}
+	// 同じ項目に大文字と小文字だけが違う置き場所を 2 つ持ち、片方だけを外す。
+	s2, _, _ := newService()
+	s2.Platform = domain.Linux
+	_, _ = s2.Add("a")
+	_, _ = s2.SetLocation("a", "/mnt/c/Data/x")
+	_, _ = s2.SetLocation("a", "/mnt/c/data/x")
+	_, uerr := s2.UnsetLocation("a", "/mnt/c/data/x")
+	items, _, _ := s2.List()
+	t.Logf("実際: Linux で片方を外す→誤り=%v、残った置き場所=%v", uerr, items[0].Locations)
+	if uerr != nil || len(items[0].Locations) != 1 || items[0].Locations[0] != "/mnt/c/Data/x" {
+		t.Fatal("Linux で置き場所を外すと、大文字と小文字だけが違う置き場所まで外れました")
+	}
 }
 
 // AC-0001-15-BAD-ENTRY-UNREADABLE（読めない記載が 1 つあっても、ほかの項目は使い続ける）

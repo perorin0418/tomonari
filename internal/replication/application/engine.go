@@ -752,6 +752,14 @@ func (e *Engine) reconcileOnce(t target, needVault bool) error {
 		}
 		return e.reconcileRejoinDeleted(t, rf, locals)
 	}
+	if len(rf.Rewrite) > 0 {
+		if err := e.rewritePending(rf, locals); err != nil {
+			return nil // まだ書けない：書き直し待ちのまま、変わったとは数えない
+		}
+		if locals, _, err = e.observe(t.locs, false); err != nil {
+			return err
+		}
+	}
 	base := rf.Base
 	// 後から足した置き場所（そろった版と結び付いていない置き場所）は、そろった版が無いときと同じに判定する（REQ-0003-02）。
 	// 無ければそろった版で埋め、同じなら結び付け、違えばぶつかりとして止める。
@@ -940,32 +948,59 @@ func (e *Engine) markQueued(t target) {
 
 // writeLocals は、そろった版を先に覚えてから、置き場所に書きます（自分で書いた中身を変わったと数えない）。
 func (e *Engine) writeLocals(rf *domain.ReplicaFile, locals []localState, exists bool, content []byte) error {
-	defer func() {
-		rf.Confirmed = nil
-		for _, ls := range locals {
-			rf.Confirmed = append(rf.Confirmed, ls.loc)
-		}
-	}()
+	// 書けた（または既に同じ）置き場所だけをそろった版に結び付ける。書けなかった置き場所は書き直し待ちとして覚え、
+	// 次の見回りで書き直す（古い中身を「この PC で変わった」と数えて、選んだ結果を上書きしないため）。
+	var confirmed, failed []string
+	var firstErr error
 	h := hashOf(content)
 	for _, ls := range locals {
+		var err error
 		if exists {
-			if ls.exists && ls.hash == h {
-				continue
+			if !(ls.exists && ls.hash == h) {
+				if err = e.FS.Write(ls.loc, content); err == nil {
+					// 書いた直後の様子は覚えない。同じ時刻・同じ大きさで利用者が書き直しても見逃さないよう、
+					// 更新から 1 秒たって落ち着いた様子だけを覚える（observe）。
+					delete(e.st.Observed, ls.loc)
+				}
 			}
-			if err := e.FS.Write(ls.loc, content); err != nil {
-				return err
-			}
-			// 書いた直後の様子は覚えない。同じ時刻・同じ大きさで利用者が書き直しても見逃さないよう、
-			// 更新から 1 秒たって落ち着いた様子だけを覚える（observe）。
-			delete(e.st.Observed, ls.loc)
 		} else if ls.exists {
-			if err := e.FS.Remove(ls.loc); err != nil {
-				return err
+			if err = e.FS.Remove(ls.loc); err == nil {
+				e.st.Observed[ls.loc] = Observation{}
 			}
-			e.st.Observed[ls.loc] = Observation{}
+		}
+		if err != nil {
+			failed = append(failed, ls.loc)
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		confirmed = append(confirmed, ls.loc)
+	}
+	rf.Confirmed = confirmed
+	rf.Rewrite = failed
+	return firstErr
+}
+
+// rewritePending は、前に書けなかった置き場所に、そろった版を書き直します。
+func (e *Engine) rewritePending(rf *domain.ReplicaFile, locals []localState) error {
+	if len(rf.Rewrite) == 0 || rf.Base == nil {
+		return nil
+	}
+	pending := map[string]bool{}
+	for _, l := range rf.Rewrite {
+		pending[l] = true
+	}
+	var targets []localState
+	for _, ls := range locals {
+		if pending[ls.loc] {
+			targets = append(targets, ls)
 		}
 	}
-	return nil
+	keep := append([]string(nil), rf.Confirmed...)
+	err := e.writeLocals(rf, targets, !rf.Base.Deleted, rf.Base.Content)
+	rf.Confirmed = append(keep, rf.Confirmed...)
+	return err
 }
 
 func (e *Engine) setBase(rf *domain.ReplicaFile, vaultVersion string, exists bool, content []byte) {

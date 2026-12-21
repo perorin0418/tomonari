@@ -316,6 +316,8 @@ type MemoryFS struct {
 	mu    sync.Mutex
 	Clock domain.Clock
 	files map[string]memFile
+	// FailWrite は、書けない置き場所です（試験で、書き込みの失敗を表す）。
+	FailWrite map[string]bool
 }
 
 type memFile struct {
@@ -354,6 +356,9 @@ func (f *MemoryFS) Read(p string) ([]byte, error) {
 func (f *MemoryFS) Write(p string, b []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.FailWrite[p] {
+		return fmt.Errorf("%s に書けません（権限がありません）", p)
+	}
 	f.files[p] = memFile{data: append([]byte(nil), b...), mod: f.Clock.Now()}
 	return nil
 }

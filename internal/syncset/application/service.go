@@ -171,7 +171,7 @@ func (s *Service) UnsetLocation(rawName, rawPath string) (domain.SyncItemChanged
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	if _, found := locs.UnsetLocation(name, domain.Location(rawPath)); !found {
+	if _, found := locs.UnsetLocationOn(name, domain.Location(rawPath), s.platform()); !found {
 		return domain.SyncItemChanged{}, fmt.Errorf("項目 %s に置き場所 %s は指定されていません", name, rawPath)
 	}
 	if err := s.Locations.Save(locs); err != nil {

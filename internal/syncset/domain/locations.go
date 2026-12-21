@@ -129,11 +129,16 @@ func (d *DeviceLocations) Restore(name ItemName, loc Location) {
 
 // UnsetLocation は、項目から置き場所を外します。外した後に置き場所が残っているかを返します。
 func (d *DeviceLocations) UnsetLocation(name ItemName, loc Location) (remaining int, found bool) {
-	c := loc.Canonical()
+	return d.UnsetLocationOn(name, loc, WSL)
+}
+
+// UnsetLocationOn は、その PC の OS の決まりで比べて、項目から置き場所を外します。
+func (d *DeviceLocations) UnsetLocationOn(name ItemName, loc Location, on Platform) (remaining int, found bool) {
+	c := loc.CanonicalOn(on)
 	locs := d.byItem[name]
 	out := locs[:0]
 	for _, l := range locs {
-		if l.Canonical() == c {
+		if l.CanonicalOn(on) == c {
 			found = true
 			continue
 		}

@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"bytes"
+	"errors"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -563,5 +564,24 @@ func TestAC_0003_05_RenotifyOnRestop(t *testing.T) {
 	t.Logf("実際: 誤り=%v、PC B はまだ止まっている=%v、止め直した識別=%s、PC B の通知 %d→%d、取り下げ=%d", err, b.IsStopped("a"), cb.ID, before, b.notes.Count(), len(b.Events.Withdrew))
 	if err != nil || !b.IsStopped("a") || b.notes.Count() != before+1 || len(b.Events.Withdrew) == 0 {
 		t.Fatal("止め直したときに、もう一度通知されません")
+	}
+}
+
+// AC-0003-07-CHOOSE（選んだ結果をこの PC の置き場所に書けなかったときも、選んだ結果は古い版で上書きされず、書けるようになったら届く）
+func TestAC_0003_07_ChooseWhenLocalWriteFails(t *testing.T) {
+	w, a, b, c := stopped(t)
+	v, _ := rinfra.VersionAt(c, La) // PC B の版
+	b.FS.FailWrite = map[string]bool{La: true}
+	// PC B で、保管庫の版（PC A の版）を選ぶが、PC B の置き場所には書けない。
+	vv, _ := rinfra.VersionAt(c, "vault")
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: vv.ID, Seen: ids(c)})
+	w.Settle()
+	w.Settle()
+	stillChosen := a.Has(La, "a2\nshared\n")
+	b.FS.FailWrite = nil
+	_, ok := w.Until(time.Minute, func() bool { return b.Has(La, "a2\nshared\n") })
+	t.Logf("実際: 誤り=%v、書けない間も A は選んだ版のまま=%v、書けるようになって B に届いた=%v、B の古い版=%q", err, stillChosen, ok, v.Content)
+	if !errors.Is(err, domain.ErrResolvedLocalWrite) || !stillChosen || !ok {
+		t.Fatal("書けなかった置き場所の古い版で、選んだ結果が上書きされました")
 	}
 }
