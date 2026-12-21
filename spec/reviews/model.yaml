@@ -1,47 +1,51 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-21T09:08:12Z"
-tool_version: 0.6.2
+at: "2026-12-21T16:09:08Z"
+tool_version: 0.9.3
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+      blob: d07f47014cf2bf508328b22a4049e1ad90ce335b
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/contexts/update/model.yaml
+      blob: dbdabf84d4db33ff44f874715067f5753d133e5a
     - path: spec/field.yaml
-      blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
+      blob: 7efcfcb3e14bb50f83cef0ae6b95006b1f13d6a3
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+    - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
+      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
     - path: spec/laws.yaml
-      blob: 6b6f817b94a3b81f6f7ac4db55ae09cc03278c8f
+      blob: bd0833ec1ce2561bc9a52162fa84d2a1f9506334
     - path: spec/strategic/context-map.yaml
-      blob: 85bb113047a48cb0f42bb58bd03e5161ea011009
+      blob: 46659ca840bdb20209c3042c91f024ceb45094ac
     - path: spec/strategic/glossary.yaml
-      blob: d6c4f81200ded1a7493bffcf5e0a2ee6e98bd344
+      blob: 26a85c8a08e1601d48be267948505e5ef197b8d8
     - path: spec/strategic/quality.yaml
-      blob: 36f1e68fc6ff486e1e995409ea278f0f188a6992
+      blob: 189e69e79d181383865d78ec4d955a074c3cfae1
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: 用語集の「ぶつかり」の定義に、INV-0101 の新しい止め方が入っていない
-            at: spec/strategic/glossary.yaml
-            resolution: declined
-            reason: 戦略設計の側の文言で、ぶつかりの条件は INV-0101 が決める（spec/detail/features.md に明記した）。用語集を直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる
+          - summary: INV-0509（壊れた印は資格のある PC が置き直す）が、E2E-0022 の「読めない印は上書きしない」と食い違う
+            at: spec/contexts/update/model.yaml
+            resolution: false_positive
+            reason: E2E-0022 には、戦略設計の合議を通した版（コミット 1ddbd56 以降）で、すでに「知らない新しい形なら上書きしない／形を知っていて壊れていれば資格のある PC が置き直す」の分け方が入っている。レビュアーも 4 回目で、分け方が入る前の版を読んでいた誤りだったと認めた
     - reviewer: domain-reviewer
       findings:
-          - summary: 用語集の「ぶつかり」の定義が、INV-0101 の条件（30 日を過ぎて送っていない消した印・新しい PC に残っていたほかで消したファイル）に追いついていない
-            at: spec/strategic/glossary.yaml
+          - summary: spec/field.yaml の「暗号化の合言葉」を「同期の暗号化の合言葉」と書き分ける
+            at: spec/field.yaml
             resolution: declined
-            reason: 上と同じ。ぶつかりの条件は INV-0101 を正とすることを spec/detail/features.md に書いた
+            reason: リリースの合言葉をやめたので、読み違える余地が無い。視野を書き換えると視野の確かめがやり直しになるので、次に視野を直すときに合わせる
     - reviewer: flow-reviewer
       findings:
-          - summary: E2E-0003 の rationale の、人から聞いた止める場面の一覧に、verify で聞いた新しい場面が無い
-            at: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+          - summary: リリースの合言葉と取ってくるリポジトリを共有する流れを別に立てる
+            at: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
             resolution: declined
-            reason: statement はそのまま成り立ち、根拠は INV-0101・REQ-0003-02 の rationale に人から聞いたとして書いた。流れを直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる
+            reason: その後の人の答えで、リリースの合言葉をやめ、取ってくるリポジトリを固定したので、運ぶ値が無くなった。流れを立てる理由が無い
