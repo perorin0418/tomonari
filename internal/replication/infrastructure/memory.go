@@ -1,0 +1,399 @@
+package infrastructure
+
+import (
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+)
+
+// この中の部品は、手元の試験のための差し替えです（spec/detail/features.md の「受入基準の検査のしかた」）。
+// 2 台の PC を、1 つの試験の場で同じ時計を使う 2 つの常駐で表します。
+
+// FakeClock は進められる時計です。
+type FakeClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+// NewFakeClock は時計を作ります。
+func NewFakeClock(t time.Time) *FakeClock { return &FakeClock{t: t} }
+
+// Now は今の時刻です。
+func (c *FakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+
+// Advance は時計を進めます。
+func (c *FakeClock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
+
+// NetGate は、PC ごとのネットのつながりです。
+type NetGate struct{ Offline bool }
+
+// MemoryCloud は、試験の場の S3・SNS・SQS です（全 PC で共有）。
+type MemoryCloud struct {
+	mu            sync.Mutex
+	objects       map[string]domain.VaultObject
+	seq           int
+	Rules         map[string]int
+	TopicCount    int
+	Notifications []string // バケットの知らせの設定（名前）
+	queues        map[string][]string
+	subs          map[string]string // 購読 → キュー
+	Writes        int               // 書き込みの回数（中身が増えた・変わったかを見る）
+}
+
+// NewMemoryCloud は空のバケットを作ります。
+func NewMemoryCloud() *MemoryCloud {
+	return &MemoryCloud{objects: map[string]domain.VaultObject{}, queues: map[string][]string{}, subs: map[string]string{}, Rules: map[string]int{}}
+}
+
+// NotificationName は、tomonari のバケットの知らせの設定の名前です。
+const NotificationName = "tomonari-changes"
+
+func (c *MemoryCloud) publish(key string) {
+	if c.TopicCount == 0 || !contains(c.Notifications, NotificationName) {
+		return
+	}
+	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/")) {
+		return
+	}
+	for _, q := range c.subs {
+		if _, ok := c.queues[q]; ok {
+			c.queues[q] = append(c.queues[q], key)
+		}
+	}
+}
+
+func contains(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Objects は、保管庫のすべての中身を返します（試験で平文を探すため）。
+func (c *MemoryCloud) Objects() map[string]domain.VaultObject {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]domain.VaultObject{}
+	for k, v := range c.objects {
+		out[k] = v
+	}
+	return out
+}
+
+// QueueNames は、今あるキューの名前を返します。
+func (c *MemoryCloud) QueueNames() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for q := range c.queues {
+		out = append(out, q)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SubscriptionCount は、購読の数を返します。
+func (c *MemoryCloud) SubscriptionCount() int { c.mu.Lock(); defer c.mu.Unlock(); return len(c.subs) }
+
+// DeleteQueueOutside は、AWS の側でキューを消したことを表します（AC-0006-17）。
+func (c *MemoryCloud) DeleteQueueOutside(q string) { c.mu.Lock(); delete(c.queues, q); c.mu.Unlock() }
+
+// MemoryVault は、PC ごとのネットのつながりを通して MemoryCloud の S3 を使います。
+type MemoryVault struct {
+	Cloud *MemoryCloud
+	Gate  *NetGate
+}
+
+func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
+
+// Get は中身を読みます。
+func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
+	if v.off() {
+		return domain.VaultObject{}, domain.ErrOffline
+	}
+	c := v.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	o, ok := c.objects[key]
+	if !ok {
+		return domain.VaultObject{}, domain.ErrNotFound
+	}
+	o.Data = append([]byte(nil), o.Data...)
+	return o, nil
+}
+
+// Put は、条件付きで中身を書きます。
+func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string, error) {
+	if v.off() {
+		return "", domain.ErrOffline
+	}
+	c := v.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cur, ok := c.objects[key]
+	if opt.IfNoneMatch && ok {
+		return "", domain.ErrPrecondition
+	}
+	if opt.IfMatch != "" && (!ok || cur.Version != opt.IfMatch) {
+		return "", domain.ErrPrecondition
+	}
+	c.seq++
+	ver := fmt.Sprintf("v%d", c.seq)
+	tags := map[string]string{}
+	for k, t := range opt.Tags {
+		tags[k] = t
+	}
+	c.objects[key] = domain.VaultObject{Key: key, Version: ver, Data: append([]byte(nil), data...), Tags: tags}
+	c.Writes++
+	c.publish(key)
+	return ver, nil
+}
+
+// Delete は中身を消します。
+func (v MemoryVault) Delete(key string) error {
+	if v.off() {
+		return domain.ErrOffline
+	}
+	c := v.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.objects[key]; ok {
+		delete(c.objects, key)
+		c.Writes++
+		c.publish(key)
+	}
+	return nil
+}
+
+// List は、接頭辞で中身の名前を並べます。
+func (v MemoryVault) List(prefix string) ([]string, error) {
+	if v.off() {
+		return nil, domain.ErrOffline
+	}
+	c := v.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []string
+	for k := range c.objects {
+		if strings.HasPrefix(k, prefix) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// EnsureExpiryRules は、期限切れの設定を足します。
+func (v MemoryVault) EnsureExpiryRules(rules map[string]int) error {
+	if v.off() {
+		return domain.ErrOffline
+	}
+	c := v.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k, n := range rules {
+		c.Rules[k] = n
+	}
+	return nil
+}
+
+// MemoryNotices は、PC ごとのネットのつながりを通して MemoryCloud の SNS・SQS を使います。
+type MemoryNotices struct {
+	Cloud *MemoryCloud
+	Gate  *NetGate
+}
+
+func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
+
+// EnsureTopicAndBucketNotification は、トピックとバケットの知らせの設定を、無ければ作ります。
+func (n MemoryNotices) EnsureTopicAndBucketNotification() error {
+	if n.off() {
+		return domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.TopicCount == 0 {
+		c.TopicCount = 1
+	}
+	if !contains(c.Notifications, NotificationName) {
+		c.Notifications = append(c.Notifications, NotificationName) // ほかの設定は残す
+	}
+	return nil
+}
+
+// CreateQueue はキューを作ります。
+func (n MemoryNotices) CreateQueue(name string) (string, error) {
+	if n.off() {
+		return "", domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.queues[name]; !ok {
+		c.queues[name] = nil
+	}
+	return name, nil
+}
+
+// DeleteQueue はキューを消します。
+func (n MemoryNotices) DeleteQueue(q string) error {
+	if n.off() {
+		return domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.queues, q)
+	return nil
+}
+
+// Subscribe は、キューをトピックに購読させます。
+func (n MemoryNotices) Subscribe(q string) (string, error) {
+	if n.off() {
+		return "", domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	sub := "sub-" + q
+	c.subs[sub] = q
+	return sub, nil
+}
+
+// Unsubscribe は購読をやめます。
+func (n MemoryNotices) Unsubscribe(sub string) error {
+	if n.off() {
+		return domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.subs, sub)
+	return nil
+}
+
+// Receive は、キューに届いた知らせを読みます（待たない）。
+func (n MemoryNotices) Receive(q string, _ time.Duration) ([]string, error) {
+	if n.off() {
+		return nil, domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	msgs, ok := c.queues[q]
+	if !ok {
+		return nil, domain.ErrQueueMissing
+	}
+	c.queues[q] = nil
+	return msgs, nil
+}
+
+// QueueExists は、キューがあるかを返します。
+func (n MemoryNotices) QueueExists(q string) (bool, error) {
+	if n.off() {
+		return false, domain.ErrOffline
+	}
+	c := n.Cloud
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.queues[q]
+	return ok, nil
+}
+
+// MemoryFS は、試験の場の 1 台の PC のファイルです（更新時刻は時計から取る）。
+type MemoryFS struct {
+	mu    sync.Mutex
+	Clock domain.Clock
+	files map[string]memFile
+}
+
+type memFile struct {
+	data []byte
+	mod  time.Time
+}
+
+// NewMemoryFS はファイルの場を作ります。
+func NewMemoryFS(clock domain.Clock) *MemoryFS { return &MemoryFS{Clock: clock, files: map[string]memFile{}} }
+
+// Stat はファイルの様子を返します。
+func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.files[p]
+	if !ok {
+		return domain.LocalFile{}, nil
+	}
+	return domain.LocalFile{Exists: true, Size: int64(len(m.data)), ModTime: m.mod}, nil
+}
+
+// Read は中身を読みます。
+func (f *MemoryFS) Read(p string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m, ok := f.files[p]
+	if !ok {
+		return nil, fmt.Errorf("%s がありません", p)
+	}
+	return append([]byte(nil), m.data...), nil
+}
+
+// Write は中身を書きます。
+func (f *MemoryFS) Write(p string, b []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.files[p] = memFile{data: append([]byte(nil), b...), mod: f.Clock.Now()}
+	return nil
+}
+
+// Remove はファイルを消します。
+func (f *MemoryFS) Remove(p string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.files, p)
+	return nil
+}
+
+// List は、フォルダーの直下のファイル名を返します。
+func (f *MemoryFS) List(dir string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for p := range f.files {
+		if path.Dir(p) == path.Clean(dir) {
+			out = append(out, path.Base(p))
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// MemoryKeyStore は、試験の鍵の置き場所です。
+type MemoryKeyStore struct{ Key []byte }
+
+// Load は鍵を返します。
+func (m *MemoryKeyStore) Load() ([]byte, error) {
+	if m.Key == nil {
+		return nil, domain.ErrNotFound
+	}
+	return m.Key, nil
+}
+
+// Save は鍵を覚えます。
+func (m *MemoryKeyStore) Save(k []byte) error { m.Key = append([]byte(nil), k...); return nil }
+
+// FakeAutostart は、自動起動の登録の差し替えです。
+type FakeAutostart struct{ Registered bool }
+
+// Register は登録します。
+func (a *FakeAutostart) Register() error { a.Registered = true; return nil }
+
+// Unregister は登録を消します。
+func (a *FakeAutostart) Unregister() error { a.Registered = false; return nil }

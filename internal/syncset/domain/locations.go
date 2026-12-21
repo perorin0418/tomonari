@@ -1,0 +1,149 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+)
+
+// Location は、ある PC の中での設定ファイルの絶対パスです（INV-0005-LOCATION-ABSOLUTE）。
+type Location string
+
+// ErrRelativeLocation は、置き場所が絶対パスでないことを表します。
+var ErrRelativeLocation = errors.New("置き場所は絶対パスで指定してください（例：/home/u/.claude/CLAUDE.md、C:\\Users\\u\\.claude\\CLAUDE.md）")
+
+// NewLocation は、置き場所が絶対パスかを確かめます。
+func NewLocation(p string) (Location, error) {
+	if !IsAbsolute(p) {
+		return "", fmt.Errorf("%w：%q", ErrRelativeLocation, p)
+	}
+	return Location(p), nil
+}
+
+// IsAbsolute は、WSL・Linux の絶対パスか、Windows のドライブ付きの絶対パスかを返します。
+func IsAbsolute(p string) bool {
+	if strings.HasPrefix(p, "/") {
+		return true
+	}
+	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+		return true
+	}
+	return false
+}
+
+func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+
+// Canonical は、同じ実ファイルかを比べるための正規の形にそろえます（INV-0006）。
+// Windows のパスは WSL の形（/mnt/<小文字のドライブ>/…）に直し、
+// Windows 側のドライブの中（/mnt/<x>/…）は大文字と小文字を区別しないので小文字にします。
+func (l Location) Canonical() string {
+	p := string(l)
+	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' {
+		drive := strings.ToLower(p[:1])
+		rest := strings.ReplaceAll(p[2:], "\\", "/")
+		p = "/mnt/" + drive + rest
+	}
+	p = path.Clean(p)
+	if strings.HasPrefix(p, "/mnt/") && len(p) >= 6 && isLetter(p[5]) && (len(p) == 6 || p[6] == '/') {
+		p = strings.ToLower(p)
+	}
+	return p
+}
+
+// ErrSameFile は、同じ実ファイルがすでに指定されていることを表します。
+var ErrSameFile = errors.New("同じファイルがすでに置き場所として指定されています")
+
+// DeviceLocations は、この PC で、どの項目をどの置き場所に置くかの組です。ほかの PC へは写しません。
+type DeviceLocations struct {
+	byItem map[ItemName][]Location
+}
+
+// NewDeviceLocations は空の組を作ります。
+func NewDeviceLocations() *DeviceLocations {
+	return &DeviceLocations{byItem: map[ItemName][]Location{}}
+}
+
+// SetLocation は、項目に置き場所を足します。同じ実ファイルが、どこかの項目（同じ項目を含む）に
+// すでにあれば受け付けません（INV-0006-LOCATION-ONE-ITEM）。
+func (d *DeviceLocations) SetLocation(name ItemName, loc Location) error {
+	c := loc.Canonical()
+	for other, locs := range d.byItem {
+		for _, l := range locs {
+			if l.Canonical() == c {
+				if other == name {
+					return fmt.Errorf("%w：項目 %s にすでに指定してあります（%s）", ErrSameFile, name, l)
+				}
+				return fmt.Errorf("%w：項目 %s と同じファイルです（%s）", ErrSameFile, other, l)
+			}
+		}
+	}
+	d.byItem[name] = append(d.byItem[name], loc)
+	return nil
+}
+
+// UnsetLocation は、項目から置き場所を外します。外した後に置き場所が残っているかを返します。
+func (d *DeviceLocations) UnsetLocation(name ItemName, loc Location) (remaining int, found bool) {
+	c := loc.Canonical()
+	locs := d.byItem[name]
+	out := locs[:0]
+	for _, l := range locs {
+		if l.Canonical() == c {
+			found = true
+			continue
+		}
+		out = append(out, l)
+	}
+	if len(out) == 0 {
+		delete(d.byItem, name)
+	} else {
+		d.byItem[name] = out
+	}
+	return len(out), found
+}
+
+// Of は、項目のこの PC での置き場所を返します。
+func (d *DeviceLocations) Of(name ItemName) []Location {
+	return append([]Location(nil), d.byItem[name]...)
+}
+
+// All は、すべての組を名前の順に返します。
+func (d *DeviceLocations) All() map[ItemName][]Location {
+	out := map[ItemName][]Location{}
+	for k, v := range d.byItem {
+		out[k] = append([]Location(nil), v...)
+	}
+	return out
+}
+
+// Names は、置き場所のある項目の名前を並べて返します。
+func (d *DeviceLocations) Names() []ItemName {
+	var names []ItemName
+	for n := range d.byItem {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool { return names[i] < names[j] })
+	return names
+}
+
+// SyncItem は、項目の記載（状態）と、この PC の置き場所を合わせた読み取り用の値です（POL-0001）。
+// 写しへ渡します。写しは記載の中身を読みません。
+type SyncItem struct {
+	Name      ItemName
+	State     EntryState
+	Locations []Location
+}
+
+// SyncItemChanged は、項目の状態か置き場所が変わったことを表す公開のイベントです（版 1）。
+type SyncItemChanged struct {
+	ItemName  ItemName
+	State     EntryState
+	Locations []Location
+}
+
+// BadEntryNotificationRequested は、記載の形の誤りを知らせる通知を頼むイベントです（INV-0007）。
+type BadEntryNotificationRequested struct {
+	FileName string
+	Reason   string
+}

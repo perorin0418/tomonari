@@ -1,0 +1,234 @@
+package application_test
+
+import (
+	"path"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/perorin0418/tomonari/internal/syncset/application"
+	"github.com/perorin0418/tomonari/internal/syncset/domain"
+	"github.com/perorin0418/tomonari/internal/syncset/infrastructure"
+)
+
+type memFS struct{ files map[string][]byte }
+
+func (m *memFS) List(dir string) ([]string, error) {
+	var out []string
+	for p := range m.files {
+		if path.Dir(p) == dir {
+			out = append(out, path.Base(p))
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+func (m *memFS) Read(p string) ([]byte, error) { return m.files[p], nil }
+func (m *memFS) Write(p string, b []byte) error {
+	m.files[p] = append([]byte(nil), b...)
+	return nil
+}
+
+type notes struct{ n []string }
+
+func (n *notes) Notify(title, body string) error { n.n = append(n.n, body); return nil }
+
+const dir = "/entries"
+
+func newService() (*application.Service, *memFS, *notes) {
+	fs := &memFS{files: map[string][]byte{}}
+	nt := &notes{}
+	return &application.Service{
+		Entries:   infrastructure.DirStore{FS: fs, Dir: dir},
+		Locations: &infrastructure.MemoryLocations{},
+		Notifier:  nt,
+		Memory:    &infrastructure.MemoryNotified{},
+	}, fs, nt
+}
+
+func names(t *testing.T, s *application.Service) []string {
+	t.Helper()
+	items, _, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, it := range items {
+		out = append(out, string(it.Name))
+	}
+	return out
+}
+
+// AC-0001-02-NAME-OK
+func TestNameOK(t *testing.T) {
+	s, _, _ := newService()
+	_, err := s.Add("Claude_settings.v2-json")
+	got := names(t, s)
+	t.Logf("実際: 誤り=%v、一覧=%v", err, got)
+	if err != nil || len(got) != 1 || got[0] != "Claude_settings.v2-json" {
+		t.Fatal("足されません")
+	}
+}
+
+// AC-0001-29-NAME-CASE
+func TestNameCase(t *testing.T) {
+	s, fs, _ := newService()
+	if _, err := s.Add("claude-md"); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a", 100)
+	_, e1 := s.Add("Claude-md")
+	_, e2 := s.Add(long)
+	got := names(t, s)
+	// Windows の大文字と小文字を区別しないファイルシステムで、記載のファイル名がぶつからないか。
+	folded := map[string]int{}
+	for p := range fs.files {
+		folded[strings.ToLower(path.Base(p))]++
+	}
+	collide := false
+	for _, n := range folded {
+		if n > 1 {
+			collide = true
+		}
+	}
+	t.Logf("実際: 誤り=%v/%v、一覧=%d 件（claude-md と Claude-md を含む）、記載のファイル名=%v、大文字小文字を区別しないときのぶつかり=%v", e1, e2, len(got), keys(fs.files), collide)
+	if e1 != nil || e2 != nil || len(got) != 3 || collide {
+		t.Fatal("別の項目として並ばないか、ファイル名がぶつかります")
+	}
+}
+
+func keys(m map[string][]byte) []string {
+	var out []string
+	for k := range m {
+		out = append(out, path.Base(k))
+	}
+	sort.Strings(out)
+	return out
+}
+
+// AC-0001-03-NAME-NG
+func TestNameNG(t *testing.T) {
+	s, _, _ := newService()
+	for _, n := range []string{"設定", "a b", "a/b", "", strings.Repeat("x", 101)} {
+		_, err := s.Add(n)
+		t.Logf("実際: 名前=%q の誤り=%v", n, err)
+		if err == nil {
+			t.Fatalf("%q が足されました", n)
+		}
+	}
+	got := names(t, s)
+	t.Logf("実際: 一覧=%v", got)
+	if len(got) != 0 {
+		t.Fatal("一覧が空ではありません")
+	}
+}
+
+// AC-0001-06-SAME-FILE
+func TestSameFile(t *testing.T) {
+	s, _, _ := newService()
+	_, _ = s.Add("a")
+	_, _ = s.Add("b")
+	if _, err := s.SetLocation("a", "/mnt/c/Users/u/.claude/CLAUDE.md"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.SetLocation("b", `C:\Users\U\.claude\claude.md`)
+	t.Logf("実際: 誤り=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "項目 a と同じファイル") {
+		t.Fatal("同じファイルとして拒まれません")
+	}
+}
+
+// AC-0001-22-SAME-FILE-IN-ITEM
+func TestSameFileInItem(t *testing.T) {
+	s, _, _ := newService()
+	_, _ = s.Add("a")
+	_, _ = s.SetLocation("a", "/home/u/.claude/CLAUDE.md")
+	_, err := s.SetLocation("a", "/home/u/.claude/CLAUDE.md")
+	t.Logf("実際: 誤り=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "すでに指定してあります") {
+		t.Fatal("すでに指定してあることが示されません")
+	}
+}
+
+// AC-0001-20-RELATIVE
+func TestRelative(t *testing.T) {
+	s, _, _ := newService()
+	_, _ = s.Add("a")
+	_, err := s.SetLocation("a", ".claude/CLAUDE.md")
+	t.Logf("実際: 誤り=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "絶対パスで指定") {
+		t.Fatal("絶対パスで指定するよう示されません")
+	}
+}
+
+// AC-0001-24-RELIST
+func TestRelist(t *testing.T) {
+	s, fs, _ := newService()
+	_, _ = s.Add("a")
+	_, _ = s.Remove("a")
+	ev, err := s.Add("a")
+	first := string(fs.files[path.Join(dir, "a")])
+	_, err2 := s.Add("a")
+	second := string(fs.files[path.Join(dir, "a")])
+	t.Logf("実際: 1 回目の状態=%s（誤り=%v）、2 回目の誤り=%v、記載が変わらない=%v", ev.State, err, err2, first == second)
+	if err != nil || err2 != nil || ev.State != domain.Listed || first != second {
+		t.Fatal("外した項目が戻らないか、2 回目で記載が変わります")
+	}
+}
+
+// AC-0001-17-BAD-ENTRY-ONCE（この PC の通知の回数）
+func TestBadEntryOnce(t *testing.T) {
+	s, fs, nt := newService()
+	_, _ = s.Add("a")
+	fs.files[path.Join(dir, "a")] = []byte("tomonari-entry 1\nname b\nremoved false\n")
+	_, _, _ = s.Reload()
+	first := len(nt.n)
+	for i := 0; i < 3; i++ {
+		_, _, _ = s.Reload()
+	}
+	afterThree := len(nt.n)
+	_, _ = s.Add("a") // 直す
+	_, _, _ = s.Reload()
+	fs.files[path.Join(dir, "a")] = []byte("壊れた")
+	_, _, _ = s.Reload()
+	t.Logf("実際: 誤った直後の通知=%d、突き合わせ 3 回後=%d、直して再び誤った後=%d", first, afterThree, len(nt.n))
+	if first != 1 || afterThree != 1 || len(nt.n) != 2 {
+		t.Fatal("通知の回数が違います")
+	}
+}
+
+// AC-0001-15-BAD-ENTRY-UNREADABLE（この PC の通知と状態の表示）
+func TestBadEntryUnreadable(t *testing.T) {
+	s, fs, nt := newService()
+	_, _ = s.Add("a")
+	fs.files[path.Join(dir, "a")] = []byte{0xff, 0xfe, 0x00}
+	_, problems, _ := s.List()
+	t.Logf("実際: 通知=%d、状態の表示=%+v", len(nt.n), problems)
+	if len(nt.n) != 1 || len(problems) != 1 || problems[0].Item != "a" || !strings.Contains(problems[0].Reason, "記載が読めない") {
+		t.Fatal("記載が読めないことが示されません")
+	}
+}
+
+// AC-0001-16-BAD-ENTRY-NAME（この PC の通知と状態の表示）
+func TestBadEntryName(t *testing.T) {
+	s, fs, nt := newService()
+	fs.files[path.Join(dir, "a b")] = domain.ItemEntry{Name: "a"}.Encode()
+	items, problems, _ := s.List()
+	t.Logf("実際: 項目=%v、通知=%d、状態の表示=%+v", items, len(nt.n), problems)
+	if len(items) != 0 || len(nt.n) != 1 || len(problems) != 1 || problems[0].FileName != "a b" || !strings.Contains(problems[0].Reason, "名前の決まりに合わない") {
+		t.Fatal("名前の決まりに合わないことが示されません")
+	}
+}
+
+// AC-0001-19-REMOVE-INVALID（この PC での書き直し）
+func TestRemoveInvalid(t *testing.T) {
+	s, fs, _ := newService()
+	_, _ = s.Add("a")
+	fs.files[path.Join(dir, "a")] = []byte("壊れた")
+	ev, err := s.Remove("a")
+	got := string(fs.files[path.Join(dir, "a")])
+	t.Logf("実際: 状態=%s、誤り=%v、記載=%q", ev.State, err, got)
+	if err != nil || ev.State != domain.Removed || got != string(domain.ItemEntry{Name: "a", Removed: true}.Encode()) {
+		t.Fatal("外した印を付けた正しい中身に書き直されません")
+	}
+}

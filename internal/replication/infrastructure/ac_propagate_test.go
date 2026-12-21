@@ -1,0 +1,255 @@
+package infrastructure_test
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+	"time"
+
+	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+)
+
+const (
+	L1 = "/home/u/.claude/CLAUDE.md"
+	L2 = "/home/u/work/CLAUDE.md"
+)
+
+// twoPCs は、PC A と PC B が項目 a を同期している試験の場を作ります。
+func twoPCs(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
+	t.Helper()
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Write(L1, "v1")
+	a.AddItem("a", L1)
+	w.Settle()
+	if err := b.SetLocation("a", L1); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "v1") }); !ok {
+		t.Fatalf("前提：PC B に a が届きません")
+	}
+	return w, a, b
+}
+
+// AC-0002-01-LOCAL
+func TestLocal(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	a.Write(L1, "old")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	a.Write(L1, "new")
+	took, ok := w.Until(5*time.Second, func() bool { return a.Has(L2, "new") })
+	got, _ := a.Read(L2)
+	t.Logf("実際: L2 の中身=%q、かかった時間=%s", got, took)
+	if !ok {
+		t.Fatalf("5 秒以内に L2 が L1 と同じになりません")
+	}
+}
+
+// AC-0002-12-LOCAL-WSL
+func TestLocalWSL(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	wsl, win := "/home/u/.claude/CLAUDE.md", "/mnt/c/Users/u/.claude/CLAUDE.md"
+	a.Write(wsl, "x")
+	a.AddItem("a", wsl, win)
+	w.Settle()
+	a.Write(wsl, "from-wsl")
+	took1, ok1 := w.Until(5*time.Second, func() bool { return a.Has(win, "from-wsl") })
+	a.Write(win, "from-win")
+	took2, ok2 := w.Until(5*time.Second, func() bool { return a.Has(wsl, "from-win") })
+	t.Logf("実際: WSL→Windows=%s（%v）、Windows→WSL=%s（%v）", took1, ok1, took2, ok2)
+	if !ok1 || !ok2 {
+		t.Fatalf("5 秒以内に写りません")
+	}
+}
+
+// AC-0002-02-LOCAL-OFFLINE
+func TestLocalOffline(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	a.Write(L1, "old")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	a.Offline()
+	a.Write(L1, "new")
+	took, ok := w.Until(5*time.Second, func() bool { return a.Has(L2, "new") })
+	t.Logf("実際: ネットが切れた状態で L2 が同じになるまで=%s（%v）、送り待ち=%d 件", took, ok, a.Engine.QueueLength())
+	if !ok {
+		t.Fatalf("ネットが切れていると同じ PC の中へ写りません")
+	}
+}
+
+// AC-0002-03-REMOTE
+func TestRemote(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Write(L1, "v2")
+	took, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "v2") })
+	t.Logf("実際: PC B に届くまで=%s（%v）", took, ok)
+	if !ok {
+		t.Fatalf("1 分以内に届きません")
+	}
+}
+
+// AC-0002-04-EXACT
+func TestExact(t *testing.T) {
+	w, a, b := twoPCs(t)
+	big := bytes.Repeat([]byte("0123456789abcdef"), 65536)
+	cases := map[string][]byte{
+		"CRLF":      []byte("line1\r\nline2\r\n"),
+		"BOM":       append([]byte{0xEF, 0xBB, 0xBF}, []byte("設定")...),
+		"Shift_JIS": {0x90, 0xdd, 0x92, 0xe8},
+		"空":         {},
+		"1MB":       big,
+	}
+	for _, name := range []string{"CRLF", "BOM", "Shift_JIS", "空", "1MB"} {
+		want := cases[name]
+		a.WriteBytes(L1, want)
+		_, ok := w.Until(time.Minute, func() bool { return b.HasBytes(L1, want) })
+		t.Logf("実際: %s を書いたとき PC B とバイト単位で同じ=%v（%d バイト）", name, ok, len(want))
+		if !ok {
+			t.Fatalf("%s がバイト単位で同じになりません", name)
+		}
+	}
+}
+
+// AC-0002-05-PARTIAL
+func TestPartial(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	a.Write(L1, "base")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	content := "base"
+	var seen []string
+	for i := 1; i <= 4; i++ {
+		content += "+" + string(rune('0'+i))
+		a.Write(L1, content)
+		w.Step(500 * time.Millisecond)
+		got, _ := a.Read(L2)
+		seen = append(seen, got)
+	}
+	took, ok := w.Until(5*time.Second, func() bool { return a.Has(L2, content) })
+	partial := false
+	for _, s := range seen {
+		if s != "base" && s != content {
+			partial = true
+		}
+	}
+	t.Logf("実際: 追記の間に L2 で見た中身=%q、途中の中身が写った=%v、最後の追記から写るまで=%s（%v）", seen, partial, took+500*time.Millisecond, ok)
+	if partial || !ok {
+		t.Fatalf("書きかけが写ったか、最後の中身が 5 秒以内に写りません")
+	}
+}
+
+// AC-0002-06-DELETE
+func TestDelete(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Remove(L1)
+	took, ok := w.Until(time.Minute, func() bool { return b.Missing(L1) })
+	backups := countPrefix(w, "b/")
+	t.Logf("実際: PC B で無くなるまで=%s（%v）、保管庫の消す前の版=%d 件", took, ok, backups)
+	if !ok || backups != 1 {
+		t.Fatalf("消したことが届かないか、消す前の版が残っていません")
+	}
+}
+
+// AC-0002-07-OFFLINE
+func TestOffline(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	pa, pb := "/home/u/a.txt", "/home/u/b.txt"
+	a.Write(pa, "a1")
+	a.Write(pb, "b1")
+	a.AddItem("a", pa)
+	a.AddItem("b", pb)
+	w.Settle()
+	_ = b.SetLocation("a", pa)
+	_ = b.SetLocation("b", pb)
+	w.Until(time.Minute, func() bool { return b.Has(pa, "a1") && b.Has(pb, "b1") })
+	a.Offline()
+	a.Write(pa, "a2")
+	w.Settle()
+	a.Remove(pb)
+	w.Settle()
+	a.Online()
+	took, ok := w.Until(time.Minute, func() bool { return b.Has(pa, "a2") && b.Missing(pb) })
+	t.Logf("実際: つないでから PC B で a=新しい中身・b=無し になるまで=%s（%v）、消す前の版=%d 件", took, ok, countPrefix(w, "b/"))
+	if !ok || countPrefix(w, "b/") != 1 {
+		t.Fatalf("つないだ後に届かないか、消す前の版がありません")
+	}
+}
+
+// AC-0002-08-CATCHUP
+func TestCatchup(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.Stopped = true
+	a.Write(L1, "while-stopped")
+	w.Settle()
+	// 常駐が止まっている間の知らせは、キューに残るか失われる。失われたときも、動き出したときの全体の突き合わせで取り込む。
+	w.Cloud.DeleteQueueOutside("") // 何もしない（キューは残る）
+	b.Stopped = false
+	b.Engine = restart(b)
+	took, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "while-stopped") })
+	t.Logf("実際: 動かしてから新しい中身になるまで=%s（%v）", took, ok)
+	if !ok {
+		t.Fatalf("動き出した後に取り込みません")
+	}
+}
+
+// AC-0002-09-BOTH-DELETED
+func TestBothDeleted(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Offline()
+	b.Remove(L1)
+	w.Settle()
+	w.Step(29*24*time.Hour - 20*time.Second)
+	a.Remove(L1)
+	deletedAtA := w.Clock.Now()
+	w.Settle()
+	w.Step(2 * 24 * time.Hour)
+	a.Online()
+	w.Settle()
+	stopped := a.IsStopped("a") || b.IsStopped("a")
+	notes := len(a.Events.Detected) + len(b.Events.Detected)
+	backups := countPrefix(w, "b/")
+	elapsedFromA := w.Clock.Now().Sub(deletedAtA)
+	err := b.Engine.Restore("a")
+	t.Logf("実際: ぶつかり=%v、ぶつかりの知らせ=%d、A に無い=%v、B に無い=%v、消す前の版=%d 件、A で消してから %s で戻す→誤り=%v",
+		stopped, notes, a.Missing(L1), b.Missing(L1) || b.Has(L1, "v1"), backups, elapsedFromA, err)
+	if stopped || notes != 0 || !a.Missing(L1) || backups < 1 || err != nil {
+		t.Fatalf("両方で消したときに黙ってそろわないか、A の消す前の版が残っていません")
+	}
+}
+
+// AC-0002-11-BOTH-DELETED-LATE
+func TestBothDeletedLate(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Offline()
+	b.Remove(L1)
+	w.Settle()
+	a.Remove(L1)
+	w.Settle()
+	w.Step(31 * 24 * time.Hour)
+	a.Online()
+	w.Settle()
+	stopped := a.IsStopped("a") || b.IsStopped("a")
+	f, bk := countPrefix(w, "f/"), countPrefix(w, "b/")
+	t.Logf("実際: ぶつかり=%v、A に無い=%v、B に無い=%v、保管庫の版と消した印=%d、消す前の版=%d", stopped, a.Missing(L1), b.Missing(L1), f, bk)
+	if stopped || !a.Missing(L1) || !b.Missing(L1) || f != 0 || bk != 0 {
+		t.Fatalf("31 日後に黙ってそろわないか、保管庫に残っています")
+	}
+}
+
+func countPrefix(w *rinfra.World, prefix string) int {
+	n := 0
+	for k := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, prefix) {
+			n++
+		}
+	}
+	return n
+}

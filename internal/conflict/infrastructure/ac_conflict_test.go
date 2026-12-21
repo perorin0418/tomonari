@@ -1,0 +1,372 @@
+package infrastructure_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/conflict/application"
+	"github.com/perorin0418/tomonari/internal/conflict/domain"
+	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
+	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+)
+
+const (
+	La = "/home/u/a.txt"
+	Lb = "/home/u/b.txt"
+)
+
+type pc struct {
+	*rinfra.Device
+	svc   *application.Service
+	notes *rinfra.CountingNotifier
+}
+
+func wire(d *rinfra.Device) *pc {
+	n := &rinfra.CountingNotifier{}
+	svc := &application.Service{Host: cinfra.EngineHost{Engine: d.Engine}, Notifier: n, Store: &application.MemoryReviews{}}
+	d.Events.Forward = svc
+	return &pc{Device: d, svc: svc, notes: n}
+}
+
+// world は、PC A と PC B が項目 a と b を同期している試験の場を作ります。
+func world(t *testing.T) (*rinfra.World, *pc, *pc) {
+	t.Helper()
+	w := rinfra.NewWorld()
+	a := wire(w.AddDevice("desk", "P1"))
+	b := wire(w.AddDevice("laptop", "P1"))
+	a.Write(La, "a1")
+	a.Write(Lb, "b1")
+	a.AddItem("a", La)
+	a.AddItem("b", Lb)
+	w.Settle()
+	_ = b.SetLocation("a", La)
+	_ = b.SetLocation("b", Lb)
+	if _, ok := w.Until(time.Minute, func() bool { return b.Has(La, "a1") && b.Has(Lb, "b1") }); !ok {
+		t.Fatal("前提：PC B に届きません")
+	}
+	return w, a, b
+}
+
+// stopped は、a が PC B でぶつかりとして止まった試験の場を作ります（A は a2、B は a3 に書き換え）。
+func stopped(t *testing.T) (*rinfra.World, *pc, *pc, domain.Conflict) {
+	t.Helper()
+	w, a, b := world(t)
+	b.Offline()
+	a.Write(La, "a2\nshared\n")
+	b.Write(La, "a3\nshared\n")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	c, err := b.svc.Find("a")
+	if err != nil {
+		t.Fatalf("前提：a が止まっていません：%v", err)
+	}
+	return w, a, b, c
+}
+
+func ids(c domain.Conflict) []string { return strings.Split(application.SeenToken(c), ",") }
+
+// AC-0003-14-CHOICES
+func TestChoices(t *testing.T) {
+	w, a, b, c := stopped(t)
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: "h:0000", Seen: ids(c)})
+	w.Settle()
+	t.Logf("実際: 誤り=%v、A=%q、B=%q", err, mustRead(a.Device, La), mustRead(b.Device, La))
+	if err == nil || !a.Has(La, "a2\nshared\n") || !b.Has(La, "a3\nshared\n") {
+		t.Fatal("示していない版が受け付けられたか、置き場所が変わりました")
+	}
+}
+
+func mustRead(d *rinfra.Device, p string) string { s, _ := d.Read(p); return s }
+
+// AC-0003-01-STOP
+func TestStop(t *testing.T) {
+	w, a, b := world(t)
+	b.Offline()
+	a.Write(La, "A-version")
+	b.Write(La, "B-version")
+	b.Write(Lb, "b2")
+	w.Settle()
+	b.Online()
+	_, bArrived := w.Until(time.Minute, func() bool { return a.Has(Lb, "b2") })
+	w.Settle()
+	vault := ""
+	if c, err := b.svc.Find("a"); err == nil {
+		if v, ok := rinfra.VersionAt(c, "vault"); ok {
+			vault = string(v.Content)
+		}
+	}
+	t.Logf("実際: a が止まった=%v、A=%q、B=%q、保管庫=%q、b が A に届いた=%v", b.IsStopped("a"), mustRead(a.Device, La), mustRead(b.Device, La), vault, bArrived)
+	if !b.IsStopped("a") || !a.Has(La, "A-version") || !b.Has(La, "B-version") || vault != "A-version" || !bArrived {
+		t.Fatal("ぶつかりで止まらないか、ほかの項目が止まりました")
+	}
+}
+
+// AC-0003-02-DELETE-VS-EDIT
+func TestDeleteVsEdit(t *testing.T) {
+	w, a, b := world(t)
+	b.Offline()
+	a.Remove(La)
+	b.Write(La, "edited")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	t.Logf("実際: a が止まった=%v、B のファイル=%q、A に無い=%v", b.IsStopped("a"), mustRead(b.Device, La), a.Missing(La))
+	if !b.IsStopped("a") || !b.Has(La, "edited") || !a.Missing(La) {
+		t.Fatal("消したのと書き換えたのがぶつかりになりません")
+	}
+}
+
+// AC-0003-15-FETCH
+func TestFetch(t *testing.T) {
+	w, _, _ := world(t)
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	took, ok := w.Until(time.Minute, func() bool { return c.Has(La, "a1") })
+	t.Logf("実際: 置かれるまで=%s（%v）、ぶつかり=%v", took, ok, c.IsStopped("a"))
+	if !ok || c.IsStopped("a") {
+		t.Fatal("保管庫の版が置かれません")
+	}
+}
+
+// AC-0003-16-PUSH
+func TestPush(t *testing.T) {
+	w, a, _ := world(t)
+	a.AddItem("new")
+	w.Settle()
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	c.Write("/home/u/new.txt", "from-c")
+	_ = c.SetLocation("new", "/home/u/new.txt")
+	_ = a.SetLocation("new", "/home/u/new.txt")
+	took, ok := w.Until(time.Minute, func() bool { return a.Has("/home/u/new.txt", "from-c") })
+	t.Logf("実際: 保管庫に置かれ、PC A に届くまで=%s（%v）", took, ok)
+	if !ok {
+		t.Fatal("保管庫に置かれないか、ほかの PC に届きません")
+	}
+}
+
+// AC-0003-17-RESET
+func TestReset(t *testing.T) {
+	w, a, _ := world(t)
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Until(time.Minute, func() bool { return c.Has(La, "a1") })
+	_, _ = c.List.UnsetLocation("a", La)
+	w.Settle()
+	a.Write(La, "a-new")
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Settle()
+	t.Logf("実際: 止まった=%v、C のファイル=%q", c.IsStopped("a"), mustRead(c.Device, La))
+	if !c.IsStopped("a") || !c.Has(La, "a1") {
+		t.Fatal("そろった版が無いまま中身が違うぶつかりにならないか、上書きされました")
+	}
+}
+
+// AC-0003-03-NEW-PC
+func TestNewPC(t *testing.T) {
+	w, _, _ := world(t)
+	c := wire(w.NewDevice("third"))
+	_ = c.Setup("P1")
+	c.Write(La, "different")
+	_ = c.Join()
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Settle()
+	t.Logf("実際: 止まった=%v、C のファイル=%q", c.IsStopped("a"), mustRead(c.Device, La))
+	if !c.IsStopped("a") || !c.Has(La, "different") {
+		t.Fatal("新しい PC で違う中身が止まらないか、上書きされました")
+	}
+}
+
+// AC-0003-12-NEW-PC-SAME
+func TestNewPCSame(t *testing.T) {
+	w, _, _ := world(t)
+	c := wire(w.NewDevice("third"))
+	_ = c.Setup("P1")
+	c.Write(La, "a1")
+	_ = c.Join()
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Settle()
+	t.Logf("実際: 止まった=%v、通知=%d", c.IsStopped("a"), c.notes.Count())
+	if c.IsStopped("a") || c.notes.Count() != 0 {
+		t.Fatal("同じ中身なのに止まりました")
+	}
+}
+
+// AC-0003-13-RELIST-NEW
+func TestRelistNew(t *testing.T) {
+	w, a, b := world(t)
+	_, _ = a.List.Remove("a")
+	w.Settle()
+	a.Write(La, "A-left")
+	b.Write(La, "B-left")
+	w.Settle()
+	_, _ = a.List.Add("a")
+	w.Settle()
+	w.Settle()
+	stoppedSomewhere := a.IsStopped("a") || b.IsStopped("a")
+	var c domain.Conflict
+	if cc, err := b.svc.Find("a"); err == nil {
+		c = cc
+	} else if cc, err := a.svc.Find("a"); err == nil {
+		c = cc
+	}
+	t.Logf("実際: 止まった=%v、そろった版を使った=%v（識別 %s）", stoppedSomewhere, c.Base != nil, c.ID)
+	if !stoppedSomewhere || c.Base != nil {
+		t.Fatal("前にそろっていた版を使わずに止まりません")
+	}
+}
+
+// AC-0003-04-LONG-OFFLINE
+func TestLongOffline(t *testing.T) {
+	w, a, b := world(t)
+	a.Offline()
+	b.Remove(La)
+	w.Settle()
+	w.Step(31 * 24 * time.Hour)
+	a.Online()
+	w.Settle()
+	t.Logf("実際: A で止まった=%v、B に作られた=%v", a.IsStopped("a"), !b.Missing(La))
+	if !a.IsStopped("a") || !b.Missing(La) {
+		t.Fatal("長く切れていた PC で止まらないか、ほかの PC に作られました")
+	}
+}
+
+// AC-0003-05-NOTIFY
+func TestNotify(t *testing.T) {
+	w, a, b, c := stopped(t)
+	w.Settle()
+	w.Settle()
+	w.Settle()
+	a.Write(La, "a4\n") // 選んでいる間に変わる → 拒まれて見せ直される
+	w.Settle()
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: c.Versions[0].ID, Seen: ids(c)})
+	w.Settle()
+	t.Logf("実際: 拒まれた=%v、B で頼まれた通知=%d（%q）", err != nil, b.notes.Count(), b.notes.Bodies)
+	if err == nil || b.notes.Count() != 1 || !strings.Contains(b.notes.Bodies[0], "a（") {
+		t.Fatal("通知が 1 回だけではありません")
+	}
+}
+
+// AC-0003-06-SHOW
+func TestShow(t *testing.T) {
+	_, _, b, c := stopped(t)
+	out := cinfra.Show(c)
+	t.Logf("実際: ぶつかりの一覧=%d 件、表示=\n%s", len(b.svc.List()), out)
+	if len(b.svc.List()) != 1 || !strings.Contains(out, "-a3") && !strings.Contains(out, "+a3") || !strings.Contains(out, "@@") {
+		t.Fatal("行ごとの差分が示されません")
+	}
+}
+
+// AC-0003-18-SHOW-BINARY
+func TestShowBinary(t *testing.T) {
+	w, a, b := world(t)
+	b.Offline()
+	a.Write(La, "text")
+	b.WriteBytes(La, []byte{0xff, 0xfe, 0x00, 0x81})
+	w.Settle()
+	b.Online()
+	w.Settle()
+	c, err := b.svc.Find("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := cinfra.Show(c)
+	t.Logf("実際: 表示=\n%s", out)
+	if !strings.Contains(out, "4 バイト、SHA-256") {
+		t.Fatal("大きさと SHA-256 が示されません")
+	}
+}
+
+// AC-0003-07-CHOOSE
+func TestChoose(t *testing.T) {
+	w, a, b, c := stopped(t)
+	v, _ := rinfra.VersionAt(c, La) // PC B の版
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(c)})
+	took, ok := w.Until(time.Minute, func() bool { return a.Has(La, "a3\nshared\n") && b.Has(La, "a3\nshared\n") })
+	t.Logf("実際: 誤り=%v、すべての置き場所が PC B の版になるまで=%s（%v）、止めが解けた=%v", err, took, ok, !b.IsStopped("a"))
+	if err != nil || !ok || b.IsStopped("a") {
+		t.Fatal("選んだ版が届かないか、止めが解けません")
+	}
+}
+
+// AC-0003-08-MERGED
+func TestMerged(t *testing.T) {
+	w, a, b, c := stopped(t)
+	merged := "a2+a3\nshared\n"
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseMerged, Merged: []byte(merged), Seen: ids(c)})
+	_, ok := w.Until(time.Minute, func() bool { return a.Has(La, merged) && b.Has(La, merged) })
+	t.Logf("実際: 誤り=%v、すべての置き場所が合わせた中身=%v", err, ok)
+	if err != nil || !ok {
+		t.Fatal("手で合わせた中身が届きません")
+	}
+}
+
+// AC-0003-09-CHOOSE-DELETE
+func TestChooseDelete(t *testing.T) {
+	w, a, b, c := stopped(t)
+	chosenAt := w.Clock.Now()
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	_, ok := w.Until(time.Minute, func() bool { return a.Missing(La) && b.Missing(La) })
+	w.Step(29*24*time.Hour + 23*time.Hour - time.Minute)
+	rerr := a.Engine.Restore("a")
+	t.Logf("実際: 誤り=%v、すべての置き場所で無い=%v、選んでから %s で戻す→誤り=%v", err, ok, w.Clock.Now().Sub(chosenAt), rerr)
+	if err != nil || !ok || rerr != nil {
+		t.Fatal("消すを選んでも消えないか、30 日以内に戻せません")
+	}
+}
+
+// AC-0003-10-STALE-CHOICE
+func TestStaleChoice(t *testing.T) {
+	w, a, b, c := stopped(t)
+	a.Write(La, "a-newer\n")
+	w.Settle()
+	v, _ := rinfra.VersionAt(c, La)
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(c)})
+	w.Settle()
+	again, _ := b.svc.Find("a")
+	vault, _ := rinfra.VersionAt(again, "vault")
+	t.Logf("実際: 拒まれた=%v、A=%q、B=%q、見せ直した保管庫の版=%q", err != nil, mustRead(a.Device, La), mustRead(b.Device, La), string(vault.Content))
+	if err == nil || !a.Has(La, "a-newer\n") || !b.Has(La, "a3\nshared\n") || string(vault.Content) != "a-newer\n" {
+		t.Fatal("古い版を見て選んだ結果が拒まれないか、見せ直されません")
+	}
+}
+
+// AC-0003-11-ELSEWHERE
+func TestElsewhere(t *testing.T) {
+	// PC C が先に送り、ネットから切れていた PC A と PC B が同じ中身に書き換えていたので、両方で同じぶつかりとして止まる。
+	w, a, b := world(t)
+	c := wire(w.AddDevice("third", "P1"))
+	w.Settle()
+	if err := c.SetLocation("a", La); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(time.Minute, func() bool { return c.Has(La, "a1") })
+	a.Offline()
+	b.Offline()
+	c.Write(La, "from-c")
+	a.Write(La, "same")
+	b.Write(La, "same")
+	w.Settle()
+	a.Online()
+	b.Online()
+	w.Settle()
+	ca, errA := a.svc.Find("a")
+	_, errB := b.svc.Find("a")
+	if errA != nil || errB != nil {
+		t.Fatalf("前提：両方で止まっていません：%v %v", errA, errB)
+	}
+	v, _ := rinfra.VersionAt(ca, La) // PC B の版と同じ中身
+	err := a.svc.Choose(ca, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(ca)})
+	took, ok := w.Until(time.Minute, func() bool { return !b.IsStopped("a") })
+	t.Logf("実際: 誤り=%v、PC B で止めが解けるまで=%s（%v）、PC B のぶつかりの一覧=%d 件", err, took, ok, len(b.svc.List()))
+	if err != nil || !ok || len(b.svc.List()) != 0 {
+		t.Fatal("ほかの PC で選んだ結果で止めが解けません")
+	}
+}

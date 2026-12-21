@@ -1,0 +1,470 @@
+package application
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+)
+
+// ErrNameTaken は、PC の名前がほかの PC に使われていることを表します（AC-0006-15）。
+var ErrNameTaken = errors.New("その PC の名前はほかの PC が使っています。--name でほかの名前を指定してください")
+
+// ErrPendingQueue は、送り待ちがあって送れないことを表します（AC-0006-10）。
+type ErrPendingQueue struct{ Count int }
+
+func (e ErrPendingQueue) Error() string {
+	return fmt.Sprintf("保管庫につながらないので、送り待ちが %d 件あります。やめると送り待ちは捨てられます", e.Count)
+}
+
+// DeviceInfo は、PC の一覧の 1 行です（AC-0006-09）。
+type DeviceInfo struct {
+	Name     string
+	LastFull time.Time
+	Self     bool
+}
+
+func newID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (e *Engine) deviceKey(name string) string { return prefixDevice + e.Cipher.ObjectName("device", name) }
+func (e *Engine) removedKey(id string) string  { return prefixRemove + e.Cipher.ObjectName("removed", id) }
+func (e *Engine) leftKey(id string) string     { return prefixLeft + e.Cipher.ObjectName("left", id) }
+
+// verifyKey は、鍵で確かめ用の中身を復号できるかを確かめます（INV-0113）。
+func (e *Engine) verifyKey() error {
+	if e.Cipher == nil {
+		return domain.ErrNotVerified
+	}
+	obj, err := e.Vault.Get(CheckKey)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.ErrNotVerified
+		}
+		return err
+	}
+	b, err := e.Cipher.Open(obj.Data)
+	if err != nil || string(b) != CheckPlaintext {
+		return domain.ErrNotVerified
+	}
+	return nil
+}
+
+// checkRemoved は、ほかの PC から外された記録があるかを見ます（INV-0121）。あれば left にします。
+func (e *Engine) checkRemoved() (bool, error) {
+	m := &e.st.Membership
+	if m.DeviceID == "" {
+		return false, nil
+	}
+	_, err := e.Vault.Get(e.removedKey(m.DeviceID))
+	if errors.Is(err, domain.ErrNotFound) {
+		e.removedCheck = true
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	m.State = domain.Left
+	m.RemovedBy = true
+	_ = e.save()
+	return true, nil
+}
+
+// ensureNotRemovedForWrite は、保管庫へ書く前に、外された記録が無いことを確かめます。
+func (e *Engine) ensureNotRemovedForWrite() error {
+	if e.removedCheck {
+		return nil
+	}
+	removed, err := e.checkRemoved()
+	if err != nil {
+		return err
+	}
+	if removed {
+		return domain.ErrRemoved
+	}
+	return nil
+}
+
+func (e *Engine) recreateQueue() error {
+	m := &e.st.Membership
+	q, err := e.Notices.CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
+	if err != nil {
+		return err
+	}
+	sub, err := e.Notices.Subscribe(q)
+	if err != nil {
+		return err
+	}
+	m.QueueRef, m.SubRef = q, sub
+	_ = e.save()
+	return e.writeDeviceRecord(false)
+}
+
+func (e *Engine) readDevice(key string) (deviceRecord, string, error) {
+	obj, err := e.Vault.Get(key)
+	if err != nil {
+		return deviceRecord{}, "", err
+	}
+	var r deviceRecord
+	if err := e.openJSON(obj.Data, &r); err != nil {
+		return deviceRecord{}, "", err
+	}
+	return r, obj.Version, nil
+}
+
+// writeDeviceRecord は、PC の一覧の自分の中身を書きます（INV-0120）。
+func (e *Engine) writeDeviceRecord(create bool) error {
+	m := e.st.Membership
+	rec := deviceRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef, LastFull: e.st.LastFull}
+	data, err := e.sealJSON(rec)
+	if err != nil {
+		return err
+	}
+	key := e.deviceKey(m.Name)
+	if create {
+		_, err := e.Vault.Put(key, data, domain.PutOptions{IfNoneMatch: true})
+		if errors.Is(err, domain.ErrPrecondition) {
+			return ErrNameTaken
+		}
+		return err
+	}
+	cur, ver, err := e.readDevice(key)
+	if err != nil {
+		return err
+	}
+	if cur.DeviceID != m.DeviceID {
+		return nil // 自分の中身ではない
+	}
+	_, err = e.Vault.Put(key, data, domain.PutOptions{IfMatch: ver})
+	return err
+}
+
+func (e *Engine) touchDeviceRecord() error {
+	if err := e.ensureNotRemovedForWrite(); err != nil {
+		return err
+	}
+	return e.writeDeviceRecord(false)
+}
+
+// deleteOwnDeviceRecord は、PC の一覧から、PC の識別が一致する中身だけを取り下げます。
+func (e *Engine) deleteDeviceRecord(name, deviceID string) error {
+	key := e.deviceKey(name)
+	cur, _, err := e.readDevice(key)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if cur.DeviceID != deviceID {
+		return nil
+	}
+	return e.Vault.Delete(key)
+}
+
+func (e *Engine) putQueueRecord(key string, r queueRecord) error {
+	data, err := e.sealJSON(r)
+	if err != nil {
+		return err
+	}
+	_, err = e.Vault.Put(key, data, domain.PutOptions{})
+	return err
+}
+
+// Join は、この PC を同期に加えます（REQ-0006・INV-0112・INV-0113・INV-0124）。
+func (e *Engine) Join(name string) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	if err := e.verifyKey(); err != nil {
+		return err // 鍵が確かめられるまで加われない（キューも購読も作らない）
+	}
+	old := e.st.Membership
+	if old.State == domain.Joined {
+		return errors.New("この PC はもう加わっています")
+	}
+	if name == "" {
+		name = old.Name
+	}
+	if name == "" {
+		return errors.New("PC の名前を指定してください")
+	}
+	if old.DeviceID != "" {
+		// 加え直す（INV-0124）：残したやめたことの書き込みを捨て、古いキューと購読・記録を片付ける。
+		e.st.PendingLeave = false
+		if old.QueueRef != "" {
+			qerr := e.Notices.DeleteQueue(old.QueueRef)
+			serr := e.Notices.Unsubscribe(old.SubRef)
+			if qerr != nil || serr != nil {
+				_ = e.putQueueRecord(e.leftKey(newID()), queueRecord{DeviceID: "cleanup", QueueRef: old.QueueRef, SubRef: old.SubRef})
+			}
+		}
+		if old.Name != "" {
+			if err := e.deleteDeviceRecord(old.Name, old.DeviceID); err != nil {
+				return err
+			}
+		}
+		for _, k := range []string{e.removedKey(old.DeviceID), e.leftKey(old.DeviceID)} {
+			if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
+				return err
+			}
+		}
+		if err := e.resetForRejoin(); err != nil {
+			return err
+		}
+	}
+	m := domain.DeviceMembership{State: domain.Joining, DeviceID: newID(), Name: name}
+	e.st.Membership = m
+	if err := e.writeDeviceRecord(true); err != nil {
+		e.st.Membership = old
+		e.st.Membership.State = domain.Left
+		if old.DeviceID == "" {
+			e.st.Membership = domain.DeviceMembership{}
+		}
+		return err
+	}
+	if err := e.Notices.EnsureTopicAndBucketNotification(); err != nil {
+		return err
+	}
+	if err := e.Vault.EnsureExpiryRules(ExpiryRules()); err != nil {
+		return err
+	}
+	q, err := e.Notices.CreateQueue(domain.QueueName(m.DeviceID))
+	if err != nil {
+		return err
+	}
+	sub, err := e.Notices.Subscribe(q)
+	if err != nil {
+		return err
+	}
+	e.st.Membership.QueueRef, e.st.Membership.SubRef = q, sub
+	if err := e.writeDeviceRecord(false); err != nil {
+		return err
+	}
+	if e.Autostart != nil {
+		if err := e.Autostart.Register(); err != nil {
+			return err
+		}
+	}
+	e.st.Membership.State = domain.Joined
+	e.online = false // 次の見回りで、保管庫の全体と突き合わせる
+	e.st.LastFull = time.Time{}
+	return nil
+}
+
+// resetForRejoin は、加え直すときに、送り待ちとそろった版を捨てます（INV-0121）。
+// 送り待ちの消した印と、外されていた間に手元で消したファイルは、保管庫に版があれば止めて選ばせます。
+func (e *Engine) resetForRejoin() error {
+	items, err := e.Items()
+	if err != nil {
+		return err
+	}
+	locsOf := map[string][]string{}
+	for _, it := range items {
+		var ls []string
+		for _, l := range it.Locations {
+			ls = append(ls, string(l))
+		}
+		locsOf[replicaKey(domain.ConfigFile, domain.ItemName(it.Name))] = ls
+	}
+	for k, rf := range e.st.Replicas {
+		deletedHere := false
+		if rf.Base != nil {
+			if rf.Base.Deleted && rf.LocalChanged {
+				deletedHere = true
+			} else if !rf.Base.Deleted {
+				locs := locsOf[k]
+				if rf.Kind == domain.ItemEntry {
+					locs = e.entryTarget(string(rf.Name)).locs
+				}
+				missing := len(locs) > 0
+				for _, l := range locs {
+					if fi, err := e.FS.Stat(l); err == nil && fi.Exists {
+						missing = false
+					}
+				}
+				deletedHere = missing
+			}
+		}
+		rf.DropBase()
+		rf.RejoinDeleted = deletedHere
+	}
+	e.st.Queue = map[string]*QueueEntry{}
+	e.st.Observed = map[string]Observation{}
+	return nil
+}
+
+// Leave は、この PC の参加をやめます（REQ-0006-03・INV-0122）。force は、送れない送り待ちを捨てて続けるかです。
+func (e *Engine) Leave(force bool) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	m := e.st.Membership
+	if m.State != domain.Joined {
+		return errors.New("この PC は加わっていません")
+	}
+	if len(e.st.Queue) > 0 {
+		e.online = true
+		e.removedCheck = false
+		if err := e.run(nil, false, true); err != nil && !errors.Is(err, domain.ErrOffline) {
+			return err
+		}
+	}
+	if len(e.st.Queue) > 0 {
+		if !force {
+			return ErrPendingQueue{Count: len(e.st.Queue)}
+		}
+		e.st.Queue = map[string]*QueueEntry{}
+		e.st.Membership.State = domain.Left
+		e.st.PendingLeave = true
+		return e.finishPendingLeave()
+	}
+	// つながっている：自分でキューと購読を消し、一覧から取り下げる。
+	if err := e.Notices.DeleteQueue(m.QueueRef); err != nil && !errors.Is(err, domain.ErrQueueMissing) {
+		if errors.Is(err, domain.ErrOffline) {
+			if !force {
+				return ErrPendingQueue{Count: 0}
+			}
+			e.st.Membership.State = domain.Left
+			e.st.PendingLeave = true
+			return nil
+		}
+		return err
+	}
+	_ = e.Notices.Unsubscribe(m.SubRef)
+	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil {
+		return err
+	}
+	e.st.Membership.State = domain.Left
+	if e.Autostart != nil {
+		return e.Autostart.Unregister()
+	}
+	return nil
+}
+
+// finishPendingLeave は、PC の中に残したやめたことの書き込みを保管庫に書きます（AC-0006-18）。
+func (e *Engine) finishPendingLeave() error {
+	m := e.st.Membership
+	err := e.putQueueRecord(e.leftKey(m.DeviceID), queueRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef})
+	if errors.Is(err, domain.ErrOffline) {
+		return nil // つながってから書く。自動起動の登録は残す
+	}
+	if err != nil {
+		return err
+	}
+	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil && !errors.Is(err, domain.ErrOffline) {
+		return err
+	}
+	e.st.PendingLeave = false
+	if e.Autostart != nil {
+		return e.Autostart.Unregister()
+	}
+	return nil
+}
+
+// RemoveOther は、別の PC の参加をやめさせます（INV-0123。記録を先に書き、その後でキューを消す）。
+func (e *Engine) RemoveOther(name string) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	if name == e.st.Membership.Name {
+		return errors.New("この PC 自身は tomonari leave でやめてください")
+	}
+	rec, _, err := e.readDevice(e.deviceKey(name))
+	if errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("PC %s は一覧にありません", name)
+	}
+	if err != nil {
+		return err
+	}
+	if err := e.putQueueRecord(e.removedKey(rec.DeviceID), queueRecord{DeviceID: rec.DeviceID, Name: rec.Name, QueueRef: rec.QueueRef, SubRef: rec.SubRef}); err != nil {
+		return err
+	}
+	_ = e.Notices.DeleteQueue(rec.QueueRef)
+	_ = e.Notices.Unsubscribe(rec.SubRef)
+	return e.deleteDeviceRecord(name, rec.DeviceID)
+}
+
+// cleanupQueues は、やめた記録・外された記録にあるキューと購読を片付けます。
+func (e *Engine) cleanupQueues() error {
+	for _, prefix := range []string{prefixLeft, prefixRemove} {
+		keys, err := e.Vault.List(prefix)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			obj, err := e.Vault.Get(k)
+			if err != nil {
+				continue
+			}
+			var r queueRecord
+			if err := e.openJSON(obj.Data, &r); err != nil {
+				continue
+			}
+			if r.QueueRef == e.st.Membership.QueueRef {
+				continue
+			}
+			_ = e.Notices.DeleteQueue(r.QueueRef)
+			_ = e.Notices.Unsubscribe(r.SubRef)
+			if prefix == prefixLeft {
+				_ = e.Vault.Delete(k) // 外された記録は、相手が加え直すまで残す
+			}
+		}
+	}
+	return nil
+}
+
+// Devices は、加わっている PC の一覧を返します（AC-0006-09）。
+func (e *Engine) Devices() ([]DeviceInfo, error) {
+	done, err := e.begin()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	keys, err := e.Vault.List(prefixDevice)
+	if err != nil {
+		return nil, err
+	}
+	var out []DeviceInfo
+	for _, k := range keys {
+		r, _, err := e.readDevice(k)
+		if err != nil {
+			continue
+		}
+		out = append(out, DeviceInfo{Name: r.Name, LastFull: r.LastFull, Self: r.DeviceID == e.st.Membership.DeviceID})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// Membership は、この PC の参加の状態を返します。
+func (e *Engine) Membership() domain.DeviceMembership {
+	if done, err := e.begin(); err == nil {
+		defer done()
+	} else if e.st == nil {
+		e.st = NewState()
+	}
+	return e.st.Membership
+}
+
+// ExpiryRules は、S3 の期限切れの設定です（タグ expire-in-N → N 日。spec/detail/model-replication.md）。
+func ExpiryRules() map[string]int {
+	rules := map[string]int{}
+	for n := 1; n <= domain.RetentionDays; n++ {
+		rules[fmt.Sprintf("expire-in-%d", n)] = n
+	}
+	return rules
+}

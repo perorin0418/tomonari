@@ -1,0 +1,117 @@
+// Package presentation は、同期の一覧（syncset）の端末のコマンドです（tomonari item ...）。
+package presentation
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/perorin0418/tomonari/internal/syncset/application"
+)
+
+// CLI は、同期の一覧のコマンドです。
+type CLI struct {
+	Service *application.Service
+	Out     io.Writer
+}
+
+// Add は項目を足します。
+func (c *CLI) Add(name string, locations []string) error {
+	ev, err := c.Service.Add(name)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Out, "項目 %s を一覧に足しました（状態: %s）。ほかの PC にも 1 分以内に届きます。\n", ev.ItemName, label(string(ev.State)))
+	for _, l := range locations {
+		if err := c.SetLocation(name, l); err != nil {
+			return err
+		}
+	}
+	if len(locations) == 0 {
+		fmt.Fprintf(c.Out, "この PC で写すには、tomonari item set-location %s <絶対パス> で置き場所を指定してください。\n", name)
+	}
+	return nil
+}
+
+// Remove は項目を一覧から外します（各 PC のファイルは残ります）。
+func (c *CLI) Remove(name string) error {
+	if _, err := c.Service.Remove(name); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Out, "項目 %s を一覧から外しました。各 PC のファイルはそのまま残り、保管庫からは消えます。\n", name)
+	return nil
+}
+
+// SetLocation は、この PC での置き場所を指定します。
+func (c *CLI) SetLocation(name, path string) error {
+	if _, err := c.Service.SetLocation(name, path); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Out, "項目 %s の、この PC での置き場所に %s を指定しました（ほかの PC へは写しません）。\n", name, path)
+	return nil
+}
+
+// UnsetLocation は、この PC での置き場所の指定を外します。
+func (c *CLI) UnsetLocation(name, path string) error {
+	if _, err := c.Service.UnsetLocation(name, path); err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Out, "項目 %s から置き場所 %s を外しました。ファイルはそのまま残ります。\n", name, path)
+	return nil
+}
+
+// List は一覧を示します。
+func (c *CLI) List() error {
+	items, problems, err := c.Service.List()
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 && len(problems) == 0 {
+		fmt.Fprintln(c.Out, "一覧は空です。tomonari item add <名前> で項目を足してください。")
+		return nil
+	}
+	for _, it := range items {
+		locs := "（この PC に置き場所なし）"
+		if len(it.Locations) > 0 {
+			var ss []string
+			for _, l := range it.Locations {
+				ss = append(ss, string(l))
+			}
+			locs = strings.Join(ss, "\n    ")
+		}
+		fmt.Fprintf(c.Out, "%s  [%s]\n    %s\n", it.Name, label(string(it.State)), locs)
+	}
+	return c.printProblems(problems)
+}
+
+// Status は、記載の誤りを示します（状態を見るコマンドの一部。E2E-0012）。
+func (c *CLI) Status() error {
+	_, problems, err := c.Service.List()
+	if err != nil {
+		return err
+	}
+	return c.printProblems(problems)
+}
+
+func (c *CLI) printProblems(problems []application.Problem) error {
+	for _, p := range problems {
+		name := p.FileName
+		if p.Item != "" {
+			name = string(p.Item)
+		}
+		fmt.Fprintf(c.Out, "記載の誤り: %s：%s（この項目は写していません。tomonari item add %s で直せます）\n", name, p.Reason, name)
+	}
+	return nil
+}
+
+func label(state string) string {
+	switch state {
+	case "listed":
+		return "同期する"
+	case "removed":
+		return "外した"
+	case "invalid":
+		return "記載の形の誤りで止めている"
+	}
+	return state
+}
