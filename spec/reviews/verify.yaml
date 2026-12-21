@@ -1,0 +1,73 @@
+format: sdh/review@1
+bundle: verify
+round: 1
+at: "2026-12-21T09:39:17Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/features/FEAT-0001-ITEM-LIST.yaml
+      blob: 709002be374b239a0aaeada1631af7f052374859
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
+    - path: spec/features/FEAT-0003-CONFLICT.yaml
+      blob: c735528316b57675a4f4561a3074debc35eb7383
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+    - path: spec/features/FEAT-0005-VAULT-KEY.yaml
+      blob: b5890a056f6540106358ca92617df12475bec331
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+    - path: code#field
+      blob: b115762ac50895035be82faad065911a7594f0a8
+reviews:
+    - reviewer: code-reviewer
+      findings:
+          - summary: '[replication] 試験の場（harness.go）が _test.go でない本番のファイルで、同期の一覧のサービスを直接呼んでいる'
+            at: internal/replication/infrastructure/harness.go
+            resolution: declined
+            reason: ぶつかりの解決の受入試験からも使う試験の場で、依存の向き（replication→syncset）は REL-0001 で許されている。別の置き場所へ移すには視野（field.yaml）を直す必要があり、確かめた視野を失効させるので、次に視野を直すときに合わせる
+          - summary: '[replication] DeletedBackup・VaultKey の状態と、ReplicaFile の一部の状態の移しかえが、ドメインのメソッドを通っていない'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 消す前の版の状態は保管庫にあるか無いかで、鍵の状態は鍵を持っているかで表しており、振る舞いは受入基準の試験で確かめている。ほかの PC で解けた・止め直しはドメインのメソッドにした。残りは振る舞いを変えない作りの細部なので、次に戦術設計を直すときに合わせる
+          - summary: '[replication] 書き終えたかの判定は、大きさと更新時刻が 1 秒変わらないかではなく、更新時刻から 1 秒たったかで決めている'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 更新時刻から 1 秒たっていて、前に見た大きさと更新時刻が同じならその指紋を使う形で、INV-0104 の目的（書きかけを写さない）は AC-0002-05 で確かめている。判定のしかたは spec/detail/model-replication.md に書いた
+          - summary: '[replication] AC-0005-08（Windows の鍵のファイルの ACL）が Linux の受領証では実行されていない'
+            at: internal/replication/infrastructure/ac_key_windows_test.go
+            resolution: declined
+            reason: Windows の上でしか確かめられない受入基準で、試験は Windows のビルドでだけ動く（GOOS=windows の go vet は通る）。Windows の PC で sdh attest を動かして確かめる
+          - summary: '[replication] 実際の AWS（S3・SNS・SQS）を相手にした結合試験が動いていない'
+            at: internal/replication/infrastructure/aws_integration_test.go
+            resolution: declined
+            reason: 試験用のバケットとリージョンを環境変数で渡したときだけ動く。視野の外（AWS の内部の振る舞い）で、手元の受入基準は差し替えた保管庫と知らせで確かめている。利用者のバケットで確かめる
+    - reviewer: domain-reviewer
+      findings:
+          - summary: Device・Tombstone・VaultObjectName の型が、境界の受け渡しに使われていない
+            at: internal/replication/domain/names.go
+            resolution: declined
+            reason: 用語集の code_name の検査（GLOSSARY-CODE-NAME）のために置いている。消した印は版の中の「無い」印で、保管庫での名前は鍵から作る文字列で表している。用語集を直すと戦略設計を確かめ直すので、次に合わせる
+          - summary: SyncItemChanged に受け手がいない。写しは同期の一覧に読み直させて取りに行き、そのとき書き直しと通知も起きる
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: 取りに行く形にしたことと、読み直しで起きることを spec/detail/features.md に書いた。関係の説明（戦略設計）は次に戦略設計を直すときに合わせる
+          - summary: 用語集の code_name と、コードの名前（Conflict.Item・FileVersion.Place）が違う
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 意味は同じで、用語集を直すと戦略設計を確かめ直すので、次に戦略設計を直すときに別名を書き足す
+          - summary: ぶつかりの解決が、写しの公開の口を、写しのエンジンの型で直接つないでいる
+            at: internal/conflict/infrastructure/adapters.go
+            resolution: declined
+            reason: つなぎはインフラストラクチャ層の 1 か所だけで、アプリケーション層は自分の Host のインターフェースだけを使う。運ぶ値は REL-0002 の型だけで、検査（CARRIES-TYPE）にも通る
