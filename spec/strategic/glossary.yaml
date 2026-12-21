@@ -7,6 +7,8 @@ terms:
         definition: tomonari の常駐 1 つが受け持つ範囲。1 台のパソコンの WSL 側と Windows 側は、同じ PC として扱う
       - context: replication
         definition: 同じ PC の中の置き場所どうしは保管庫を通さず直接写し、別の PC とは保管庫を通して写す単位
+      - context: desktop
+        definition: 同じ PC（トレイが動く Windows 側を含むパソコン 1 台）。画面から加わり、操作する単位
   - term: 項目
     code_name: SyncItem
     meanings:
@@ -99,7 +101,7 @@ terms:
     code_name: ReplicaFile
     meanings:
       - context: replication
-        definition: 1 つの項目の、この PC での写しの状態（写している・止めている・写していない）とそろった版を持つまとまり
+        definition: 1 つの項目の、この PC での写しの状態（写している・ぶつかりで止めている・形の誤りで止めている・写していない）とそろった版を持つまとまり。形の誤りで 1 項目を止めること（suspended）は、PC 全体の一時停止（Pause）とは別のもの
   - term: ぶつかりの見せ方
     code_name: ConflictReview
     meanings:
@@ -125,3 +127,24 @@ terms:
     meanings:
       - context: replication
         definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
+  - term: 同期の様子
+    meanings:
+      - context: replication
+        definition: この PC の同期の今の様子。次の様子の組で、いくつかが同時に成り立つことがある：動いている・ぶつかりで止めているファイルがある（その数）・一時停止している・つながっていない・加わっていない・ほかの PC から外された・やめたことをまだ保管庫に書けていない・項目の記載の形が誤っている。replication が様子の変化に気づいたら、公開のイベント（SyncHealthChanged）で知らせる。WSL 側で加わっている PC の Windows 側は、同期の様子を持たない（トレイは知らせて終わる）
+      - context: desktop
+        definition: トレイのアイコンと画面に出す様子。ぶつかりで止めているファイルがあれば必ずそれを示し、一時停止中なら、それも同時に示す
+  - term: 一時停止
+    meanings:
+      - context: replication
+        definition: 利用者が頼んで、この PC の常駐の見回りと写しを止めている状態（常駐そのものは動き続ける）。PC の中の状態のファイルに持ち、トレイの終了や PC の再起動をまたいで、利用者が再開するまで続く。一時停止の間の変更は、再開してから突き合わせて届ける。形の誤りで 1 項目を止めること（suspended）とは別のもの
+      - context: desktop
+        definition: トレイのメニューから、常駐の見回りと写しを止めるよう replication に頼む操作（常駐は動き続け、トレイの「終了」とは違う）。再開も同じメニューから頼む
+  - term: WSL 側での参加の印
+    meanings:
+      - context: replication
+        definition: WSL 側で加わっている PC が、Windows 側の tomonari のフォルダーに置く印。加わった WSL のディストリビューションの名前を持つ。WSL 側で join するときと、WSL 側の常駐が始まるときに置き、やめたとき・ほかの PC から外されたと分かったときに消す。Windows 側でこの印を見つけたら、同期を動かさず、加わる操作も受け付けない。印だけが残ったときは、利用者がトレイから確かめたうえで消せる
+  - term: トレイ
+    code_name: Tray
+    meanings:
+      - context: desktop
+        definition: Windows のタスクトレイに置く tomonari のアイコンとメニュー。Windows 側で加わっている PC と、まだ加わっていない PC で、ログイン時（加わる前は利用者が手で）起動し、その中で常駐を動かす。終了すると、その PC の同期も止まる。WSL 側で加わっている PC では、知らせを出して終わる

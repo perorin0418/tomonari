@@ -1,10 +1,11 @@
 format: sdh/context-map@1
 name: tomonari
-purpose: 複数の箇所にある Claude Code などの設定ファイルを、同じ PC の中でも、別の PC の間でも同期する
+purpose: 複数の箇所にある Claude Code などの設定ファイルを、同じ PC の中でも、別の PC の間でも同期する。Windows では、タスクトレイに常駐し、画面から同期の設定・join・状態の確認などを行える
 background: |
   Claude Code などの設定ファイル（指示・権限・hook・skill など）を、同じ PC の複数の場所や、複数の PC（Linux・WSL・Windows）で使っている。
   設定を変えるたびに、ほかの場所へ手で写していて手間がかかり、写し漏れで場所ごとに設定が食い違う。
   作らないと、場所や PC によって Claude Code の振る舞いが変わり、どれが正しい設定かも分からなくなる。
+  Windows で使う開発者は、操作のたびに端末を開いてコマンドを思い出す必要があり、同期が動いているか、ぶつかりで止まっていないかも、コマンドを打たないと分からない（STORY-0002-GUI-TRAY）。
 contexts:
   - name: syncset
     title: 同期の一覧
@@ -31,3 +32,21 @@ relations:
     pattern: open-host-service
     rationale: ストーリー STORY-0001-CONFIG-SYNC から：2 か所以上で別々に変わった（片方で消し片方で変えた、新しい PC や久しぶりの PC で中身が違う、を含む）ことを見つけて止めるのは写しで、ぶつかりの解決は止めたファイルの各版を見せ、利用者が選んだ結果を写しへ渡す（答え「止めて差分を見せる」「止めて選ばせる」）。AI が決めた：写しが公開の口（止めたぶつかりの照会と、選んだ結果の受け付け）を開き、ぶつかりの解決はそれを使う側（下流）にそろえる。止めている状態と止めを解くことは写しだけが持ち、依存の向きを一方向に保つ。写しは、ぶつかりが解けたこと・取り下げたこと・選んだ結果を拒んだことを公開のイベントで知らせ、ぶつかりの解決はそれを照会して見せ方を変える
     carries: [ItemName, ConflictId, Conflict, FileVersion, Resolution]
+  - id: REL-0003-DESKTOP-SYNCSET
+    upstream: syncset
+    downstream: desktop
+    pattern: customer-supplier
+    rationale: ストーリー STORY-0002-GUI-TRAY から：画面から同期の一覧の項目を足す・外す、この PC での置き場所を指定する・外す（答え「全部」）。AI が決めた：項目の名前の決まりと記載の形は syncset だけが持ち、desktop は syncset の application 層の口を呼んで結果と誤りをそのまま見せる。端末のコマンドと同じ口を通すので、画面から操作しても同じ規則で受け付け、同じ結果になる
+    carries: [SyncItem, Location, ItemName]
+  - id: REL-0004-DESKTOP-CONFLICT
+    upstream: conflict
+    downstream: desktop
+    pattern: customer-supplier
+    rationale: ストーリー STORY-0002-GUI-TRAY から：画面からぶつかりの差分を見て、どれにするか選ぶ・手で合わせる・消す（答え「全部」）。AI が決めた：ぶつかりの見せ方と選べる結果の決まりは conflict が持つので、desktop は conflict の application 層の口を呼ぶ。replication の公開の口（REL-0002）を desktop から直接呼ばず、選んだ版の識別を添えること・拒まれたら見せ直すことを conflict の 1 か所に保つ
+    carries: [ItemName, ConflictId, Conflict, FileVersion, Resolution]
+  - id: REL-0005-DESKTOP-REPLICATION
+    upstream: replication
+    downstream: desktop
+    pattern: open-host-service
+    rationale: ストーリー STORY-0002-GUI-TRAY から：画面から join・PC の一覧・やめる・やめさせる・消したファイルを戻す、常駐の一時停止・再開・終了、状態の確認とログを開く（答え「全部」）。トレイのアイコンで同期の様子を示す（なぜなら「同期の様子もトレイですぐ分かる」）。AI が決めた：常駐・鍵・PC の参加・一時停止の状態は replication が持ち、公開の口（操作と、同期の様子の照会・変化のイベント SyncHealthChanged）を開く。desktop はそれを使う側にそろえ、合言葉は desktop に保たずにそのまま replication の口へ渡す。WSL 側で加わっていることを見つけるのも replication で（E2E-0014）、desktop はその結果を受けて知らせて終わる。常駐を始める・止める口と、ログイン時のタスクの登録・書き換えも replication の口にする。replication は、ぶつかりの解決・desktop・端末のコマンドの 3 つに同じ公開の口を開くので、open-host-service にした（REL-0003・REL-0004 の上流は、それぞれ desktop と端末のコマンドの 2 つに口を開くだけなので customer-supplier のまま）
+    carries: [Conflict, ItemName]
