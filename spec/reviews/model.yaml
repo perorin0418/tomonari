@@ -1,17 +1,17 @@
 format: sdh/review@1
 bundle: model
-round: 1
-at: "2026-12-21T16:09:08Z"
+round: 2
+at: "2026-12-21T16:15:51Z"
 tool_version: 0.9.3
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: d07f47014cf2bf508328b22a4049e1ad90ce335b
+      blob: ce5472d486e190580eb246503b04c182951eee5f
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/contexts/update/model.yaml
-      blob: dbdabf84d4db33ff44f874715067f5753d133e5a
+      blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a
     - path: spec/field.yaml
       blob: 7efcfcb3e14bb50f83cef0ae6b95006b1f13d6a3
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
@@ -33,6 +33,10 @@ files:
 reviews:
     - reviewer: spec-reviewer
       findings:
+          - summary: 用語集「入れ替え待ちの停止」の replication の意味に、型は update の UpdateHold にあることを添える
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 用語集は戦略設計の成果物で、直すと戦略設計の確かめをやり直すことになる。型の置き場所と replication の振る舞いの関係は spec/detail/model-update.md・model-replication.md に書いた。次に戦略設計を直すときに合わせる
           - summary: INV-0509（壊れた印は資格のある PC が置き直す）が、E2E-0022 の「読めない印は上書きしない」と食い違う
             at: spec/contexts/update/model.yaml
             resolution: false_positive
@@ -43,6 +47,10 @@ reviews:
             at: spec/field.yaml
             resolution: declined
             reason: リリースの合言葉をやめたので、読み違える余地が無い。視野を書き換えると視野の確かめがやり直しになるので、次に視野を直すときに合わせる
+          - summary: replication の POL-0143・POL-0144 は中身が不変条件なので、方針ではなく不変条件にする
+            at: spec/contexts/replication/model.yaml
+            resolution: declined
+            reason: replication には既存のコードがあり、仕様に新しい集約の名前を書くとコードに型が無いとして検査で止まる。コードは機能仕様の承認の前に書けないので、実装で型を作るときに不変条件へ戻す（spec/detail/model-update.md に持ち越しとして書いた）
     - reviewer: flow-reviewer
       findings:
           - summary: リリースの合言葉と取ってくるリポジトリを共有する流れを別に立てる
