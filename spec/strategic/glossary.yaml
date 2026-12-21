@@ -14,13 +14,27 @@ terms:
         definition: 同期する 1 つの設定ファイルを表す名前と、PC ごとの置き場所（同じ PC の中の複数を含む）の組。名前は項目の記載として全 PC で共有し、置き場所は PC の中だけに持つ。置き場所が無い PC では同期しない。一覧から外すと、各置き場所のファイルは残したまま同期をやめる
       - context: replication
         definition: 写す対象。この PC での置き場所の一覧と、保管庫での名前を持つ
+  - term: 項目の名前
+    code_name: ItemName
+    meanings:
+      - context: syncset
+        definition: 項目を見分ける名前。英数字・-・_・. だけの 1〜100 文字
+      - context: replication
+        definition: 写す対象を見分ける名前。保管庫での名前は、ここから鍵で作る
+      - context: conflict
+        definition: ぶつかりを利用者に見せるときの名前
+  - term: 外した印
+    code_name: RemovedMark
+    meanings:
+      - context: syncset
+        definition: 項目の記載の中に持つ「外した」という印。外すと、記載のファイルは消さずに、この印を付けた中身に書き換える。また足すと、印を外す。消した印（Tombstone）とは別のもので、期限で消えない
   - term: 項目の記載
     code_name: ItemEntry
     meanings:
       - context: syncset
-        definition: 共有する一覧の、項目 1 つ分の小さなファイル。項目の名前を持つ。項目ごとに別のファイルなので、別々の項目を同時に足す・外しても自動で合わさる。同じ項目の記載を片方で外し、もう片方で変えたときだけ、ぶつかりとして止める（記載の中身は名前だけなので、ふつうは起きない）。片方で外し、もう片方でその設定ファイルの中身を書き換えたときは、外す方を優先する
+        definition: 共有する一覧の、項目 1 つ分の小さなファイル。項目の名前と、外した印の有無を持つ。外しても消さない。項目ごとに別のファイルなので、別々の項目を同時に足す・外しても自動で合わさる。同じ項目の記載を片方で外し、もう片方で変えたときだけ、ぶつかりとして止める（記載の中身は名前だけなので、ふつうは起きない）。片方で外し、もう片方でその設定ファイルの中身を書き換えたときは、外す方を優先する
       - context: replication
-        definition: 決まった名前の場所に置かれる、写す対象の 1 つ。中身は読まずにバイト列として写す。どの項目の記載かは、保管庫での名前（ファイル名）だけで見分ける。消す前の版を戻すコマンドの対象にしない
+        definition: 決まった名前の場所に置かれる、写す対象の 1 つ。中身は読まずにバイト列として写す。どの項目の記載かは、保管庫での名前（ファイル名）だけで見分ける。記載のファイルは消されないので、消す前の版を戻すコマンドの対象にならない
   - term: 置き場所
     code_name: Location
     meanings:
@@ -74,3 +88,40 @@ terms:
     meanings:
       - context: replication
         definition: 利用者が決め、各 PC で一度入れる言葉。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
+  - term: ぶつかりの識別
+    code_name: ConflictId
+    meanings:
+      - context: replication
+        definition: 項目の名前・種類・ぶつかりの元にしたそろった版の組。同じ項目で 2 回目のぶつかりが起きても、前のものと見分けられる
+      - context: conflict
+        definition: 見せているぶつかりを見分ける値。通知を 1 回にするときに使う
+  - term: 写すファイル
+    code_name: ReplicaFile
+    meanings:
+      - context: replication
+        definition: 1 つの項目の、この PC での写しの状態（写している・止めている・写していない）とそろった版を持つまとまり
+  - term: ぶつかりの見せ方
+    code_name: ConflictReview
+    meanings:
+      - context: conflict
+        definition: 1 つのぶつかりを利用者に見せ、選んだ結果を写しへ渡し、写しの返事を待つまとまり。止めている状態そのものは写しが持つ
+  - term: 鍵
+    code_name: VaultKey
+    meanings:
+      - context: replication
+        definition: 合言葉から作る暗号の鍵。保管庫の確かめ用の中身を復号できたときだけ、保管庫へ書いてよい
+  - term: PC の置き場所
+    code_name: DeviceLocations
+    meanings:
+      - context: syncset
+        definition: この PC で、どの項目をどの置き場所に置くかの組。写さない
+  - term: PC の参加
+    code_name: DeviceMembership
+    meanings:
+      - context: replication
+        definition: この PC が同期に加わっているか。加わると、この PC の SQS キューと SNS の購読を持つ
+  - term: 保管庫での名前
+    code_name: VaultObjectName
+    meanings:
+      - context: replication
+        definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
