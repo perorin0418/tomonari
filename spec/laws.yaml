@@ -114,3 +114,45 @@ laws:
       predicate: imports_external
       object: { target: "crypto/**" }
     rationale: 暗号と鍵は写しだけが持つ
+  - id: LAW-0030-UPDATE-NO-AWS
+    title: 自動アップデートは AWS の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: update }
+      predicate: imports_external
+      object: { target: "github.com/aws/**" }
+    rationale: 保管庫を読み書きするのは replication だけで、update は REL-0006 の口を使う（spec/detail/strategy.md の update の受け持ち）
+    question: 自動アップデートが保管庫に直接触れる理由は何ですか。replication の口で足りない事情がありますか
+  - id: LAW-0031-NO-REVERSE-UPDATE
+    title: 写しは自動アップデートに依存しない
+    forbid:
+      kind: relation
+      subject: { context: replication }
+      predicate: depends_on
+      object: { context: update }
+    rationale: REL-0006 は写しが公開の口を開く上流で、依存は update から replication への一方向
+    question: 写しが自動アップデートを呼ぶ必要があったのはなぜですか。公開の口とイベントで足りない事情がありますか
+  - id: LAW-0032-SYNCSET-NO-UPDATE
+    title: 同期の一覧は自動アップデートに依存しない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: depends_on
+      object: { context: update }
+    rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0033-CONFLICT-NO-UPDATE
+    title: ぶつかりの解決は自動アップデートに依存しない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: depends_on
+      object: { context: update }
+    rationale: ぶつかりの解決と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0034-UPDATE-NO-CONFLICT
+    title: 自動アップデートはぶつかりの解決に依存しない
+    forbid:
+      kind: relation
+      subject: { context: update }
+      predicate: depends_on
+      object: { context: conflict }
+    rationale: 通知の部品は update の infrastructure に自分で持つ（spec/detail/strategy.md）

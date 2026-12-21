@@ -1,0 +1,74 @@
+format: sdh/model@1
+context: update
+value_objects:
+  - name: AppVersion
+    convention: { form: semver, prerelease: not-a-release, untagged: older-than-any-release, compare: semver-precedence }
+  - name: Release
+    convention: { source: ReleaseRepository, kind: "published-only (not prerelease, not draft)", assets: "binary-per-os-arch + ReleaseMac" }
+  - name: ReleaseKey
+    convention: { derive: argon2id, from: ReleasePassphrase, salt: from-ReleaseRepository, stored: none }
+  - name: ReleaseMac
+    convention: { algorithm: HMAC-SHA256, key: ReleaseKey, over: exact-bytes-of-binary, compare: constant-time }
+aggregates:
+  - name: Rollout
+    root: Rollout
+    states: [starting, running, held, disabled, restarting]
+    terminal: [disabled, restarting]
+    invariants:
+      - id: INV-0501-RAISE-ONLY-QUALIFIED
+        statement: 求める版の印を自分の版に上げるのは、今動いている実行ファイルが、取ってくるリポジトリのリリース（プレリリース・下書きでないもの）にある同じ版の実行ファイルとして ReleaseMac の確かめに通るときだけで、印より新しい版のときだけ上げる（下げない）。タグの無い開発用の版・リリースに無い版・確かめに通らない版・disabled の PC は上げない。資格を確かめられないとき（GitHub につながらない・リリースの合言葉が無い）は、資格が無いとして扱う
+        rationale: 人から聞いた：新しい版が出たことは、最初に気づいた PC が保管庫に印を置いて知らせる。AI が決めた：確かめに通らない版やリリースに無い版で印を上げると、ほかの PC が取ってこられる版が無いまま全 PC が止まるため、資格を狭めた（E2E-0023）。確かめられないときは安全な側（上げない）に倒す（戦略設計の合議の気がかり）
+      - id: INV-0502-HOLD-WHEN-OLDER
+        statement: 今の版が求める版の印より古ければ held にし、replication に入れ替え待ちの停止を頼む。印がまだ無いときは古いとみなさない。つながっていないときは、replication が返す最後に読んだ印と比べる。held は、印の版以上への入れ替えで起動し直すまで解かない
+        rationale: 人から聞いた：古い版と新しい版が混ざって同期が食い違うのを防ぐ。1 分以内の混在は許す（E2E-0022）。AI が決めた：最初の版を入れた直後は印が無いので、それで止めない
+      - id: INV-0503-START-AFTER-MARK
+        statement: 常駐が動き出したときは、印を読んで比べ、資格があれば印を上げてから（INV-0501）、replication に停止を解くよう頼む。資格があるのに印を書けなかったとき（つながらない・読んだときから変わっていた）は、starting のまま停止を解かず、10 分ごとにやり直す（変わっていたときは読み直した印と比べ直す）
+        rationale: AI が決めた：新しい版の PC が印を置く前から同期すると、1 分を超えて混ざりうるため（E2E-0022・spec/detail/strategy.md）
+      - id: INV-0504-REPLACE-ONLY-VERIFIED
+        statement: 実行ファイルを置き換えるのは、取ってきた自分の OS と CPU 向けの実行ファイルが、ReleaseMac の確かめに 1 バイトの違いも無く通ったときだけ。リリースの確かめ値が無い・合言葉が違う・中身が違うときは置き換えず、今の実行ファイルを残す。置き換えてから起動し直すまでの間に失敗したら、前の実行ファイルに戻す
+        rationale: 人から聞いた：すり替えられていないかを確かめる。共通鍵となる合言葉を設定できるようにする（E2E-0023）。AI が決めた：置き換えの途中で壊れた実行ファイルが残ると、PC が起動できなくなるため
+      - id: INV-0505-NOTICE-ONCE-PER-VERSION
+        statement: 入れ替えに失敗したら、同じ版については 1 回だけデスクトップ通知を頼み、状態を見るコマンドに失敗の理由（取ってこられない・自分向けの実行ファイルが無い・確かめに通らない・置き換えられない・起動しない）を出し、10 分ごとにやり直す
+        rationale: 人から聞いた：入れ替えに失敗したら、通知と状態で知らせ、やり直し続ける（E2E-0025）。AI が決めた：同じことで何度も通知すると邪魔になるので、版ごとに 1 回にする
+      - id: INV-0506-DISABLED-DOES-NOTHING
+        statement: 自動アップデートを止める引数を付けて起動したときは disabled で、リリースを見に行かず、入れ替えず、印を上げず、入れ替え待ちの停止も頼まず、replication に停止を解くよう頼む（同期は続ける）。状態を見るコマンドに「自動アップデートを止めて動いている」と出す
+        rationale: 人から聞いた：タグを付けずに作った版は、引数で自動アップデートを止めて起動すれば止まる。AI が決めた：「止まる」は自動アップデートが止まることと読み、同期は続ける（開発のために手元の版で同期を試すため。spec/detail/strategy.md）
+      - id: INV-0507-RELEASE-PASSPHRASE-PRIVATE
+        statement: リリースの合言葉は、端末の対話か画面の入力でだけ受け取り（コマンドの引数では受け取らない）、PC の中では OS の資格情報の保管の仕組みに置き、保管庫へは replication の口で暗号化して置く。ログのファイル・画面・状態のファイル・シェルの履歴に平文で残さない。確かめの鍵はその都度作り、保管しない
+        rationale: AI が決めた：合言葉を知っていれば誰でも確かめに通る実行ファイルを作れるので、同期の合言葉と同じく扱う（E2E-0024・spec/detail/field.md）
+    commands:
+      - name: check_release
+      - name: start_running
+        from: [starting]
+        to: running
+      - name: retry_raise
+        from: [starting]
+        to: starting
+      - name: start_held
+        from: [starting]
+        to: held
+      - name: start_disabled
+        from: [starting]
+        to: disabled
+      - name: hold
+        from: [running]
+        to: held
+      - name: replace
+        from: [running, held]
+        to: restarting
+      - name: report_failure
+        emits: [ReplacementFailed]
+events:
+  - name: ReplacementFailed
+    version: 1
+    published: false
+policies:
+  - id: POL-0501-CHECK-EVERY-THIRTY
+    name: CheckEveryThirty
+    statement: 常駐が動き出したときと 30 分ごとに、取ってくるリポジトリのいちばん新しいリリースを見に行き、今の版より新しければ入れ替える（running でも held でも）。入れ替えに失敗したら 10 分ごとにやり直す。GitHub の問い合わせの上限に当たって断られたら、取ってこられない失敗として扱う
+    rationale: 人から聞いた：見に行く間隔は 30 分ごと。リリースから 1 時間以内に全 PC が入れ替わる（E2E-0021）。AI が決めた：失敗のやり直しは 10 分ごと（spec/detail/strategy.md の問い合わせの上限の見積もり）
+  - id: POL-0502-HOLD-ON-MARK
+    name: HoldOnMark
+    statement: replication から RequiredVersionChanged を受けたら、今の版と比べ、古ければ held にして入れ替え待ちの停止を頼み、すぐに入れ替えに進む（30 分の見回りを待たない）
+    order: { after: [MarkRecheck] }
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に止まり、入れ替える（E2E-0022・E2E-0021）

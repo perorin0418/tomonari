@@ -1,11 +1,13 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: ReplicaFile, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: DeletedBackup, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: POL-0102-LOCAL-FIRST, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
-  - { id: POL-0103-RECONCILE, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: VaultKey, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: ReplicaFile, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: DeletedBackup, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: POL-0103-RECONCILE, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: UpdateHold, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: POL-0140-MARK-RECHECK, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -29,3 +31,11 @@ derives_from:
 - 加え直すときの順（INV-0124）：(1) PC の中に残したやめたことの書き込みを捨てる。(2) 古いキューと購読を消す。消せなければ、新しい PC の識別とは別の片付け用のやめた記録（古いキューの識別入り）を書く。(3) PC の中に覚えた古い PC の識別で、保管庫の自分の古い一覧の中身・古いやめた記録・古い外された記録を取り下げる（(2) の片付け用の記録は取り下げの対象にしない）。(4) 「無いときだけ置く」で名前を取り直す（自分の古い中身は (3) で取り下げ済みなので、同じ名前で加え直せる）。(5) 新しいキューと購読を作る。
 - 別の PC から外すとき（INV-0123）：一覧の中身の取り下げも、名前ではなく PC の識別で見分ける（外している途中に相手が加え直しても、新しい中身を消さない）。
 
+## AI が決めたこと（STORY-0003-AUTO-UPDATE：自動アップデートのための口）
+
+- 置き場所（INV-0143）：保管庫の中で、設定ファイル（f/）・項目の記載（e/）と別の接頭辞 u/ の下に、求める版の印・リリースの合言葉・取ってくるリポジトリを 1 つずつ置く。名前は鍵から作る名前（INV-0109 と同じ作り方）にし、中身は同期の鍵で暗号化する。自動アップデートを持たない今の版は f/・e/ だけを一覧し、知らせも f/・e/ だけで受けるので、u/ を読み飛ばす。
+- 知らせ（INV-0143・POL-0140）：u/ の変更の知らせを、今のバケットの知らせの設定を消さずに足す。知らせは PC ごとの SQS キューで受け、印の場所の知らせなら RequiredVersionChanged の判定に回す（写すファイルの取り込みには回さない）。
+- 印の書き込み（INV-0142）：S3 の ETag を使う条件付きの書き込み（読んだときの ETag と一致するときだけ書く。印がまだ無いときは無いときだけ置く）。外れたら、読み直した印を update に返す。中身（版の文字列）は見ない。
+- 最後に読んだ印（POL-0140）：PC の中の状態のファイルに、復号した印を覚えておく。つながっていないときはそれを返す。
+- 停止（UpdateHold）：常駐の中の 1 つの値として持ち、送り・取り込み・同じ PC の中の写し・利用者のコマンドの入口で見る。止めている間に届いた SQS の知らせは消さずに残し、released に戻ったら保管庫の全体と突き合わせる（POL-0103 と同じ）。
+- リリースの合言葉と取ってくるリポジトリの設定（E2E-0026）：設定し直すコマンドは held のあいだも動く。保管庫に置いたら、ほかの PC は u/ の知らせで読み直し、PC の中の OS の資格情報の保管の仕組みに写す。
