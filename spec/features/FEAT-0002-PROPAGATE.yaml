@@ -38,6 +38,7 @@ requirements:
     touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0002-01-LOCAL, requirement: REQ-0002-01-LOCAL, given: "PC A で項目 a の置き場所が 2 つ（L1・L2）あり、中身がそろっている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 とバイト単位で同じになる" }
+  - { id: AC-0002-12-LOCAL-WSL, requirement: REQ-0002-01-LOCAL, given: "WSL で動く常駐が、項目 a の置き場所を WSL 側の /home/u/.claude/CLAUDE.md と Windows 側の /mnt/c/Users/u/.claude/CLAUDE.md の 2 つに持ち、OS の変更の知らせが届かない", when: "WSL 側の置き場所を書き終える", then: "5 秒以内に Windows 側の置き場所の中身が同じになる。逆向きに Windows 側を書き終えたときも、5 秒以内に WSL 側が同じになる" }
   - { id: AC-0002-02-LOCAL-OFFLINE, requirement: REQ-0002-01-LOCAL, given: "AC-0002-01 と同じで、PC A がネットから切れている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 と同じになる" }
   - { id: AC-0002-03-REMOTE, requirement: REQ-0002-02-REMOTE, given: "PC A と PC B が項目 a を同期していて、どちらもつながっている", when: "PC A の置き場所を新しい中身に書き終える", then: "1 分以内に PC B の置き場所の中身が PC A とバイト単位で同じになる" }
   - { id: AC-0002-04-EXACT, requirement: REQ-0002-03-EXACT, given: "PC A と PC B が項目 a を同期している", when: "PC A で CRLF の改行・BOM 付き UTF-8・Shift_JIS のバイト列・空のファイル・1 MB のファイルをそれぞれ書く", then: "どの場合も PC B の置き場所の中身が PC A とバイト単位で同じになる" }

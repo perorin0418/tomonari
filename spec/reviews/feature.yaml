@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
-round: 4
-at: "2026-12-21T06:08:39Z"
+round: 1
+at: "2026-12-21T06:20:47Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
@@ -11,17 +11,17 @@ files:
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
-      blob: 6868e97a79f9c332f76beb531340b1599cdb58e3
+      blob: 709002be374b239a0aaeada1631af7f052374859
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
-      blob: 0a6b0b2a3527b07a14cf0cadb6f8c3526d6837f4
+      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
     - path: spec/features/FEAT-0003-CONFLICT.yaml
       blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac
     - path: spec/features/FEAT-0004-RESTORE.yaml
-      blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101
+      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: b5890a056f6540106358ca92617df12475bec331
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: 560bc17e071182ac3d500e6d70c752e607b75bfc
+      blob: eaca3bbd5588f136071dfefa78c9ccef118cf136
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml

@@ -46,7 +46,7 @@ requirements:
     touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0006-04-SETUP, requirement: REQ-0006-03-SETUP, given: "まだ設定していない PC で、AWS の認証情報が環境変数にある", when: "バケット tomonari-test とリージョン ap-northeast-1 を指定して設定する", then: "その PC の設定にバケットとリージョンが残り、tomonari の設定ファイルにも保管庫にも認証情報は書かれない" }
-  - { id: AC-0006-05-NOTICE-SETUP, requirement: REQ-0006-04-NOTICE-SETUP, given: "空のバケットがあり、SNS のトピックもバケットの知らせの設定も無い", when: "最初の PC で合言葉を入れて初期化する", then: "SNS のトピックと、バケットの変更をそのトピックへ知らせる設定ができる。もう一度初期化を試みても、2 つ目はできない" }
+  - { id: AC-0006-05-NOTICE-SETUP, requirement: REQ-0006-04-NOTICE-SETUP, given: "空のバケットがあり、SNS のトピックもバケットの知らせの設定も無い", when: "最初の PC で合言葉を入れて初期化する", then: "SNS のトピックと、バケットの変更をそのトピックへ知らせる設定ができる。もう一度初期化を試みても、SNS のトピックも tomonari の知らせの設定も 2 つ目はできない" }
   - { id: AC-0006-01-JOIN, requirement: REQ-0006-01-JOIN, given: "PC A が加わっている", when: "PC B を加える", then: "PC B だけの SQS キューと、保管庫の SNS への購読が 1 つずつでき、PC A で変えたファイルの知らせが PC B のキューに届く" }
   - { id: AC-0006-02-JOIN-UNVERIFIED, requirement: REQ-0006-01-JOIN, given: "PC B で合言葉がまだ確かめられていない", when: "PC B を加えようとする", then: "加わらず、SQS キューも購読も作られない" }
   - { id: AC-0006-06-AUTOSTART, requirement: REQ-0006-05-AUTOSTART, given: "まだ加わっていない PC", when: "PC を加え、続けて参加をやめる", then: "加えた後は、Linux・WSL では systemd のユーザーサービスが有効、Windows ではログイン時のタスクが登録されていて、参加をやめた後はどちらも無い" }

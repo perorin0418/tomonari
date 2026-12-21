@@ -71,6 +71,7 @@ requirements:
 acceptance:
   - { id: AC-0001-01-ADD, requirement: REQ-0001-01-ADD, given: "PC A と PC B が同じ保管庫に加わっていて、一覧が空である", when: "PC A で項目 claude-md を足す", then: "1 分以内に、PC B の一覧にも claude-md が現れる" }
   - { id: AC-0001-02-NAME-OK, requirement: REQ-0001-02-NAME-RULE, given: "一覧が空である", when: "項目 Claude_settings.v2-json（22 文字）を足す", then: "足され、一覧に Claude_settings.v2-json が現れる" }
+  - { id: AC-0001-29-NAME-CASE, requirement: REQ-0001-02-NAME-RULE, given: "一覧に claude-md がある（Windows の PC を含む）", when: "項目 Claude-md と、ちょうど 100 文字の名前の項目を足す", then: "どちらも足され、claude-md と Claude-md は別の項目として一覧に並び、Windows の PC でも 2 つの記載がぶつからない" }
   - { id: AC-0001-03-NAME-NG, requirement: REQ-0001-02-NAME-RULE, given: "一覧が空である", when: "項目 「設定」、「a b」、「a/b」、空の名前、101 文字の名前をそれぞれ足す", then: "どれも足されず、誤りの説明が示され、一覧は空のままである" }
   - { id: AC-0001-04-LOCATION, requirement: REQ-0001-03-LOCATION, given: "PC A と PC B が加わり、項目 claude-md がある", when: "PC A で claude-md の置き場所を /home/u/.claude/CLAUDE.md に指定する", then: "PC A の置き場所の一覧には現れ、PC B の置き場所の一覧には現れず、保管庫のどの中身を復号してもそのパスは含まれない" }
   - { id: AC-0001-05-NO-LOCATION, requirement: REQ-0001-03-LOCATION, given: "PC A には claude-md の置き場所があり、PC B には無い", when: "PC A で claude-md の中身を変える", then: "PC B ではどのファイルも作られず、PC B の一覧には claude-md が置き場所なしとして示される" }

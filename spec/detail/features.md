@@ -1,12 +1,12 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0001-ITEM-LIST, blob: 6868e97a79f9c332f76beb531340b1599cdb58e3 }
-  - { id: FEAT-0002-PROPAGATE, blob: 0a6b0b2a3527b07a14cf0cadb6f8c3526d6837f4 }
+  - { id: FEAT-0001-ITEM-LIST, blob: 709002be374b239a0aaeada1631af7f052374859 }
+  - { id: FEAT-0002-PROPAGATE, blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca }
   - { id: FEAT-0003-CONFLICT, blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac }
-  - { id: FEAT-0004-RESTORE, blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101 }
+  - { id: FEAT-0004-RESTORE, blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95 }
   - { id: FEAT-0005-VAULT-KEY, blob: b5890a056f6540106358ca92617df12475bec331 }
-  - { id: FEAT-0006-DEVICE, blob: 560bc17e071182ac3d500e6d70c752e607b75bfc }
+  - { id: FEAT-0006-DEVICE, blob: eaca3bbd5588f136071dfefa78c9ccef118cf136 }
 ---
 # 機能仕様の詳細
 
@@ -26,3 +26,5 @@ derives_from:
 - 差分：UTF-8 として読めない版は、行ごとの差分の代わりに、大きさと SHA-256 を示す。
 - バケットの知らせの設定：今の設定を読み、tomonari の分だけを足して書き戻す（ほかの設定は残す）。
 - 要る AWS の権限（利用者に示す）：S3 の GetObject・PutObject・DeleteObject・ListBucket・GetBucketNotification・PutBucketNotification・PutBucketLifecycleConfiguration・PutObjectTagging、SNS の CreateTopic・Subscribe・Unsubscribe・SetTopicAttributes、SQS の CreateQueue・DeleteQueue・ReceiveMessage・DeleteMessage・SetQueueAttributes・GetQueueAttributes。
+- 項目の記載のファイル名：Windows の大文字と小文字を区別しないファイルシステムでも名前がぶつからないよう、記載のファイル名は項目の名前をそのまま使わず、大文字を「^ と小文字」に置き換えた名前にする（例：Claude-md → ^claude-md）。
+
