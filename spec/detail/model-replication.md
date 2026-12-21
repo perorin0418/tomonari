@@ -1,13 +1,13 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: ReplicaFile, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: DeletedBackup, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: POL-0102-LOCAL-FIRST, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: POL-0103-RECONCILE, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
-  - { id: POL-0140-MARK-RECHECK, blob: 30ede21a93296f8fa4dcdf8d18a03e5d5d90d403 }
+  - { id: VaultKey, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: ReplicaFile, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: DeletedBackup, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: POL-0102-LOCAL-FIRST, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: POL-0103-RECONCILE, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: ce5472d486e190580eb246503b04c182951eee5f }
+  - { id: POL-0140-MARK-RECHECK, blob: ce5472d486e190580eb246503b04c182951eee5f }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -38,4 +38,4 @@ derives_from:
 - 知らせ（POL-0144・POL-0140）：u/ の変更の知らせを、今のバケットの知らせの設定を消さずに足す。今の知らせの設定の足し方は「読んでから書く」で条件付きではないので、2 台が同時に足すと片方が消えうる。そのため、常駐が動き出すたびに設定を確かめ、無ければ足し直す（INV-0111 と同じ）。知らせは PC ごとの SQS キューで受け、印の場所の知らせなら RequiredVersionChanged の判定に回す（写すファイルの取り込みには回さない）。
 - 印の書き込み（POL-0143）：S3 の ETag を使う条件付きの書き込み（読んだときの ETag と一致するときだけ書く。印がまだ無いときは無いときだけ置く）。外れたら、読み直した印を update に返す。中身（版の文字列）は見ない。
 - 最後に読んだ印（POL-0140）：PC の中の状態のファイルに、復号した印を覚えておく（版の番号だけで秘密ではない）。条件付きの書き込みに成功したら、書いた印も覚える。つながっていないときはそれを返す。
-- 停止（POL-0141〜0144。停止するかは update の UpdateHold が決めて頼む）：頼まれた停止を常駐の中の 1 つの値として持ち、送り・取り込み・同じ PC の中の写し・保管庫への書き込みと消去・利用者のコマンドの入口で見る。止めている間に届いた SQS の知らせは消さずに残し、released に戻ったら保管庫の全体と突き合わせる（POL-0103 と同じ）。突き合わせの後、止めていた間に書かれた手元のファイルは、同じ PC の中へは 5 秒以内、別の PC へは 1 分以内に届ける（E2E-0007）。断る理由の文は、update が停止を頼むときに渡す。
+- 停止（POL-0141〜0144。停止するかは update の UpdateHold が決めて頼む）：頼まれた停止を常駐の中の 1 つの値として持ち、送り・取り込み・同じ PC の中の写し・保管庫への書き込みと消去・利用者のコマンドの入口で見る。止めている間に届いた SQS の知らせは消さずに残し、停止を解いたら保管庫の全体と突き合わせる（POL-0103 と同じ）。突き合わせの後、止めていた間に書かれた手元のファイルは、同じ PC の中へは 5 秒以内、別の PC へは 1 分以内に届ける（E2E-0007）。断る理由の文は、update が停止を頼むときに渡す。

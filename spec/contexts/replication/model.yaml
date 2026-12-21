@@ -230,7 +230,7 @@ events:
     version: 1
     published: true
     fields:
-      - { name: required_version, type: RequiredVersion }
+      - { name: required_version, type: "bytes (opaque. update が RequiredVersion として読み解く)" }
       - { name: reason, type: "changed|started|reconnected|joined" }
 policies:
   - id: POL-0101-ENTRIES-FIRST

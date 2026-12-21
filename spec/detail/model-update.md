@@ -1,10 +1,10 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Rollout, blob: e1d310414c4ddb78e8e25f193839c98a0b0d396b }
-  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: e1d310414c4ddb78e8e25f193839c98a0b0d396b }
-  - { id: POL-0502-ACT-ON-MARK, blob: e1d310414c4ddb78e8e25f193839c98a0b0d396b }
-  - { id: UpdateHold, blob: e1d310414c4ddb78e8e25f193839c98a0b0d396b }
+  - { id: Rollout, blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a }
+  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a }
+  - { id: POL-0502-ACT-ON-MARK, blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a }
+  - { id: UpdateHold, blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a }
 ---
 # 自動アップデート（update）の戦術設計の詳細
 
@@ -12,7 +12,9 @@ derives_from:
 
 - 集約の範囲：Rollout は、常駐が 1 回動いている間（起動から終わりまで）の自動アップデートの進み具合を表す。入れ替えると起動し直すので restarted で終わり、新しい常駐が confirming から始める。disabled も、その常駐が終わるまで抜けない。
 - 状態と同期の停止の対応（INV-0510）：confirming・held・restarting のあいだ、UpdateHold は held で、replication に停止を頼む。running・disabled のあいだは released（disabled は止めない）。replication は頼まれたとおりに止める（replication の POL-0141〜0144）。動き出した・つながり直した・加わったときは、replication が自分で止めてから RequiredVersionChanged を出すので、UpdateHold は held から始まる。
-- 求める版の印（RequiredVersion）：値オブジェクトは update に置く。replication は中身を見ずに復号したバイト列のまま渡し、版として読み解くのは update だけ（REL-0006）。restarting で起動し直しを頼めずに held に戻ったときも停止を続ける（人から聞いた「失敗したら止める」）。停止を頼むときは、利用者のコマンドを断る理由の文（「新しい版への入れ替えを待っている」「求める版の印を確かめている（GitHub につながらない など）」「求める版の印が読めない」「求める版の印が壊れている」）を replication に渡す。
+- UpdateHold を Rollout と別の集約にした理由：replication への頼みの状態（頼んだか・添えた理由の文）と、用語集の「入れ替え待ちの停止」の型を持たせるため。中身は Rollout の状態の写しで、Rollout と同じ処理の中で変える。replication が動き出した・つながり直した・加わったときに自分で入った停止は、RequiredVersionChanged を受けて observe_self_hold で held にそろえ、そこから INV-0510 のとおり解くよう頼む（自動アップデートを止めた PC も、これで必ず解く頼みを出す）。
+- 実装で replication に停止の型を作るとき：replication の POL-0143（条件付きで書く）・POL-0144（置き場所と暗号化）は中身が不変条件なので、その時に replication の集約の不変条件へ戻す（今は replication の既存のコードに型が無く、仕様に型の名前を書くと検査で止まるため、方針として書いた）。
+- 求める版の印（RequiredVersion）：値オブジェクトは update に置く。replication は中身を見ずに復号したバイト列のまま渡し（RequiredVersionChanged の項目もバイト列）、版として読み解くのは update だけ（REL-0006）。REL-0006・FLOW-0005 の運ぶ値は、意味の上では RequiredVersion で、境目を越えるのはその入れ物のバイト列。restarting で起動し直しを頼めずに held に戻ったときも停止を続ける（人から聞いた「失敗したら止める」）。停止を頼むときは、利用者のコマンドを断る理由の文（「新しい版への入れ替えを待っている」「求める版の印を確かめている（GitHub につながらない など）」「求める版の印が読めない」「求める版の印が壊れている」）を replication に渡す。
 - 版の比べ方（AppVersion）：semver の優先順位で比べる。タグの v は外す。タグを付けずに作った版（版の文字列が dev など semver でないもの）は、どのリリースよりも古いとみなす。プレリリースの付いた版はリリースとして扱わない（取ってこない・印を上げない）。
 - 求める版の印の中身：版の文字列と、印の形の番号（今は 1）だけの小さな JSON。形の番号が自分の知るものより大きければ「知らない新しい形」、同じなのに JSON や版の文字列として読めなければ「壊れている」とする（INV-0509）。
 - 取ってくるリポジトリ（Release）：github.com/perorin0418/tomonari に固定し、実行ファイルに書き込む（人から聞いた「作者のリポジトリに固定」）。試験では、リリースを取ってくる部品を差し替えて、試験用の置き場を使う（差し替えは試験の組み立てだけで行い、利用者の設定や引数には出さない）。
