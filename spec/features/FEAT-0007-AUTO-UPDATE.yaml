@@ -17,7 +17,7 @@ requirements:
     rationale: 人から聞いた：新しい版が出たことは、最初に気づいた PC が保管庫に印を置いて知らせる。AI が決めた：印を上げてよいのは、リリースの値と合う版で動いている PC だけ（E2E-0023・INV-0501）
     touches: { context: update, elements: [Rollout, RequiredVersion, INV-0501-RAISE-ONLY-QUALIFIED, INV-0503-CONFIRM-BEFORE-SYNC], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-04-HOLD-OLDER
-    ears: 求める版の印が今の版より新しくなったとき、システムは印が置かれてから 1 分以内に、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断り（状態を見るコマンドと PC を加えるコマンドは断らない）、印の版以上へ入れ替えなければならない（REQ-0007-07 に当たるときは、取り下げられた版より新しい版へ）
+    ears: 求める版の印が今の版より新しくなったとき、システムは印が置かれてから 1 分以内に、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断り（状態を見るコマンドと PC を加えるコマンドは断らない）、印の版以上へ入れ替えなければならない（REQ-0007-07 に当たるときは、取り下げられた版より新しい版へ）。印の版以上のリリースが無いときは、その理由を示し、その印の版について 1 回だけデスクトップ通知を頼まなければならない
     rationale: 人から聞いた：古い版と新しい版が混ざるのを防ぐ。1 分以内の混在は許す。PC の中の写しも止める（E2E-0022 (1)・INV-0502）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0502-HOLD-WHEN-OLDER, INV-0510-HOLD-FOLLOWS-ROLLOUT, POL-0502-ACT-ON-MARK], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-05-CONFIRM
@@ -74,7 +74,8 @@ acceptance:
   - { id: AC-0007-10-RAISE-MANUAL, requirement: REQ-0007-03-RAISE, given: "リリースの v1.1.0 の実行ファイルを手で入れ、保管庫にまだ印が無い。GitHub につながる", when: "常駐が動き出す", then: "実行ファイルが v1.1.0 の値と合うことを確かめ、印を v1.1.0 にしてから同期を始める" }
   - { id: AC-0007-11-RAISE-RACE, requirement: REQ-0007-03-RAISE, given: "PC A と PC B が同時に印を v1.0.0 から上げようとし、A は v1.1.0、B は v1.2.0", when: "両方が印を書く", then: "印は v1.2.0 になり、v1.1.0 で上書きされない" }
   - { id: AC-0007-12-SAME-AS-MARK, requirement: REQ-0007-03-RAISE, given: "v1.1.0 で動いていて、印も v1.1.0", when: "常駐が動き出す", then: "印を書かずに同期を始める" }
-  - { id: AC-0007-57-NO-RELEASE-AT-MARK, requirement: REQ-0007-04-HOLD-OLDER, given: "v1.0.0 で、印は v1.2.0。リリースには v1.1.0 までしか無い（v1.2.0 は取り下げられた）", when: "リリースの見回りが来て、その後に常駐を起動し直す", then: "止めたまま「印の版以上のリリースが無い」と示して通知を 1 回頼み、起動し直した後は失敗の記録ではなく印と比べて止め、v1.2.0 について 2 回目の通知は出さない。その後に印が v1.3.0 に上がり、v1.3.0 のリリースも無いときは、v1.3.0 について 1 回通知を頼む" }
+  - { id: AC-0007-57-NO-RELEASE-AT-MARK, requirement: REQ-0007-04-HOLD-OLDER, given: "v1.0.0 で、印は v1.2.0。リリースには v1.1.0 までしか無い（v1.2.0 は取り下げられた）", when: "リリースの見回りが来て、その後に常駐を起動し直す", then: "止めたまま「印の版以上のリリースが無い」と示して通知を 1 回頼み、起動し直した後は失敗の記録ではなく印と比べて止め、v1.2.0 について 2 回目の通知は出さない" }
+  - { id: AC-0007-58-NO-RELEASE-MARK-UP, requirement: REQ-0007-04-HOLD-OLDER, given: "AC-0007-57 のとおり v1.2.0 について通知を出して止めている", when: "印が v1.3.0 に上がる（v1.3.0 のリリースは無い）", then: "v1.3.0 について通知を 1 回頼む" }
   - { id: AC-0007-48-TWO-PC-ROLLOUT, requirement: REQ-0007-03-RAISE, given: "PC A と PC B が v1.0.0 で同期していて、印は v1.0.0。PC B のリリースの見回りは PC A より 25 分遅い", when: "v1.1.0 をリリースに公開し、PC A のリリースの見回りが来る", then: "PC A は v1.1.0 に入れ替えて印を v1.1.0 にし、PC B は印が置かれてから 1 分以内に同期を止めて v1.1.0 に入れ替え、公開から 1 時間以内に両方が v1.1.0 で同期している" }
   - { id: AC-0007-13-HOLD-OLDER, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が v1.0.0 で同期していて、印は v1.0.0", when: "PC B が印を v1.1.0 に上げる", then: "PC A は 1 分以内に、保管庫への送り・取り込み・同じ PC の中の写しをすべて止め、入れ替えの失敗の通知は出さず、v1.1.0 への入れ替えに進む" }
   - { id: AC-0007-14-HOLD-REFUSE, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が印より古い版で同期を止めている", when: "PC A で項目を足すコマンドを打つ", then: "受け付けず、「新しい版への入れ替えを待っている」と示し、状態を見るコマンドは使える" }
