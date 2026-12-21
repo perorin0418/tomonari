@@ -1,0 +1,11 @@
+format: sdh/resolutions@1
+bundle: field
+entries:
+    - key: F6:field-out
+      rule: F6
+      title: 次の 6 件は、sdh コマンドが検査しません。検査しないまま進めてよいですか。
+      how: accepted
+      note: 視野外の 6 件（暗号ライブラリの内部、AWS の S3・SNS・SQS の内部、OS のファイル変更の知らせ、デスクトップ通知が画面に出ること、利用者が登録するデータ、組み立てだけの cmd/tomonari）は、どれもリポジトリに無いか観測できないものです。それぞれに代わりの確かめ方（テスト、AWS を相手にした結合テスト、各 OS での手動の確かめ）が書かれているので、そのまま進めてよいと判断しました。
+      by: ai-panel
+      at: "2026-12-21T02:33:18Z"
+      via: panel

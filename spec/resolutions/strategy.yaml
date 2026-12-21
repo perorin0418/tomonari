@@ -1,0 +1,51 @@
+format: sdh/resolutions@1
+bundle: strategy
+entries:
+    - key: S4:sec-e2e-FLOW-0001-ITEM-SHARE
+      rule: S4
+      title: 流れ FLOW-0001-ITEM-SHARE（一覧の変更を、すべての PC の写しに届ける）の通しの約束 3 件は、この内容でよいですか。
+      how: accepted
+      note: 答え「項目は共有」「自動で合わせる」「残して同期だけやめる」「外す方を優先」が E2E-0001・E2E-0002 にそのまま入っており、E2E-0012（形の誤った記載は写さず知らせる）は足しすぎではなく、誤った場所へ写さないための守りとして妥当です。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0002-CONFLICT-RESOLVE
+      rule: S4
+      title: 流れ FLOW-0002-CONFLICT-RESOLVE（ぶつかりを止め、利用者が選んだ結果を届ける）の通しの約束 4 件は、この内容でよいですか。
+      how: accepted
+      note: 答え「止めて差分を見せる」「ぶつかったファイルだけ止め、ほかは続ける」「デスクトップ通知とコマンド」が E2E-0003〜0005・E2E-0011 に対応しており、一覧から外したときの例外も E2E-0002 と食い違いません。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel
+    - key: S4:sec-e2e-FLOW-0003-FILE-PROPAGATE
+      rule: S4
+      title: 流れ FLOW-0003-FILE-PROPAGATE（設定ファイルの変更を、すべての置き場所へ届ける）の通しの約束 5 件は、この内容でよいですか。
+      how: accepted
+      note: ストーリーの核（どこでも同じ設定、届く時間 5 秒と 1 分、消す＋30 日戻せる、PC で暗号化して E2E でやり取り、合言葉）が E2E-0006〜0010 に過不足なく入っており、E2E-0010（合言葉の打ち間違いで保管庫を壊さない）も保管庫を守るための妥当な追加です。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel
+    - key: S5:sheet-flows
+      rule: S5
+      title: 1 本の流れは、1 つのコンテキストの中だけを通ります。流れとして書いてよいですか。
+      how: accepted
+      note: FLOW-0003 は replication の中だけを通りますが、ストーリーの主目的である「すべての置き場所へ届ける」という通しの約束を置く場として必要で、流れとして書いてよいと判断します。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel
+    - key: S6:term-PC
+      rule: S6
+      title: 7 語は、コンテキストによって意味が違います。この区別でよいですか。
+      how: accepted
+      note: syncset では「常駐 1 つの受け持ち（WSL と Windows を同じ PC として扱う）」、replication では「保管庫を通すかどうかの単位」という分け方は、答え「同じ PC として 5 秒」と整合しており、ほかの 6 語の区別にも混乱は見当たりません。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel
+    - key: S7:sheet-summary
+      rule: S7
+      title: 業務を 3 つのコンテキストに分け、コンテキストどうしの関係を 2 件にしています。このコンテキストの分け方と関係の向きは、業務の実態どおりですか。
+      how: accepted
+      note: 3 つのコンテキスト（syncset＝同期の一覧、replication＝写し、conflict＝ぶつかりの解決）は、利用者の業務（何を同期するか決める・写す・ぶつかりを選ぶ）に沿っています。依存の向きは syncset から replication（customer-supplier。一覧を決める側が上流）と、replication から conflict（open-host-service。写しが公開の口を開き、ぶつかりの解決がそれを使う）で一方向に保たれ、業務の実態どおりです。
+      by: ai-panel
+      at: "2026-12-21T04:30:30Z"
+      via: panel

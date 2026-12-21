@@ -1,0 +1,73 @@
+format: sdh/panel@1
+bundle: model
+story: STORY-0001-CONFIG-SYNC
+delegation: "2026-12-21T02:18:32Z"
+round: 1
+result: approved
+at: "2026-12-21T09:10:54Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/field.yaml
+      blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+    - path: spec/laws.yaml
+      blob: 6b6f817b94a3b81f6f7ac4db55ae09cc03278c8f
+    - path: spec/strategic/context-map.yaml
+      blob: 85bb113047a48cb0f42bb58bd03e5161ea011009
+    - path: spec/strategic/glossary.yaml
+      blob: d6c4f81200ded1a7493bffcf5e0a2ee6e98bd344
+    - path: spec/strategic/quality.yaml
+      blob: 36f1e68fc6ff486e1e995409ea278f0f188a6992
+votes:
+    - panelist: advocate-1
+      stance: advocate
+      vote: approve
+      reason: verify で人から聞いた答え 3 件が model に食い違いなく入っている。新しい PC・加え直した PC に、ほかで消したファイルが残っていたら止める答えは INV-0101 の 5 つ目の条件になり、INV-0121 で加え直した PC にも当てはまる（AC-0006-24）。消した印が消えた後は全 PC に配る答えも、印があるときだけ止める形で守られ、QLT-0004 も変えていない。sdh check にエラーは無い。
+      concerns:
+          - 用語集の「ぶつかり」と E2E-0003 の rationale が新しい条件に追いついていない。次に戦略設計を直すときに必ず合わせる
+          - 消してから 30〜32 日の消した印でも止めるのは AI が決めたこと
+          - AC-TEST の「仕様に無い」警告は sdh の側で直すべき
+    - panelist: advocate-2
+      stance: advocate
+      vote: approve
+      reason: INV-0101 の 5 つ目の条件が答え 1 に応え、印が消えた後は送る側に流れて答え 3 と QLT-0004 に合う。加え直しは INV-0121・INV-0124 でそろった版を捨てるので止まる。strategy.md・FEAT-0003・FEAT-0006 も同じ向きにそろっている。
+      concerns:
+          - 30 日を過ぎて消えるまでの間も止めるのは人の答えの外で、AI が決めた
+          - 「保管庫に今の中身の版が無く」の言い回しは見直す余地がある
+          - feature の承認も取り直す必要がある
+    - panelist: neutral-1
+      stance: neutral
+      vote: approve
+      reason: 答え 1・3 は、INV-0101 の 5 つ目の条件と「消した印だけがあるときは両方で消した扱い」で食い違いなく表せている。足しすぎも無く、REQ-0003-02・AC-0003-19/20・AC-0006-24 も同じ内容で、次の工程が迷う所は無い。
+      concerns:
+          - 30〜32 日の境目が仕様どおりに観測できているかを実装と検証で確かめる
+          - 用語集の「ぶつかり」と E2E-0003 は次に戦略設計を直すときに合わせる
+          - SPEC-BLUR（REQ-0004-04）は未対応のまま
+    - panelist: skeptic-1
+      stance: skeptic
+      vote: approve
+      reason: 答え 1・3 に合い、ストーリーの「消したはずの設定が勝手に戻らない」と「写し漏れを無くす」の両方に応える。3 つの場面に受入基準がある（AC-0003-19・20・AC-0006-24）。止めるほどの抜けや食い違いは見つからない。
+      concerns:
+          - features.md の「そろった版が消した状態で置き場所を足したら止める」は INV-0101 の文面からは直接読めない。REQ-0003-02 で決まっているので止めないが、根拠を詳細に書くとよい
+          - 30〜32 日の間を止めるのは AI が決めたこととして判断票に載せる
+          - 用語集と E2E-0003 は次に戦略設計を直すときに合わせる
+    - panelist: skeptic-2
+      stance: skeptic
+      vote: approve
+      reason: INV-0101 の直しは答え 3 件と合う。答え 2（止め直したらもう一度通知）は restop と features.md に入っている。両方で消したときの決まりの補足も AC-0003-20 と合う。sdh check にエラーは無い。
+      concerns:
+          - 「保管庫に今の中身の版が無く」は「保管庫のいちばん新しいものが消した印」と読む
+          - 30〜32 日の境目の両側をテストで確かめるとよい
+          - この条件で止めたときの選び方（消したまま・戻す）が FLOW-0002 に当てはまることを確かめる
+          - 用語集の「ぶつかり」は次に戦略設計を直すときに合わせる

@@ -1,0 +1,74 @@
+format: sdh/panel@1
+bundle: feature
+story: STORY-0001-CONFIG-SYNC
+delegation: "2026-12-21T02:18:32Z"
+round: 1
+result: approved
+at: "2026-12-21T09:24:05Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/features/FEAT-0001-ITEM-LIST.yaml
+      blob: 709002be374b239a0aaeada1631af7f052374859
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
+    - path: spec/features/FEAT-0003-CONFLICT.yaml
+      blob: c735528316b57675a4f4561a3074debc35eb7383
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+    - path: spec/features/FEAT-0005-VAULT-KEY.yaml
+      blob: b5890a056f6540106358ca92617df12475bec331
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+votes:
+    - panelist: advocate-1
+      stance: advocate
+      vote: approve
+      reason: verify で人から聞いた答え 3 件（新しい PC・加え直した PC に、ほかで消したファイルが残っていたら止める／消した記録が消えた後は配る／自分でやめていた PC も止める）が、REQ-0003-02・REQ-0003-03・REQ-0006-10 と AC-0003-19〜21・AC-0006-24〜28 にそのまま入っている。新しい受入基準にはすべてテストがあり、sdh check にエラーは無い。
+      concerns:
+          - 止め直したときにもう一度通知する答えは、FEAT-0003 の要求と受入基準には書かれていない（詳細と実装にある）。確かめる試験を足すとよい
+          - INV-0121・INV-0124 の文を、自分でやめた PC の扱いに次の直しで合わせる
+          - REQ-0003-02 は場合分けを 1 文に詰めていて読みにくい（SPEC-BLUR）
+    - panelist: advocate-2
+      stance: advocate
+      vote: approve
+      reason: 人の答えはストーリーの「消したはずの設定が勝手に戻らない」「ぶつかりは止めて選ばせる」に沿って ears と受入基準まで落ちており、REQ-0003-03 から加え直した PC を外したので、REQ-0003-02 との重なりも解けた。
+      concerns:
+          - 止め直したときにもう一度通知する答えは、FEAT-0003 の要求と受入基準には書かれていない（詳細と実装にある）。確かめる試験を足すとよい
+          - INV-0121・INV-0124 の文を、自分でやめた PC の扱いに次の直しで合わせる
+          - REQ-0003-02 は場合分けを 1 文に詰めていて読みにくい（SPEC-BLUR）
+    - panelist: neutral-1
+      stance: neutral
+      vote: approve
+      reason: 3 件の答えは要求と受入基準にそのまま入り、承認済みの INV-0101 とも食い違わない。残る警告は照合の問題・この合議で解ける失効・SPEC-BLUR だけで、次の工程を止める欠けは無い。
+      concerns:
+          - 止め直したときにもう一度通知する答えは、FEAT-0003 の要求と受入基準には書かれていない（詳細と実装にある）。確かめる試験を足すとよい
+          - INV-0121・INV-0124 の文を、自分でやめた PC の扱いに次の直しで合わせる
+          - REQ-0003-02 は場合分けを 1 文に詰めていて読みにくい（SPEC-BLUR）
+    - panelist: skeptic-1
+      stance: skeptic
+      vote: approve
+      reason: 3 件の答えと直した内容を突き合わせ、食い違いは無い。どの受入基準にもテストがあり通っている。止めるほどの問題は見つからない。
+      concerns:
+          - 止め直したときにもう一度通知する答えは、FEAT-0003 の要求と受入基準には書かれていない（詳細と実装にある）。確かめる試験を足すとよい
+          - INV-0121・INV-0124 の文を、自分でやめた PC の扱いに次の直しで合わせる
+          - REQ-0003-02 は場合分けを 1 文に詰めていて読みにくい（SPEC-BLUR）
+    - panelist: skeptic-2
+      stance: skeptic
+      vote: approve
+      reason: 3 件の答えは要求と受入基準に入り、境目の場面（両方で消した・手元に無い・32 日後に印が無い）も受入基準で押さえている。REQ-0003-03 と REQ-0003-02 の範囲も重ならなくなった。
+      concerns:
+          - 止め直したときにもう一度通知する答えは、FEAT-0003 の要求と受入基準には書かれていない（詳細と実装にある）。確かめる試験を足すとよい
+          - INV-0121・INV-0124 の文を、自分でやめた PC の扱いに次の直しで合わせる
+          - REQ-0003-02 は場合分けを 1 文に詰めていて読みにくい（SPEC-BLUR）

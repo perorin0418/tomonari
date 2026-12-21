@@ -1,0 +1,125 @@
+# 2 台の PC の場面は、試験の場（差し替えた S3・SNS・SQS と進められる時計）の上で製品のコードを動かした出力（demo/scenes）。
+{
+ "format": "sdh/demo@1",
+ "kind": "full",
+ "story": "STORY-0001-CONFIG-SYNC",
+ "title": "tomonari のお披露目",
+ "summary": "Claude Code などの設定ファイルが、同じ PC の中でも別の PC の間でも、自動で同じ中身にそろうようになりました。",
+ "say": "トモナリのおひろめ",
+ "scenes": [
+  {
+   "title": "一覧に足す",
+   "narration": "同期したい設定ファイルに名前を付けて一覧に足し、この PC での置き場所を指定します。名前や置き場所が決まりに合わなければ、直し方が示されます。",
+   "say": "どうきしたいせっていファイルになまえをつけていちらんにたし、このピーシーでのおきばしょをしていします。なまえやおきばしょがきまりにあわなければ、なおしかたがしめされます。",
+   "points": [
+    "名前と置き場所で指定する",
+    "誤りは直し方を添えて示す"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "$ tomonari item add claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n$ tomonari item add \"設定 ファイル\"\ntomonari: 項目の名前は、英数字・-・_・. だけの 1〜100 文字で指定してください（使えない文字 '設'）\n$ tomonari item set-location claude-md .claude/CLAUDE.md\ntomonari: 置き場所は絶対パスで指定してください（例：/home/u/.claude/CLAUDE.md、C:\\Users\\u\\.claude\\CLAUDE.md）：\".claude/CLAUDE.md\"\n$ tomonari item list\nclaude-md  [同期する]\n    /home/u/.claude/CLAUDE.md",
+    "caption": "実際に tomonari を打った出力"
+   }
+  },
+  {
+   "title": "別の PC にも届く",
+   "narration": "デスクの PC で CLAUDE.md を書き換えると、ノート PC の同じ設定ファイルが数秒で同じ中身になります。",
+   "say": "デスクのピーシーでクロードエムディーをかきかえると、ノートピーシーのおなじせっていファイルがすうびょうでおなじなかみになります。",
+   "points": [
+    "1 分以内に届く（試験の場では 2 秒）",
+    "中身はバイト単位で同じ"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "[desk] $ tomonari item add claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n[laptop] $ tomonari item set-location claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n（500ms 後）laptop の /home/u/.claude/CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n[desk] CLAUDE.md に「- 3 行で要約する」を書き足して保存\n（2s 後）laptop の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する",
+    "caption": "2 台の PC を試験の場で動かした出力"
+   }
+  },
+  {
+   "title": "同じ PC の中でも写す",
+   "narration": "同じ PC の WSL 側と Windows 側の設定ファイルも、ネットが切れていても数秒でそろいます。つながったら、ほかの PC へも送ります。",
+   "say": "おなじピーシーのダブリューエスエルがわとウィンドウズがわのせっていファイルも、ネットがきれていてもすうびょうでそろいます。つながったら、ほかのピーシーへもおくります。",
+   "points": [
+    "同じ PC の中は 5 秒以内",
+    "切れている間は送り待ちにためる"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "[desk] $ tomonari item set-location claude-md /mnt/c/Users/u/.claude/CLAUDE.md\n項目 claude-md の、この PC での置き場所に /mnt/c/Users/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n[desk]（ネットが切れている）Windows 側の CLAUDE.md に「- 図は HTML で作る」を書き足して保存\n（2s 後）WSL 側 /home/u/.claude/CLAUDE.md にも同じ中身が写った。送り待ち 1 件\nネットがつながってから 2s 後、laptop にも届いた",
+    "caption": "WSL 側と Windows 側の置き場所"
+   }
+  },
+  {
+   "title": "ぶつかったら止めて選ぶ",
+   "narration": "2 台で同じファイルを別々に変えると、上書きせずに止めて知らせます。差分を見て、どちらかの版か、手で合わせた中身を選びます。",
+   "say": "にだいでおなじファイルをべつべつにかえると、うわがきせずにとめてしらせます。さぶんをみて、どちらかのはんか、てであわせたなかみをえらびます。",
+   "points": [
+    "勝手に上書きしない",
+    "通知は 1 回",
+    "選んだ結果が全 PC に届く"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した\nlaptop で頼まれたデスクトップ通知：tomonari：ぶつかりで止めました：claude-md（設定ファイル）は、置き場所と保管庫で中身が食い違うので、上書きせずに止めました。tomonari conflicts で差分を見て選んでください\n[laptop] $ tomonari conflicts\n■ claude-md（設定ファイル）\n  識別: claude-md|config-file|base:v13:h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2\n  止めた時刻: 2026-01-05 09:00:47\n  [1] /home/u/.claude/CLAUDE.md（110 バイト）  版 h:50e2d9656355\n  [2] 保管庫（ほかの PC が送った版）（104 バイト）  版 h:e92f0a0423da\n\n--- [1] /home/u/.claude/CLAUDE.md\n+++ [2] 保管庫（ほかの PC が送った版）\n@@ -2,4 +2,4 @@\n - 回答は日本語\n - 3 行で要約する\n - 図は HTML で作る\n-- 箇条書きを使う\n+- 敬語で書く\n\n  見た版の印: h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2,h:e92f0a0423da72f59372c7f003212d42e4ada4b1e07cddf49af739ea3004fc5a\n  選ぶには: tomonari resolve claude-md --seen <見た版の印> と、--pick <番号>・--merged <手で合わせたファイル>・--delete のどれか\n[laptop] $ tomonari resolve claude-md --seen <見た版の印> --merged merged.md\nclaude-md のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。\n（500ms 後）desk の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n- 箇条書きを使う",
+    "caption": "ぶつかりの一覧と差分、選ぶ"
+   }
+  },
+  {
+   "title": "消しても 30 日は戻せる",
+   "narration": "設定ファイルを消すと、ほかの PC からも消えますが、消す前の版が 30 日残り、コマンド 1 つで戻せます。",
+   "say": "せっていファイルをけすと、ほかのピーシーからもきえますが、けすまえのはんがさんじゅうにちのこり、コマンドひとつでもどせます。",
+   "points": [
+    "消したことも届く",
+    "30 日以内なら戻せる"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "[desk] CLAUDE.md を消した\nlaptop の CLAUDE.md も無くなった\n（10 日後）\n[laptop] $ tomonari restore claude-md\nclaude-md を消す前の版に戻しました。ほかの PC にも 1 分以内に届きます。\n（500ms 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った",
+    "caption": "消して、10 日後に戻す"
+   }
+  },
+  {
+   "title": "保管庫の中身は読めない",
+   "narration": "S3 に置く中身・名前・置き場所は、合言葉から作った鍵で暗号化します。保管庫を見ても、設定の中身も項目の名前も分かりません。",
+   "say": "エススリーにおくなかみ、なまえ、おきばしょは、あいことばからつくったかぎであんごうかします。ほかんこをみても、せっていのなかみもこうもくのなまえもわかりません。",
+   "points": [
+    "合言葉は保管庫にも置かない",
+    "名前も暗号化した値"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "e/14182becc059096b84ae88fd5314c00981cbc574de50eaa4e435aeca519cdf8b  （181 バイト、先頭 0448392fab0075a11216e9ba…）\nf/1bf80ef0732e3b538491e3a7dd1d272a1d5b5acc84f5fb5dc6e58374d93e53cd  （290 バイト、先頭 3b71983f5fa8b828919a1897…）\n保管庫を平文で探す「claude-md」→ 見つかった=false\n保管庫を平文で探す「回答は日本語」→ 見つかった=false\n保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false",
+    "caption": "保管庫に置かれた中身"
+   }
+  },
+  {
+   "title": "無くした PC を外す",
+   "narration": "無くした PC は、別の PC から同期を外せます。外された PC は、電源を入れても加え直すまで何も書きません。",
+   "say": "なくしたピーシーは、べつのピーシーからどうきをはずせます。はずされたピーシーは、でんげんをいれてもくわえなおすまでなにもかきません。",
+   "points": [
+    "別の PC から外せる",
+    "外された PC は止まる"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "[desk] $ tomonari remove-device laptop\nPC「laptop」の参加をやめさせました。その PC が動き出しても、加え直すまで同期しません。\n[desk] $ tomonari devices\nPC の名前                   保管庫の全体といちばん新しく突き合わせた時刻\ndesk                     2026-01-15 09:00  ← この PC\n[laptop] $ tomonari status\n参加: ほかの PC から外されました。同期を止めています。もう一度使うには tomonari join を打ってください。\n保管庫の全体と突き合わせた時刻: 2026-01-15 09:00:58",
+    "caption": "PC を外し、外された PC の状態を見る"
+   }
+  },
+  {
+   "title": "これで困りごとが解けたか",
+   "narration": "どの PC のどの場所でも、設定ファイルが自動で同じ中身にそろい、写し漏れや上書きの心配がなくなりました。ただし、本物の AWS での動作は、まだ確かめていません。",
+   "say": "どのピーシーのどのばしょでも、せっていファイルがじどうでおなじなかみにそろい、うつしもれやうわがきのしんぱいがなくなりました。ただし、ほんもののエーダブリューエスでのどうさは、まだたしかめていません。",
+   "points": [
+    "手で写す手間と写し漏れが無くなる",
+    "まだ：本物の S3・SNS・SQS での確かめ",
+    "まだ：デスクトップ通知と自動起動を実機で確かめる"
+   ],
+   "screen": {
+    "kind": "html",
+    "body": "<style>ul{font-size:1.1em;line-height:1.8}li.ng{color:#b45309}</style><ul><li>受入基準 106 件がすべて自動テストで合格（Linux と Windows）</li><li>同じ PC の中は 5 秒以内、別の PC へは 1 分以内（試験の場で計測）</li><li class=ng>まだ：本物の AWS（S3・SNS・SQS）を相手にした動作の確かめ（利用者のバケットで行う）</li><li class=ng>まだ：デスクトップ通知・ログイン時の自動起動を、実際の Linux・Windows で確かめる</li></ul>",
+    "caption": "できたことと、まだのこと"
+   }
+  }
+ ]
+}

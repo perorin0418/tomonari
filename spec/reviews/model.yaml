@@ -1,0 +1,47 @@
+format: sdh/review@1
+bundle: model
+round: 1
+at: "2026-12-21T09:08:12Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/field.yaml
+      blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+    - path: spec/laws.yaml
+      blob: 6b6f817b94a3b81f6f7ac4db55ae09cc03278c8f
+    - path: spec/strategic/context-map.yaml
+      blob: 85bb113047a48cb0f42bb58bd03e5161ea011009
+    - path: spec/strategic/glossary.yaml
+      blob: d6c4f81200ded1a7493bffcf5e0a2ee6e98bd344
+    - path: spec/strategic/quality.yaml
+      blob: 36f1e68fc6ff486e1e995409ea278f0f188a6992
+reviews:
+    - reviewer: spec-reviewer
+      findings:
+          - summary: 用語集の「ぶつかり」の定義に、INV-0101 の新しい止め方が入っていない
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 戦略設計の側の文言で、ぶつかりの条件は INV-0101 が決める（spec/detail/features.md に明記した）。用語集を直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる
+    - reviewer: domain-reviewer
+      findings:
+          - summary: 用語集の「ぶつかり」の定義が、INV-0101 の条件（30 日を過ぎて送っていない消した印・新しい PC に残っていたほかで消したファイル）に追いついていない
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 上と同じ。ぶつかりの条件は INV-0101 を正とすることを spec/detail/features.md に書いた
+    - reviewer: flow-reviewer
+      findings:
+          - summary: E2E-0003 の rationale の、人から聞いた止める場面の一覧に、verify で聞いた新しい場面が無い
+            at: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+            resolution: declined
+            reason: statement はそのまま成り立ち、根拠は INV-0101・REQ-0003-02 の rationale に人から聞いたとして書いた。流れを直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる

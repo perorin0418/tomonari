@@ -1,0 +1,11 @@
+format: sdh/resolutions@1
+bundle: feature
+entries:
+    - key: R7:req-REQ-0005-04-ONCE
+      rule: R7
+      title: 安全に関わる語（権限・パスワードなど）を含む要求が 1 件あります。この内容でよいですか。
+      how: accepted
+      note: 答え「合言葉は各 PC で一度入れる」のとおりの中身で、鍵は利用者だけが読める場所（OS の資格情報の保管の仕組み、無ければ 0600 のファイル、Windows は利用者だけの ACL）に置き、保管庫には合言葉も鍵も置かない。AC-0005-06・07・08 でそれを検査できるので、このままでよい。
+      by: ai-panel
+      at: "2026-12-21T06:10:53Z"
+      via: panel

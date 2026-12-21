@@ -1,0 +1,152 @@
+// Package infrastructure は、同期の一覧（syncset）の記載・置き場所・通知の覚えを、
+// この PC の中のファイルとして読み書きします。保管庫や暗号には触れません。
+package infrastructure
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/perorin0418/tomonari/internal/syncset/domain"
+)
+
+// EntryDir は、項目の記載のファイルを置くフォルダーです。写しがこのフォルダーを同期します。
+type EntryDir struct{ Dir string }
+
+// List は、フォルダーの記載のファイルを読みます。
+func (e EntryDir) List() (map[string][]byte, error) {
+	out := map[string][]byte{}
+	ents, err := os.ReadDir(e.Dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, de := range ents {
+		if de.IsDir() || strings.Contains(de.Name(), "~") { // ~ は書きかけの一時ファイルの印（記載のファイル名には出ない）
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(e.Dir, de.Name()))
+		if err != nil {
+			out[de.Name()] = nil // 読めない記載は、その記載だけを誤りとして扱い、ほかの項目は続ける（E2E-0012）
+			continue
+		}
+		if b == nil {
+			b = []byte{}
+		}
+		out[de.Name()] = b
+	}
+	return out, nil
+}
+
+// Write は、記載のファイルを書きます（いったん別名で書いて置き換えます）。
+func (e EntryDir) Write(fileName string, data []byte) error {
+	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(e.Dir, fileName), data, 0o600)
+}
+
+// LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。
+type LocationFile struct{ Path string }
+
+// Load は、置き場所の組を読みます。
+func (l LocationFile) Load() (*domain.DeviceLocations, error) {
+	d := domain.NewDeviceLocations()
+	b, err := os.ReadFile(l.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return d, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var raw map[string][]string
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(raw))
+	for n := range raw {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		for _, p := range raw[n] {
+			d.Restore(domain.ItemName(n), domain.Location(p))
+		}
+	}
+	return d, nil
+}
+
+// Save は、置き場所の組を書きます。
+func (l LocationFile) Save(d *domain.DeviceLocations) error {
+	raw := map[string][]string{}
+	for n, locs := range d.All() {
+		for _, loc := range locs {
+			raw[string(n)] = append(raw[string(n)], string(loc))
+		}
+	}
+	b, err := json.MarshalIndent(raw, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(l.Path), 0o700); err != nil {
+		return err
+	}
+	return writeAtomic(l.Path, b, 0o600)
+}
+
+// NotifiedFile は、記載の誤りについて通知したかを覚えるファイルです。
+type NotifiedFile struct{ Path string }
+
+// Notified は覚えを読みます。
+func (n NotifiedFile) Notified() (map[string]string, error) {
+	out := map[string]string{}
+	b, err := os.ReadFile(n.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, json.Unmarshal(b, &out)
+}
+
+// SetNotified は覚えを書きます。
+func (n NotifiedFile) SetNotified(m map[string]string) error {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(n.Path), 0o700); err != nil {
+		return err
+	}
+	return writeAtomic(n.Path, b, 0o600)
+}
+
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	tmp := filepath.Join(filepath.Dir(path), "~"+filepath.Base(path)+"~")
+	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る。無いファイルはそのまま）。
+// WSL で動くときは、Windows 側のパス（C:\...）を /mnt/c/... に直してから辿ります。
+func RealPath(wsl bool) func(string) string {
+	return func(p string) string {
+		native := p
+		if wsl && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+			native = "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+		}
+		if r, err := filepath.EvalSymlinks(native); err == nil {
+			return filepath.ToSlash(r)
+		}
+		return p
+	}
+}

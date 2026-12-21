@@ -1,0 +1,83 @@
+format: sdh/panel@1
+bundle: verify
+story: STORY-0001-CONFIG-SYNC
+delegation: "2026-12-21T02:18:32Z"
+round: 1
+result: approved
+at: "2026-12-21T10:02:34Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/features/FEAT-0001-ITEM-LIST.yaml
+      blob: 709002be374b239a0aaeada1631af7f052374859
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
+    - path: spec/features/FEAT-0003-CONFLICT.yaml
+      blob: c735528316b57675a4f4561a3074debc35eb7383
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+    - path: spec/features/FEAT-0005-VAULT-KEY.yaml
+      blob: b5890a056f6540106358ca92617df12475bec331
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+votes:
+    - panelist: advocate-1
+      stance: advocate
+      vote: approve
+      reason: ストーリーの「したいこと」は、同じ PC の中（WSL と Windows の間も含む）でも別の PC の間でも設定ファイルを同期することで、受入基準 106 件がすべて pass でした。対象は FEAT-0001〜0006 で、一覧の共有、届けること、ぶつかったら止めて選ばせること、30 日以内なら戻せること、合言葉による暗号化、PC を加える・外すことです。verify の工程で人に聞いた 4 問の答え（加え直した PC に残っていた消したファイルは止めて選ばせる、知らせ直す、32 日を過ぎたら全 PC に配る、自分でやめていた PC は止めて選ばせる）も、AC-0003-19〜21 と AC-0006-19〜28 のテストに入っています。sdh check のエラーは 0 件、go vet の指摘も 0 件で、困りごと（手で写す手間と、写し漏れによる食い違い）を解く形の作りが検証できているため、次へ進めてよいと判断します。
+      concerns:
+          - 実際の AWS（S3・SNS・SQS）を相手にした結合試験（aws_integration_test.go）は動いていません。別の PC へ 1 分以内に届くこと（AC-0002-03 など）は、差し替えた保管庫と差し替えた知らせで確かめただけです。ストーリーでは「SQS で行く」と答えが出ているので、利用者のバケットで確かめる予定を、人に届けるときにはっきり伝えるべきです。
+          - V6 の Windows のテスト結果（scratchpad/ci/test-Windows.json）は、受領証のコマンドから scratchpad にあるファイルとして読まれています。scratchpad は消えることがあるので、後からこの受領証を作り直すことはできません。出どころは .github/workflows/test.yml の upload-artifact（test-Windows）と一致していますが、gh run view 50774482711 で、commit 6bb1dec と Windows の job の成功を私の手では確かめていません。
+          - sdh check の AC-TEST の警告（約 100 件）は、テスト名の短い ID（例 AC-0003-14）と、仕様の完全な ID（例 AC-0003-14-CHOICES）の照合のずれです。これを止める理由にはしませんが、sdh の側で直すか、テスト名の付け方をそろえることを、後で検討してください。
+          - SPEC-BLUR の警告が 2 件あります（REQ-0003-02・REQ-0004-04 の順序が、どの方針で決まっているか書かれていない）。次に仕様を直すときに、方針として order を書き足すとよいです。
+          - カバレッジは 63.6% です。受入基準はすべてテストが付いて pass なので止める理由にはしませんが、低めです。
+    - panelist: advocate-2
+      stance: advocate
+      vote: approve
+      reason: ストーリーで「したいこと」は、同じ PC の中（WSL と Windows の間も含む）でも別の PC の間でも、設定ファイルを同期することです。このしたいことと、人に聞いた答え（S3 と SQS で受け取る、ぶつかったら止めて選ばせる、消しても 30 日は戻せる、合言葉で暗号化する、PC を外す・加え直す、verify の段階で足した 4 つの答え）は、FEAT-0001〜0006 の受入基準 106 件にあたります。テストの受領証では、106 件すべてが合格です（commit 6bb1dec、コミットしていない変更なし、go vet の指摘 0 件）。Windows でしか確かめられない AC-0005-08 も、Windows で動かした結果で合格しています。sdh check のエラーは 0 件です。困りごと（手で写す手間と、写し漏れによる食い違い）を解く形になっているので、人が見ても次へ進めてよいと言うと判断しました。
+      concerns:
+          - 実際の AWS（S3・SNS・SQS）を相手にした結合テスト（aws_integration_test.go）は、まだ動いていません。人に渡すときに「利用者のバケットで確かめること」を残りの作業として明記してほしいです。
+          - 受領証が読んだ Windows の結果のファイルは、scratchpad/ci/test-Windows.json にあります。ここは消えることのある一時置き場です。後から確かめ直せるように、run の URL を記録に残すか、artifact が残る期間を確かめておくとよいです。
+          - レビューの記録で AC-0005-08 を直さずに残した理由には「Windows の PC で sdh attest を動かして確かめる」とあります。実際には CI の Windows で動かした結果を取り込む形で確かめました。記録を合わせるとよいです（判断には影響しません）。
+          - SPEC-BLUR の警告 2 件と、未観測 5 件・仮定 1 件の中身は、私は見ていません。
+    - panelist: neutral-1
+      stance: neutral
+      vote: approve
+      reason: 受入基準 106 件がすべて合格しており、コミットしていない変更も残っていません。ストーリーの「何をしたい」（同じ PC の中でも別の PC の間でも設定ファイルを同期する）と、人の答え（止めて差分を見せる、消しても戻せる 30 日、E2E の暗号化と合言葉、Linux・WSL・Windows、5 秒と 1 分、verify の段で聞いた 4 つの答え）は、受入基準のテストで振る舞いとして確かめられています。Windows でしか確かめられない AC-0005-08 も、Windows で動かした結果で埋まっています。sdh check のエラーは 0 件です。直さずに残した 9 件は、作りの細部か、上の工程（視野・戦略設計）を直すときに合わせる話で、そのまま進めてもストーリーに応えられなくなるものではないため、次へ進めてよいと判断しました。
+      concerns:
+          - 実際の AWS（S3・SNS・SQS）を相手にした結合テストは動いていません。利用者のバケットで一度、実際に 1 分以内に届くかを確かめる手順を、次の工程か使い始める前に残しておくことを勧めます。
+          - 受領証のテストのコマンドは、scratchpad の ci/test-Windows.json を cat しています。GitHub Actions の成果物（test-Windows）として残っているので、後から確かめるときは run 50774482711 の成果物を正とする、と記録に残すとよいです。
+          - sdh check に「仕様に無い受入基準」の警告（AC-TEST）が約 100 件出ています。sdh 側で直るまでは、毎回この警告が本当の抜けを埋もれさせるおそれがあります。
+          - check の末尾にある「未観測 5 件、仮定 1 件」は、中身が材料の中に書かれていません。
+          - SPEC-BLUR の警告 2 件が残っています。次に仕様を直すときに合わせてください。
+    - panelist: skeptic-1
+      stance: skeptic
+      vote: approve
+      reason: ストーリーの「同じ PC の中でも、別の PC の間でも設定ファイルを同期したい」と、人の 33 件の答えに照らして確かめました。verify の段で足した 4 件の答え（加えた・加え直した PC に残る消したファイルは止める、もう一度通知する、記録が消えた後は配る、自分でやめていた PC は止める）は、受入基準のテスト（AC-0003-19/20/21、AC-0003-11、AC-0006-19〜28 など）に入っており、106 件すべてが合格しています。Windows でしか確かめられない AC-0005-08 は、出どころを手元で確かめました。test.yml の windows-latest の job が出す test-Windows.json に、TestAC_0005_08_KeyPrivateWin の pass が記録されており、fail は 0 件です。直さずに残した指摘 9 件は、どれも振る舞いを変えない作りの細部か、上の工程（戦略設計・視野）を直すときに合わせる話で、ストーリーに応えるうえで止めるほどのものではありません。
+      concerns:
+          - 実際の AWS（S3・SNS・SQS）を相手にした結合テスト（aws_integration_test.go）が一度も動いていません。SNS から SQS への購読や配信の権限（キューのポリシー）、20 秒のロングポーリングは、自前のコードが組み立てる部分です。利用者のバケットで一度動かすことを、出す前の残りの作業として残してください。
+          - 受領証のテストのコマンドは、scratchpad の ci/test-Windows.json を cat で読んでいます。run 50774482711 の成果物を取り直す手順（gh run download 50774482711 -n test-Windows）を記録に残すか、残る場所へ置くのがよいです。
+          - AI レビューの記録の AC-0005-08 の指摘には、「Windows の PC で sdh attest を動かして確かめる」と書いたままです。次にレビューの記録を直すときに合わせてください。
+          - sdh check に SPEC-BLUR の警告が 2 件あります。仕様を次に直すときに方針として書くとよいです。
+          - 未観測 5 件と仮定 1 件の中身は見ていません。
+    - panelist: skeptic-2
+      stance: skeptic
+      vote: approve
+      reason: ストーリーの「何をしたい」（同じ PC の中でも、別の PC の間でも設定ファイルを同期する）と、人の答え（止めて差分を見せる、消しても 30 日は戻せる、E2E で暗号化、合言葉、加え直すまで止めるなど、verify の段で足した 4 つの答えも含む）は、受入基準 106 件にすべて対応していて、受領証では全件 pass、コミットしていない変更もありませんでした。Windows でしか確かめられない AC-0005-08 は、同じ commit の CI の結果を読んで合格にしています。その中身を確かめたところ、テストは保護された DACL（アクセス制御リスト）に ACE（許可の記載）が 1 件だけあり、その SID（利用者の識別子）が今のプロセスの利用者と一致することを見ていて、形だけの合格ではありませんでした。止めるほどの問題は見つからなかったので、進めてよいと判断します。
+      concerns:
+          - 実際の AWS（S3・SNS・SQS）を相手にした結合試験（aws_integration_test.go）は動いていません。利用者のバケットで確かめるまでは未確認だと、人に伝える報告に残してください。
+          - AC-0005-08 の合格の根拠は、スクラッチパッドの ci/test-Windows.json を cat した結果です。run ID と artifact 名（test-Windows）を記録に残しておくと、後から確かめられます。
+          - AI レビューの記録 spec/reviews/verify.yaml の AC-0005-08 の指摘は、理由が「Windows の PC で sdh attest を動かして確かめる」のままです。
+          - 直さずに残した指摘のうち 3 件は、どれも「次に戦略設計を直すときに合わせる」と先送りしています。次の変更要求で忘れないよう、宿題として残してください。
+          - SPEC-BLUR の警告が 2 件と、未観測 5 件・仮定 1 件が残っています。

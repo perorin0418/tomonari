@@ -1,0 +1,39 @@
+format: sdh/review@1
+bundle: feature
+round: 1
+at: "2026-12-21T09:21:50Z"
+tool_version: 0.6.2
+files:
+    - path: spec/contexts/conflict/model.yaml
+      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/replication/model.yaml
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+    - path: spec/contexts/syncset/model.yaml
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/features/FEAT-0001-ITEM-LIST.yaml
+      blob: 709002be374b239a0aaeada1631af7f052374859
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
+    - path: spec/features/FEAT-0003-CONFLICT.yaml
+      blob: c735528316b57675a4f4561a3074debc35eb7383
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+    - path: spec/features/FEAT-0005-VAULT-KEY.yaml
+      blob: b5890a056f6540106358ca92617df12475bec331
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
+      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+reviews:
+    - reviewer: spec-reviewer
+      findings:
+          - summary: 自分でやめた PC にも INV-0121 の例外を当てはめる決まりが、戦術設計の文（INV-0121・INV-0124）に入っていない
+            at: spec/contexts/replication/model.yaml
+            resolution: declined
+            reason: 人に確かめて「止めて選ばせる」と決まり、REQ-0006-10 と AC-0006-27 に人から聞いたとして書いた。戦術設計の文は、次に戦略設計・戦術設計を直すときに合わせる（spec/detail/features.md に明記）
+    - reviewer: domain-reviewer
+      findings: []
