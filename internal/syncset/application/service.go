@@ -45,7 +45,6 @@ const (
 	NameMismatch = domain.NameMismatch
 )
 
-
 // Problem は、状態を見るコマンドに示す記載の誤りです。
 type Problem struct {
 	FileName string

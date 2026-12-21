@@ -37,7 +37,7 @@ func TestAC_0003_05_NotifyAfterWithdraw(t *testing.T) {
 
 type countingHost struct{ calls int }
 
-func (h *countingHost) Conflicts() []domain.Conflict     { return nil }
+func (h *countingHost) Conflicts() []domain.Conflict    { return nil }
 func (h *countingHost) Resolve(domain.Resolution) error { h.calls++; return nil }
 
 // AC-0003-07-CHOOSE（前に選んだ処理が途中で終わり、submitted のまま残っていても選び直せる）
