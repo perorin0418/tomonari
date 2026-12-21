@@ -1,11 +1,11 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d }
-  - { id: ReplicaFile, blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d }
-  - { id: DeletedBackup, blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d }
-  - { id: POL-0102-LOCAL-FIRST, blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d }
-  - { id: POL-0103-RECONCILE, blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d }
+  - { id: VaultKey, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: ReplicaFile, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: DeletedBackup, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: POL-0102-LOCAL-FIRST, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
+  - { id: POL-0103-RECONCILE, blob: fa0ef27c1fa3843ff70fde18317558d184666aaa }
 ---
 # 写し（replication）の戦術設計の詳細
 
