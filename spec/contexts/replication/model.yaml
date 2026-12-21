@@ -8,144 +8,123 @@ value_objects:
   - name: SyncItem
     convention: { identity: ItemName, state: "listed|removed|invalid", locations: device-local, content: not-read }
   - name: FileVersion
-    convention: { content: exact-bytes, transform: none, deletion: tombstone, carries: "location|device|vault" }
-  - name: ConflictId
-    convention: { form: "ItemName+kind+(base-version|first-stop: vault-version-or-none+local-version)", stable: fixed-at-first-stop }
+    convention: { content: exact-bytes, transform: none, deletion: tombstone, carries: "location|device|vault", compare_time: CompareTime }
+  - name: CompareTime
+    convention: { clock: aws-corrected, unit: second, rounding: truncate, edit: "local-mtime - skew", delete: "last-seen - skew", tie_break: "device-name, location", carried: with-version }
+  - name: ClockSkew
+    convention: { measure: "local-now - s3-response-date", unit: second, refresh: every-s3-response, offline: last-measured }
   - name: Conflict
-    convention: { identity: ConflictId, versions: per-location, kind: "config-file|item-entry" }
-  - name: Resolution
-    convention: { choice: "version|merged-content|delete", based_on: shown-versions }
+    convention: { when: "changed-at-2+-places-since-base", resolve: newest-compare-time, loser: overwritten-backup, stop: never }
   - name: VaultObjectName
     convention: { form: keyed-hash, plaintext: none }
   - name: SyncHealth
-    convention: { flags: "running|conflicts|paused|offline|not-joined|removed|leave-pending|bad-entry|wsl-joined", combine: set, conflicts: count, offline-reason: "network|auth", scope: device }
+    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice", combine: set, offline-reason: "network|auth", scope: device }
   - name: Passphrase
     convention: { kept: none, vault: never, log: never, state-file: never, use: derive-key-then-discard }
-  - name: WslMembershipMark
-    convention: { place: windows-side-tomonari-folder, holds: wsl-distribution-name, means: joined-on-wsl, daemon-running: not-implied }
 aggregates:
   - name: ReplicaFile
     root: ReplicaFile
-    states: [untracked, syncing, stopped, suspended]
+    states: [untracked, syncing, pending_choice, suspended]
     invariants:
-      - id: INV-0101-COMPARE-WITH-BASE
-        statement: 変わったか・ぶつかったかは、そろった版と比べて決める。この PC の側は、そろった版の後に、観測した中身の指紋が一度でもそろった版と違ったら（中身がそろった版と同じに戻っていても）変わったとし、そのことは常駐が止まっていても失わないよう PC の中に覚えておく。更新時刻だけが変わり中身の指紋が同じなら、変わったとしない。写しが自分で書く中身（取り込み・同じ PC の中への写し・選んだ結果・戻した版）は数えない。書く前にその中身の指紋を新しいそろった版として PC の中に覚えておき、書いた後の中身がその指紋と同じなら変わっていないとする。保管庫の側は、版の識別がそろった版と違えば変わったとする。中身が同じかどうかは、復号した平文のバイト列で比べる。次のどれかならぶつかりとして止める：そろった版から 2 か所以上で別々に変わった（片方で消し片方で変えたときを含む）。そろった版が無いまま中身が違う。そろった版があり、この PC の置き場所にファイルがあるのに、保管庫に版も消した印も無い。この PC で消してから 30 日を過ぎてもまだ送っておらず、保管庫にはまだ版がある（INV-0107）。そろった版が無く、この PC の置き場所にファイルがあり、保管庫に今の中身の版が無く消した印がある（ほかの PC で消していた。消す前の版の有無と、消してからの日数は問わない）。この PC の置き場所にも保管庫にも中身の版が無いとき（両方で消したとき。保管庫に消した印だけがあるときを含む）は、ぶつかりにせず消した状態でそろえる。外した印のある項目の設定ファイルには当てはめない。別々に変わった版どうしがバイト列で同じなら、ぶつかりにせずその中身にそろえる（項目の記載は、外した印の有無がそろえば同じバイト列になる。syncset の INV-0008）
-        rationale: 人から聞いた：2 か所で別々に変えたとき、片方で消し片方で変えたとき、新しい PC で始めて元からあるファイルが S3 と違うとき、30 日より長く使っていなかった PC にほかの PC で消したファイルが残っていたときは、止めて選ばせる。人から聞いた：両方の PC で同じファイルを消していたら黙ってそろえる。人から聞いた（verify）：5 つ目の条件は、新しく加えた PC（加え直した PC も）に、ほかの PC で消した設定ファイルが残っていたときに止めて選ばせるため（消したはずの設定が勝手に戻らない）。30 日を過ぎてまだ片付いていない消した印でも、勝手に戻さない側に倒して止める（AI が決めた）。人から聞いた（verify）：消した印が保管庫から消えた後（消してから 1 か月より後）に加えた PC に残っていたファイルは、消したことの記録が無いので、新しく作ったファイルと同じく全 PC に配る（QLT-0004 のとおり、32 日を過ぎた記録は残さない）。ネットから 30 日より長く切れていた PC で設定ファイルを消し、その後につないだときは止めて選ばせる（消す前の版はもう残せない）。AI が決めた：外して足し直したように、途中で変わって元に戻ったものも止めるため、指紋が一度でも違えば変わったとする（AC-0001-09）。開いて変えずに保存しただけでは止めない。別々に変えても中身がバイト列で同じなら、差分が無く選ぶものが無いので止めない（答え「両方で消したら黙ってそろえる」と同じ考え方）。3 つ目の条件は、保管庫から消える理由がほかにもありうるので一般化した。4 つ目の条件は、その答えを「消してから 30 日を過ぎてまだ送っていない（消す前の版をもう残せない）」場合と解釈したもので、切れていた間でも消してから 30 日以内ならふつうに送る。項目の記載そのものにも判定を当てはめるのは、外す・また足すが別々の PC で重なったときに止めるため（答え「同じ項目を片方で外し、もう片方で変えたときだけ止めて選ばせる」）
-      - id: INV-0102-STOPPED-NOT-WRITTEN
-        statement: 止めているファイルは、選んだ結果を受け付けるか、ほかの PC でそのぶつかりが解けるか、項目を外すか、invalid になるか、この PC の置き場所が 0 になるまで、この PC からどの置き場所にも保管庫にも書かない（後の 3 つは書かずに止めを外すだけ）
-        rationale: 人から聞いた：上書きせずに止め、差分を見せて利用者が選ぶ（E2E-0003）。AI が決めた：外したときは、外すことをそのぶつかりへの選択として扱う（E2E-0002）
+      - id: INV-0101-NEWEST-WINS
+        statement: 変わったかは、そろった版と中身の指紋で比べて決める（更新時刻だけが変わっても変わったとしない）。そろった版から 1 か所でも変わったら、変わった版の比べる時刻を、そろった版とほかの変わった版の比べる時刻と比べ、いちばん新しい版（消したなら消した印）を止めずにすべての置き場所と保管庫へ届ける。1 か所だけの変更でも、比べる時刻がそろった版より古ければ届けず、そろった版の中身に戻す。選ばれなかった変更の中身は、上書きされた版として残す（INV-0105）。同じ秒なら、PC の名前と置き場所の順で決める。写しが自分で書く中身（取り込み・同じ PC の中への写し・戻した版）は、書く前に指紋をそろった版として覚え、書いた後の中身が同じなら変わっていないとする。外した印のある項目の設定ファイルには当てはめない
+        rationale: 人から聞いた（STORY-0002）：ぶつかったら止めずに常に新しいものを使い、すべての場面を時刻で決める。変えたのが 1 か所だけでも、更新時刻が古ければ届けず元に戻す。上書きされた古い方は 30 日残す。数秒以内の前後は保証しない。AI が決めた：変わったかを更新時刻で決めると、写した先で更新時刻が丸められて送り返しが止まらなくなるので、中身の指紋で決める（E2E-0003・E2E-0019）
+      - id: INV-0125-COMPARE-TIME
+        statement: 比べる時刻は、書き換えならその置き場所でのファイルの更新時刻から、消したならその置き場所にファイルがあると最後に確かめた時刻から、その PC の時計のずれを引き、秒に切り捨てたもの。版の付随情報として暗号化した中身と一緒に保管庫へ置く。写した先のファイルの更新時刻は、比べる時刻にその PC の時計のずれを足した値にする。前の版の tomonari が置いた比べる時刻の無い版は、S3 がその版を置いた時刻を比べる時刻とする
+        rationale: 人から聞いた（STORY-0002）：新しさは更新時刻で比べ、PC の時計を AWS で直す。tomonari が止まっている間に消したら、その間のほかの PC の書き換えを残す（消した時刻は最後にあると確かめた時刻）。AI が決めた：写した先でその PC の時計で表すと、読み直したときに同じ比べる時刻に戻る（E2E-0019、spec/detail/strategy.md）
+      - id: INV-0126-LAST-SEEN
+        statement: 常駐は、見回るたびに、各置き場所にファイルがあると確かめた時刻を PC の中の状態のファイルに残す（見回りの間隔によらず、確かめたときに残す）。この記録は写す対象にせず、変わったかの判定にも使わない
+        rationale: 人から聞いた（STORY-0002）：消した時刻は最後にファイルがあると確かめた時刻。AI が決めた：動いて見回っている PC で消したときは、ほぼ消した時刻になるようにする（spec/detail/strategy.md）
+      - id: INV-0127-PENDING-CHOICE
+        statement: そろった版が無い置き場所（新しく加えた PC・加え直した PC・新しく足した置き場所）に、保管庫の今の版（中身の版でも消した印でも）と中身の違うファイルがあれば、時刻で比べずに pending_choice にし、選ぶまでその置き場所へも保管庫へも写さない。choose_local（この PC のファイルで共有の中身を置き換える）か choose_shared（共有の中身でこの PC のファイルを置き換える）を受けたら、選んだ方にそろえ、選ばれなかった方を上書きされた版として残し、syncing に戻る。選ぶときは、その時の保管庫の今の版と比べる。選び待ちはトレイの終了や再起動をまたいで残る。中身が同じなら選ばせずに syncing にする。保管庫にまだ版が無ければ（項目を足したばかり）、手元のファイルをそのまま送る
+        rationale: 人から聞いた（STORY-0002）：join・置き場所の指定で手元に共有の中身と違うファイルがあれば、先に知らせて選ばせ、その後は時刻で決める。AI が決めた：保管庫の今の版が消した印のときも選ばせる（消したはずのものが勝手に戻らない）。選び待ちの間にほかの PC で中身が変わることがあるので、選ぶときの今の版と比べる（E2E-0003・E2E-0006）
+      - id: INV-0128-ENTRY-TOUCH
+        statement: 設定ファイルの変更を送るときは、その項目の記載も、同じ中身のまま比べる時刻をその変更の比べる時刻にして送る（記載の中身は読まない）。記載どうしは、ほかのファイルと同じく比べる時刻の新しい方にそろえる。記載が上書きされたときは通知しない（設定ファイルの方で通知するので二重にしない）。上書きされた記載は戻す対象にしない
+        rationale: 人から聞いた（STORY-0002）：外したのとほぼ同時に別の PC で書き換えていたら、時刻で決める。AI が決めた：写しは記載を読まないので、書き換えたことを記載の比べる時刻に映し、記載どうしの新しい方で外れたままか一覧に戻るかを決める。写しから同期の一覧へ逆向きに値を渡さずに済む（E2E-0002、spec/detail/strategy.md）
       - id: INV-0103-ONLY-LISTED
-        statement: 外した印のある項目の設定ファイルは、送らず、取り込まず、ぶつかりの判定もしない。invalid の項目の設定ファイルは suspended にし、そろった版を持ったまま、送らず取り込まず、保管庫の中身は消さない（invalid が直れば syncing に戻る）。項目の記載のファイルそのものは、外した印があっても invalid でも、ほかのファイルと同じく送り・取り込み・判定する
-        rationale: 人から聞いた：一覧から外したら同期だけやめ、S3 の中身は消す。外す方を優先する。AI が決めた：外したかどうかは外した印で決め、形の誤りでは消さない（取り違えて中身を消さないため）
+        statement: 外した印のある項目の設定ファイルは、送らず、取り込まず、新しい方の判定もしない。invalid の項目の設定ファイルは suspended にし、そろった版を持ったまま、送らず取り込まず、保管庫の中身は消さない（invalid が直れば syncing に戻る）。項目の記載のファイルそのものは、外した印があっても invalid でも、ほかのファイルと同じく送り・取り込み・判定する
+        rationale: 人から聞いた：一覧から外したら同期だけやめ、S3 の中身は消す。（外すことと書き換えは時刻で決める：INV-0128）。AI が決めた：外したかどうかは外した印で決め、形の誤りでは消さない（取り違えて中身を消さないため）
       - id: INV-0104-EXACT-BYTES
         statement: 写した中身は、元の中身とバイト単位で同じである（改行・文字コード・パスを書き換えない）。書きかけの中身は写さず、更新時刻から 1 秒たっていて、前に見た大きさと更新時刻が同じなら書き終えたとみなす
         rationale: 人から聞いた：ファイル丸ごと写す（中身は書き換えない）。AI が決めた：書きかけを写すと、壊れた中身を全ての置き場所へ広げるため。1 秒なら、2 秒ごとの見回りと合わせても 5 秒に収まる
       - id: INV-0105-DELETE-KEEPS-BACKUP
-        statement: 設定ファイルを消したときは、消した時刻を添えて、消した印と消す前の版を保管庫に残す（ネットが切れていれば、つながってから送る）。ぶつかりで利用者が消すを選んだときは、選んだ時刻を消した時刻とする（消す前の版はそこから 30 日戻せる）
-        rationale: 人から聞いた：消す＋戻せる。消す前の版を S3 に 30 日残す。ネットが切れていれば、消す前の版の保管はつながってからまとめて行う
-      - id: INV-0106-RESOLUTION-BASED-ON-CURRENT
-        statement: 選んだ結果は、添えられた版の識別が今の版と同じで、種類に合った選び方（項目の記載では示した版のどれかだけ）のときだけ受け付ける。食い違えば拒む
-        rationale: 人から聞いた：上書きせずに止める。AI が決めた：選ぶ間に変わった版を古い版で上書きしないよう、見ていた版と今の版を比べる（E2E-0005）。選び方の決まりは INV-0201 と同じにする
+        statement: 設定ファイルを消したときは、比べる時刻を添えて、消した印と消す前の版を保管庫に残す。新しい方を選んだとき（INV-0101・INV-0127）と版を戻したとき（INV-0108）は、選ばれなかった変更の中身を上書きされた版として、上書きした時刻を添えて保管庫に残す。ネットが切れていれば、PC の中の送り待ちに入れて、つながってから送る
+        rationale: 人から聞いた：消す＋戻せる。消す前の版を S3 に 30 日残す。ネットが切れていれば、つながってからまとめて行う（STORY-0001）。上書きされた古い方も 30 日残して戻せる（STORY-0002）
       - id: INV-0117-NO-LOCATION-UNTRACKED
         statement: この PC の置き場所が 0 になった項目は、untrack_local で untracked にする（保管庫の中身は消さない）
         rationale: AI が決めた：この PC で使わなくなっただけで、ほかの PC はその項目を使い続けるため
       - id: INV-0118-LOCATION-NOT-IN-VAULT
         statement: 置き場所（Location）は保管庫に置かない。保管庫に置くのは、項目の名前から作った保管庫での名前と、暗号化した中身だけ
         rationale: 人から聞いた：置き場所は PC ごとに指定する。全ファイルは PC で暗号化する。AI が決めた：置き場所は PC の中だけの値で、保管庫に置く理由が無く、置けば E2E-0009 の平文の漏れになりうるため
-      - id: INV-0119-CONFLICT-ID-STABLE
-        statement: ぶつかりの識別は、最初に止めたときに決め、見せ直しても変えない。そろった版が無いときは、最初に止めたときの保管庫の版の識別（無ければ「無し」）と、この PC の置き場所の版の識別の組を使う
-        rationale: AI が決めた：見せ直すたびに識別が変わると、通知を 1 回にすること（E2E-0011）と、拒んだ後に同じぶつかりへ戻ることが成り立たないため。PC をまたいで同じかどうかは識別ではなく INV-0116 の版の含み方で決める
       - id: INV-0114-CONDITIONAL-WRITE
         statement: 保管庫へは、もとにした版が保管庫の今の版と同じときだけ書く（条件付きの書き込み）。外れたら、取り込み直してから判定し直す
         rationale: AI が決めた：ほかの PC が同じ時刻に書いても上書きしないため（E2E-0003・E2E-0006）
       - id: INV-0115-BASE-DROPPED-WHEN-UNTRACKED
         statement: untracked に移るときは、そろった版を捨てる
         rationale: AI が決めた：外した後にまた足したとき、保管庫の中身は消してあるので、そろった版が残っているとありもしないぶつかりで止まるため（spec/detail/strategy.md の「また足すときは、そろった版が無いままの判定」）
-      - id: INV-0116-RESOLVED-ELSEWHERE
-        statement: 止めているファイルで、保管庫の版が選んだ結果（見ていた版の識別を持つ）で、この PC の置き場所の版がすべてその見ていた版に含まれるなら、その結果を受け入れて止めを解く（ぶつかりの識別が一致するかは問わない）。含まれない版があれば、新しいぶつかりとして止め直す（restop）
-        rationale: ストーリー STORY-0001-CONFIG-SYNC から：選んだ結果がすべての置き場所に届く（E2E-0005）。AI が決めた：台数分選び直させないため
     commands:
       - name: track
         from: [untracked]
         to: syncing
-      - name: start_stopped
-        emits: [ConflictDetected]
+      - name: start_pending
         from: [untracked]
-        to: stopped
-      - name: detect_conflict
-        emits: [ConflictDetected]
+        to: pending_choice
+      - name: choose_local
+        emits: [FileChanged]
+        from: [pending_choice]
+        to: syncing
+      - name: choose_shared
+        emits: [FileChanged]
+        from: [pending_choice]
+        to: syncing
+      - name: propagate
+        emits: [FileChanged]
         from: [syncing]
-        to: stopped
-      - name: apply_resolution
-        emits: [ConflictResolved, FileChanged]
-        from: [stopped]
         to: syncing
-      - name: resolved_elsewhere
-        emits: [ConflictResolved, FileChanged]
-        from: [stopped]
+      - name: overwrite
+        emits: [FileChanged, OverwriteNoticeRequested]
+        from: [syncing]
         to: syncing
-      - name: restop
-        emits: [ConflictWithdrawn, ConflictDetected]
-        from: [stopped]
-        to: stopped
-      - name: hold_resolution
-        emits: [ResolutionHeld]
-        from: [stopped]
-        to: stopped
-      - name: reject_resolution
-        emits: [ResolutionRejected]
-        from: [stopped]
-        to: stopped
       - name: suspend
-        emits: [ConflictWithdrawn]
-        from: [syncing, stopped]
+        from: [syncing, pending_choice]
         to: suspended
       - name: resume
         from: [suspended]
         to: syncing
       - name: remove_item
-        emits: [ConflictWithdrawn]
-        from: [syncing, stopped, suspended]
+        from: [syncing, pending_choice, suspended]
         to: untracked
       - name: untrack_local
-        emits: [ConflictWithdrawn]
-        from: [syncing, stopped, suspended]
+        from: [syncing, pending_choice, suspended]
         to: untracked
-      - name: propagate
-        emits: [FileChanged]
-        from: [syncing]
-        to: syncing
   - name: DeletedBackup
     root: DeletedBackup
-    states: [kept, restore_held, restoring, restored, expired, purged]
+    states: [kept, restoring, restored, expired, purged]
     terminal: [restored, expired, purged]
     invariants:
       - id: INV-0107-BACKUP-THIRTY-DAYS
-        statement: 消す前の版は、消した時刻から 30 日のあいだ戻せ、30 日を過ぎたら消した印とともに消す。送り待ちの間に 30 日を過ぎた消す前の版と消した印は送らず、保管庫のその版も消さない。そのとき保管庫にまだ版があれば、ほかの PC は何もせず、この PC で次の突き合わせのときにぶつかりとして止める（勝手に戻さず、勝手に消さない）。保管庫にも無ければ（ほかの PC でも消していれば）、止めずに消した状態でそろえる。消す前の版が複数あるときは、版ごとにそれぞれの消した時刻から数える
-        rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月残し、過ぎたら自動で消す。消したはずの設定が勝手に戻らない。ネットから 30 日より長く切れていた PC で設定ファイルを消し、その後につないだときは止めて選ばせる（消す前の版はもう残せない）。両方で消したときは黙ってそろえる。AI が決めた：数え始めは保管庫に置いた時刻ではなく消した時刻にする（ネットが切れていた日数だけ長く残らないように）。期限を過ぎた消した印を送ると QLT-0004（32 日を過ぎたら残さない）を破るので送らず、代わりにぶつかりとして利用者に選ばせる（答えの解釈は INV-0101 のとおり）
-      - id: INV-0108-RESTORE-THROUGH-CHECK
-        statement: 戻すのは、項目が listed で、その写すファイルが止まっていないときだけで、消して 30 日以内のいちばん新しい消す前の版を使う（30 日を過ぎていれば、保管庫に残っていても戻さない）。戻す中身は INV-0101 の判定を通して写し、別の置き場所で作り直されていて中身が違えば、ぶつかりとして止めて kept に戻す（消す前の版は残したまま）。戻せたら、消した印とその項目の消す前の版をすべて保管庫から消す
-        rationale: 人から聞いた：消す前の版を S3 に残し、コマンドで戻せる。作り直されていたときは止めて差分を見せる（E2E-0008）
+        statement: 消す前の版と上書きされた版は、消した時刻・上書きした時刻から 30 日のあいだ戻せ、30 日を過ぎたら（消す前の版は消した印とともに）消す。送り待ちの間に 30 日を過ぎた版と消した印は送らない。版が複数あるときは、版ごとにそれぞれの時刻から数える
+        rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月残し、過ぎたら自動で消す（STORY-0001）。上書きされた古い方も 30 日残す（STORY-0002）。AI が決めた：数え始めは保管庫に置いた時刻ではなく、消した・上書きした時刻にする（ネットが切れていた日数だけ長く残らないように）。期限を過ぎたものを送ると QLT-0004 を破るので送らない
+      - id: INV-0108-RESTORE-AS-NEW-CHANGE
+        statement: 戻すのは、項目が listed で、写すファイルが pending_choice でないときだけで、30 日以内の消す前の版か上書きされた版を、利用者が選んだものを使う。戻すことは新しい変更として扱い、比べる時刻は戻した時刻にして INV-0101 で届ける。戻したことで上書きされた今の中身は、上書きされた版として残し（INV-0105）、その中身を作った PC に通知する。戻せたら、消した印と、戻した版を保管庫から消す
+        rationale: 人から聞いた：消す前の版を S3 に残し、コマンドで戻せる（STORY-0001）。上書きされた古い方も戻せる。すべて時刻で決める（STORY-0002。「作り直されていたら止めて差分を見せる」は覆った）。AI が決めた：戻すのは利用者の新しい変更なので、戻した時刻で比べる（E2E-0008）
     commands:
       - name: keep
       - name: restore
         emits: [RestoreRequested]
-        from: [kept, restore_held]
-        to: restoring
-      - name: hold_restore
         from: [kept]
-        to: restore_held
+        to: restoring
       - name: restore_accepted
         from: [restoring]
         to: restored
-      - name: restore_conflicted
+      - name: restore_failed
         from: [restoring]
         to: kept
       - name: expire
-        from: [kept, restore_held, restoring]
+        from: [kept, restoring]
         to: expired
       - name: purge
-        from: [kept, restore_held, restoring]
+        from: [kept, restoring]
         to: purged
   - name: VaultKey
     root: VaultKey
@@ -180,8 +159,8 @@ aggregates:
         statement: 加わっている PC ごとに、PC の名前と、保管庫の全体といちばん新しく突き合わせた時刻を、暗号化した別々の中身として保管庫に置く（保管庫での名前は PC の名前から鍵で作る）。名前が重ならないことは、その中身を「無いときだけ置く」条件付きの書き込みで守る。時刻は全体と突き合わせたときだけ書き、この中身の変わりはファイルの取り込みの対象にしない
         rationale: AI が決めた：別の PC から参加をやめさせるときにどの PC かを取り違えずに選べるようにし、書くたびに全 PC を起こさないため（E2E-0009 に従い名前も暗号化する）
       - id: INV-0121-REMOVED-STOPS
-        statement: ほかの PC から参加をやめさせられた PC は、常駐が動き出したとき・突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、それを知って left になり、同じ PC の中の写しも含めて同期を止め、保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示す。加え直すときは（INV-0124）、送り待ちの版と各写すファイルのそろった版を捨てて、新しい PC と同じ判定で始める。ただし送り待ちの消した印と、外されていた間に手元で消したファイル（そろった版があり手元に無いもの）は捨てずに、保管庫に版があればぶつかりとして止めて選ばせる。この例外は、自分で参加をやめた PC を加え直すときにも当てはめる（INV-0124）
-        rationale: 人から聞いた：別の PC から外せる。外された PC が戻ったら、加え直すまで止め、S3 へは何も書かず、状態を見るコマンドに示す。AI が決めた：外されたかどうかは「外された」記録だけで決める。自分の SQS キューが無くても記録が無ければ、外されたとは扱わず、キューと購読を作り直して保管庫の全体と突き合わせる（キューは、外す以外の理由でも無くなりうるため）。答えの「同期を止め、S3 へは何も書かず」から、同じ PC の中の写しも止めると読んだ。加え直したときに古い送り待ちで上書きせず、手元と保管庫が違うものはぶつかりとして止めて失わないため。消したものを黙って戻さないため（答え「消したはずの設定が勝手に戻らない」）
+        statement: ほかの PC から参加をやめさせられた PC は、常駐が動き出したとき・突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、それを知って left になり、同じ PC の中の写しも含めて同期を止め、保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示す。加え直すときは（INV-0124）、送り待ちの版と各写すファイルのそろった版を捨てて、新しい PC と同じく始める（そろった版が無いので、保管庫の今の版と違う置き場所は INV-0127 で選ばせる）
+        rationale: 人から聞いた：別の PC から外せる。外された PC が戻ったら、加え直すまで止め、S3 へは何も書かず、状態を見るコマンドに示す。AI が決めた：外されたかどうかは「外された」記録だけで決める。自分の SQS キューが無くても記録が無ければ、外されたとは扱わず、キューと購読を作り直して保管庫の全体と突き合わせる（キューは、外す以外の理由でも無くなりうるため）。答えの「同期を止め、S3 へは何も書かず」から、同じ PC の中の写しも止めると読んだ。加え直したときに古い送り待ちで上書きしないため。人から聞いた（STORY-0002）：手元と共有の中身が違えば先に知らせて選ばせる（消したはずの設定が勝手に戻らない）
       - id: INV-0122-LEAVE-NO-LOSS
         statement: 参加をやめるときは、left に移る前に、送り待ちを送り、やめたことと PC の一覧の自分の中身の取り下げを保管庫に書く。送れなければ、利用者が続けると選んだときだけ送り待ちを捨てて left に移り、やめたことと一覧の取り下げの書き込みを PC の中に残して、次に tomonari のコマンドを打ってつながったとき、または left のまま起きた常駐がつながったときに書く（left で起きた常駐は、この書き込みだけを試し、済んだら自動起動の登録を消して終わる）。キューと購読を消せなければ、ほかの PC が、やめた記録を見つけた次の突き合わせで、その記録にあるキューの識別のキューと購読だけを消す。それでも片付かないときは、別の PC から参加をやめさせる（INV-0123）
         rationale: AI が決めた：送っていない変更を黙って失わないため。消し残したキューに知らせがたまり続けないようにするため
@@ -189,19 +168,13 @@ aggregates:
         statement: 別の PC の参加をやめさせるときは、PC の一覧から相手を選び、まず相手のキューの識別を入れた「外された」記録を保管庫に書き、その後で相手の SQS キューと購読を消し、相手の一覧の中身を取り下げる。キューと購読の片付けに失敗しても、ほかの PC が次の突き合わせで、記録にある識別のキューと購読だけを消す。外された記録は、相手が加え直すまで残す
         rationale: 人から聞いた：別の PC から外せる。外された PC が戻ったら加え直すまで止める。AI が決めた：外された PC が気づけるよう、記録を残す（INV-0121）
       - id: INV-0124-REJOIN-CLEAN
-        statement: 参加をやめた PC（自分でやめたときも、外されたときも）を加え直すときは、PC の中に残したやめたことの書き込みを送らずに捨て、その書き込みにある古いキューの識別のキューと購読を自分で消し（消せなければ、その識別を入れたやめた記録を保管庫に書き、ほかの PC に消させる）、保管庫の自分のやめた記録と外された記録を消し、INV-0120 と同じく「無いときだけ置く」で PC の名前を取り直し（取れなければ別の名前を求める）、新しい SQS キューと購読を作る。やめた記録と外された記録は、加わるたびに作る PC の識別で自分のものかを見分け、消すべきキューの識別を入れる。ほかの PC はその識別のキューだけを消す。加え直した後は、新しい PC と同じ判定で始めるが、その前に INV-0121 の例外（参加していなかった間に手元で消したファイルは、保管庫に版があれば止めて選ばせる）を先に判定する
+        statement: 参加をやめた PC（自分でやめたときも、外されたときも）を加え直すときは、PC の中に残したやめたことの書き込みを送らずに捨て、その書き込みにある古いキューの識別のキューと購読を自分で消し（消せなければ、その識別を入れたやめた記録を保管庫に書き、ほかの PC に消させる）、保管庫の自分のやめた記録と外された記録を消し、INV-0120 と同じく「無いときだけ置く」で PC の名前を取り直し（取れなければ別の名前を求める）、新しい SQS キューと購読を作る。やめた記録と外された記録は、加わるたびに作る PC の識別で自分のものかを見分け、消すべきキューの識別を入れる。ほかの PC はその識別のキューだけを消す。加え直した後は、新しい PC と同じく始める（INV-0127）
         rationale: 人から聞いた：外された PC は加え直すまで止める。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため（E2E-0007 の 1 分を守るため）
       - id: INV-0113-JOIN-AFTER-VERIFIED
         statement: 鍵が verified になるまで、PC は加われない（加え直すときも同じ）
         rationale: AI が決めた：合言葉を確かめる前に知らせを受け始めると、読めない中身を取り込もうとするため
-      - id: INV-0129-WSL-MARK
-        statement: WSL 側で join するときは、参加を確定する前に Windows 側の tomonari のフォルダーへ WSL 側での参加の印（ディストリビューションの名前を持つ）を置き、置けたら確定する。WSL 側の常駐が加わった状態で始まるときも、印が無ければ置く。印を消すのは、同じディストリビューションでやめたとき（leave）と、ほかの PC から外されたと知ったとき（removed_by_other）と、INV-0130 のときだけ。WSL 側で join する前に、Windows 側の tomonari のフォルダーに Windows 側の参加の記録か、ほかのディストリビューションの印があれば、join を受け付けずに知らせる。Windows 側では、join の前・常駐が始まる前・常駐の見回りのたびに印を探し、あれば join を受け付けず、常駐を始めず（動いていれば止め）、同期の様子に wsl-joined の印を立てる。STORY-0001 のころから WSL 側と Windows 側の両方で加わっている PC も、同じく WSL 側を優先し、Windows 側は同期を止める（Windows 側の参加は、利用者が PC の一覧からやめさせる）。WSL から Windows 側の場所を求められないとき（Windows とのつながりを切った WSL）は、印を置かず、Windows 側でも tomonari を使うと同期が二重に動くと知らせたうえで、WSL 側だけで加える
-        rationale: 人から聞いた（STORY-0002）：WSL 側で常駐を動かしている PC ではトレイを使わず、その旨を知らせる。Windows 側が見えない WSL では、注意を出して加える。AI が決めた：WSL 側と Windows 側では tomonari のフォルダーが別で、ロック（INV-0128）が効かないため、Windows 側から見える場所に印を置く。印は加わっていることを表し、WSL が止まっていても 2 つ目の参加をさせない（spec/detail/strategy.md の「WSL 側での参加の印」）
-      - id: INV-0130-CLEAR-STALE-MARK
-        statement: Windows 側で印だけが残っている（WSL 側ではもう使っていない）ときは、利用者が「まだ WSL 側で使っていると同期が二重に動く」と示された確かめで了承して頼んだときだけ（clear_stale_wsl_mark）印を消す。消した後は、Windows 側で join できる。ほかの理由で印を消さない
-        rationale: 人から聞いた（STORY-0002）：印だけが残ったときは、トレイの知らせで「WSL 側ではもう使っていない」を選べ、確かめたうえで印を消して join の画面を開く（E2E-0014）。確かめは利用者の了承だけ（tomonari は WSL を調べない）
       - id: INV-0131-AUTOSTART-TARGET
-        statement: Windows で join したとき、ログイン時のタスク（名前 tomonari の 1 つ）には、tomonari と同じフォルダーにトレイの実行ファイルがあればトレイを、無ければ tomonari daemon を登録する。トレイが加わった PC で起動したとき、タスクの起動先がトレイでなければトレイに書き換える。やめたときは、INV-0122 のやめたこと・一覧の取り下げの書き込みが済んでからタスクを消す（書き込みを残したまま消さない）。WSL 側・Linux では、これまでどおり systemd のユーザーサービスで tomonari daemon を登録する
+        statement: Windows で join したとき、ログイン時のタスク（名前 tomonari の 1 つ）には、tomonari と同じフォルダーにトレイの実行ファイルがあればトレイを、無ければ tomonari daemon を登録する。トレイが加わった PC で起動したとき、タスクの起動先がトレイでなければトレイに書き換える。やめたときは、INV-0122 のやめたこと・一覧の取り下げの書き込みが済んでからタスクを消す（書き込みを残したまま消さない）。Linux では、これまでどおり systemd のユーザーサービスで tomonari daemon を登録する
         rationale: 人から聞いた（STORY-0002）：Windows ではログイン時に見えない常駐の代わりにトレイを起動する。AI が決めた：配り方を作らないので、トレイの実行ファイルが無い PC では今までどおりの常駐を登録する。タスクの名前を 1 つにして上書きするので、2 つにはならない
     commands:
       - name: join
@@ -214,69 +187,22 @@ aggregates:
         from: [joined]
         to: left
       - name: remove_other
-      - name: clear_stale_wsl_mark
       - name: rejoin
         from: [left]
         to: joining
-  - name: Pause
-    root: Pause
-    states: [active, paused]
-    invariants:
-      - id: INV-0125-PAUSE-PERSISTS
-        statement: 一時停止は、PC の参加が joined のときだけ受け付ける。一時停止の状態は、PC の中の状態のファイルに書き、トレイの終了・tomonari daemon の終了・PC の再起動をまたいで、利用者が再開（unpause）するまで続く。端末の状態を見るコマンドも、このファイルを読んで一時停止中と示す。参加をやめたときは POL-0107 で clear する
-        rationale: 人から聞いた（STORY-0002）：一時停止したままトレイを終了したり PC を再起動したりしたら、自分で再開するまで止めておく。トレイのアイコンと tomonari status で一時停止中と分かる（E2E-0015）。AI が決めた：加わっていない PC の一時停止は止める同期が無く、加わったときに覚えのない一時停止で始まるのを防ぐため
-      - id: INV-0126-PAUSE-STOPS-PATROL
-        statement: paused の間、常駐は、置き場所の見回り・同じ PC の中への写し・保管庫への送りと取り込み・SQS の知らせの受け取り・24 時間ごとの突き合わせ・つながりと外されたことの判定をしない（一時停止したときに、つながっていない・外されたの印は外す）。一時停止の状態のファイルを読むことと、Windows 側で WSL 側での参加の印を探すことは、一時停止の間も 2 秒ごとに続ける。利用者が頼んだ操作は受け付ける：項目と置き場所の編集は PC の中のファイルに書く。ぶつかりで選んだ結果（hold_resolution）と、消したファイルを戻す頼み（hold_restore）は、PC の中の状態のファイルに書いて保つ（トレイの終了・再起動をまたいでも失わない）。参加をやめるときは、やめる前に一度だけ見回り、止めていた間の変更も送り待ちに入れて送ってから INV-0122 のとおりやめる。PC の一覧・同期の様子・ぶつかりの差分は見られる（保管庫を読むものは、利用者が頼んだときだけ読み、その失敗は頼んだ操作の誤りとして返し、同期の様子には入れない）
-        rationale: 人から聞いた（STORY-0002）：一時停止の間は、同じ PC の中にも別の PC にも届けない（E2E-0007）。一時停止したまま参加をやめるときは、止めていた間の変更を届けてからやめる。AI が決めた：一時停止は写しを止める頼みなので、見回りのためのやり取りもしない（E2E-0016）。利用者が頼んだ操作まで止めると、止めている間に設定を直せなくなるため、受け付けて再開まで保つ。保った頼みを失わないよう、ファイルに書く
-      - id: INV-0127-UNPAUSE-RECONCILE
-        statement: unpause したら、常駐が動き出したときと同じく突き合わせる。同じ PC の中への写しは、手元で知っている SyncItem で先に行い（POL-0102。保管庫とのやり取りを待たない）、保管庫とは、項目の記載を先に取り込んでから（POL-0101）全体を突き合わせる。保っておいた選んだ結果は INV-0106 で今の版と比べて apply_resolution か reject_resolution に通し、戻す頼みは INV-0108 で確かめてから戻す。同じ PC の中へは再開から 5 秒以内（ネットのつながりに関わらず）、別の PC へ・別の PC からは 1 分以内に届ける。一時停止の間に消したファイルは、気づいた時刻を消した時刻とする
-        rationale: 人から聞いた（STORY-0002）：再開したら、止まっていた間の変更をまとめて届け、ぶつかっていれば止めて選ばせる（E2E-0005・E2E-0007）。AI が決めた：見回りを止めていたので、消した時刻は気づいた時刻しか分からない
-    commands:
-      - name: pause
-        from: [active]
-        to: paused
-      - name: unpause
-        from: [paused]
-        to: active
-      - name: clear
-        from: [paused]
-        to: active
 events:
-  - name: ConflictDetected
-    version: 1
-    published: true
-    fields:
-      - { name: conflict_id, type: ConflictId }
-      - { name: item_name, type: ItemName }
-      - { name: kind, type: "config-file|item-entry" }
-      - { name: versions, type: "list<FileVersion>" }
-  - name: ConflictResolved
-    version: 1
-    published: true
-    fields:
-      - { name: conflict_id, type: ConflictId }
-  - name: ConflictWithdrawn
-    version: 1
-    published: true
-    fields:
-      - { name: conflict_id, type: ConflictId }
-  - name: ResolutionRejected
-    version: 1
-    published: true
-    fields:
-      - { name: conflict_id, type: ConflictId }
-      - { name: versions, type: "list<FileVersion>" }
-  - name: ResolutionHeld
-    version: 1
-    published: true
-    fields:
-      - { name: conflict_id, type: ConflictId }
   - name: FileChanged
     version: 1
     published: false
   - name: RestoreRequested
     version: 1
     published: false
+  - name: OverwriteNoticeRequested
+    version: 1
+    published: false
+    fields:
+      - { name: item_name, type: ItemName }
+      - { name: kind, type: "overwritten|deletion-reverted|restored-over" }
   - name: SyncHealthChanged
     version: 1
     published: true
@@ -303,17 +229,21 @@ policies:
     rationale: AI が決めた：合言葉を打ち間違えた PC が、別の鍵で暗号化した版を送ってほかの PC で読めなくするのを防ぐ（E2E-0010）。集約をまたぐ決まりなので方針にした
   - id: POL-0105-PURGE-ON-REMOVE
     name: PurgeOnRemove
-    statement: 項目に外した印が付いたら、その項目の写すファイルを untracked にし、保管庫からその項目の設定ファイルの版・消した印・消す前の版を消し（消す前の版は purged にする）、待っていたぶつかりを取り下げる。項目の記載は保管庫に残す
+    statement: 項目に外した印が付いたら、その項目の写すファイルを untracked にし、保管庫からその項目の設定ファイルの版・消した印・消す前の版・上書きされた版を消し（purged にする）。項目の記載は保管庫に残す
     rationale: 人から聞いた：一覧から外したら、各場所のファイルを残して同期だけやめ、S3 の中身は消す（E2E-0002）
   - id: POL-0106-HEALTH-NOTICE
     name: HealthNotice
-    statement: 常駐は、同期の様子（SyncHealth）の印のどれかが変わったと気づいたら、すぐに SyncHealthChanged を出す。印を変えるきっかけは、ReplicaFile の detect_conflict・apply_resolution・resolved_elsewhere・remove_item（ぶつかりの数）、Pause の pause・unpause・clear（一時停止の状態のファイルの変化に常駐が気づいたときを含む）、DeviceMembership の join・leave・removed_by_other・rejoin と、やめたことの書き残しの有無、syncset から受け取る SyncItem の invalid の有無、保管庫か SQS とのやり取りの失敗と成功（つながっていない。ネットか AWS の認証かを理由に持つ）、Windows 側での WSL 側での参加の印の有無。つながっていないの印は、やり取りが失敗したときに立て、次にやり取りが成功したときに外す。AWS とのやり取り 1 回の待ち時間の上限は 30 秒、つながらない間のやり直しの間隔は 10 秒（延ばさない）にする。paused の間はつながりと外されたことを判定しない（INV-0126）
+    statement: 常駐は、同期の様子（SyncHealth）の印のどれかが変わったと気づいたら、すぐに SyncHealthChanged を出す。印を変えるきっかけは、ReplicaFile の start_pending・choose_local・choose_shared（選び待ち）・suspend・resume（項目の記載の形の誤り）、DeviceMembership の join・leave・removed_by_other・rejoin と、やめたことの書き残しの有無、保管庫か SQS とのやり取りの失敗と成功（つながっていない。ネットか AWS の認証かを理由に持つ）。つながっていないの印は、やり取りが失敗したときに立て、次にやり取りが成功したときに外す。AWS とのやり取り 1 回の待ち時間の上限は 30 秒、つながらない間のやり直しの間隔は 10 秒（延ばさない）にする
     rationale: 人から聞いた（STORY-0002）：ネットが切れてから気づくまでは 1 分以内（E2E-0016）。気づいてから 5 秒以内にトレイに出す（E2E-0013）。AWS の認証の失敗も「つながっていない」と同じアイコンで、理由を文で分ける。AI が決めた：SQS の待ち受け 20 秒より長い 30 秒を上限にし、やり直しの間隔を延ばさなければ、切れてから・つながり直してから 1 分以内に収まる（spec/detail/strategy.md）
-  - id: POL-0107-PAUSE-CLEARED-ON-LEAVE
-    name: PauseClearedOnLeave
-    statement: DeviceMembership が leave か removed_by_other で left に移ったら、Pause が paused なら clear する（突き合わせはしない）
-    rationale: AI が決めた：参加をやめた PC には止める同期が無いので、加わり直したときに覚えのない一時停止で始まらないよう解く（E2E-0015）。集約をまたぐ決まりなので方針にした（POL-0104 と同じ考え）
   - id: POL-0108-ONE-DAEMON
     name: OneDaemon
-    statement: 同じ OS の側（Windows 側、または WSL のディストリビューション 1 つ）で常駐が動けるのは 1 つだけ。常駐は始める前に、PC の中の常駐のロック（OS のロックで持ち、プロセスが終われば外れるもの）を取り、取れなければ同期を始めずに、ほかの常駐がトレイか tomonari daemon かを添えて知らせて終わる。トレイから始めても、tomonari daemon から始めても同じ。WSL 側と Windows 側の間は INV-0129 の印で守る。WSL 側と Windows 側でほぼ同時に join した場合の競り合いは、両方が確かめた後で確定するまでの短い間にしか起きないので防がず、次の見回りで Windows 側が印を見つけて止める（INV-0129）
-    rationale: 人から聞いた（STORY-0002）：1 台で常駐は 1 つにする（E2E-0014）。AI が決めた：常駐は参加の状態ではなく、どの集約にも属さないので方針にした。同時の join は起こりにくく、起きても印で片方が止まるので、仕組みを重くしない
+    statement: 1 つの PC で常駐が動けるのは 1 つだけ。常駐は始める前に、PC の中の常駐のロック（OS のロックで持ち、プロセスが終われば外れるもの）を取り、取れなければ同期を始めずに、ほかの常駐がトレイか tomonari daemon かを添えて知らせて終わる。トレイから始めても、tomonari daemon から始めても同じ。トレイそのものも、加わっているかに関わらず 1 つだけ動く
+    rationale: 人から聞いた（STORY-0002）：1 台で常駐は 1 つにする（E2E-0014）。WSL は見分けない。AI が決めた：常駐は参加の状態ではなく、どの集約にも属さないので方針にした
+  - id: POL-0109-CLOCK-SKEW
+    name: ClockSkew
+    statement: 常駐と tomonari のコマンドは、S3 の返事を受けるたびに、返事に添えられた時刻とその PC の時刻の差で時計のずれを計り直し、PC の中に残す。ネットが切れている間は最後に計ったずれを使う。加わるときに必ず一度計る（合言葉の確かめで保管庫とやり取りする）
+    rationale: 人から聞いた（STORY-0002）：OS の時計より信頼できる時計として、PC の時計を AWS で直す。AI が決めた：S3 とは見回りのたびにやり取りするので、通信を増やさずに計れる（E2E-0019）
+  - id: POL-0110-OVERWRITE-NOTICE
+    name: OverwriteNotice
+    statement: 選ばれなかった変更（書き換え・消したこと・古い更新時刻で戻したこと・版を戻したことで上書きされた中身）があった PC でだけ、その PC の常駐が OverwriteNoticeRequested を受けて、項目の名前を添えたデスクトップ通知を 1 つの上書きにつき 1 回頼む。消したのに書き換えの方が新しくてファイルが戻ったときは「消したことが戻った」と知らせる。外した方が新しくて書き換えが写らなくなったときは、書き換えた PC に「同期をやめた」と知らせる。選び待ちで利用者が選んだときは通知しない
+    rationale: 人から聞いた（STORY-0002）：上書きしたことは、上書きされた PC にだけ通知で知らせる。利用者が選んだときはその場にいる。AI が決めた：どの PC の変更が負けたかは、負けた版の付随情報（PC の名前）で分かる（E2E-0011）
