@@ -5,6 +5,8 @@ value_objects:
     convention: { form: semver, prerelease: not-a-release, untagged: older-than-any-release, compare: semver-precedence }
   - name: Release
     convention: { source: "github.com/perorin0418/tomonari (fixed)", kind: "published-only (not prerelease, not draft)", assets: "binary-per-os-arch, each with ReleaseDigest", pick: "highest semver above AppVersion and at or above RequiredVersion (after a withdrawn failure: above the withdrawn version; unreadable RequiredVersion: highest above AppVersion)" }
+  - name: RequiredVersion
+    convention: { content: opaque, compare: none, place: outside-sync-items, write: conditional-unchanged-since-read, format: "version + format-number, readable by every auto-update version" }
   - name: ReleaseDigest
     convention: { algorithm: SHA-256, source: github-release-asset-api, over: exact-bytes-of-binary, compare: exact, missing: reject }
 aggregates:
@@ -77,6 +79,20 @@ aggregates:
       - name: exit_for_restart
         from: [restarting]
         to: restarted
+  - name: UpdateHold
+    root: UpdateHold
+    states: [held, released]
+    invariants:
+      - id: INV-0510-HOLD-FOLLOWS-ROLLOUT
+        statement: 入れ替え待ちの停止は held で始まる。update は、Rollout が confirming・held・restarting のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141〜0144）
+        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版のまま同期しない（E2E-0022）。AI が決めた：止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけ（REL-0006）。そのため停止の決定を update の集約にし、replication は頼まれたとおりに止める方針として書いた（停止の状態の持ち主を 1 つにする）
+    commands:
+      - name: request_release
+        from: [held]
+        to: released
+      - name: request_hold
+        from: [released]
+        to: held
 events:
   - name: ReplacementFailed
     version: 1
@@ -89,4 +105,4 @@ policies:
   - id: POL-0502-ACT-ON-MARK
     name: ActOnMark
     statement: replication から RequiredVersionChanged を受けたら、started・reconnected・joined で running なら reconfirm し、changed なら running のまま印と比べ直し（INV-0503。壊れた印・資格を覚えていないのに印が下がったときは reconfirm）、古ければ hold_for_mark で held にして入れ替え待ちの停止を頼み、一覧を取り直してすぐに入れ替えに進む（30 分の見回りを待たない）。disabled なら停止を解くよう頼むだけ。confirming・held・restarting では、比べる相手を読み直した印にする
-    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に止まり、入れ替える（E2E-0022・E2E-0021）。AI が決めた：つながり直したとき・加わったときも同じイベントで受け、比べ終えるまで止める（INV-0141）
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に止まり、入れ替える（E2E-0022・E2E-0021）。AI が決めた：つながり直したとき・加わったときも同じイベントで受け、比べ終えるまで止める（POL-0142）
