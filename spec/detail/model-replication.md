@@ -1,13 +1,13 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: ReplicaFile, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: DeletedBackup, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: POL-0102-LOCAL-FIRST, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: POL-0103-RECONCILE, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: UpdateHold, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
-  - { id: POL-0140-MARK-RECHECK, blob: 03c29ea13fa7eca7d5554e1fdf6bdee4db6508f9 }
+  - { id: VaultKey, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: ReplicaFile, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: DeletedBackup, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: POL-0103-RECONCILE, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: UpdateHold, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
+  - { id: POL-0140-MARK-RECHECK, blob: 526e0ec324f90f0550a34b0e1b7d657243db29d9 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -33,9 +33,10 @@ derives_from:
 
 ## AI が決めたこと（STORY-0003-AUTO-UPDATE：自動アップデートのための口）
 
-- 置き場所（INV-0143）：保管庫の中で、設定ファイル（f/）・項目の記載（e/）と別の接頭辞 u/ の下に、求める版の印・リリースの合言葉・取ってくるリポジトリを 1 つずつ置く。名前は鍵から作る名前（INV-0109 と同じ作り方）にし、中身は同期の鍵で暗号化する。自動アップデートを持たない今の版は f/・e/ だけを一覧し、知らせも f/・e/ だけで受けるので、u/ を読み飛ばす。
-- 知らせ（INV-0143・POL-0140）：u/ の変更の知らせを、今のバケットの知らせの設定を消さずに足す。知らせは PC ごとの SQS キューで受け、印の場所の知らせなら RequiredVersionChanged の判定に回す（写すファイルの取り込みには回さない）。
+- 置き場所（INV-0143）：保管庫の中で、設定ファイル（f/）・項目の記載（e/）と別の接頭辞 u/ の下に、求める版の印・リリースの合言葉・取ってくるリポジトリを 1 つずつ置く。名前は鍵から作る名前（INV-0109 と同じ作り方）にし、中身は同期の鍵で暗号化する。自動アップデートを持たない今の版は f/・e/ だけを一覧し、知らせも f/・e/ だけで受けるので、u/ を読み飛ばす（コードで確かめた：internal/replication/infrastructure/aws.go・internal/replication/application/engine.go）。
+- 印の形（RequiredVersion）：中身は「format: 1」と版の文字列だけの小さな JSON にし、自動アップデートを持つすべての版で読めるよう、項目を足すときも今の項目を消さない。
+- 知らせ（INV-0143・POL-0140）：u/ の変更の知らせを、今のバケットの知らせの設定を消さずに足す。今の知らせの設定の足し方は「読んでから書く」で条件付きではないので、2 台が同時に足すと片方が消えうる。そのため、常駐が動き出すたびに設定を確かめ、無ければ足し直す（INV-0111 と同じ）。知らせは PC ごとの SQS キューで受け、印の場所の知らせなら RequiredVersionChanged の判定に回す（写すファイルの取り込みには回さない）。
 - 印の書き込み（INV-0142）：S3 の ETag を使う条件付きの書き込み（読んだときの ETag と一致するときだけ書く。印がまだ無いときは無いときだけ置く）。外れたら、読み直した印を update に返す。中身（版の文字列）は見ない。
-- 最後に読んだ印（POL-0140）：PC の中の状態のファイルに、復号した印を覚えておく。つながっていないときはそれを返す。
-- 停止（UpdateHold）：常駐の中の 1 つの値として持ち、送り・取り込み・同じ PC の中の写し・利用者のコマンドの入口で見る。止めている間に届いた SQS の知らせは消さずに残し、released に戻ったら保管庫の全体と突き合わせる（POL-0103 と同じ）。
-- リリースの合言葉と取ってくるリポジトリの設定（E2E-0026）：設定し直すコマンドは held のあいだも動く。保管庫に置いたら、ほかの PC は u/ の知らせで読み直し、PC の中の OS の資格情報の保管の仕組みに写す。
+- 最後に読んだ印（POL-0140）：PC の中の状態のファイルに、復号した印を覚えておく（版の番号だけで秘密ではない）。つながっていないときはそれを返す。
+- 停止（UpdateHold）：常駐の中の 1 つの値として持ち、送り・取り込み・同じ PC の中の写し・保管庫への書き込みと消去・利用者のコマンドの入口で見る。止めている間に届いた SQS の知らせは消さずに残し、released に戻ったら保管庫の全体と突き合わせる（POL-0103 と同じ）。断る理由の文は、update が停止を頼むときに渡す。
+- リリースの合言葉と取ってくるリポジトリ（E2E-0024・E2E-0026）：設定し直す口は held のあいだも動く。PC の中には写さず、取る口が呼ばれるたびに保管庫から読んで復号して返す（OS の資格情報の保管の仕組みが無い環境でも、平文のファイルを作らないため）。

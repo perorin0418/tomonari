@@ -18,9 +18,9 @@ value_objects:
   - name: VaultObjectName
     convention: { form: keyed-hash, plaintext: none }
   - name: RequiredVersion
-    convention: { content: opaque, compare: none, place: outside-sync-items, write: conditional-unchanged-since-read }
+    convention: { content: opaque, compare: none, place: outside-sync-items, write: conditional-unchanged-since-read, format: readable-by-every-auto-update-version }
   - name: ReleasePassphrase
-    convention: { place: vault-encrypted, plaintext: none, share: all-devices }
+    convention: { place: vault-encrypted, plaintext: none, share: all-devices, device_copy: none }
   - name: ReleaseRepository
     convention: { form: "owner/name", place: vault-encrypted, share: all-devices }
 aggregates:
@@ -206,11 +206,11 @@ aggregates:
     states: [held, released]
     invariants:
       - id: INV-0140-HOLD-STOPS-ALL
-        statement: held のあいだは、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンド（項目の足し外し、ぶつかりの選んだ結果、消す前の版を戻す、PC を加える・外す）は「新しい版への入れ替えを待っている」と理由を示して断る。状態を見るコマンド、求める版の印を読む口、リリースの合言葉と取ってくるリポジトリを取る口と設定し直すコマンドは動き続ける。止めている間に変わった手元のファイルは、released に戻った後の見回りで拾う
-        rationale: 人から聞いた：入れ替えに失敗したら、古い版のまま同期しないよう止める。PC の中の写しも止める。AI が決めた：合言葉が違う・設定されていないせいで止まった PC が、その PC から抜け出せるよう、設定し直すコマンドは動かす（spec/detail/strategy.md）。止めた間の変更は、POL-0103 の見回りで拾うので失われない
+        statement: 鍵が verified で PC が joined のあいだ、held なら、保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去（送り、消した印・消す前の版、期限を過ぎた版の消去、PC の一覧の時刻、知らせの設定、ほかの PC のキューの片付け）を止め、保管庫や置き場所へ書く利用者のコマンド（項目の足し外し、ぶつかりの選んだ結果、消す前の版を戻す、別の PC を外す、参加をやめる）は理由を示して断る。理由は、update の Rollout が held なら「新しい版への入れ替えを待っている」、confirming なら「求める版の印を確かめている（待っている理由）」とする。held でも動くのは、状態を見るコマンド、求める版の印を読む口と書く口（INV-0142）、リリースの合言葉と取ってくるリポジトリを取る口と設定し直す口とコマンド、同期の合言葉を入れて PC を加えるコマンド（加わった直後は held で始まる）。止めている間に変わった手元のファイルと届いた知らせは、released に戻った後の突き合わせで拾う
+        rationale: 人から聞いた：入れ替えに失敗したら、古い版のまま同期しないよう止める。PC の中の写しも止める。新しい版で印を置けない・確かめられない間も、同じ PC の中の写しを含めてすべて止める。AI が決めた：印を書く口を止めると、資格のある PC が印を置けず、だれも動き出せなくなる。合言葉が違う・設定されていないせいで止まった PC が抜け出せるよう、設定し直すコマンドは動かす。加わる前の PC は写すものが無く、合言葉を入れないと印も読めないので、加えるコマンドは動かす（spec/detail/strategy.md）。止めた間の変更は、POL-0103 の突き合わせで拾うので失われない
       - id: INV-0141-START-HELD
-        statement: 常駐は held で動き出し、update が求める版の印を確かめて頼むまで released にしない。ネットがつながり直したときは、送り待ちを送る前に held に戻し、update が印を読み直して頼むまで送らない
-        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版で動き出した PC が、印を確かめる前に送ると版が混ざる（E2E-0022）。AI が決めた：起動の順番は update の application が持つ（spec/detail/strategy.md）
+        statement: 常駐は held で動き出す。ネットがつながり直したときは、送り待ちを送る前に held に戻す。どちらのときも、求める版の印を読み（つながっていなければ最後に読んだ印）、印が変わっていなくても RequiredVersionChanged を出し、update が頼むまで released にしない
+        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版で動き出した PC やつながり直した PC が、印を確かめる前に送ると版が混ざる（E2E-0022）。AI が決めた：印が変わっていないときもイベントを出すのは、update（自動アップデートを止めた PC を含む）が必ず停止を解くよう頼めるようにするため。起動の順番は update の application が持つ（spec/detail/strategy.md）
       - id: INV-0142-MARK-NOT-INTERPRETED
         statement: 求める版の印は、版の中身を見ずに、読んだときから変わっていなければ書く（条件付きの書き込み）。外れたら書かずに、読み直した印を返す
         rationale: AI が決めた：版を比べるのは update だけにして、版の規則を 2 か所に散らさない（REL-0006）。2 台が同時に上げても、古い版で新しい印を上書きしないため
@@ -260,6 +260,7 @@ events:
     published: true
     fields:
       - { name: required_version, type: RequiredVersion }
+      - { name: reason, type: "changed|started|reconnected" }
 policies:
   - id: POL-0101-ENTRIES-FIRST
     name: EntriesFirst
@@ -277,7 +278,7 @@ policies:
     rationale: AI が決めた：SQS の知らせは長く止まっていた PC には届かず、WSL から Windows 側のドライブを見るときは OS の知らせが欠けることがあるため。2 秒ごとの見回りと 1 秒の書き終わりの判定なら、知らせが欠けても答えの「同じ PC の中は 5 秒以内」に収まる
   - id: POL-0104-VAULT-WRITE-GATE
     name: VaultWriteGate
-    statement: 鍵が verified になるまで、また PC の参加が left のあいだは、写すファイル・消す前の版・PC の参加のどれも、保管庫へ何も書かない（INV-0111 の初期化と、INV-0122 のやめたこと・一覧の取り下げの書き込みを除く）
+    statement: 鍵が verified になるまで、また PC の参加が left のあいだは、写すファイル・消す前の版・PC の参加・求める版の印・リリースの合言葉と取ってくるリポジトリのどれも、保管庫へ何も書かない（INV-0111 の初期化と、INV-0122 のやめたこと・一覧の取り下げの書き込みを除く）
     rationale: AI が決めた：合言葉を打ち間違えた PC が、別の鍵で暗号化した版を送ってほかの PC で読めなくするのを防ぐ（E2E-0010）。集約をまたぐ決まりなので方針にした
   - id: POL-0105-PURGE-ON-REMOVE
     name: PurgeOnRemove
@@ -285,5 +286,5 @@ policies:
     rationale: 人から聞いた：一覧から外したら、各場所のファイルを残して同期だけやめ、S3 の中身は消す（E2E-0002）
   - id: POL-0140-MARK-RECHECK
     name: MarkRecheck
-    statement: 求める版の印の場所の変更の知らせを受けたとき、常駐が動き出したとき、ネットがつながり直したとき、そして 30 秒ごとに、求める版の印だけを読み、前に読んだ印と違えば RequiredVersionChanged を出す。読んだ印は PC の中に覚えておき、つながっていないときはそれを返す
-    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に古い版の PC が止まる（E2E-0022）。AI が決めた：SQS の知らせは届かないことがあるので、印 1 つだけを 30 秒ごとにも読む（spec/detail/strategy.md）
+    statement: 求める版の印の場所の変更の知らせを受けたときと 30 秒ごとに、求める版の印だけを読み、前に読んだ印と違えば RequiredVersionChanged（changed）を出す。常駐が動き出したときとネットがつながり直したときは、印が同じでも出す（INV-0141）。読んだ印は PC の中に覚えておき、つながっていないときはそれを返す。リリースの合言葉と取ってくるリポジトリは覚えず、取る口が呼ばれるたびに保管庫から読む（つながっていなければ取れないと返す）
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に古い版の PC が止まる（E2E-0022）。設定は 1 台で変えると 1 分以内に全 PC で使える（E2E-0026）。AI が決めた：SQS の知らせは届かないことがあるので、印 1 つだけを 30 秒ごとにも読む。設定は使うときに読むので、知らせが落ちても古い値を使わない（spec/detail/strategy.md）
