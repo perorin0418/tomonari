@@ -17,7 +17,7 @@ requirements:
     rationale: 人から聞いた：新しい版が出たことは、最初に気づいた PC が保管庫に印を置いて知らせる。AI が決めた：印を上げてよいのは、リリースの値と合う版で動いている PC だけ（E2E-0023・INV-0501）
     touches: { context: update, elements: [Rollout, RequiredVersion, INV-0501-RAISE-ONLY-QUALIFIED, INV-0503-CONFIRM-BEFORE-SYNC], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-04-HOLD-OLDER
-    ears: 求める版の印が今の版より新しくなったとき、システムは印が置かれてから 1 分以内に、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断り、印の版以上へ入れ替えなければならない
+    ears: 求める版の印が今の版より新しくなったとき、システムは印が置かれてから 1 分以内に、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断り、印の版以上へ入れ替えなければならない（REQ-0007-07 に当たるときは、取り下げられた版より新しい版へ）
     rationale: 人から聞いた：古い版と新しい版が混ざるのを防ぐ。1 分以内の混在は許す。PC の中の写しも止める（E2E-0022 (1)・INV-0502）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0502-HOLD-WHEN-OLDER, INV-0510-HOLD-FOLLOWS-ROLLOUT, POL-0502-ACT-ON-MARK], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-05-CONFIRM
@@ -41,7 +41,7 @@ requirements:
     rationale: 人から聞いた：引数付きで自動アップデートを止めて起動すれば止まる。AI が決めた：止まるのは自動アップデートで、同期は続けると読んだ（INV-0506）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0506-DISABLED-DOES-NOTHING, INV-0510-HOLD-FOLLOWS-ROLLOUT], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-10-UNREADABLE
-    ears: 求める版の印が読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、壊れる前の印を読んでいて止めていない資格のある PC だけが自分の版で置き直さなければならない
+    ears: 求める版の印が読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、印より古いことや入れ替えの失敗で止めていない、今の版が最後に読めた印以上の、資格のある PC だけが自分の版で置き直さなければならない
     rationale: AI が決めた：知らない形の印を上書きすると印を下げうる。壊れた印をだれも置き直さないと全 PC が止まり続ける（E2E-0022・INV-0509）
     touches: { context: update, elements: [Rollout, RequiredVersion, INV-0509-UNREADABLE-MARK], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-11-RECHECK
@@ -61,47 +61,59 @@ requirements:
     rationale: AI が決めた：見に行けないだけで止めると、同じ回線の PC が多いだけで同期が止まるため（INV-0508・POL-0501）
     touches: { context: update, elements: [Rollout, INV-0508-FAILED-HOLDS, POL-0501-CHECK-EVERY-THIRTY], flows: [FLOW-0005-UPDATE-ROLLOUT] }
 acceptance:
-  - { id: AC-0007-01-NEWER, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、求める版の印は v1.0.0。リリースに v1.0.0・v1.1.0・v1.2.0-rc.1（プレリリース）・v1.3.0（下書き）がある", when: "30 分ごとの見回りが来る", then: "v1.1.0 の自分向けの実行ファイルに入れ替えて常駐が起動し直し、v1.2.0-rc.1 と v1.3.0 は取ってこない" }
-  - { id: AC-0007-02-NOT-LATEST-API, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、リリースは v2.0.0 の後に v1.9.1 が出ている（GitHub の「いちばん新しいリリース」は v1.9.1）", when: "見回りが来る", then: "v2.0.0 に入れ替える" }
+  - { id: AC-0007-01-NEWER, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、求める版の印は v1.0.0。リリースに v1.0.0・v1.1.0・v1.2.0-rc.1（プレリリース）・v1.3.0（下書き）がある", when: "30 分ごとのリリースの見回りが来る", then: "v1.1.0 の自分向けの実行ファイルに入れ替えて常駐が起動し直し、v1.2.0-rc.1 と v1.3.0 は取ってこない" }
+  - { id: AC-0007-02-NOT-LATEST-API, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、リリースは v2.0.0 の後に v1.9.1 が出ている（GitHub の「いちばん新しいリリース」は v1.9.1）", when: "リリースの見回りが来る", then: "v2.0.0 に入れ替える" }
   - { id: AC-0007-03-INTERVAL, requirement: REQ-0007-01-CHECK, given: "常駐が動き出して印と比べ終えた", when: "時計を 29 分・30 分・60 分と進める", then: "リリースの一覧を見に行くのは、動き出したときと 30 分・60 分のときの 3 回だけ" }
   - { id: AC-0007-04-DIGEST-OK, requirement: REQ-0007-02-VERIFY, given: "v1.1.0 の自分向けの実行ファイルの SHA-256 が、API の値（sha256: に 64 桁）と同じで、試しに動かすと v1.1.0 と答える", when: "v1.1.0 に入れ替える", then: "置き換わり、前の実行ファイルが同じフォルダーに .old として残る" }
   - { id: AC-0007-05-DIGEST-MISMATCH, requirement: REQ-0007-02-VERIFY, given: "取ってきた実行ファイルが 1 バイト違い、API の値と合わない", when: "v1.1.0 に入れ替えようとする", then: "置き換えず、今の実行ファイルはそのままで、失敗の理由に「GitHub の値と合わない」と示す" }
   - { id: AC-0007-06-DIGEST-MISSING, requirement: REQ-0007-02-VERIFY, given: "API がその実行ファイルに値を出していない、または値が sha256: で始まらない", when: "入れ替えようとする", then: "置き換えず、失敗の理由に「GitHub の値と合わない」と示す" }
   - { id: AC-0007-07-TRIAL-FAIL, requirement: REQ-0007-02-VERIFY, given: "取ってきた実行ファイルは値と合うが、試しに動かすと 10 秒たっても版を答えない", when: "入れ替えようとする", then: "置き換えず、失敗の理由に「試しに動かせない」と示す" }
   - { id: AC-0007-08-RESTART-FAIL, requirement: REQ-0007-02-VERIFY, given: "置き換えた後、常駐の起動し直しを頼めない（自動起動の登録が無い）", when: "入れ替える", then: "新しい実行ファイルを消して .old を元の名前に戻し、同期を止めたまま失敗の理由に「起動し直せない」と示す" }
+  - { id: AC-0007-47-RENAME-FAIL, requirement: REQ-0007-02-VERIFY, given: "取ってきた実行ファイルは値と合い、試しに動かせるが、今の実行ファイルの名前を .old に変えられない", when: "入れ替えようとする", then: "今の実行ファイルはそのままで、同期を止め、失敗の理由に「置き換えられない」と示す" }
   - { id: AC-0007-09-RAISE-AFTER-AUTO, requirement: REQ-0007-03-RAISE, given: "v1.0.0 から v1.1.0 に自動で入れ替えて起動し直し、印は v1.0.0。GitHub につながらない", when: "常駐が動き出す", then: "入れ替える前に確かめた結果を使って、印を v1.1.0 にしてから同期を始める" }
   - { id: AC-0007-10-RAISE-MANUAL, requirement: REQ-0007-03-RAISE, given: "リリースの v1.1.0 の実行ファイルを手で入れ、保管庫にまだ印が無い。GitHub につながる", when: "常駐が動き出す", then: "実行ファイルが v1.1.0 の値と合うことを確かめ、印を v1.1.0 にしてから同期を始める" }
   - { id: AC-0007-11-RAISE-RACE, requirement: REQ-0007-03-RAISE, given: "PC A と PC B が同時に印を v1.0.0 から上げようとし、A は v1.1.0、B は v1.2.0", when: "両方が印を書く", then: "印は v1.2.0 になり、v1.1.0 で上書きされない" }
   - { id: AC-0007-12-SAME-AS-MARK, requirement: REQ-0007-03-RAISE, given: "v1.1.0 で動いていて、印も v1.1.0", when: "常駐が動き出す", then: "印を書かずに同期を始める" }
+  - { id: AC-0007-48-TWO-PC-ROLLOUT, requirement: REQ-0007-03-RAISE, given: "PC A と PC B が v1.0.0 で同期していて、印は v1.0.0。PC B のリリースの見回りは PC A より 25 分遅い", when: "v1.1.0 をリリースに公開し、PC A のリリースの見回りが来る", then: "PC A は v1.1.0 に入れ替えて印を v1.1.0 にし、PC B は印が置かれてから 1 分以内に同期を止めて v1.1.0 に入れ替え、公開から 1 時間以内に両方が v1.1.0 で同期している" }
   - { id: AC-0007-13-HOLD-OLDER, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が v1.0.0 で同期していて、印は v1.0.0", when: "PC B が印を v1.1.0 に上げる", then: "PC A は 1 分以内に、保管庫への送り・取り込み・同じ PC の中の写しをすべて止め、入れ替えの失敗の通知は出さず、v1.1.0 への入れ替えに進む" }
   - { id: AC-0007-14-HOLD-REFUSE, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が印より古い版で同期を止めている", when: "PC A で項目を足すコマンドを打つ", then: "受け付けず、「新しい版への入れ替えを待っている」と示し、状態を見るコマンドは使える" }
   - { id: AC-0007-15-HOLD-LOCAL, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が印より古い版で同期を止めていて、置き場所 L1 と L2 がある", when: "L1 を書き換え、その後 v1.1.0 に入れ替えて起動し直す", then: "止めている間は L2 に写らず、起動し直してから 5 秒以内に L2 に届き、1 分以内に保管庫にも届く" }
-  - { id: AC-0007-16-NEWER-THAN-MARK-CHANGED, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が v1.2.0 で同期していて、印は v1.1.0", when: "ほかの PC が印を v1.2.0 に上げる", then: "PC A は同期を止めずに続ける" }
-  - { id: AC-0007-17-NO-MARK, requirement: REQ-0007-05-CONFIRM, given: "保管庫に印が無く、PC A はタグの無い開発用の版で動いていて、自動アップデートを止める引数を付けて起動した", when: "常駐が動き出す", then: "印が無いことを古いとはみなさず、同期を始める" }
+  - { id: AC-0007-49-HOLD-JOIN-ALLOWED, requirement: REQ-0007-04-HOLD-OLDER, given: "まだ加わっていない PC が v1.0.0 で動いていて、保管庫の印は v1.1.0", when: "同期の合言葉を入れて PC を加えるコマンドを打つ", then: "コマンドは断られずに加わる" }
+  - { id: AC-0007-16-NEWER-THAN-MARK-CHANGED, requirement: REQ-0007-04-HOLD-OLDER, given: "PC A が手元で作った v1.2.0（リリースに無い。資格が無いと確かめ済み）で同期していて、印は v1.1.0", when: "ほかの PC が印を v1.2.0 に上げる", then: "PC A は同期を止めずに続ける" }
+  - { id: AC-0007-17-NO-MARK, requirement: REQ-0007-05-CONFIRM, given: "保管庫に印が無く、PC A はリリースに無い v9.0.0 を引数を付けずに動かしている。GitHub につながる", when: "常駐が動き出す", then: "印が無いことを古いとはみなさず、印を上げずに同期を始める" }
   - { id: AC-0007-18-CONFIRM-OFFLINE-GITHUB, requirement: REQ-0007-05-CONFIRM, given: "リリースの v1.1.0 を手で入れ、印は v1.0.0。保管庫にはつながるが GitHub にはつながらない", when: "常駐が動き出す", then: "同じ PC の中の写しも含めて止めたまま、状態に「求める版の印を確かめている（GitHub につながらない）」と示し、10 分ごとにやり直し、GitHub につながったら印を v1.1.0 にして同期を始める" }
   - { id: AC-0007-19-CONFIRM-OFFLINE-VAULT, requirement: REQ-0007-05-CONFIRM, given: "v1.1.0 に自動で入れ替えて起動し直し、最後に読んだ印は v1.0.0。保管庫につながらない", when: "常駐が動き出し、置き場所 L1 を書き換える", then: "L2 には写らず、状態に「求める版の印を確かめている（保管庫につながらない）」と示し、保管庫につながって印を v1.1.0 にしたら、5 秒以内に L2 に届く" }
   - { id: AC-0007-20-CONFIRM-RECONNECT, requirement: REQ-0007-05-CONFIRM, given: "v1.1.0 で同期していて、印は v1.1.0", when: "ネットが切れてつながり直す", then: "送り待ちを送る前に印を読み直し、印が v1.1.0 のままなら同期を続ける" }
   - { id: AC-0007-21-CONFIRM-JOIN, requirement: REQ-0007-05-CONFIRM, given: "まだ加わっていない PC が v1.0.0 で動いていて、保管庫の印は v1.1.0", when: "同期の合言葉を入れて PC を加える", then: "加わった後、同期を始めずに止め、v1.1.0 への入れ替えに進む" }
-  - { id: AC-0007-22-STALE-RELEASE-REQUEST, requirement: REQ-0007-05-CONFIRM, given: "同期していて、停止を解く頼みが出された直後", when: "ネットがつながり直して停止に入る", then: "つながり直す前に出された解く頼みでは停止が解けず、印を読み直して比べ終えてから解ける" }
-  - { id: AC-0007-23-FAIL-HOLD, requirement: REQ-0007-06-FAIL-HOLD, given: "PC A が v1.0.0 で同期していて、印は v1.0.0。リリースに v1.1.0 があるが、自分向けの実行ファイルが無い", when: "見回りが来る", then: "PC A は同期をすべて止め、デスクトップ通知を 1 回頼み、状態に「自分向けの実行ファイルが無い」と示し、印は v1.0.0 のまま" }
-  - { id: AC-0007-24-FAIL-RETRY, requirement: REQ-0007-06-FAIL-HOLD, given: "AC-0007-23 のとおり止めている", when: "時計を 10 分・20 分と進め、20 分のときには自分向けの実行ファイルが置かれている", then: "10 分のやり直しでは通知を出さず、20 分のやり直しで v1.1.0 に入れ替える" }
+  - { id: AC-0007-50-START-OLDER, requirement: REQ-0007-05-CONFIRM, given: "v1.0.0 で、保管庫の印は v1.1.0", when: "常駐が動き出す", then: "同期を始めずに止め、v1.1.0 への入れ替えに進む" }
+  - { id: AC-0007-51-RECONNECT-OLDER, requirement: REQ-0007-05-CONFIRM, given: "v1.0.0 で同期していて、送り待ちが 1 件ある。ネットが切れている間に、ほかの PC が印を v1.1.0 にした", when: "ネットがつながり直す", then: "送り待ちを送らずに止め、v1.1.0 への入れ替えに進む" }
+  - { id: AC-0007-52-START-OFFLINE-LAST-MARK, requirement: REQ-0007-05-CONFIRM, given: "v1.0.0 で、最後に読んだ印は v1.1.0。保管庫につながらない", when: "常駐が動き出し、置き場所 L1 を書き換える", then: "最後に読んだ印と比べて止め、L2 には写らない" }
+  - { id: AC-0007-22-STALE-RELEASE-REQUEST, requirement: REQ-0007-05-CONFIRM, given: "同期していて、停止を解く頼みが出された直後", when: "ネットがつながり直して停止に入る", then: "つながり直す前に出された解く頼みでは停止が解けず、印を読み直して比べ終えるまで、送り待ちは保管庫に届かない" }
+  - { id: AC-0007-23-FAIL-HOLD, requirement: REQ-0007-06-FAIL-HOLD, given: "PC A が v1.0.0 で同期していて、印は v1.0.0。リリースに v1.1.0 があるが、自分向けの実行ファイルが無い", when: "リリースの見回りが来る", then: "PC A は同期をすべて止め、デスクトップ通知を 1 回頼み、状態に「自分向けの実行ファイルが無い」と示し、印は v1.0.0 のまま" }
+  - { id: AC-0007-24-FAIL-RETRY, requirement: REQ-0007-06-FAIL-HOLD, given: "AC-0007-23 のとおり止めていて、その後に自分向けの実行ファイルがリリースに置かれる", when: "時計を 10 分・20 分・30 分と進める", then: "10 分と 20 分のやり直しでは一覧を取り直さず、入れ替えず、通知も出さず、30 分のリリースの見回りで一覧を取り直して v1.1.0 に入れ替える" }
   - { id: AC-0007-25-FAIL-NOTICE-ONCE, requirement: REQ-0007-06-FAIL-HOLD, given: "v1.1.0 への入れ替えに失敗して通知を 1 回出した", when: "常駐を起動し直し、また v1.1.0 への入れ替えに失敗する", then: "v1.1.0 についての通知は出ず、v1.2.0 への入れ替えに失敗したときは 1 回出る" }
   - { id: AC-0007-26-FAIL-DOWNLOAD, requirement: REQ-0007-06-FAIL-HOLD, given: "一覧は取れるが、実行ファイルを取ってくる途中でつながりが切れる", when: "入れ替えようとする", then: "失敗の理由に「取ってこられない」と示して同期を止め、10 分後にやり直す" }
-  - { id: AC-0007-27-WITHDRAWN, requirement: REQ-0007-07-WITHDRAWN, given: "v1.0.0 で動いていて、v1.2.0 への入れ替えに失敗して止めている。リリースに v1.1.0 もある", when: "v1.2.0 がリリースから下書きに戻され、次の見回りが来る", then: "v1.1.0 には入れ替えず、止めたまま状態に「失敗した版が取り下げられた」と示す" }
+  - { id: AC-0007-27-WITHDRAWN, requirement: REQ-0007-07-WITHDRAWN, given: "v1.0.0 で動いていて、v1.2.0 への入れ替えに失敗して止めている。リリースに v1.1.0 もある", when: "v1.2.0 がリリースから下書きに戻され、次のリリースの見回りが来る", then: "v1.1.0 には入れ替えず、止めたまま状態に「失敗した版が取り下げられた」と示す" }
   - { id: AC-0007-28-WITHDRAWN-FIXED, requirement: REQ-0007-07-WITHDRAWN, given: "AC-0007-27 のとおり止めている", when: "v1.2.1 がリリースに出る", then: "v1.2.1 に入れ替えて起動し直し、同期を再開する" }
   - { id: AC-0007-29-WITHDRAWN-RESTART, requirement: REQ-0007-07-WITHDRAWN, given: "v1.0.0 で v1.2.0 への入れ替えに失敗して止めていて、v1.2.0 は取り下げられ、印は v1.0.0", when: "PC を再起動して常駐が動き出す", then: "同期を始めずに止めたまま、理由を示し続ける" }
-  - { id: AC-0007-30-DEV-REPLACED, requirement: REQ-0007-08-UNQUALIFIED, given: "タグの無い開発用の版を、引数を付けずに動かし、リリースに v1.0.0 がある", when: "常駐が動き出す", then: "v1.0.0 に入れ替え、印は上げない" }
+  - { id: AC-0007-30-DEV-REPLACED, requirement: REQ-0007-08-UNQUALIFIED, given: "保管庫に印が無く、タグの無い開発用の版を、引数を付けずに動かし、リリースに v1.0.0 がある", when: "常駐が動き出す", then: "同期を始め、v1.0.0 に入れ替え、開発用の版では印を上げない" }
   - { id: AC-0007-31-NOT-IN-RELEASE, requirement: REQ-0007-08-UNQUALIFIED, given: "手元で v9.0.0 のタグを付けて作った版（リリースに無い）を引数を付けずに動かし、印は v1.1.0", when: "常駐が動き出す", then: "印を v9.0.0 に上げずに同期を始め、状態に「リリースに無い版で動いている（ほかの PC と版が混ざりうる）」と示す" }
   - { id: AC-0007-32-QUALIFY-CACHED, requirement: REQ-0007-08-UNQUALIFIED, given: "リリースに無い v9.0.0 で同期していて、資格が無いと確かめ済み。GitHub につながらない", when: "ほかの PC が印を v1.2.0 に上げる", then: "同期を止めずに続ける" }
-  - { id: AC-0007-33-DISABLED, requirement: REQ-0007-09-DISABLED, given: "v1.0.0 で、自動アップデートを止める引数を付けて起動した。印は v1.1.0", when: "見回りの時刻になり、ネットが切れてつながり直す", then: "リリースを見に行かず、入れ替えず、印を変えず、つながり直した後も同期を続け、状態に「自動アップデートを止めて動いている（ほかの PC と版が混ざりうる）」と示す" }
+  - { id: AC-0007-53-PRERELEASE, requirement: REQ-0007-08-UNQUALIFIED, given: "プレリリースの v1.2.0-rc.1 を手で入れ、印は v1.1.0", when: "常駐が動き出す", then: "GitHub に資格を問い合わせず、印を上げずに同期を始める" }
+  - { id: AC-0007-54-DIGEST-UNMATCHED-VERSION, requirement: REQ-0007-08-UNQUALIFIED, given: "リリースにある v1.2.0 と同じ版の番号だが、実行ファイルが 1 バイト違う。印は v1.1.0", when: "常駐が動き出す", then: "印を v1.2.0 に上げずに同期を始め、状態に「GitHub の値と合わない版で動いている」と示す" }
+  - { id: AC-0007-33-DISABLED, requirement: REQ-0007-09-DISABLED, given: "v1.0.0 で、自動アップデートを止める引数を付けて起動した。印は v1.1.0", when: "リリースの見回りの時刻になる", then: "リリースを見に行かず、入れ替えず、印を変えず、同期を続け、状態に「自動アップデートを止めて動いている（ほかの PC と版が混ざりうる）」と示す" }
+  - { id: AC-0007-45-DISABLED-RECONNECT, requirement: REQ-0007-09-DISABLED, given: "v1.0.0 で、自動アップデートを止める引数を付けて起動した。印は v1.1.0", when: "ネットが切れてつながり直す", then: "つながり直した後も同期を続ける" }
+  - { id: AC-0007-46-DISABLED-NO-RAISE, requirement: REQ-0007-09-DISABLED, given: "リリースにある v1.2.0 を、自動アップデートを止める引数を付けて起動した。印は v1.1.0", when: "常駐が動き出す", then: "印は v1.1.0 のまま、同期を始める" }
   - { id: AC-0007-34-DISABLED-FAIL-MEMORY, requirement: REQ-0007-09-DISABLED, given: "前の常駐で v1.2.0 への入れ替えに失敗した記録が残っている", when: "自動アップデートを止める引数を付けて起動する", then: "失敗の記録で止めずに同期を始める" }
   - { id: AC-0007-35-UNKNOWN-FORMAT, requirement: REQ-0007-10-UNREADABLE, given: "v1.1.0 で同期していて、保管庫の印が自分の知らない新しい形（形の番号 2）に書き換わる。リリースに v1.2.0 がある", when: "印を読む", then: "同期を止め、印を上書きせず、入れ替えの失敗の通知は出さずに v1.2.0 に入れ替える" }
-  - { id: AC-0007-36-UNKNOWN-FORMAT-NO-RELEASE, requirement: REQ-0007-10-UNREADABLE, given: "AC-0007-35 と同じで、今の版より新しいリリースが無い", when: "見回りが来る", then: "止めたまま、状態に「求める版の印が読めない」と示し、通知は出さない" }
+  - { id: AC-0007-36-UNKNOWN-FORMAT-NO-RELEASE, requirement: REQ-0007-10-UNREADABLE, given: "AC-0007-35 と同じで、今の版より新しいリリースが無い", when: "リリースの見回りが来る", then: "止めたまま、状態に「求める版の印が読めない」と示し、通知は出さない" }
   - { id: AC-0007-37-CORRUPT, requirement: REQ-0007-10-UNREADABLE, given: "PC A（v1.1.0、資格あり、壊れる前の印 v1.1.0 を読んでいる）と PC B（v1.0.0、印より古いので止めている）がいて、印の中身が壊れる（形の番号 1 だが版が読めない）", when: "両方が印を読む", then: "PC A だけが印を v1.1.0 に置き直し、PC B は印を書かず、置き直された印を読んで止めたまま v1.1.0 への入れ替えに進む" }
-  - { id: AC-0007-38-CORRUPT-NO-ONE, requirement: REQ-0007-10-UNREADABLE, given: "加わっている PC がすべて開発用の版で、印の中身が壊れる", when: "印を読む", then: "どの PC も印を書かず、同期を止めて状態に「求める版の印が壊れている」と示す" }
+  - { id: AC-0007-38-CORRUPT-NO-ONE, requirement: REQ-0007-10-UNREADABLE, given: "加わっている PC がすべて、引数を付けずに動かしている開発用の版で、リリースから取ってこられない。印の中身が壊れる", when: "印を読む", then: "どの PC も印を書かず、同期を止めて状態に「求める版の印が壊れている」と示す" }
   - { id: AC-0007-39-RECHECK, requirement: REQ-0007-11-RECHECK, given: "PC A が v1.0.0 で同期していて、PC A には保管庫の変更の知らせが届かない", when: "PC B が印を v1.1.0 に上げる", then: "PC A は 1 分以内に同期をすべて止める" }
   - { id: AC-0007-40-MARK-PLACE, requirement: REQ-0007-12-MARK-PLACE, given: "PC A が印を v1.1.0 に置いた", when: "保管庫の中身を一覧し、自動アップデートを持たない前の版の常駐で保管庫と突き合わせる", then: "印は設定ファイル（f/）と項目の記載（e/）の外に暗号化して置かれ、平文で v1.1.0 は見つからず、前の版の常駐は印を写すファイルとして扱わない" }
   - { id: AC-0007-41-MARK-CONDITIONAL, requirement: REQ-0007-12-MARK-PLACE, given: "PC A が印 v1.0.0 を読んだ後に、PC B が印を v1.2.0 にした", when: "PC A が読んだときの印をもとに v1.1.0 を書こうとする", then: "書き込みは断られ、PC A は読み直した v1.2.0 と比べる" }
+  - { id: AC-0007-55-MARK-NOT-SYNCED, requirement: REQ-0007-12-MARK-PLACE, given: "保管庫に印 v1.1.0 があり、項目 a を同期している", when: "24 時間ごとの突き合わせと、a のぶつかりの判定をする", then: "印は写すファイル・ぶつかり・消した印・消す前の版として扱われず、どの置き場所にも書かれない" }
+  - { id: AC-0007-56-MARK-UNVERIFIED, requirement: REQ-0007-12-MARK-PLACE, given: "合言葉を打ち間違えて鍵が確かめられていない PC が、リリースの v1.2.0 で動いている", when: "常駐が動き出す", then: "印を保管庫に書かない" }
   - { id: AC-0007-42-STATUS, requirement: REQ-0007-13-STATUS, given: "v1.0.0 で、印 v1.1.0 より古いので止めていて、v1.1.0 の入れ替えを試している", when: "状態を見るコマンドを打つ", then: "今の版 v1.0.0、求める版の印 v1.1.0、入れ替え待ちで止めていること、その理由が示される" }
   - { id: AC-0007-43-STATUS-FAIL-REASON, requirement: REQ-0007-13-STATUS, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "ネットがつながり直し、状態を見るコマンドを打つ", then: "利用者のコマンドを断る理由は「新しい版への入れ替えを待っている」のままで、状態には失敗の理由「GitHub の値と合わない」が示される" }
-  - { id: AC-0007-44-RATE-LIMIT, requirement: REQ-0007-14-RATE-LIMIT, given: "v1.0.0 で同期していて、印は v1.0.0", when: "見回りで GitHub が問い合わせの上限で断る", then: "同期を止めず、通知も出さず、次の 30 分の見回りでまた見に行く" }
+  - { id: AC-0007-44-RATE-LIMIT, requirement: REQ-0007-14-RATE-LIMIT, given: "v1.0.0 で同期していて、印は v1.0.0", when: "リリースの見回りで GitHub が問い合わせの上限で断る", then: "同期を止めず、通知も出さず、次の 30 分のリリースの見回りでまた見に行く" }
