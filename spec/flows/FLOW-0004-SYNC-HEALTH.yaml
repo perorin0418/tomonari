@@ -1,7 +1,7 @@
 format: sdh/flow@1
 id: FLOW-0004-SYNC-HEALTH
 title: この PC の同期の様子を、トレイのアイコンに届ける
-carries: Conflict
+carries: SyncHealth
 steps:
   - context: replication
     produces: SyncHealthChanged
