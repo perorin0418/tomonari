@@ -1,5 +1,5 @@
 format: sdh/story@1
-id: STORY-0002-AUTO-UPDATE
+id: STORY-0003-AUTO-UPDATE
 title: 自動アップデート
 as: "複数の PC で tomonari を使う開発者"
 want: "GitHub のリリースに新しい版の tomonari を置いたら、加わっている全 PC の tomonari が自動で新しい版に入れ替わってほしい"
