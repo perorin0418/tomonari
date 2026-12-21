@@ -1,0 +1,31 @@
+format: sdh/feature@1
+id: FEAT-0005-VAULT-KEY
+title: 合言葉で暗号化して受け渡す
+purpose: 設定ファイルに入りうるパスワードや API キーを、S3 に平文で置かずに PC の間で受け渡す（答え「全ファイルは PC で暗号化して、E2E でやり取りする」「合言葉」）
+stories: [STORY-0001-CONFIG-SYNC]
+requirements:
+  - id: REQ-0005-01-ENCRYPT
+    ears: システムが保管庫に何かを置くとき、システムは中身・ファイル名・項目の名前・一覧を、合言葉から作った鍵で暗号化し、置き場所（パス）は置いてはならない
+    rationale: 人から聞いた：全ファイルは PC で暗号化して E2E でやり取りする
+    touches: { context: replication, elements: [VaultKey, INV-0109-NO-PLAINTEXT, INV-0118-LOCATION-NOT-IN-VAULT], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0005-02-FIRST-PC
+    ears: 保管庫が空のときに最初の PC で合言葉を入れたとき、システムは保管庫を使い始められるように初期化しなければならない
+    rationale: AI が決めた：最初の PC が保管庫を使い始められるようにするため（INV-0111）
+    touches: { context: replication, elements: [VaultKey, INV-0111-INITIALIZE-ONLY-EMPTY], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0005-03-VERIFY
+    ears: 2 台目以降の PC で合言葉を入れたとき、システムは保管庫の中身を復号できるかを確かめ、できなければその PC から保管庫へ何も書かずに誤りを示さなければならない
+    rationale: AI が決めた：合言葉を打ち間違えた PC が、読めない版を保管庫に送らないため（E2E-0010・POL-0104）
+    touches: { context: replication, elements: [VaultKey, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0005-04-ONCE
+    ears: 合言葉が確かめられたとき、システムは鍵を PC の中の、その利用者だけが読める場所（OS の資格情報の保管の仕組み。無ければ Linux・WSL は権限 0600 のファイル、Windows は利用者だけの ACL のファイル）に保管し、以後は合言葉を聞き直してはならない
+    rationale: 人から聞いた：合言葉は各 PC で一度入れる
+    touches: { context: replication, elements: [VaultKey, INV-0110-PASSPHRASE-NOT-STORED-IN-VAULT], flows: [FLOW-0003-FILE-PROPAGATE] }
+acceptance:
+  - { id: AC-0005-01-NO-PLAINTEXT, requirement: REQ-0005-01-ENCRYPT, given: "項目 api-config（置き場所 /home/u/.claude/api-config.json）の中身に「SECRET_TOKEN=abc123」を含むファイルを同期した", when: "保管庫のすべての中身・名前・付属情報を平文のまま調べる", then: "「SECRET_TOKEN」「abc123」「api-config」「/home/u/.claude/api-config.json」（置き場所）のどれも見つからない" }
+  - { id: AC-0005-02-WRONG-KEY, requirement: REQ-0005-01-ENCRYPT, given: "合言葉 P1 で同期した保管庫がある", when: "合言葉 P2 で作った鍵で、保管庫の中身をそれぞれ復号する", then: "どの中身も復号できない" }
+  - { id: AC-0005-03-FIRST-PC, requirement: REQ-0005-02-FIRST-PC, given: "保管庫が空である", when: "PC A で合言葉 P1 を入れる", then: "保管庫に塩と確かめ用の中身が置かれ、PC A が同期を始められる" }
+  - { id: AC-0005-04-VERIFY-OK, requirement: REQ-0005-03-VERIFY, given: "PC A が合言葉 P1 で保管庫を初期化した", when: "PC B で P1 を入れる", then: "PC B が加わり、同期を始める" }
+  - { id: AC-0005-05-VERIFY-NG, requirement: REQ-0005-03-VERIFY, given: "PC A が合言葉 P1 で保管庫を初期化した", when: "PC B で P2 を入れる", then: "合言葉が違うと示され、保管庫の中身は 1 つも増えず変わらず、PC B は加わらない" }
+  - { id: AC-0005-06-ONCE, requirement: REQ-0005-04-ONCE, given: "PC B が合言葉を確かめて加わった", when: "PC B の常駐を止めて動かし直す", then: "合言葉を聞かれずに同期を続け、保管庫には合言葉も鍵も置かれていない" }
+  - { id: AC-0005-07-KEY-PRIVATE, requirement: REQ-0005-04-ONCE, given: "OS の資格情報の保管の仕組みが無い Linux の PC", when: "合言葉を確かめて加わる", then: "鍵のファイルの権限は 0600 で、ほかの利用者からは読めない" }
+  - { id: AC-0005-08-KEY-PRIVATE-WIN, requirement: REQ-0005-04-ONCE, given: "資格情報マネージャーを使えない Windows の PC", when: "合言葉を確かめて加わる", then: "鍵のファイルの ACL は、その利用者だけに読み書きを許し、ほかの利用者・グループには何も許さない" }

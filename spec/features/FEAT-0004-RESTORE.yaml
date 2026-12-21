@@ -1,0 +1,33 @@
+format: sdh/feature@1
+id: FEAT-0004-RESTORE
+title: 消した設定を 30 日残し、戻す
+purpose: 誤って消した設定ファイルを、消したことに気づくまでの 1 か月のあいだ取り戻せるようにする（答え「消す＋戻せる」「30 日」）
+stories: [STORY-0001-CONFIG-SYNC]
+requirements:
+  - id: REQ-0004-01-RESTORE
+    ears: 利用者が、消して 30 日以内の設定ファイルを戻すコマンドを打ったとき、システムはいちばん新しい消す前の版と同じ中身を、すべての置き場所に戻さなければならない。消して 30 日を過ぎていれば、保管庫に版が残っていても戻してはならない。戻せたら、その項目の消す前の版をすべて保管庫から消さなければならない。そのファイルがぶつかりで止まっているとき、項目が外されているときは、戻してはならない
+    rationale: 人から聞いた：消す前の版を S3 に残し、コマンドで戻せる
+    touches: { context: replication, elements: [DeletedBackup, INV-0108-RESTORE-THROUGH-CHECK], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0004-02-RECREATED
+    ears: 戻すとき、同じ名前のファイルが別の置き場所で作り直されていて中身が違えば、システムは上書きせずにぶつかりとして止めなければならない
+    rationale: 人から聞いた：止めて差分を見せる（E2E-0008）
+    touches: { context: replication, elements: [DeletedBackup, INV-0108-RESTORE-THROUGH-CHECK], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0004-03-EXPIRE
+    ears: 消して 30 日を過ぎたとき、システムは消す前の版と消した印を保管庫から消し、消して 32 日の時点では保管庫に残さないようにしなければならない
+    rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月残し、過ぎたら自動で消す
+    touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0004-04-LATE-DELETE
+    ears: 30 日より長く保管庫と突き合わせていない PC で消した設定ファイルについて、システムは消した印を送らず、その PC でぶつかりとして止めて選ばせなければならない（ほかの PC でも消していたときは、REQ-0002-08 のとおり黙ってそろえる）
+    rationale: 人から聞いた：止めて選ばせる（勝手に消えることも勝手に戻ることも無い）。AI が決めた：期限を過ぎた消した印を送ると 32 日を過ぎて残るため送らない（INV-0107）
+    touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0003-FILE-PROPAGATE] }
+acceptance:
+  - { id: AC-0004-01-RESTORE, requirement: REQ-0004-01-RESTORE, given: "PC A と PC B が項目 a を同期していて、PC A で a を消して 10 日たった", when: "PC B で a を戻すコマンドを打つ", then: "1 分以内に、両方の置き場所の a が消す前の版とバイト単位で同じになり、保管庫から a の消した印と消す前の版が消える" }
+  - { id: AC-0004-02-RECREATED, requirement: REQ-0004-02-RECREATED, given: "PC A で a を消し、その後 PC B の置き場所に違う中身の a が作り直された", when: "a を戻すコマンドを打つ", then: "a がぶつかりとして止まり、PC B の a は上書きされず、消す前の版は保管庫に残る" }
+  - { id: AC-0004-03-EXPIRE, requirement: REQ-0004-03-EXPIRE, given: "a を消し、少なくとも 1 台の PC の常駐が動いている", when: "時計を進めて、消してから 30 日と 1 時間たったところで突き合わせが行われる", then: "保管庫に a の消す前の版と消した印が無い" }
+  - { id: AC-0004-05-EXPIRE-TAG, requirement: REQ-0004-03-EXPIRE, given: "a を消して 10 日後に、消す前の版と消した印を保管庫へ送った（ネットが切れていた）", when: "送った中身の期限切れのタグと、保管庫の期限切れの設定を調べる", then: "タグは expire-in-20（30 − 10 を切り上げ）で、S3 が消すのは消してから 30 日以上たった後になる" }
+  - { id: AC-0004-08-EXPIRE-TAG-EDGE, requirement: REQ-0004-03-EXPIRE, given: "a を消して 10 日と 23 時間後に、消す前の版を保管庫へ送った", when: "送った中身の期限切れのタグを調べる", then: "タグは expire-in-20（30 − 10.96 を切り上げ）で、S3 が消すのは消してから 30 日以上たった後になる" }
+  - { id: AC-0004-09-RESTORE-STOPPED, requirement: REQ-0004-01-RESTORE, given: "a を消した後に作り直され、a がぶつかりで止まっている", when: "a を戻すコマンドを打つ", then: "「ぶつかりで止まっている」と示され、どの置き場所も変わらない" }
+  - { id: AC-0004-10-RESTORE-REMOVED, requirement: REQ-0004-01-RESTORE, given: "a を消し、その後 a を一覧から外した", when: "a を戻すコマンドを打つ", then: "「一覧から外されている」と示され、どの置き場所も変わらない" }
+  - { id: AC-0004-06-RESTORE-EXPIRED, requirement: REQ-0004-01-RESTORE, given: "a を消して 30 日と 1 時間たったが、保管庫に消す前の版がまだ残っている", when: "a を戻すコマンドを打つ", then: "「期限を過ぎた」と示され、どの置き場所にも a は戻らない" }
+  - { id: AC-0004-07-RESTORE-LATEST, requirement: REQ-0004-01-RESTORE, given: "a を中身 X で消し、作り直して中身 Y で消した（どちらも 30 日以内）", when: "a を戻すコマンドを打つ", then: "すべての置き場所の a が中身 Y になり、保管庫には a の消す前の版（X と Y のどちらも）が残らない" }
+  - { id: AC-0004-04-LATE-DELETE, requirement: REQ-0004-04-LATE-DELETE, given: "PC A がネットから切れている間に a を消し、31 日たった", when: "PC A をつなぐ", then: "保管庫の a は変わらず、PC B の a も変わらず、PC A で a がぶつかりとして止まる。保管庫の版を選ぶと PC A に a が戻り、消すを選ぶと全ての置き場所で a が無くなり選んだ時刻から 30 日戻せる" }

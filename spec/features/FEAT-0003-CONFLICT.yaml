@@ -1,0 +1,61 @@
+format: sdh/feature@1
+id: FEAT-0003-CONFLICT
+title: ぶつかりを止めて選ばせる
+purpose: 2 か所で別々に変えた設定を、黙って上書きして失わないようにし、利用者が差分を見てどちらにするかを選べるようにする（答え「止めて差分を見せる」）
+stories: [STORY-0001-CONFIG-SYNC]
+requirements:
+  - id: REQ-0003-01-STOP
+    ears: そろった版から 2 か所以上で別々に変わったとき（片方で消し片方で変えたときを含む）、システムはそのファイルだけ同期を止め、どの置き場所も保管庫も上書きしてはならない
+    rationale: 人から聞いた：止めて差分を見せる。片方で消し、もう片方で変えたときも止めて選ばせる。ぶつかったファイルだけ止め、ほかは続ける
+    touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE, INV-0102-STOPPED-NOT-WRITTEN], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-02-NEW-PC
+    ears: この PC で項目の置き場所を指定したとき（新しい PC で始めたとき、一覧に足したとき、外した置き場所をもう一度指定したときを含む）、システムは、置き場所にファイルが無く保管庫に版があれば取ってきて置き、置き場所にファイルがあり保管庫に版が無ければ保管庫へ送り、両方にあって中身が違えばぶつかりとして止めなければならない
+    rationale: 人から聞いた：新しい PC で始めたときに中身が違えば止めて差分を見せる
+    touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-03-LONG-OFFLINE
+    ears: 30 日より長く保管庫と突き合わせていない PC の置き場所に、ほかの PC で消して 30 日を過ぎた設定ファイルが残っていたとき、システムはそのファイルを配り直さずに止めて選ばせなければならない（その PC でも消していたときは、REQ-0002-08 のとおり黙ってそろえる）
+    rationale: 人から聞いた：止めて選ばせる（消したはずの設定が勝手に戻らない）
+    touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-04-NOTIFY
+    ears: ぶつかりを止めたとき、システムはその PC で、項目の名前を添えたデスクトップ通知を 1 回だけ頼み、同じぶつかりでは繰り返してはならない
+    rationale: 人から聞いた：デスクトップ通知で知らせる。AI が決めた：何度も通知すると邪魔になるため
+    touches: { context: conflict, elements: [ConflictReview, INV-0202-NOTIFY-ONCE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-05-SHOW
+    ears: 利用者が止めているぶつかりを見るコマンドを打ったとき、システムはぶつかりの一覧と、置き場所ごとの版の差分を示さなければならない
+    rationale: 人から聞いた：差分を見る・どちらにするか選ぶのは端末のコマンドで行う
+    touches: { context: conflict, elements: [ConflictReview, INV-0203-NO-DIRECT-WRITE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-06-CHOOSE
+    ears: 利用者が設定ファイルのぶつかりで選ぶとき、システムは、示した版のどれか・手で合わせた中身・消す、のどれかだけを受け付けなければならない
+    rationale: 人から聞いた：どちらにするか（手で合わせるか）を利用者が選ぶ。片方で消し片方で変えたときは、消すか書き換えた方を残すかを選ぶ
+    touches: { context: conflict, elements: [ConflictReview, INV-0201-ALLOWED-CHOICES], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-09-DELIVER
+    ears: 利用者が選んだ結果を写しが受け付けたとき、システムはその結果をすべての置き場所にバイト単位で同じに届け、止めを解かなければならない
+    rationale: ストーリー STORY-0001-CONFIG-SYNC から：選んだ後も、どの場所でも同じ設定で使えるようにする（E2E-0005）
+    touches: { context: replication, elements: [ReplicaFile, INV-0106-RESOLUTION-BASED-ON-CURRENT, INV-0104-EXACT-BYTES, INV-0105-DELETE-KEEPS-BACKUP], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-07-STALE-CHOICE
+    ears: 利用者が選んでいる間に、どこかの置き場所でそのファイルがまた変わっていたとき、システムは選んだ結果を届けずに拒み、新しい版を見せ直さなければならない
+    rationale: 人から聞いた：上書きせずに止める。AI が決めた：選ぶ間に変わった版を古い版で上書きしないため（INV-0106）
+    touches: { context: replication, elements: [ReplicaFile, INV-0106-RESOLUTION-BASED-ON-CURRENT], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+  - id: REQ-0003-08-ELSEWHERE
+    ears: ある PC で選んだ結果が別の PC に届き、その PC の版がすべて選んだときに見ていた版に含まれるとき、システムはその PC の止めも解き、選び直させてはならない
+    rationale: ストーリー STORY-0001-CONFIG-SYNC から：選んだ結果がすべての置き場所に届く。AI が決めた：台数分選び直させないため（INV-0116）
+    touches: { context: replication, elements: [ReplicaFile, INV-0116-RESOLVED-ELSEWHERE], flows: [FLOW-0002-CONFLICT-RESOLVE] }
+acceptance:
+  - { id: AC-0003-14-CHOICES, requirement: REQ-0003-06-CHOOSE, given: "設定ファイル a がぶつかりで止まっている", when: "示していない版の識別を選ぶ", then: "受け付けられず、どの置き場所も変わらない" }
+  - { id: AC-0003-01-STOP, requirement: REQ-0003-01-STOP, given: "PC A と PC B が項目 a と b を同期していて、PC B がネットから切れている", when: "PC A と PC B で a をそれぞれ違う中身に書き換え、PC B をつなぐ", then: "a は止まり、PC A・PC B の置き場所と保管庫の a はそれぞれ書き換えた中身のまま変わらず、b の変更は止まらずに届く" }
+  - { id: AC-0003-02-DELETE-VS-EDIT, requirement: REQ-0003-01-STOP, given: "AC-0003-01 と同じ", when: "PC A で a を消し、PC B で a を書き換えてから PC B をつなぐ", then: "a は止まり、PC B の置き場所の a は残り、PC A では a が無いまま" }
+  - { id: AC-0003-15-FETCH, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版があり、PC C の a の置き場所にファイルが無い", when: "PC C で a の置き場所を指定する", then: "1 分以内に、置き場所に保管庫の版とバイト単位で同じファイルが置かれ、ぶつかりは起きない" }
+  - { id: AC-0003-16-PUSH, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版が無く、PC C の a の置き場所にファイルがある", when: "PC C で a の置き場所を指定する", then: "1 分以内に、保管庫に a の版が置かれ、ほかの PC の a の置き場所にも同じ中身が届く" }
+  - { id: AC-0003-17-RESET, requirement: REQ-0003-02-NEW-PC, given: "PC C で a の置き場所の指定を外し、その間に PC A で a を書き換えた。PC C の元の置き場所のファイルは古い中身のまま", when: "PC C でもう一度同じ置き場所を指定する", then: "そろった版が無いまま中身が違うぶつかりとして止まり、PC C のファイルは上書きされない" }
+  - { id: AC-0003-03-NEW-PC, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版があり、新しい PC C の a の置き場所に違う中身のファイルがある", when: "PC C を加えて a の置き場所を指定する", then: "a が止まり、PC C のファイルは上書きされない" }
+  - { id: AC-0003-12-NEW-PC-SAME, requirement: REQ-0003-02-NEW-PC, given: "保管庫に項目 a の版があり、新しい PC C の a の置き場所に同じ中身のファイルがある", when: "PC C を加えて a の置き場所を指定する", then: "a は止まらず、通知も出ない" }
+  - { id: AC-0003-13-RELIST-NEW, requirement: REQ-0003-02-NEW-PC, given: "項目 a を外し、保管庫から a の中身が消えた。PC A と PC B の置き場所には違う中身の a が残っている", when: "a をもう一度足す", then: "a は、前にそろっていた版を使わずに、そろった版が無いまま中身が違うぶつかりとして止まる" }
+  - { id: AC-0003-04-LONG-OFFLINE, requirement: REQ-0003-03-LONG-OFFLINE, given: "PC A が 31 日ネットから切れている間に、PC B で a を消して 30 日を過ぎ、保管庫から a の消した印と消す前の版が消えた", when: "PC A をつなぐ", then: "a が PC A で止まり、PC B には a が作られない" }
+  - { id: AC-0003-05-NOTIFY, requirement: REQ-0003-04-NOTIFY, given: "a がぶつかりで止まった", when: "その後に突き合わせが 3 回行われ、選んだ結果が 1 回拒まれて見せ直される", then: "その PC で頼まれたデスクトップ通知は 1 回だけで、通知に a が含まれる" }
+  - { id: AC-0003-06-SHOW, requirement: REQ-0003-05-SHOW, given: "a がぶつかりで止まっている", when: "ぶつかりを見るコマンドを打つ", then: "a が一覧に出て、置き場所ごとの版の行ごとの差分が示される" }
+  - { id: AC-0003-18-SHOW-BINARY, requirement: REQ-0003-05-SHOW, given: "a の版の 1 つが UTF-8 として読めないバイト列でぶつかっている", when: "ぶつかりを見るコマンドを打つ", then: "その版は、行ごとの差分の代わりに、大きさと SHA-256 が示される" }
+  - { id: AC-0003-07-CHOOSE, requirement: REQ-0003-09-DELIVER, given: "a がぶつかりで止まっている", when: "示した版のうち PC B の版を選ぶ", then: "1 分以内に、すべての置き場所の a が PC B の版とバイト単位で同じになり、止めが解ける" }
+  - { id: AC-0003-08-MERGED, requirement: REQ-0003-09-DELIVER, given: "a がぶつかりで止まっている", when: "手で合わせた中身を選ぶ", then: "すべての置き場所の a がその中身とバイト単位で同じになる" }
+  - { id: AC-0003-09-CHOOSE-DELETE, requirement: REQ-0003-09-DELIVER, given: "a がぶつかりで止まっている", when: "消すを選ぶ", then: "すべての置き場所で a が無くなり、消す前の版が選んだ時刻から 30 日戻せる" }
+  - { id: AC-0003-10-STALE-CHOICE, requirement: REQ-0003-07-STALE-CHOICE, given: "a がぶつかりで止まっていて、利用者が版を見ている", when: "その間に PC A の a を書き換えてから、見ていた PC B の版を選ぶ", then: "選んだ結果は拒まれ、どの置き場所も変わらず、PC A の新しい版を含めて見せ直される" }
+  - { id: AC-0003-11-ELSEWHERE, requirement: REQ-0003-08-ELSEWHERE, given: "PC A と PC B の両方で a が同じぶつかりとして止まっている", when: "PC A で PC B の版を選ぶ", then: "PC B でも止めが解け、PC B で選び直さずに、PC B のぶつかりの一覧から a が消える" }
