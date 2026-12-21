@@ -6,7 +6,7 @@ derives_from:
   - { id: FEAT-0003-CONFLICT, blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac }
   - { id: FEAT-0004-RESTORE, blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101 }
   - { id: FEAT-0005-VAULT-KEY, blob: b5890a056f6540106358ca92617df12475bec331 }
-  - { id: FEAT-0006-DEVICE, blob: 8068792804cb492186ce6055dc2157c50617c369 }
+  - { id: FEAT-0006-DEVICE, blob: 76cbf127fc49f33412950f9e176f82d3f3318716 }
 ---
 # 機能仕様の詳細
 
