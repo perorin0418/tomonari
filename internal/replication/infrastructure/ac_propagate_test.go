@@ -33,7 +33,7 @@ func twoPCs(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 }
 
 // AC-0002-01-LOCAL
-func TestLocal(t *testing.T) {
+func TestAC_0002_01_Local(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	a.Write(L1, "old")
@@ -49,7 +49,7 @@ func TestLocal(t *testing.T) {
 }
 
 // AC-0002-12-LOCAL-WSL
-func TestLocalWSL(t *testing.T) {
+func TestAC_0002_12_LocalWSL(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	wsl, win := "/home/u/.claude/CLAUDE.md", "/mnt/c/Users/u/.claude/CLAUDE.md"
@@ -67,7 +67,7 @@ func TestLocalWSL(t *testing.T) {
 }
 
 // AC-0002-02-LOCAL-OFFLINE
-func TestLocalOffline(t *testing.T) {
+func TestAC_0002_02_LocalOffline(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	a.Write(L1, "old")
@@ -83,7 +83,7 @@ func TestLocalOffline(t *testing.T) {
 }
 
 // AC-0002-03-REMOTE
-func TestRemote(t *testing.T) {
+func TestAC_0002_03_Remote(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(L1, "v2")
 	took, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "v2") })
@@ -94,7 +94,7 @@ func TestRemote(t *testing.T) {
 }
 
 // AC-0002-04-EXACT
-func TestExact(t *testing.T) {
+func TestAC_0002_04_Exact(t *testing.T) {
 	w, a, b := twoPCs(t)
 	big := bytes.Repeat([]byte("0123456789abcdef"), 65536)
 	cases := map[string][]byte{
@@ -116,7 +116,7 @@ func TestExact(t *testing.T) {
 }
 
 // AC-0002-05-PARTIAL
-func TestPartial(t *testing.T) {
+func TestAC_0002_05_Partial(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	a.Write(L1, "base")
@@ -145,7 +145,7 @@ func TestPartial(t *testing.T) {
 }
 
 // AC-0002-06-DELETE
-func TestDelete(t *testing.T) {
+func TestAC_0002_06_Delete(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	took, ok := w.Until(time.Minute, func() bool { return b.Missing(L1) })
@@ -157,7 +157,7 @@ func TestDelete(t *testing.T) {
 }
 
 // AC-0002-07-OFFLINE
-func TestOffline(t *testing.T) {
+func TestAC_0002_07_Offline(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	b := w.AddDevice("laptop", "P1")
@@ -184,7 +184,7 @@ func TestOffline(t *testing.T) {
 }
 
 // AC-0002-08-CATCHUP
-func TestCatchup(t *testing.T) {
+func TestAC_0002_08_Catchup(t *testing.T) {
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	a.Write(L1, "while-stopped")
@@ -201,7 +201,7 @@ func TestCatchup(t *testing.T) {
 }
 
 // AC-0002-09-BOTH-DELETED
-func TestBothDeleted(t *testing.T) {
+func TestAC_0002_09_BothDeleted(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Offline()
 	b.Remove(L1)
@@ -226,7 +226,7 @@ func TestBothDeleted(t *testing.T) {
 }
 
 // AC-0002-11-BOTH-DELETED-LATE
-func TestBothDeletedLate(t *testing.T) {
+func TestAC_0002_11_BothDeletedLate(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Offline()
 	b.Remove(L1)

@@ -12,7 +12,7 @@ import (
 )
 
 // AC-0006-05-NOTICE-SETUP
-func TestNoticeSetup(t *testing.T) {
+func TestAC_0006_05_NoticeSetup(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.NewDevice("desk")
 	err := a.Setup("P1")
@@ -25,7 +25,7 @@ func TestNoticeSetup(t *testing.T) {
 }
 
 // AC-0006-11-NOTICE-KEEP
-func TestNoticeKeep(t *testing.T) {
+func TestAC_0006_11_NoticeKeep(t *testing.T) {
 	w := rinfra.NewWorld()
 	w.Cloud.Notifications = []string{"other-app"}
 	a := w.NewDevice("desk")
@@ -37,7 +37,7 @@ func TestNoticeKeep(t *testing.T) {
 }
 
 // AC-0006-01-JOIN
-func TestJoin(t *testing.T) {
+func TestAC_0006_01_Join(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	a.Write(L1, "x")
@@ -60,7 +60,7 @@ func TestJoin(t *testing.T) {
 }
 
 // AC-0006-02-JOIN-UNVERIFIED
-func TestJoinUnverified(t *testing.T) {
+func TestAC_0006_02_JoinUnverified(t *testing.T) {
 	w := rinfra.NewWorld()
 	w.AddDevice("desk", "P1")
 	queues, subs := len(w.Cloud.QueueNames()), w.Cloud.SubscriptionCount()
@@ -73,7 +73,7 @@ func TestJoinUnverified(t *testing.T) {
 }
 
 // AC-0006-06-AUTOSTART
-func TestAutostart(t *testing.T) {
+func TestAC_0006_06_Autostart(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.NewDevice("desk")
 	_ = a.Setup("P1")
@@ -87,7 +87,7 @@ func TestAutostart(t *testing.T) {
 }
 
 // AC-0006-03-LEAVE
-func TestLeave(t *testing.T) {
+func TestAC_0006_03_Leave(t *testing.T) {
 	w, a, b := twoPCs(t)
 	m := b.Engine.Membership()
 	err := b.Engine.Leave(false)
@@ -106,7 +106,7 @@ func TestLeave(t *testing.T) {
 }
 
 // AC-0006-07-REMOVE-OTHER
-func TestRemoveOther(t *testing.T) {
+func TestAC_0006_07_RemoveOther(t *testing.T) {
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	m := b.Engine.Membership()
@@ -133,7 +133,7 @@ func contains(xs []string, s string) bool {
 }
 
 // AC-0006-08-REMOVED-RETURNS
-func TestRemovedReturns(t *testing.T) {
+func TestAC_0006_08_RemovedReturns(t *testing.T) {
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	_ = a.Engine.RemoveOther("laptop")
@@ -155,7 +155,7 @@ func TestRemovedReturns(t *testing.T) {
 }
 
 // AC-0006-09-LIST
-func TestList(t *testing.T) {
+func TestAC_0006_09_List(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	_ = a.Engine.FullReconcile()
 	devs, err := a.Engine.Devices()
@@ -171,7 +171,7 @@ func TestList(t *testing.T) {
 }
 
 // AC-0006-10-LEAVE-QUEUE
-func TestLeaveQueue(t *testing.T) {
+func TestAC_0006_10_LeaveQueue(t *testing.T) {
 	w := rinfra.NewWorld()
 	b := w.AddDevice("laptop", "P1")
 	b.Write(L1, "1")
@@ -193,7 +193,7 @@ func TestLeaveQueue(t *testing.T) {
 }
 
 // AC-0006-12-LEAVE-DISCARD
-func TestLeaveDiscard(t *testing.T) {
+func TestAC_0006_12_LeaveDiscard(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	b := w.AddDevice("laptop", "P1")
@@ -220,7 +220,7 @@ func TestLeaveDiscard(t *testing.T) {
 }
 
 // AC-0006-13-LEAVE-FLUSH
-func TestLeaveFlush(t *testing.T) {
+func TestAC_0006_13_LeaveFlush(t *testing.T) {
 	w, a, b := twoPCs(t)
 	m := b.Engine.Membership()
 	b.Offline()
@@ -236,7 +236,7 @@ func TestLeaveFlush(t *testing.T) {
 }
 
 // AC-0006-14-REMOVED-RUNNING
-func TestRemovedRunning(t *testing.T) {
+func TestAC_0006_14_RemovedRunning(t *testing.T) {
 	w, a, b := twoPCs(t)
 	_ = a.Engine.RemoveOther("laptop")
 	writes := w.Cloud.Writes
@@ -250,7 +250,7 @@ func TestRemovedRunning(t *testing.T) {
 }
 
 // AC-0006-15-NAME-DUP
-func TestNameDup(t *testing.T) {
+func TestAC_0006_15_NameDup(t *testing.T) {
 	w := rinfra.NewWorld()
 	w.AddDevice("desk", "P1")
 	b := w.NewDevice("desk")
@@ -263,7 +263,7 @@ func TestNameDup(t *testing.T) {
 }
 
 // AC-0006-17-QUEUE-MISSING
-func TestQueueMissing(t *testing.T) {
+func TestAC_0006_17_QueueMissing(t *testing.T) {
 	w, a, b := twoPCs(t)
 	m := b.Engine.Membership()
 	w.Cloud.DeleteQueueOutside(m.QueueRef)
@@ -277,7 +277,7 @@ func TestQueueMissing(t *testing.T) {
 }
 
 // AC-0006-18-LEAVE-OFFLINE-REGISTRATION
-func TestLeaveOfflineRegistration(t *testing.T) {
+func TestAC_0006_18_LeaveOfflineRegistration(t *testing.T) {
 	w, _, b := twoPCs(t)
 	b.Offline()
 	_ = b.Engine.Leave(true)
@@ -292,7 +292,7 @@ func TestLeaveOfflineRegistration(t *testing.T) {
 }
 
 // AC-0006-19-REJOIN
-func TestRejoin(t *testing.T) {
+func TestAC_0006_19_Rejoin(t *testing.T) {
 	w, a, b := twoPCs(t)
 	old := b.Engine.Membership()
 	b.Offline()
@@ -318,7 +318,7 @@ func TestRejoin(t *testing.T) {
 }
 
 // AC-0006-20-REJOIN-REMOVED
-func TestRejoinRemoved(t *testing.T) {
+func TestAC_0006_20_RejoinRemoved(t *testing.T) {
 	w, a, b := twoPCs(t)
 	old := b.Engine.Membership()
 	_ = a.Engine.RemoveOther("laptop")
@@ -334,7 +334,7 @@ func TestRejoinRemoved(t *testing.T) {
 }
 
 // AC-0006-21-REMOVE-ORDER
-func TestRemoveOrder(t *testing.T) {
+func TestAC_0006_21_RemoveOrder(t *testing.T) {
 	w, a, b := twoPCs(t)
 	m := b.Engine.Membership()
 	// 外された記録を書いた直後（キューを消す前）に、PC B の常駐が見回っても、キューはまだある。
@@ -348,7 +348,7 @@ func TestRemoveOrder(t *testing.T) {
 }
 
 // AC-0006-22-LEFT-IDLE
-func TestLeftIdle(t *testing.T) {
+func TestAC_0006_22_LeftIdle(t *testing.T) {
 	w := rinfra.NewWorld()
 	b := w.AddDevice("laptop", "P1")
 	b.Write(L1, "1")
@@ -365,7 +365,7 @@ func TestLeftIdle(t *testing.T) {
 }
 
 // AC-0006-23-REJOIN-EDITED
-func TestRejoinEdited(t *testing.T) {
+func TestAC_0006_23_RejoinEdited(t *testing.T) {
 	w, a, b := twoPCs(t)
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()

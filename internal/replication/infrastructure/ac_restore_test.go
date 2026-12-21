@@ -12,7 +12,7 @@ import (
 )
 
 // AC-0004-01-RESTORE
-func TestRestore(t *testing.T) {
+func TestAC_0004_01_Restore(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -37,7 +37,7 @@ func tombstoned(w *rinfra.World, d *rinfra.Device) bool {
 }
 
 // AC-0004-02-RECREATED
-func TestRecreated(t *testing.T) {
+func TestAC_0004_02_Recreated(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -52,7 +52,7 @@ func TestRecreated(t *testing.T) {
 }
 
 // AC-0004-03-EXPIRE
-func TestExpire(t *testing.T) {
+func TestAC_0004_03_Expire(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -74,7 +74,7 @@ func backupTag(w *rinfra.World) string {
 }
 
 // AC-0004-05-EXPIRE-TAG
-func TestExpireTag(t *testing.T) {
+func TestAC_0004_05_ExpireTag(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	a.Offline()
 	a.Remove(L1)
@@ -91,7 +91,7 @@ func TestExpireTag(t *testing.T) {
 }
 
 // AC-0004-08-EXPIRE-TAG-EDGE
-func TestExpireTagEdge(t *testing.T) {
+func TestAC_0004_08_ExpireTagEdge(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	a.Offline()
 	a.Remove(L1)
@@ -107,7 +107,7 @@ func TestExpireTagEdge(t *testing.T) {
 }
 
 // AC-0004-09-RESTORE-STOPPED
-func TestRestoreStopped(t *testing.T) {
+func TestAC_0004_09_RestoreStopped(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -125,7 +125,7 @@ func TestRestoreStopped(t *testing.T) {
 }
 
 // AC-0004-10-RESTORE-REMOVED
-func TestRestoreRemoved(t *testing.T) {
+func TestAC_0004_10_RestoreRemoved(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -140,7 +140,7 @@ func TestRestoreRemoved(t *testing.T) {
 }
 
 // AC-0004-06-RESTORE-EXPIRED
-func TestRestoreExpired(t *testing.T) {
+func TestAC_0004_06_RestoreExpired(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -156,7 +156,7 @@ func TestRestoreExpired(t *testing.T) {
 }
 
 // AC-0004-07-RESTORE-LATEST
-func TestRestoreLatest(t *testing.T) {
+func TestAC_0004_07_RestoreLatest(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(L1, "X")
 	w.Settle()
@@ -177,7 +177,7 @@ func TestRestoreLatest(t *testing.T) {
 }
 
 // AC-0004-04-LATE-DELETE
-func TestLateDelete(t *testing.T) {
+func TestAC_0004_04_LateDelete(t *testing.T) {
 	for _, choice := range []string{"vault", "delete"} {
 		w, a, b := twoPCs(t)
 		a.Offline()
@@ -215,7 +215,7 @@ func TestLateDelete(t *testing.T) {
 }
 
 // AC-0004-11-LATE-DELETE-WITHIN
-func TestLateDeleteWithin(t *testing.T) {
+func TestAC_0004_11_LateDeleteWithin(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Offline()
 	w.Step(30 * 24 * time.Hour)

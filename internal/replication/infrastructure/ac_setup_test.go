@@ -10,7 +10,7 @@ import (
 )
 
 // AC-0006-04-SETUP
-func TestSetupConfig(t *testing.T) {
+func TestAC_0006_04_SetupConfig(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAEXAMPLEKEY12345")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secretExampleValue/abc")
 	paths := rinfra.Paths{Dir: filepath.Join(t.TempDir(), "tomonari")}

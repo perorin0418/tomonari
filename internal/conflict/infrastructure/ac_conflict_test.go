@@ -68,7 +68,7 @@ func stopped(t *testing.T) (*rinfra.World, *pc, *pc, domain.Conflict) {
 func ids(c domain.Conflict) []string { return strings.Split(application.SeenToken(c), ",") }
 
 // AC-0003-14-CHOICES
-func TestChoices(t *testing.T) {
+func TestAC_0003_14_Choices(t *testing.T) {
 	w, a, b, c := stopped(t)
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: "h:0000", Seen: ids(c)})
 	w.Settle()
@@ -81,7 +81,7 @@ func TestChoices(t *testing.T) {
 func mustRead(d *rinfra.Device, p string) string { s, _ := d.Read(p); return s }
 
 // AC-0003-01-STOP
-func TestStop(t *testing.T) {
+func TestAC_0003_01_Stop(t *testing.T) {
 	w, a, b := world(t)
 	b.Offline()
 	a.Write(La, "A-version")
@@ -104,7 +104,7 @@ func TestStop(t *testing.T) {
 }
 
 // AC-0003-02-DELETE-VS-EDIT
-func TestDeleteVsEdit(t *testing.T) {
+func TestAC_0003_02_DeleteVsEdit(t *testing.T) {
 	w, a, b := world(t)
 	b.Offline()
 	a.Remove(La)
@@ -119,7 +119,7 @@ func TestDeleteVsEdit(t *testing.T) {
 }
 
 // AC-0003-15-FETCH
-func TestFetch(t *testing.T) {
+func TestAC_0003_15_Fetch(t *testing.T) {
 	w, _, _ := world(t)
 	c := wire(w.AddDevice("third", "P1"))
 	w.Settle()
@@ -132,7 +132,7 @@ func TestFetch(t *testing.T) {
 }
 
 // AC-0003-16-PUSH
-func TestPush(t *testing.T) {
+func TestAC_0003_16_Push(t *testing.T) {
 	w, a, _ := world(t)
 	a.AddItem("new")
 	w.Settle()
@@ -149,7 +149,7 @@ func TestPush(t *testing.T) {
 }
 
 // AC-0003-17-RESET
-func TestReset(t *testing.T) {
+func TestAC_0003_17_Reset(t *testing.T) {
 	w, a, _ := world(t)
 	c := wire(w.AddDevice("third", "P1"))
 	w.Settle()
@@ -168,7 +168,7 @@ func TestReset(t *testing.T) {
 }
 
 // AC-0003-03-NEW-PC
-func TestNewPC(t *testing.T) {
+func TestAC_0003_03_NewPC(t *testing.T) {
 	w, _, _ := world(t)
 	c := wire(w.NewDevice("third"))
 	_ = c.Setup("P1")
@@ -184,7 +184,7 @@ func TestNewPC(t *testing.T) {
 }
 
 // AC-0003-12-NEW-PC-SAME
-func TestNewPCSame(t *testing.T) {
+func TestAC_0003_12_NewPCSame(t *testing.T) {
 	w, _, _ := world(t)
 	c := wire(w.NewDevice("third"))
 	_ = c.Setup("P1")
@@ -200,7 +200,7 @@ func TestNewPCSame(t *testing.T) {
 }
 
 // AC-0003-13-RELIST-NEW
-func TestRelistNew(t *testing.T) {
+func TestAC_0003_13_RelistNew(t *testing.T) {
 	w, a, b := world(t)
 	_, _ = a.List.Remove("a")
 	w.Settle()
@@ -224,7 +224,7 @@ func TestRelistNew(t *testing.T) {
 }
 
 // AC-0003-04-LONG-OFFLINE
-func TestLongOffline(t *testing.T) {
+func TestAC_0003_04_LongOffline(t *testing.T) {
 	w, a, b := world(t)
 	a.Offline()
 	b.Remove(La)
@@ -239,7 +239,7 @@ func TestLongOffline(t *testing.T) {
 }
 
 // AC-0003-05-NOTIFY
-func TestNotify(t *testing.T) {
+func TestAC_0003_05_Notify(t *testing.T) {
 	w, a, b, c := stopped(t)
 	w.Settle()
 	w.Settle()
@@ -255,7 +255,7 @@ func TestNotify(t *testing.T) {
 }
 
 // AC-0003-06-SHOW
-func TestShow(t *testing.T) {
+func TestAC_0003_06_Show(t *testing.T) {
 	_, _, b, c := stopped(t)
 	out := cinfra.Show(c)
 	t.Logf("実際: ぶつかりの一覧=%d 件、表示=\n%s", len(b.svc.List()), out)
@@ -265,7 +265,7 @@ func TestShow(t *testing.T) {
 }
 
 // AC-0003-18-SHOW-BINARY
-func TestShowBinary(t *testing.T) {
+func TestAC_0003_18_ShowBinary(t *testing.T) {
 	w, a, b := world(t)
 	b.Offline()
 	a.Write(La, "text")
@@ -285,7 +285,7 @@ func TestShowBinary(t *testing.T) {
 }
 
 // AC-0003-07-CHOOSE
-func TestChoose(t *testing.T) {
+func TestAC_0003_07_Choose(t *testing.T) {
 	w, a, b, c := stopped(t)
 	v, _ := rinfra.VersionAt(c, La) // PC B の版
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(c)})
@@ -297,7 +297,7 @@ func TestChoose(t *testing.T) {
 }
 
 // AC-0003-08-MERGED
-func TestMerged(t *testing.T) {
+func TestAC_0003_08_Merged(t *testing.T) {
 	w, a, b, c := stopped(t)
 	merged := "a2+a3\nshared\n"
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseMerged, Merged: []byte(merged), Seen: ids(c)})
@@ -309,7 +309,7 @@ func TestMerged(t *testing.T) {
 }
 
 // AC-0003-09-CHOOSE-DELETE
-func TestChooseDelete(t *testing.T) {
+func TestAC_0003_09_ChooseDelete(t *testing.T) {
 	w, a, b, c := stopped(t)
 	chosenAt := w.Clock.Now()
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
@@ -323,7 +323,7 @@ func TestChooseDelete(t *testing.T) {
 }
 
 // AC-0003-10-STALE-CHOICE
-func TestStaleChoice(t *testing.T) {
+func TestAC_0003_10_StaleChoice(t *testing.T) {
 	w, a, b, c := stopped(t)
 	a.Write(La, "a-newer\n")
 	w.Settle()
@@ -339,7 +339,7 @@ func TestStaleChoice(t *testing.T) {
 }
 
 // AC-0003-11-ELSEWHERE
-func TestElsewhere(t *testing.T) {
+func TestAC_0003_11_Elsewhere(t *testing.T) {
 	// PC C が先に送り、ネットから切れていた PC A と PC B が同じ中身に書き換えていたので、両方で同じぶつかりとして止まる。
 	w, a, b := world(t)
 	c := wire(w.AddDevice("third", "P1"))

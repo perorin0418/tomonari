@@ -60,7 +60,7 @@ func names(t *testing.T, s *application.Service) []string {
 }
 
 // AC-0001-02-NAME-OK
-func TestNameOK(t *testing.T) {
+func TestAC_0001_02_NameOK(t *testing.T) {
 	s, _, _ := newService()
 	_, err := s.Add("Claude_settings.v2-json")
 	got := names(t, s)
@@ -71,7 +71,7 @@ func TestNameOK(t *testing.T) {
 }
 
 // AC-0001-29-NAME-CASE
-func TestNameCase(t *testing.T) {
+func TestAC_0001_29_NameCase(t *testing.T) {
 	s, fs, _ := newService()
 	if _, err := s.Add("claude-md"); err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func keys(m map[string][]byte) []string {
 }
 
 // AC-0001-03-NAME-NG
-func TestNameNG(t *testing.T) {
+func TestAC_0001_03_NameNG(t *testing.T) {
 	s, _, _ := newService()
 	for _, n := range []string{"設定", "a b", "a/b", "", strings.Repeat("x", 101)} {
 		_, err := s.Add(n)
@@ -124,7 +124,7 @@ func TestNameNG(t *testing.T) {
 }
 
 // AC-0001-06-SAME-FILE
-func TestSameFile(t *testing.T) {
+func TestAC_0001_06_SameFile(t *testing.T) {
 	s, _, _ := newService()
 	_, _ = s.Add("a")
 	_, _ = s.Add("b")
@@ -139,7 +139,7 @@ func TestSameFile(t *testing.T) {
 }
 
 // AC-0001-22-SAME-FILE-IN-ITEM
-func TestSameFileInItem(t *testing.T) {
+func TestAC_0001_22_SameFileInItem(t *testing.T) {
 	s, _, _ := newService()
 	_, _ = s.Add("a")
 	_, _ = s.SetLocation("a", "/home/u/.claude/CLAUDE.md")
@@ -151,7 +151,7 @@ func TestSameFileInItem(t *testing.T) {
 }
 
 // AC-0001-20-RELATIVE
-func TestRelative(t *testing.T) {
+func TestAC_0001_20_Relative(t *testing.T) {
 	s, _, _ := newService()
 	_, _ = s.Add("a")
 	_, err := s.SetLocation("a", ".claude/CLAUDE.md")
@@ -162,7 +162,7 @@ func TestRelative(t *testing.T) {
 }
 
 // AC-0001-24-RELIST
-func TestRelist(t *testing.T) {
+func TestAC_0001_24_Relist(t *testing.T) {
 	s, fs, _ := newService()
 	_, _ = s.Add("a")
 	_, _ = s.Remove("a")
@@ -177,7 +177,7 @@ func TestRelist(t *testing.T) {
 }
 
 // AC-0001-17-BAD-ENTRY-ONCE（この PC の通知の回数）
-func TestBadEntryOnce(t *testing.T) {
+func TestAC_0001_17_BadEntryOnce(t *testing.T) {
 	s, fs, nt := newService()
 	_, _ = s.Add("a")
 	fs.files[path.Join(dir, "a")] = []byte("tomonari-entry 1\nname b\nremoved false\n")
@@ -198,7 +198,7 @@ func TestBadEntryOnce(t *testing.T) {
 }
 
 // AC-0001-15-BAD-ENTRY-UNREADABLE（この PC の通知と状態の表示）
-func TestBadEntryUnreadable(t *testing.T) {
+func TestAC_0001_15_BadEntryUnreadable(t *testing.T) {
 	s, fs, nt := newService()
 	_, _ = s.Add("a")
 	fs.files[path.Join(dir, "a")] = []byte{0xff, 0xfe, 0x00}
@@ -210,7 +210,7 @@ func TestBadEntryUnreadable(t *testing.T) {
 }
 
 // AC-0001-16-BAD-ENTRY-NAME（この PC の通知と状態の表示）
-func TestBadEntryName(t *testing.T) {
+func TestAC_0001_16_BadEntryName(t *testing.T) {
 	s, fs, nt := newService()
 	fs.files[path.Join(dir, "a b")] = domain.ItemEntry{Name: "a"}.Encode()
 	items, problems, _ := s.List()
@@ -221,7 +221,7 @@ func TestBadEntryName(t *testing.T) {
 }
 
 // AC-0001-19-REMOVE-INVALID（この PC での書き直し）
-func TestRemoveInvalid(t *testing.T) {
+func TestAC_0001_19_RemoveInvalid(t *testing.T) {
 	s, fs, _ := newService()
 	_, _ = s.Add("a")
 	fs.files[path.Join(dir, "a")] = []byte("壊れた")

@@ -8,7 +8,7 @@ import (
 )
 
 // AC-0005-08-KEY-PRIVATE-WIN
-func TestKeyPrivateWin(t *testing.T) {
+func TestAC_0005_08_KeyPrivateWin(t *testing.T) {
 	ks := KeyStore{Keyring: nil, FilePath: filepath.Join(t.TempDir(), "tomonari", "key")}
 	if err := ks.Save([]byte("0123456789abcdef0123456789abcdef")); err != nil {
 		t.Fatal(err)

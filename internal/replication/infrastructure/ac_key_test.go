@@ -12,7 +12,7 @@ import (
 )
 
 // AC-0005-01-NO-PLAINTEXT
-func TestNoPlaintext(t *testing.T) {
+func TestAC_0005_01_NoPlaintext(t *testing.T) {
 	w, a, b := pair()
 	loc := "/home/u/.claude/api-config.json"
 	a.Write(loc, `{"env":"SECRET_TOKEN=abc123"}`)
@@ -33,7 +33,7 @@ func TestNoPlaintext(t *testing.T) {
 }
 
 // AC-0005-02-WRONG-KEY
-func TestWrongKey(t *testing.T) {
+func TestAC_0005_02_WrongKey(t *testing.T) {
 	w, a, _ := pair()
 	a.Write(L1, "secret")
 	a.AddItem("a", L1)
@@ -61,7 +61,7 @@ func TestWrongKey(t *testing.T) {
 }
 
 // AC-0005-03-FIRST-PC
-func TestFirstPC(t *testing.T) {
+func TestAC_0005_03_FirstPC(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.NewDevice("desk")
 	err := a.Setup("P1")
@@ -78,7 +78,7 @@ func TestFirstPC(t *testing.T) {
 }
 
 // AC-0005-04-VERIFY-OK
-func TestVerifyOK(t *testing.T) {
+func TestAC_0005_04_VerifyOK(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	a.Write(L1, "x")
@@ -95,7 +95,7 @@ func TestVerifyOK(t *testing.T) {
 }
 
 // AC-0005-05-VERIFY-NG
-func TestVerifyNG(t *testing.T) {
+func TestAC_0005_05_VerifyNG(t *testing.T) {
 	w := rinfra.NewWorld()
 	w.AddDevice("desk", "P1")
 	before := w.Cloud.Objects()
@@ -110,7 +110,7 @@ func TestVerifyNG(t *testing.T) {
 }
 
 // AC-0005-06-ONCE
-func TestOnce(t *testing.T) {
+func TestAC_0005_06_Once(t *testing.T) {
 	w, a, b := twoPCs(t)
 	// 常駐を止めて動かし直す：PC の中に保管した鍵だけで続ける（合言葉は聞かない）。
 	c, err := b.Keys.Load()
@@ -130,7 +130,7 @@ func TestOnce(t *testing.T) {
 }
 
 // AC-0005-07-KEY-PRIVATE
-func TestKeyPrivate(t *testing.T) {
+func TestAC_0005_07_KeyPrivate(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Linux の受入基準")
 	}

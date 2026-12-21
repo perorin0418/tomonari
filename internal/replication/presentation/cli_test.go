@@ -11,7 +11,7 @@ import (
 )
 
 // AC-0006-16-NAME-DEFAULT
-func TestNameDefault(t *testing.T) {
+func TestAC_0006_16_NameDefault(t *testing.T) {
 	w := rinfra.NewWorld()
 	d := w.NewDevice("")
 	if err := d.Setup("P1"); err != nil {
@@ -28,7 +28,7 @@ func TestNameDefault(t *testing.T) {
 }
 
 // AC-0006-08-REMOVED-RETURNS（状態を見るコマンドの表示）
-func TestRemovedStatus(t *testing.T) {
+func TestAC_0006_08_RemovedStatus(t *testing.T) {
 	w := rinfra.NewWorld()
 	a := w.AddDevice("desk", "P1")
 	b := w.AddDevice("laptop", "P1")

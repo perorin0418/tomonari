@@ -15,7 +15,7 @@ func pair() (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 }
 
 // AC-0001-01-ADD
-func TestADD(t *testing.T) {
+func TestAC_0001_01_ADD(t *testing.T) {
 	w, a, b := pair()
 	a.AddItem("claude-md")
 	took, ok := w.Until(time.Minute, func() bool { return b.ItemState("claude-md") == "listed" })
@@ -26,7 +26,7 @@ func TestADD(t *testing.T) {
 }
 
 // AC-0001-04-LOCATION
-func TestLocation(t *testing.T) {
+func TestAC_0001_04_Location(t *testing.T) {
 	w, a, b := pair()
 	a.AddItem("claude-md")
 	w.Settle()
@@ -48,7 +48,7 @@ func TestLocation(t *testing.T) {
 }
 
 // AC-0001-05-NO-LOCATION
-func TestNoLocation(t *testing.T) {
+func TestAC_0001_05_NoLocation(t *testing.T) {
 	w, a, b := pair()
 	a.Write(L1, "v1")
 	a.AddItem("claude-md", L1)
@@ -64,7 +64,7 @@ func TestNoLocation(t *testing.T) {
 }
 
 // AC-0001-07-REMOVE
-func TestRemove(t *testing.T) {
+func TestAC_0001_07_Remove(t *testing.T) {
 	w, a, b := twoPCs(t)
 	if _, err := a.List.Remove("a"); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestRemove(t *testing.T) {
 }
 
 // AC-0001-08-MERGE
-func TestMerge(t *testing.T) {
+func TestAC_0001_08_Merge(t *testing.T) {
 	w, a, b := pair()
 	a.Offline()
 	b.Offline()
@@ -100,7 +100,7 @@ func TestMerge(t *testing.T) {
 }
 
 // AC-0001-09-ENTRY-CONFLICT
-func TestEntryConflict(t *testing.T) {
+func TestAC_0001_09_EntryConflict(t *testing.T) {
 	w, a, b := pair()
 	a.AddItem("a")
 	w.Settle()
@@ -124,7 +124,7 @@ func TestEntryConflict(t *testing.T) {
 }
 
 // AC-0001-26-BOTH-RELIST
-func TestBothRelist(t *testing.T) {
+func TestAC_0001_26_BothRelist(t *testing.T) {
 	w, a, b := pair()
 	a.AddItem("a")
 	w.Settle()
@@ -146,7 +146,7 @@ func TestBothRelist(t *testing.T) {
 }
 
 // AC-0001-28-ENTRY-BAD-VS-RELIST
-func TestEntryBadVsRelist(t *testing.T) {
+func TestAC_0001_28_EntryBadVsRelist(t *testing.T) {
 	w, a, b := pair()
 	a.AddItem("a")
 	w.Settle()
@@ -191,7 +191,7 @@ func entryConflict(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device,
 }
 
 // AC-0001-27-ENTRY-CHOICES-ONLY
-func TestEntryChoicesOnly(t *testing.T) {
+func TestAC_0001_27_EntryChoicesOnly(t *testing.T) {
 	_, a, _, c := entryConflict(t)
 	e1 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseMerged, Merged: []byte("x"), Seen: rinfra.SeenOf(c)})
 	e2 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseDelete, Seen: rinfra.SeenOf(c)})
@@ -202,7 +202,7 @@ func TestEntryChoicesOnly(t *testing.T) {
 }
 
 // AC-0001-25-ENTRY-CHOICES
-func TestEntryChoices(t *testing.T) {
+func TestAC_0001_25_EntryChoices(t *testing.T) {
 	w, a, b, c := entryConflict(t)
 	bad, _ := rinfra.VersionAt(c, "vault") // PC B が送った版
 	err := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseVersion, VersionID: bad.ID, Seen: rinfra.SeenOf(c)})
@@ -218,7 +218,7 @@ func TestEntryChoices(t *testing.T) {
 }
 
 // AC-0001-10-REMOVE-WINS
-func TestRemoveWins(t *testing.T) {
+func TestAC_0001_10_RemoveWins(t *testing.T) {
 	w, a, b := twoPCs(t)
 	b.Offline()
 	_, _ = a.List.Remove("a")
@@ -237,7 +237,7 @@ func TestRemoveWins(t *testing.T) {
 }
 
 // AC-0001-11-BAD-ENTRY
-func TestBadEntry(t *testing.T) {
+func TestAC_0001_11_BadEntry(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(rinfra.EntryPath("a"), "tomonari-entry 1\nname other\nremoved false\n")
 	w.Settle()
@@ -250,7 +250,7 @@ func TestBadEntry(t *testing.T) {
 }
 
 // AC-0001-15-BAD-ENTRY-UNREADABLE
-func TestBadEntryUnreadableRemote(t *testing.T) {
+func TestAC_0001_15_BadEntryUnreadableRemote(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.WriteBytes(rinfra.EntryPath("a"), []byte{0xff, 0x00, 0x01})
 	w.Settle()
@@ -262,7 +262,7 @@ func TestBadEntryUnreadableRemote(t *testing.T) {
 }
 
 // AC-0001-16-BAD-ENTRY-NAME
-func TestBadEntryNameRemote(t *testing.T) {
+func TestAC_0001_16_BadEntryNameRemote(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(rinfra.EntryPath("a b"), "tomonari-entry 1\nname a b\nremoved false\n")
 	w.Settle()
@@ -274,7 +274,7 @@ func TestBadEntryNameRemote(t *testing.T) {
 }
 
 // AC-0001-18-SUSPEND
-func TestSuspend(t *testing.T) {
+func TestAC_0001_18_Suspend(t *testing.T) {
 	w, a, b := twoPCs(t)
 	before := w.Cloud.Objects()
 	a.Write(rinfra.EntryPath("a"), "壊れた")
@@ -297,7 +297,7 @@ func TestSuspend(t *testing.T) {
 func mustRead(d *rinfra.Device, p string) string { s, _ := d.Read(p); return s }
 
 // AC-0001-12-REPAIR
-func TestRepair(t *testing.T) {
+func TestAC_0001_12_Repair(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(rinfra.EntryPath("a"), "壊れた")
 	w.Settle()
@@ -314,7 +314,7 @@ func TestRepair(t *testing.T) {
 }
 
 // AC-0001-19-REMOVE-INVALID
-func TestRemoveInvalidRemote(t *testing.T) {
+func TestAC_0001_19_RemoveInvalidRemote(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(rinfra.EntryPath("a"), "壊れた")
 	w.Settle()
@@ -327,7 +327,7 @@ func TestRemoveInvalidRemote(t *testing.T) {
 }
 
 // AC-0001-21-UNSET
-func TestUnset(t *testing.T) {
+func TestAC_0001_21_Unset(t *testing.T) {
 	w, a, b := twoPCs(t)
 	if _, err := a.List.UnsetLocation("a", L1); err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestUnset(t *testing.T) {
 }
 
 // AC-0001-23-REMOVE-MARK
-func TestRemoveMark(t *testing.T) {
+func TestAC_0001_23_RemoveMark(t *testing.T) {
 	w, a, b := twoPCs(t)
 	_, _ = a.List.Remove("a")
 	entry, exists := a.Read(rinfra.EntryPath("a"))
