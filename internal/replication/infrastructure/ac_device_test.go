@@ -404,8 +404,26 @@ func TestAC_0006_24_RejoinDeletedElsewhere(t *testing.T) {
 	w.Settle()
 	err := b.Join()
 	w.Settle()
-	t.Logf("実際: 誤り=%v、B で止まった=%v、B の a=%q、A に作られた=%v", err, b.IsStopped("a"), mustRead(b, L1), !a.Missing(L1))
+	w.Step(time.Minute)
+	t.Logf("実際: 誤り=%v、B で止まった=%v、B の a=%q、1 分たって A に作られた=%v", err, b.IsStopped("a"), mustRead(b, L1), !a.Missing(L1))
 	if err != nil || !b.IsStopped("a") || !b.Has(L1, "v1") || !a.Missing(L1) {
 		t.Fatal("加え直した PC に、ほかで消したファイルが残っていたのに止まりません")
+	}
+}
+
+// AC-0006-25-REJOIN-DELETED-LOCALLY
+func TestAC_0006_25_RejoinDeletedLocally(t *testing.T) {
+	w, a, b := twoPCs(t)
+	_ = a.Engine.RemoveOther("laptop")
+	w.Settle()
+	b.Remove(L1)
+	w.Settle()
+	before := vaultContent(w, a, "a")
+	err := b.Join()
+	w.Settle()
+	w.Step(time.Minute)
+	t.Logf("実際: 誤り=%v、B で止まった=%v、1 分たって A の a=%q、保管庫の a=%q→%q", err, b.IsStopped("a"), mustRead(a, L1), before, vaultContent(w, a, "a"))
+	if err != nil || !b.IsStopped("a") || !a.Has(L1, "v1") || vaultContent(w, a, "a") != before {
+		t.Fatal("外されている間に手元で消したファイルが、止まらずに伝わりました")
 	}
 }

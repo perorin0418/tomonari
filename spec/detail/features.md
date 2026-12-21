@@ -3,10 +3,10 @@ format: sdh/detail@1
 derives_from:
   - { id: FEAT-0001-ITEM-LIST, blob: 709002be374b239a0aaeada1631af7f052374859 }
   - { id: FEAT-0002-PROPAGATE, blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca }
-  - { id: FEAT-0003-CONFLICT, blob: b7b98cfbd66c4cf8cebf7ae184dc70f97013fe65 }
+  - { id: FEAT-0003-CONFLICT, blob: 80814bd99dc19776539eb36cde0958e7aa059aeb }
   - { id: FEAT-0004-RESTORE, blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95 }
   - { id: FEAT-0005-VAULT-KEY, blob: b5890a056f6540106358ca92617df12475bec331 }
-  - { id: FEAT-0006-DEVICE, blob: 60a642f68b9bc01856fc78064291ca734dc83d62 }
+  - { id: FEAT-0006-DEVICE, blob: 11803113824a9b00d2376c88e5b3a622eb58a20c }
 ---
 # 機能仕様の詳細
 

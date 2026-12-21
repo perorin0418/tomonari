@@ -442,8 +442,9 @@ func TestAC_0001_25_EntryChoicesViaReview(t *testing.T) {
 	}
 }
 
-// AC-0003-19-DELETED-ELSEWHERE
-func TestAC_0003_19_DeletedElsewhere(t *testing.T) {
+// newPCWithDeletedFile は、PC A で a を消した後に、a のファイルが残っている新しい PC C を加えた試験の場を作ります。
+func newPCWithDeletedFile(t *testing.T) (*rinfra.World, *pc, *pc) {
+	t.Helper()
 	w, a, _ := world(t)
 	a.Remove(La)
 	w.Settle()
@@ -454,43 +455,63 @@ func TestAC_0003_19_DeletedElsewhere(t *testing.T) {
 	w.Settle()
 	_ = c.SetLocation("a", La)
 	w.Settle()
-	t.Logf("実際: 止まった=%v、C のファイル=%q、A に戻った=%v", c.IsStopped("a"), mustRead(c.Device, La), !a.Missing(La))
+	return w, a, c
+}
+
+// AC-0003-19-DELETED-ELSEWHERE
+func TestAC_0003_19_DeletedElsewhere(t *testing.T) {
+	w, a, c := newPCWithDeletedFile(t)
+	w.Step(time.Minute)
+	t.Logf("実際: 止まった=%v、C のファイル=%q、1 分たって A に作られた=%v", c.IsStopped("a"), mustRead(c.Device, La), !a.Missing(La))
 	if !c.IsStopped("a") || !c.Has(La, "left-on-new-pc") || !a.Missing(La) {
 		t.Fatal("ほかの PC で消したファイルが、止まらずに戻りました")
 	}
+	// PC C の版を選ぶと、PC A にも届く。
+	cf, _ := c.svc.Find("a")
+	v, _ := rinfra.VersionAt(cf, La)
+	err := c.svc.Choose(cf, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(cf)})
+	took, ok := w.Until(time.Minute, func() bool { return a.Has(La, "left-on-new-pc") })
+	t.Logf("実際: PC C の版を選ぶ→誤り=%v、PC A に届くまで=%s（%v）", err, took, ok)
+	if err != nil || !ok {
+		t.Fatal("PC C の版を選んでも届きません")
+	}
+	// 消すを選ぶと、PC C の a が無くなり、選んだ時刻から 30 日戻せる。
+	w2, _, c2 := newPCWithDeletedFile(t)
+	cf2, _ := c2.svc.Find("a")
+	chosen := w2.Clock.Now()
+	err2 := c2.svc.Choose(cf2, application.Choice{Kind: domain.ChooseDelete, Seen: ids(cf2)})
+	_, gone := w2.Until(time.Minute, func() bool { return c2.Missing(La) })
+	w2.Step(29 * 24 * time.Hour)
+	rerr := c2.Engine.Restore("a")
+	t.Logf("実際: 消すを選ぶ→誤り=%v、C で無くなった=%v、選んでから %s で戻す→誤り=%v", err2, gone, w2.Clock.Now().Sub(chosen), rerr)
+	if err2 != nil || !gone || rerr != nil {
+		t.Fatal("消すを選んだ結果が違います")
+	}
 }
 
-// AC-0003-06-SHOW（大文字を含む名前の、項目の記載のぶつかりは、項目の名前で見せる）
-func TestAC_0003_06_EntryConflictShowsItemName(t *testing.T) {
-	w := rinfra.NewWorld()
-	a := wire(w.AddDevice("desk", "P1"))
-	b := wire(w.AddDevice("laptop", "P1"))
-	a.AddItem("MyItem")
+// AC-0003-21-DELETED-LONG-AGO
+func TestAC_0003_21_DeletedLongAgo(t *testing.T) {
+	w, a, _ := world(t)
+	a.Remove(La)
 	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Remove("MyItem")
-	_, _ = b.List.Remove("MyItem")
-	w.Settle()
-	_, _ = b.List.Add("MyItem")
-	w.Settle()
-	a.Online()
-	w.Settle()
-	b.Online()
-	w.Settle()
-	var items []string
-	for _, c := range append(a.svc.List(), b.svc.List()...) {
-		items = append(items, string(c.Item))
+	w.Step(32 * 24 * time.Hour)
+	left := 0
+	h := a.Engine.Cipher.ObjectName("config", "a")
+	for k := range w.Cloud.Objects() {
+		if k == "f/"+h || strings.HasPrefix(k, "b/"+h+"/") {
+			left++
+		}
 	}
-	var ferr error
-	if len(b.svc.List()) > 0 {
-		_, ferr = b.svc.Find("MyItem")
-	} else {
-		_, ferr = a.svc.Find("MyItem")
-	}
-	t.Logf("実際: ぶつかりの項目の名前=%v、MyItem で探した誤り=%v", items, ferr)
-	if len(items) == 0 || items[0] != "MyItem" || ferr != nil {
-		t.Fatal("記載のぶつかりが項目の名前で見えません")
+	c := wire(w.NewDevice("third"))
+	_ = c.Setup("P1")
+	c.Write(La, "old-on-new-pc")
+	_ = c.Join()
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	took, ok := w.Until(time.Minute, func() bool { return a.Has(La, "old-on-new-pc") })
+	t.Logf("実際: 32 日後に保管庫に残っていた a の版・印=%d、ぶつかり=%v、PC A に届くまで=%s（%v）", left, c.IsStopped("a"), took, ok)
+	if left != 0 || c.IsStopped("a") || !ok {
+		t.Fatal("消した記録が消えた後に加えた PC のファイルが、配られません")
 	}
 }
 
