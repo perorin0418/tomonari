@@ -136,12 +136,9 @@ terms:
       - context: update
         definition: 取ってくるリポジトリの GitHub の Releases にある 1 つの版。プレリリースと下書きは数えない。OS と CPU ごとの実行ファイルを持ち、それぞれに GitHub がリリースの確かめ値を出す
   - term: 取ってくるリポジトリ
-    code_name: ReleaseRepository
     meanings:
       - context: update
-        definition: リリースを見に行く GitHub のリポジトリ（既定は perorin0418/tomonari）。利用者が 1 台で設定し、全 PC で共有する。作者以外の利用者も、作者のリリースをそのまま使うか、リポジトリを fork して自分のリリースを作り、そのリポジトリを設定する
-      - context: replication
-        definition: 1 台で設定された取ってくるリポジトリを、暗号化して保管庫に置く中身。各 PC の update が使うたびに保管庫から取る
+        definition: リリースを見に行く GitHub のリポジトリ。作者の perorin0418/tomonari に固定し、設定で変えない
   - term: 求める版の印
     code_name: RequiredVersion
     meanings:
@@ -157,14 +154,14 @@ terms:
     code_name: UpdateHold
     meanings:
       - context: replication
-        definition: 保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断っている状態。常駐が動き出したときとつながり直したときに自分で入り、update に頼まれて解く。update に頼まれて入ることもある。ぶつかりで 1 つのファイルを止めること（stopped）とは別のもの。求める版の印を読む口と書く口、取ってくるリポジトリを取る口と設定し直す口、PC を加えるコマンドは動き続ける
+        definition: 保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断っている状態。常駐が動き出したとき・つながり直したとき・PC が加わったときに自分で入り、update に頼まれて解く。update に頼まれて入ることもある。ぶつかりで 1 つのファイルを止めること（stopped）とは別のもの。求める版の印を読む口と書く口、PC を加えるコマンドは動き続ける
       - context: update
-        definition: 今の版が求める版の印より古いとき、新しいリリースへの入れ替えに失敗したとき、動き出したとき・つながり直したときに印を確かめ終えるまで、replication に続けてもらう停止。入れ替えて起動し直すか、確かめが済んだら解くよう頼む
+        definition: 今の版が求める版の印より古いとき、新しいリリースへの入れ替えに失敗したとき、動き出したとき・つながり直したとき・PC が加わったときに印を確かめ終えるまで、replication に続けてもらう停止。入れ替えて起動し直すか、確かめが済んだら解くよう頼む
   - term: リリースの確かめ値
     code_name: ReleaseDigest
     meanings:
       - context: update
-        definition: リリースの実行ファイルごとに、GitHub のリリースの API が出す SHA-256 の値（digest）。GitHub が実行ファイルを受け取ったときに求める。取ってきた実行ファイルの SHA-256 と比べて、取ってくる途中で壊れた・すり替わったものを入れない。人は「md5」と言ったが、GitHub の API が出すのは SHA-256 なので、それを使う
+        definition: リリースの実行ファイルごとに、GitHub のリリースの API が出す SHA-256 の値（digest）。GitHub が実行ファイルを受け取ったときに求める。取ってきた実行ファイルの SHA-256 と比べて、取ってくる途中で壊れた・すり替わったものを入れない
   - term: 入れ替えの進み具合
     code_name: Rollout
     meanings:
