@@ -125,3 +125,23 @@ terms:
     meanings:
       - context: replication
         definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
+  - term: tomonari の版
+    meanings:
+      - context: update
+        definition: tomonari の実行ファイルの版の番号。タグ（v1.2.3 の形）から作り、実行ファイルを作るときに埋め込む。semver で比べ、プレリリースと下書きのリリースは数えない。設定ファイルの版（FileVersion）とは別のもの
+  - term: 求める版
+    meanings:
+      - context: replication
+        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。新しい版に入れ替えて起動し直すのに成功した PC だけが置く。中身は版の番号だけで、ほかの保管庫の中身と同じく暗号化する。変わったら公開のイベント（RequiredVersionChanged）で知らせる
+      - context: update
+        definition: 今の版と比べる相手。今の版の方が古ければ、同期を止めて入れ替えに進む
+  - term: リリースの合言葉
+    meanings:
+      - context: update
+        definition: リリースの実行ファイルがすり替えられていないかを確かめる共通鍵の合言葉。利用者が決め、GitHub の Secrets と tomonari の設定の 2 か所に入れる。同期の合言葉とは別の値
+      - context: replication
+        definition: 1 台で設定されたリリースの合言葉を、暗号化して保管庫に置き、全 PC に届ける中身の 1 つ
+  - term: 確かめ用の値
+    meanings:
+      - context: update
+        definition: リリースの実行ファイルごとに、リリースの合言葉から作った鍵で求めた HMAC-SHA256（共通鍵で作る改ざん検知の値）。リリースに実行ファイルと一緒に置く
