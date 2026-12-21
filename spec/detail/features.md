@@ -1,12 +1,12 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0001-ITEM-LIST, blob: 737abeef33196962f7e2a6f47eb7b92e74df4ace }
+  - { id: FEAT-0001-ITEM-LIST, blob: 6868e97a79f9c332f76beb531340b1599cdb58e3 }
   - { id: FEAT-0002-PROPAGATE, blob: 0a6b0b2a3527b07a14cf0cadb6f8c3526d6837f4 }
   - { id: FEAT-0003-CONFLICT, blob: 34550aa27fe3b4fa52056a4b8d2be8d2ebaf44ac }
   - { id: FEAT-0004-RESTORE, blob: b633c4ee08ac3ff84f1dbdb1bb46999b86ed7101 }
   - { id: FEAT-0005-VAULT-KEY, blob: b5890a056f6540106358ca92617df12475bec331 }
-  - { id: FEAT-0006-DEVICE, blob: 50cd00ec9dba32da1b81f5a4886d8d85a15db37f }
+  - { id: FEAT-0006-DEVICE, blob: 560bc17e071182ac3d500e6d70c752e607b75bfc }
 ---
 # 機能仕様の詳細
 
