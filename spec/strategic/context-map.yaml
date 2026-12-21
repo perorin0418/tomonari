@@ -1,8 +1,30 @@
 format: sdh/context-map@1
+name: tomonari
+purpose: 複数の箇所にある Claude Code などの設定ファイルを、同じ PC の中でも、別の PC の間でも同期する
+background: |
+  Claude Code などの設定ファイル（指示・権限・hook・skill など）を、同じ PC の複数の場所や、複数の PC（Linux・WSL・Windows）で使っている。
+  設定を変えるたびに、ほかの場所へ手で写していて手間がかかり、写し漏れで場所ごとに設定が食い違う。
+  作らないと、場所や PC によって Claude Code の振る舞いが変わり、どれが正しい設定かも分からなくなる。
 contexts:
   - name: syncset
     title: 同期の一覧
+    layers: [domain, application, infrastructure, presentation]
   - name: replication
-    title: 同期
+    title: 写し
+    layers: [domain, application, infrastructure, presentation]
   - name: conflict
     title: ぶつかりの解決
+    layers: [domain, application, infrastructure, presentation]
+relations:
+  - id: REL-0001-SYNCSET-ITEMS
+    upstream: syncset
+    downstream: replication
+    pattern: customer-supplier
+    rationale: ストーリー STORY-0001-CONFIG-SYNC から：利用者が「どのファイルを、どの置き場所で同期するか」を一覧で決め（答え「任意のファイルだけ」「項目は共有」）、写しはその一覧に従って動く。一覧を決めるのは利用者の側なので、同期の一覧を上流にした。AI が決めた：共有する一覧は、項目ごとに 1 つの小さなファイル（項目の記載）にし、写しがほかの設定ファイルと同じ規則で全 PC へ写す（写しは中身を読まずにバイト列として扱う）。別々の項目を足す・外すことは別々のファイルの変更になるので、自動で合わさる（答え「自動で合わせる」）。置き場所は PC の中だけのファイルに持ち、写さない。同期の一覧は保管庫にも暗号にも触れず、PC の中のファイルを読み書きするだけにして、依存をこの 1 本に保つ
+    carries: [SyncItem]
+  - id: REL-0002-CONFLICT-HANDOFF
+    upstream: replication
+    downstream: conflict
+    pattern: open-host-service
+    rationale: ストーリー STORY-0001-CONFIG-SYNC から：2 か所以上で別々に変わった（片方で消し片方で変えた、新しい PC や久しぶりの PC で中身が違う、を含む）ことを見つけて止めるのは写しで、ぶつかりの解決は止めたファイルの各版を見せ、利用者が選んだ結果を写しへ渡す（答え「止めて差分を見せる」「止めて選ばせる」）。AI が決めた：写しが公開の口（止めたぶつかりの照会と、選んだ結果の受け付け）を開き、ぶつかりの解決はそれを使う側（下流）にそろえる。止めている状態と止めを解くことは写しだけが持ち、依存の向きを一方向に保つ
+    carries: [Conflict, FileVersion, Resolution]

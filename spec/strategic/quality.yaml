@@ -1,0 +1,30 @@
+format: sdh/quality@1
+goals:
+  - id: QLT-0001-LOCAL-DELAY
+    statement: 同じ PC の中の別の置き場所へは、ファイルを書き終えてから 5 秒以内に届く
+    measured_by: 1 台の試験の場で、ファイルを書き終えた時刻と、別の置き場所に書き終えた時刻の差（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 5 }
+    relates_to: [E2E-0007-DELIVERY-TIME]
+    rationale: 人から聞いた：設定を変えてすぐに別の場所で Claude Code を起動しても、新しい設定で動くように
+  - id: QLT-0002-REMOTE-DELAY
+    statement: 別の PC へは、ファイルを書き終えてから 1 分以内に届く
+    measured_by: 1 台の試験の場で 2 つの常駐（別の PC として設定）を動かし、片方で書き終えた時刻と、もう片方で書き終えた時刻の差（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0007-DELIVERY-TIME]
+    rationale: 人から聞いた：別の PC に座り直すころには届いているように
+  - id: QLT-0003-BACKUP-KEEP
+    statement: 消す前の版は、消してから 30 日のあいだ戻せる
+    measured_by: 保管庫に残っている消す前の版の、消した日からの日数
+    unit: 日
+    threshold: { min: 30 }
+    relates_to: [E2E-0008-RESTORE]
+    rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月
+  - id: QLT-0004-BACKUP-EXPIRE
+    statement: 消してから 32 日を過ぎた消す前の版と消した印は、保管庫に無い
+    measured_by: 保管庫に残っている消す前の版・消した印のうち、消した日から 32 日を過ぎたものの数
+    unit: 件
+    threshold: { max: 0 }
+    relates_to: [E2E-0008-RESTORE]
+    rationale: 人から聞いた：30 日を過ぎたら自動で消す。AI が決めた：S3 の期限切れの削除は日単位で行われ遅れることがあるので、2 日の遅れまでを許す

@@ -1,0 +1,76 @@
+format: sdh/glossary@1
+terms:
+  - term: PC
+    code_name: Device
+    meanings:
+      - context: syncset
+        definition: tomonari の常駐 1 つが受け持つ範囲。1 台のパソコンの WSL 側と Windows 側は、同じ PC として扱う
+      - context: replication
+        definition: 同じ PC の中の置き場所どうしは保管庫を通さず直接写し、別の PC とは保管庫を通して写す単位
+  - term: 項目
+    code_name: SyncItem
+    meanings:
+      - context: syncset
+        definition: 同期する 1 つの設定ファイルを表す名前と、PC ごとの置き場所（同じ PC の中の複数を含む）の組。名前は項目の記載として全 PC で共有し、置き場所は PC の中だけに持つ。置き場所が無い PC では同期しない。一覧から外すと、各置き場所のファイルは残したまま同期をやめる
+      - context: replication
+        definition: 写す対象。この PC での置き場所の一覧と、保管庫での名前を持つ
+  - term: 項目の記載
+    code_name: ItemEntry
+    meanings:
+      - context: syncset
+        definition: 共有する一覧の、項目 1 つ分の小さなファイル。項目の名前を持つ。項目ごとに別のファイルなので、別々の項目を同時に足す・外しても自動で合わさる。同じ項目の記載を片方で外し、もう片方で変えたときだけ、ぶつかりとして止める（記載の中身は名前だけなので、ふつうは起きない）。片方で外し、もう片方でその設定ファイルの中身を書き換えたときは、外す方を優先する
+      - context: replication
+        definition: 決まった名前の場所に置かれる、写す対象の 1 つ。中身は読まずにバイト列として写す。どの項目の記載かは、保管庫での名前（ファイル名）だけで見分ける。消す前の版を戻すコマンドの対象にしない
+  - term: 置き場所
+    code_name: Location
+    meanings:
+      - context: syncset
+        definition: ある PC の中での、設定ファイルのパス
+      - context: replication
+        definition: 写す先・写す元になる、この PC の中のファイルのパス
+  - term: 保管庫
+    code_name: Vault
+    meanings:
+      - context: replication
+        definition: 別の PC と設定ファイルを受け渡すための AWS の S3。中身・名前・一覧はすべて PC で暗号化してから置き、平文は置かない
+  - term: 版
+    code_name: FileVersion
+    meanings:
+      - context: replication
+        definition: ある置き場所か保管庫にある、ある時点の設定ファイルの中身 1 つ、または消した印と、その識別
+      - context: conflict
+        definition: ぶつかりに含まれる、置き場所ごとの中身 1 つ、または消した印。差分を見せ、利用者が選ぶ対象
+  - term: そろった版
+    code_name: BaseVersion
+    meanings:
+      - context: replication
+        definition: 前回、すべての置き場所で中身が同じになったときの版。変わったかどうか、ぶつかったかどうかを、これと比べて決める
+  - term: 消した印
+    code_name: Tombstone
+    meanings:
+      - context: replication
+        definition: ファイルを消したことを表す版。保管庫に 30 日残し、その間にほかの PC へ消したことを届ける
+  - term: 消す前の版
+    code_name: DeletedBackup
+    meanings:
+      - context: replication
+        definition: 消したファイルの、消す前の中身。保管庫に 30 日残し、その間はコマンドで戻せる。30 日を過ぎたら、消した印とともに自動で消す
+  - term: ぶつかり
+    code_name: Conflict
+    meanings:
+      - context: replication
+        definition: そろった版から 2 か所以上で別々に変わったこと（片方で消し片方で変えたことを含む）、そろった版が無いまま中身が違うこと（新しい PC で始めた、一覧に足したときに中身の違うファイルがある）、そろった版があるのに保管庫に版も消した印も無いこと（30 日より長く使っていなかった PC）。ただし、一覧に載っていない項目（外した項目）には当てはめない。見つけたら、そのファイルだけ同期を止め、ほかは続ける。種類（設定ファイルか、項目の記載か。決まった名前の場所かどうかで見分ける）、項目の名前、置き場所ごとの版、そろった版を持ち、公開の口でぶつかりの解決に見せる
+      - context: conflict
+        definition: 利用者が選ぶのを待っている、止めたファイル。種類（設定ファイルか、項目の記載か）、項目の名前、ぶつかった置き場所ごとの版を持つ
+  - term: 選んだ結果
+    code_name: Resolution
+    meanings:
+      - context: conflict
+        definition: ぶつかりに対して利用者が選んだもの。どれかの版、手で合わせた中身、消す、のどれか
+      - context: replication
+        definition: 公開の口で受け取る、止めを解くための指示。受け取ったら、その中身をすべての置き場所へ写す（消すなら消す前の版を残す）
+  - term: 合言葉
+    code_name: Passphrase
+    meanings:
+      - context: replication
+        definition: 利用者が決め、各 PC で一度入れる言葉。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
