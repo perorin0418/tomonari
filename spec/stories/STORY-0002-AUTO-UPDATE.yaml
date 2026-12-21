@@ -1,0 +1,10 @@
+format: sdh/story@1
+id: STORY-0002-AUTO-UPDATE
+title: 自動アップデート
+as: "複数の PC で tomonari を使う開発者"
+want: "GitHub のリリースに新しい版の tomonari を置いたら、加わっている全 PC の tomonari が自動で新しい版に入れ替わってほしい"
+so_that: "PC ごとに手で入れ替える手間をなくし、古い版と新しい版が混ざって同期の振る舞いが食い違うのを防げるから（1 分以内の混在は許す）"
+questions:
+  - { stage: story, q: 新しい版の tomonari はどこから取ってくるか, a: GitHub のリリース（perorin0418/tomonari の GitHub Releases に置いた実行ファイルを各 PC が取ってきて入れ替える。新しい版が出たことは、最初に気づいた PC が保管庫に印を置いて、ほかの PC に 1 分以内で知らせる） }
+  - { stage: story, q: 古い版と新しい版の混在をどこまで許すか, a: 1 分以内の混在は許す }
+  - { stage: story, q: STORY-0002-GUI-TRAY（トレイと GUI、新しい方を使う作り直し）と一緒に作るか, a: 別の作業で先に作る（今の版に入れてから GUI の作業に戻る。今の版から新しい版へも自動で入れ替わるようにするため） }
