@@ -1,15 +1,15 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-21T05:02:12Z"
+at: "2026-12-21T05:46:42Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: 50829297ce72302d68fa18e4641aa8a28349961e
+      blob: 2a155b86825d65219265084420edca4257328786
     - path: spec/contexts/syncset/model.yaml
-      blob: 85d542d76ef17e40390b0b7bd6ae354813db6353
+      blob: 01e865d8eb4208b77edcb84d6d2b7f279300d858
     - path: spec/field.yaml
       blob: adaea85ad8cb6608468e92fff0c0dcee56227b66
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
@@ -35,14 +35,10 @@ reviews:
             reason: 戦略設計（工程成果物 strategy）の文言だけの誤りで意味は変わらない。戦略設計は 3 回確かめ済みで、文言のためだけに確かめ直すと工程が重くなるので、次に戦略設計を直すときに合わせる
     - reviewer: domain-reviewer
       findings:
-          - summary: 用語集の「ぶつかりの識別」に、そろった版が無いときの形が INV-0119（最初に止めたときに決めて変えない）と同じ言葉で書かれていない
+          - summary: 用語集の「ぶつかりの識別」と「ぶつかり」「PC の参加」が、モデル（INV-0119・INV-0101・INV-0120〜0123）に追いついていない
             at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 戦略設計の側の文言で、モデルの ConflictId の convention と INV-0119 が正しい定義を持つ。次に戦略設計を直すときに合わせる
-          - summary: 用語集の「ぶつかり」が、INV-0101 の 4 つ目の条件と但し書き（項目の記載そのものには当てはめる）に追いついていない
-            at: spec/strategic/glossary.yaml
-            resolution: declined
-            reason: 戦略設計の側の文言で、意味はモデルの INV-0101・INV-0103 が決める。次に戦略設計を直すときに合わせる
+            reason: 戦略設計の側の文言で、意味はモデルが決める。次に戦略設計を直すときに合わせる
     - reviewer: flow-reviewer
       findings:
           - summary: E2E-0011 の括弧の中の「同じぶつかり」の定義が、ConflictId（そろった版が無いとき）に合わせて直っていない
