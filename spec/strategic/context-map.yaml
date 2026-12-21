@@ -1,0 +1,5 @@
+format: sdh/context-map@1
+contexts:
+  - name: main
+    title: （コンテキストの名前を書く）
+    # status: live            # 本番で動き出したら書く（書く途中・承認済みは、sdh コマンドが審査・承認の記録から決める）

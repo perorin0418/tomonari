@@ -1,0 +1,8 @@
+format: sdh/story@1
+id: STORY-0001-CONFIG-SYNC
+title: 設定ファイルの同期
+as: "複数の場所や複数の PC で Claude Code などを使う開発者"
+want: "複数の箇所にある Claude Code などの設定ファイルを、同じ PC の中でも、別の PC の間でも同期したい"
+so_that: "どの場所・PC で作業しても同じ設定で使え、設定を変えるたびにほかの場所へ手で写す手間と、写し漏れによる食い違いを無くせるから"
+# questions:               # 進める中で人に聞いた問いと答え（人が求めているものをはっきりさせる問いだけ）
+#   - { stage: feature, q: …, a: … }

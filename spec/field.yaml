@@ -1,0 +1,10 @@
+format: sdh/field@1
+contexts: [main]          # 検査するコンテキスト
+laws: [builtin/*, project/*]
+flows: [FLOW-*]
+# code:
+#   include: [src/**]
+#   readers:
+#     - { lang: go, by: telescope }
+#   contexts:
+#     - { match: "src/main/domain/**", context: main, layer: domain }
