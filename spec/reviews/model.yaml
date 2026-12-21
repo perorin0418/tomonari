@@ -1,13 +1,13 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-21T06:04:34Z"
+at: "2026-12-21T09:08:12Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d
+      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/field.yaml
@@ -29,23 +29,19 @@ files:
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: E2E-0005 の rationale で句点が抜け、「AI が決めた：」が 2 回出ている
-            at: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-            resolution: declined
-            reason: 戦略設計（工程成果物 strategy）の文言だけの誤りで意味は変わらない。戦略設計は 3 回確かめ済みで、文言のためだけに確かめ直すと工程が重くなるので、次に戦略設計を直すときに合わせる
-    - reviewer: domain-reviewer
-      findings:
-          - summary: 用語集の「ぶつかりの識別」と「ぶつかり」「PC の参加」が、モデル（INV-0119・INV-0101・INV-0120〜0123）に追いついていない
+          - summary: 用語集の「ぶつかり」の定義に、INV-0101 の新しい止め方が入っていない
             at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 戦略設計の側の文言で、意味はモデルが決める。次に戦略設計を直すときに合わせる
+            reason: 戦略設計の側の文言で、ぶつかりの条件は INV-0101 が決める（spec/detail/features.md に明記した）。用語集を直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる
+    - reviewer: domain-reviewer
+      findings:
+          - summary: 用語集の「ぶつかり」の定義が、INV-0101 の条件（30 日を過ぎて送っていない消した印・新しい PC に残っていたほかで消したファイル）に追いついていない
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 上と同じ。ぶつかりの条件は INV-0101 を正とすることを spec/detail/features.md に書いた
     - reviewer: flow-reviewer
       findings:
-          - summary: E2E-0011 の括弧の中の「同じぶつかり」の定義が、ConflictId（そろった版が無いとき）に合わせて直っていない
+          - summary: E2E-0003 の rationale の、人から聞いた止める場面の一覧に、verify で聞いた新しい場面が無い
             at: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
             resolution: declined
-            reason: 戦略設計の側の文言で、意味は INV-0202・INV-0119 が決める。次に戦略設計を直すときに合わせる
-          - summary: 写しの公開イベント（ConflictResolved・ConflictWithdrawn・ResolutionRejected）が流れの段に無い
-            at: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-            resolution: declined
-            reason: sdh の流れの形では 1 つの段に produces を 1 つしか書けないため、E2E-0005 の rationale と REL-0002 に明記した
+            reason: statement はそのまま成り立ち、根拠は INV-0101・REQ-0003-02 の rationale に人から聞いたとして書いた。流れを直すと戦略設計を確かめ直すので、次に戦略設計を直すときに合わせる
