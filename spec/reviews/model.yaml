@@ -1,13 +1,13 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-21T05:52:56Z"
+at: "2026-12-21T06:04:34Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: 9768c87a86726133eaa2b92d61a2b9cfb173bc48
+      blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/field.yaml

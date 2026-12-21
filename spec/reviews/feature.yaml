@@ -1,15 +1,15 @@
 format: sdh/review@1
 bundle: feature
-round: 2
-at: "2026-12-21T05:43:43Z"
+round: 3
+at: "2026-12-21T06:04:34Z"
 tool_version: 0.6.2
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: 50829297ce72302d68fa18e4641aa8a28349961e
+      blob: 67d7f819d5eb74ff1da5ad9bfa1b0a98f784732d
     - path: spec/contexts/syncset/model.yaml
-      blob: 85d542d76ef17e40390b0b7bd6ae354813db6353
+      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 737abeef33196962f7e2a6f47eb7b92e74df4ace
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -21,7 +21,7 @@ files:
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: b5890a056f6540106358ca92617df12475bec331
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: 8068792804cb492186ce6055dc2157c50617c369
+      blob: 50cd00ec9dba32da1b81f5a4886d8d85a15db37f
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
@@ -32,4 +32,8 @@ reviews:
     - reviewer: spec-reviewer
       findings: []
     - reviewer: domain-reviewer
-      findings: []
+      findings:
+          - summary: REQ-0006-10 の touches が、加え直しの中身を決める INV-0124-REJOIN-CLEAN を指していない
+            at: spec/features/FEAT-0006-DEVICE.yaml
+            resolution: declined
+            reason: INV-0124 は戦術設計の次の確かめで入る要素で、確かめ前の要素を機能仕様から指すと形の誤りになるため、確かめ済みの INV-0121・INV-0122 を指した。戦術設計の確かめの後、機能仕様を次に直すときに足す
