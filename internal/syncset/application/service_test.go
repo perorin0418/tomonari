@@ -189,7 +189,7 @@ func TestAC_0001_17_BadEntryOnce(t *testing.T) {
 	afterThree := len(nt.n)
 	_, _ = s.Add("a") // 直す
 	_, _, _ = s.Reload()
-	fs.files[path.Join(dir, "a")] = []byte("壊れた")
+	fs.files[path.Join(dir, "a")] = []byte("tomonari-entry 1\nname b\nremoved false\n") // 前と同じ誤り
 	_, _, _ = s.Reload()
 	t.Logf("実際: 誤った直後の通知=%d、突き合わせ 3 回後=%d、直して再び誤った後=%d", first, afterThree, len(nt.n))
 	if first != 1 || afterThree != 1 || len(nt.n) != 2 {
@@ -230,5 +230,43 @@ func TestAC_0001_19_RemoveInvalid(t *testing.T) {
 	t.Logf("実際: 状態=%s、誤り=%v、記載=%q", ev.State, err, got)
 	if err != nil || ev.State != domain.Removed || got != string(domain.ItemEntry{Name: "a", Removed: true}.Encode()) {
 		t.Fatal("外した印を付けた正しい中身に書き直されません")
+	}
+}
+
+// AC-0001-06-SAME-FILE（シンボリックリンクで同じ実ファイルを指す置き場所）
+func TestAC_0001_06_SameRealFile(t *testing.T) {
+	s, _, _ := newService()
+	s.RealPath = func(p string) string {
+		if p == "/home/u/dotfiles/CLAUDE.md" {
+			return "/home/u/.claude/CLAUDE.md" // リンクの先
+		}
+		return p
+	}
+	_, _ = s.Add("a")
+	_, _ = s.Add("b")
+	_, _ = s.SetLocation("a", "/home/u/.claude/CLAUDE.md")
+	_, err := s.SetLocation("b", "/home/u/dotfiles/CLAUDE.md")
+	t.Logf("実際: 誤り=%v", err)
+	if err == nil || !strings.Contains(err.Error(), "項目 a と同じファイル") {
+		t.Fatal("リンクで同じ実ファイルを指す置き場所が受け付けられました")
+	}
+}
+
+// AC-0001-29-NAME-CASE（末尾が . の名前・予約名・_ で始まる名前の記載のファイル名）
+func TestAC_0001_29_FileNameEdges(t *testing.T) {
+	names := []domain.ItemName{"a.", ".", "..", "con", "Con", "_x", "x_", "A", "a"}
+	seen := map[string]domain.ItemName{}
+	for _, n := range names {
+		f := domain.EncodeFileName(n)
+		back, err := domain.DecodeFileName(f)
+		folded := strings.ToLower(f)
+		t.Logf("実際: 名前=%q → ファイル名=%q → 戻した名前=%q（誤り=%v）、末尾が .=%v", n, f, back, err, strings.HasSuffix(f, "."))
+		if err != nil || back != n || strings.HasSuffix(f, ".") {
+			t.Fatalf("%q のファイル名が戻せないか、末尾が . です", n)
+		}
+		if other, dup := seen[folded]; dup {
+			t.Fatalf("%q と %q のファイル名が、大文字小文字を区別しないとぶつかります", n, other)
+		}
+		seen[folded] = n
 	}
 }

@@ -136,9 +136,10 @@ func init() {
 }
 
 // EncodeFileName は、項目の名前を記載のファイル名に置き換えます。
-// Windows の大文字と小文字を区別しないファイルシステムでもぶつからないよう、
-// 大文字を「^ と小文字」に置き換え、予約名と末尾が . の名前には先頭に _ を付けます
-// （spec/detail/features.md）。
+// Windows の大文字と小文字を区別しないファイルシステムでもぶつからないよう、大文字を「^ と小文字」に置き換えます。
+// Windows の予約名と、_ で始まる名前には先頭に _ を付けます（_ で始まる名前に付けるのは、名前に戻せるようにするため）。
+// 末尾が . の名前は、Windows が末尾の . を落とすので、末尾に ^ を足します（spec/detail/features.md）。
+// 置き換えた名前に使う文字は、英小文字・数字・. _ - ^ だけです（一時ファイルの印 ~ とぶつからない）。
 func EncodeFileName(n ItemName) string {
 	var b strings.Builder
 	for _, r := range string(n) {
@@ -151,8 +152,11 @@ func EncodeFileName(n ItemName) string {
 	}
 	s := b.String()
 	base := strings.ToLower(strings.SplitN(s, ".", 2)[0])
-	if windowsReserved[base] || strings.HasSuffix(s, ".") || strings.HasPrefix(s, "_") {
+	if windowsReserved[base] || strings.HasPrefix(s, "_") {
 		s = "_" + s
+	}
+	if strings.HasSuffix(s, ".") {
+		s += "^"
 	}
 	return s
 }
@@ -160,6 +164,9 @@ func EncodeFileName(n ItemName) string {
 // DecodeFileName は、記載のファイル名を項目の名前に戻します。戻せない名前は誤りです。
 func DecodeFileName(file string) (ItemName, error) {
 	s := file
+	if strings.HasSuffix(s, ".^") {
+		s = strings.TrimSuffix(s, "^")
+	}
 	if strings.HasPrefix(s, "_") {
 		s = s[1:]
 	}
@@ -187,6 +194,66 @@ func DecodeFileName(file string) (ItemName, error) {
 		return "", fmt.Errorf("%w（戻せないファイル名 %q）", ErrBadName, file)
 	}
 	return name, nil
+}
+
+// EntryRead は、項目の記載のファイルを読んだ結果です。
+type EntryRead struct {
+	Exists    bool
+	Entry     ItemEntry
+	Canonical bool  // この PC が今書いている決まった書き方のとおり
+	Err       error // 読めない、または中の名前がファイル名と違う（invalid）
+}
+
+// ErrNameMismatch は、記載の中の名前がファイル名と違うことを表します（INV-0002）。
+var ErrNameMismatch = errors.New("記載の中の名前がファイル名と違う")
+
+// ReadEntry は、ファイル名から戻した名前 name の記載を読みます（INV-0002・INV-0003）。
+func ReadEntry(name ItemName, data []byte, exists bool) EntryRead {
+	if !exists {
+		return EntryRead{}
+	}
+	e, canonical, err := DecodeEntry(data)
+	if err != nil {
+		return EntryRead{Exists: true, Err: err}
+	}
+	if e.Name != name {
+		return EntryRead{Exists: true, Err: ErrNameMismatch}
+	}
+	return EntryRead{Exists: true, Entry: e, Canonical: canonical}
+}
+
+// State は、記載の状態です（無ければ空）。外したかどうかは、外した印でだけ決めます（INV-0003）。
+func (r EntryRead) State() EntryState {
+	switch {
+	case !r.Exists:
+		return ""
+	case r.Err != nil:
+		return Invalid
+	}
+	return r.Entry.State()
+}
+
+// AddEntry は、項目を足したときの次の記載を決めます（INV-0004）。
+// 無い名前は listed で作り、removed は relist、invalid は repair で正しい中身に書き直します。
+// すでに listed で決まった書き方なら、何も変えません（write=false）。
+func AddEntry(name ItemName, cur EntryRead) (next ItemEntry, write bool) {
+	next = ItemEntry{Name: name}
+	if cur.State() == Listed && cur.Canonical {
+		return next, false
+	}
+	return next, true
+}
+
+// ErrNotInList は、項目が一覧に無いことを表します。
+var ErrNotInList = errors.New("項目は一覧にありません")
+
+// RemoveEntry は、項目を外したときの次の記載を決めます（INV-0004）。記載は消さず、外した印を付けた正しい中身にします
+// （invalid の記載も、外した印を付けた正しい中身に書き直す）。
+func RemoveEntry(name ItemName, cur EntryRead) (ItemEntry, error) {
+	if !cur.Exists {
+		return ItemEntry{}, fmt.Errorf("%w：%s", ErrNotInList, name)
+	}
+	return ItemEntry{Name: name, Removed: true}, nil
 }
 
 // RemovedMark は、記載の中の外した印です。外したかどうかは、これだけで決めます（INV-0003）。

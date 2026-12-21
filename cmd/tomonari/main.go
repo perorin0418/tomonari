@@ -96,6 +96,7 @@ func build(needAWS bool) (*app, error) {
 		Locations: ssinfra.LocationFile{Path: paths.Locations()},
 		Notifier:  notifier,
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
+		RealPath:  ssinfra.RealPath(a.isWSL),
 	}
 	if !needAWS {
 		return a, nil
@@ -137,6 +138,7 @@ func build(needAWS bool) (*app, error) {
 		},
 	}
 	a.review = &capp.Service{Host: cinfra.EngineHost{Engine: a.engine}, Notifier: notifier, Store: cinfra.ReviewFile{Path: paths.Reviews()}}
+	a.review.OnError = func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
 	a.engine.Events = a.review
 	if c, err := a.keys.Load(); err == nil {
 		a.engine.Cipher = c

@@ -1,6 +1,9 @@
 package infrastructure_test
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +11,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/conflict/application"
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
+	cpres "github.com/perorin0418/tomonari/internal/conflict/presentation"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -70,10 +74,13 @@ func ids(c domain.Conflict) []string { return strings.Split(application.SeenToke
 // AC-0003-14-CHOICES
 func TestAC_0003_14_Choices(t *testing.T) {
 	w, a, b, c := stopped(t)
+	vaultBefore, _ := rinfra.VersionAt(c, "vault")
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: "h:0000", Seen: ids(c)})
 	w.Settle()
-	t.Logf("実際: 誤り=%v、A=%q、B=%q", err, mustRead(a.Device, La), mustRead(b.Device, La))
-	if err == nil || !a.Has(La, "a2\nshared\n") || !b.Has(La, "a3\nshared\n") {
+	again, _ := b.svc.Find("a")
+	vaultAfter, _ := rinfra.VersionAt(again, "vault")
+	t.Logf("実際: 誤り=%v、A=%q、B=%q、保管庫の版 %s→%s", err, mustRead(a.Device, La), mustRead(b.Device, La), vaultBefore.ID, vaultAfter.ID)
+	if err == nil || !a.Has(La, "a2\nshared\n") || !b.Has(La, "a3\nshared\n") || vaultBefore.ID != vaultAfter.ID {
 		t.Fatal("示していない版が受け付けられたか、置き場所が変わりました")
 	}
 }
@@ -248,18 +255,21 @@ func TestAC_0003_05_Notify(t *testing.T) {
 	w.Settle()
 	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: c.Versions[0].ID, Seen: ids(c)})
 	w.Settle()
-	t.Logf("実際: 拒まれた=%v、B で頼まれた通知=%d（%q）", err != nil, b.notes.Count(), b.notes.Bodies)
-	if err == nil || b.notes.Count() != 1 || !strings.Contains(b.notes.Bodies[0], "a（") {
+	t.Logf("実際: 拒まれた=%v、見せ直した回数（写しの知らせ）=%d、拒んだ回数=%d、B で頼まれた通知=%d（%q）",
+		err != nil, len(b.Events.Detected), len(b.Events.Rejected), b.notes.Count(), b.notes.Bodies)
+	if err == nil || len(b.Events.Detected) < 2 || len(b.Events.Rejected) != 1 || b.notes.Count() != 1 || !strings.Contains(b.notes.Bodies[0], "a（") {
 		t.Fatal("通知が 1 回だけではありません")
 	}
 }
 
 // AC-0003-06-SHOW
 func TestAC_0003_06_Show(t *testing.T) {
-	_, _, b, c := stopped(t)
-	out := cinfra.Show(c)
-	t.Logf("実際: ぶつかりの一覧=%d 件、表示=\n%s", len(b.svc.List()), out)
-	if len(b.svc.List()) != 1 || !strings.Contains(out, "-a3") && !strings.Contains(out, "+a3") || !strings.Contains(out, "@@") {
+	_, _, b, _ := stopped(t)
+	var buf bytes.Buffer
+	err := (&cpres.CLI{Service: b.svc, Out: &buf}).Conflicts("")
+	out := buf.String()
+	t.Logf("実際: 誤り=%v、ぶつかりを見るコマンドの表示=\n%s", err, out)
+	if err != nil || !strings.Contains(out, "■ a（設定ファイル）") || !strings.Contains(out, "@@") || !(strings.Contains(out, "-a3") || strings.Contains(out, "+a3")) {
 		t.Fatal("行ごとの差分が示されません")
 	}
 }
@@ -277,9 +287,14 @@ func TestAC_0003_18_ShowBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := cinfra.Show(c)
-	t.Logf("実際: 表示=\n%s", out)
-	if !strings.Contains(out, "4 バイト、SHA-256") {
+	var buf bytes.Buffer
+	_ = (&cpres.CLI{Service: b.svc, Out: &buf}).Conflicts("a")
+	out := buf.String()
+	sum := sha256.Sum256([]byte{0xff, 0xfe, 0x00, 0x81})
+	want := hex.EncodeToString(sum[:])
+	t.Logf("実際: 表示=\n%s\n期待する SHA-256=%s", out, want)
+	_ = c
+	if !strings.Contains(out, "4 バイト、SHA-256 "+want) {
 		t.Fatal("大きさと SHA-256 が示されません")
 	}
 }
@@ -358,9 +373,9 @@ func TestAC_0003_11_Elsewhere(t *testing.T) {
 	b.Online()
 	w.Settle()
 	ca, errA := a.svc.Find("a")
-	_, errB := b.svc.Find("a")
-	if errA != nil || errB != nil {
-		t.Fatalf("前提：両方で止まっていません：%v %v", errA, errB)
+	cb, errB := b.svc.Find("a")
+	if errA != nil || errB != nil || ca.ID != cb.ID {
+		t.Fatalf("前提：両方で同じぶつかりとして止まっていません：%v %v（%s / %s）", errA, errB, ca.ID, cb.ID)
 	}
 	v, _ := rinfra.VersionAt(ca, La) // PC B の版と同じ中身
 	err := a.svc.Choose(ca, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(ca)})
@@ -368,5 +383,71 @@ func TestAC_0003_11_Elsewhere(t *testing.T) {
 	t.Logf("実際: 誤り=%v、PC B で止めが解けるまで=%s（%v）、PC B のぶつかりの一覧=%d 件", err, took, ok, len(b.svc.List()))
 	if err != nil || !ok || len(b.svc.List()) != 0 {
 		t.Fatal("ほかの PC で選んだ結果で止めが解けません")
+	}
+}
+
+// entryStopped は、PC A が外した印付き、PC B が形の誤った中身の、a の記載のぶつかりを作ります（PC A で止まる）。
+func entryStopped(t *testing.T) (*rinfra.World, *pc, *pc, domain.Conflict) {
+	t.Helper()
+	w, a, b := world(t)
+	a.Offline()
+	b.Offline()
+	_, _ = a.List.Remove("a")
+	b.Write(rinfra.EntryPath("a"), "tomonari-entry 1\nname zzz\nremoved false\n")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	a.Online()
+	w.Settle()
+	for _, c := range a.svc.List() {
+		if c.Item == "a" && domain.IsEntry(c) {
+			return w, a, b, c
+		}
+	}
+	t.Fatal("前提：記載のぶつかりで止まっていません")
+	return nil, nil, nil, domain.Conflict{}
+}
+
+// AC-0001-27-ENTRY-CHOICES-ONLY（ぶつかりの解決の選び方の決まりを通す）
+func TestAC_0001_27_EntryChoicesViaReview(t *testing.T) {
+	_, a, _, c := entryStopped(t)
+	before := mustRead(a.Device, rinfra.EntryPath("a"))
+	e1 := a.svc.Choose(c, application.Choice{Kind: domain.ChooseMerged, Merged: []byte("x"), Seen: ids(c)})
+	e2 := a.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	t.Logf("実際: 手で合わせた中身→%v、消す→%v、記載が変わらない=%v、まだ止まっている=%v", e1, e2, mustRead(a.Device, rinfra.EntryPath("a")) == before, a.IsStopped("a"))
+	if e1 == nil || e2 == nil || !strings.Contains(e1.Error(), "示した版のどれかだけ") || !strings.Contains(e2.Error(), "示した版のどれかだけ") || !a.IsStopped("a") {
+		t.Fatal("項目の記載のぶつかりで、示した版以外が選べました")
+	}
+}
+
+// AC-0001-25-ENTRY-CHOICES（ぶつかりの解決を通して、PC B の形の誤った版を選ぶ）
+func TestAC_0001_25_EntryChoicesViaReview(t *testing.T) {
+	w, a, b, c := entryStopped(t)
+	bad, _ := rinfra.VersionAt(c, "vault")
+	err := a.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: bad.ID, Seen: ids(c)})
+	w.Settle()
+	_, pa, _ := a.List.List()
+	t.Logf("実際: 誤り=%v、A・B の記載が選んだ版=%v/%v、A の状態の表示=%v、A の記載の誤りの通知=%d、a の項目のぶつかりの通知=%d",
+		err, a.Has(rinfra.EntryPath("a"), string(bad.Content)), b.Has(rinfra.EntryPath("a"), string(bad.Content)), pa, a.BadNotes.Count(), a.notes.Count())
+	if err != nil || !a.Has(rinfra.EntryPath("a"), string(bad.Content)) || !b.Has(rinfra.EntryPath("a"), string(bad.Content)) || len(pa) != 1 || a.BadNotes.Count() != 1 {
+		t.Fatal("選んだ形の誤った版が、形の誤りとして扱われません")
+	}
+}
+
+// AC-0003-03-NEW-PC（新しい PC に、ほかの PC で 30 日以内に消したファイルが残っていたとき）
+func TestAC_0003_03_NewPCDeletedElsewhere(t *testing.T) {
+	w, a, _ := world(t)
+	a.Remove(La)
+	w.Settle()
+	c := wire(w.NewDevice("third"))
+	_ = c.Setup("P1")
+	c.Write(La, "left-on-new-pc")
+	_ = c.Join()
+	w.Settle()
+	_ = c.SetLocation("a", La)
+	w.Settle()
+	t.Logf("実際: 止まった=%v、C のファイル=%q、A に戻った=%v", c.IsStopped("a"), mustRead(c.Device, La), !a.Missing(La))
+	if !c.IsStopped("a") || !c.Has(La, "left-on-new-pc") || !a.Missing(La) {
+		t.Fatal("ほかの PC で消したファイルが、止まらずに戻りました")
 	}
 }

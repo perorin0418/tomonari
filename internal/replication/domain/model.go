@@ -182,6 +182,19 @@ type ReplicaFile struct {
 	// RejoinDeleted は、加え直したとき、外されていた間に手元で消していた（送り待ちの消した印を含む）ことを表します。
 	// 保管庫に版があれば、ぶつかりとして止めて選ばせます（INV-0121）。
 	RejoinDeleted bool
+	// Confirmed は、そろった版を書いたか、そろった版と同じと確かめた置き場所です。
+	// ここに無い置き場所（後から足した置き場所）は、そろった版が無いときと同じ判定にかけます（REQ-0003-02）。
+	Confirmed []string
+}
+
+// IsConfirmed は、置き場所がそろった版と結び付いているかを返します。
+func (r *ReplicaFile) IsConfirmed(loc string) bool {
+	for _, l := range r.Confirmed {
+		if l == loc {
+			return true
+		}
+	}
+	return false
 }
 
 // Track は untracked から syncing に移します。
@@ -191,6 +204,7 @@ func (r *ReplicaFile) Track() { r.State = Syncing }
 func (r *ReplicaFile) DropBase() {
 	r.State = Untracked
 	r.Base = nil
+	r.Confirmed = nil
 	r.LocalChanged = false
 	r.LocalDeleted = time.Time{}
 	r.Conflict = nil
@@ -247,6 +261,9 @@ func Decide(in DecideInput) Action {
 			return Nothing
 		case !l.Exists && vaultHas:
 			return Fetch
+		case l.Exists && v.Known && !v.Exists:
+			// 保管庫には消した印だけがある（ほかの PC で 30 日以内に消した）：勝手に戻さず、止めて選ばせる。
+			return StopIt
 		case l.Exists && !vaultHas:
 			return Push
 		case l.Hash == v.Hash:
@@ -411,3 +428,46 @@ var ErrNotFound = errors.New("保管庫にありません")
 
 // ErrQueueMissing は、SQS のキューが無いことを表します。
 var ErrQueueMissing = errors.New("SQS のキューがありません")
+
+// 版の置き場所の名前のうち、PC の中のパスでないもの（REL-0002 で運ぶ FileVersion.Place）。
+const (
+	PlaceVault  = "vault" // 保管庫（ほかの PC が送った版）
+	PlaceBackup = "消す前の版" // 戻そうとした消す前の版
+)
+
+// AcceptsElsewhere は、ほかの PC で選ばれた結果（見ていた版の識別）に、この PC の版がすべて含まれるかを返します（INV-0116）。
+func AcceptsElsewhere(seen, localIDs []string) bool {
+	set := map[string]bool{}
+	for _, id := range seen {
+		set[id] = true
+	}
+	for _, id := range localIDs {
+		if !set[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// ResolvedElsewhere は、ほかの PC で解けた結果を受け入れて、止めを解きます（stopped → syncing）。
+func (r *ReplicaFile) ResolvedElsewhere() (ConflictId, bool) {
+	if r.State != Stopped || r.Conflict == nil {
+		return "", false
+	}
+	id := r.Conflict.ID
+	r.Conflict = nil
+	r.State = Syncing
+	return id, true
+}
+
+// Restop は、ほかの PC で選ばれた結果に含まれない版があるので、新しいぶつかりとして止め直します（INV-0116）。
+// 取り下げた古い識別を返します。
+func (r *ReplicaFile) Restop(c Conflict) ConflictId {
+	old := ConflictId("")
+	if r.Conflict != nil {
+		old = r.Conflict.ID
+	}
+	r.State = Stopped
+	r.Conflict = &c
+	return old
+}

@@ -98,7 +98,11 @@ func (r *ConflictReview) Choose() error {
 }
 
 // Accepted は、ぶつかりが解けた（この PC で選んだときも、ほかの PC で解けたときも）ときに閉じます。
-func (r *ConflictReview) Accepted() { r.State = Closed }
+func (r *ConflictReview) Accepted() {
+	if r.State == Awaiting || r.State == Submitted {
+		r.State = Closed
+	}
+}
 
 // Rejected は、選んだ結果が拒まれたときに、もう一度選ばせます（通知はしない）。
 func (r *ConflictReview) Rejected() {
@@ -109,7 +113,9 @@ func (r *ConflictReview) Rejected() {
 
 // Withdraw は、ぶつかりが取り下げられたときに閉じ、通知の覚えを消します（INV-0202）。
 func (r *ConflictReview) Withdraw() {
-	r.State = Withdrawn
+	if r.State == Awaiting || r.State == Submitted {
+		r.State = Withdrawn
+	}
 	r.Notified = false
 }
 

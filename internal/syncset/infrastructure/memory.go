@@ -28,7 +28,7 @@ func (d DirStore) List() (map[string][]byte, error) {
 	}
 	out := map[string][]byte{}
 	for _, n := range names {
-		if strings.HasSuffix(n, ".tmp") {
+		if strings.Contains(n, "~") {
 			continue
 		}
 		b, err := d.FS.Read(path.Join(d.Dir, n))

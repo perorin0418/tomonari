@@ -26,7 +26,9 @@ type SystemKeyring struct{}
 func (SystemKeyring) Get(service, user string) (string, error) { return keyring.Get(service, user) }
 
 // Set は値を保管します。
-func (SystemKeyring) Set(service, user, secret string) error { return keyring.Set(service, user, secret) }
+func (SystemKeyring) Set(service, user, secret string) error {
+	return keyring.Set(service, user, secret)
+}
 
 // KeyStore は、鍵を OS の仕組みに保管し、仕組みが無い（WSL、Secret Service が動いていない、
 // 資格情報マネージャーを使えない）ときは、利用者だけが読めるファイルに保管します（REQ-0005-04）。

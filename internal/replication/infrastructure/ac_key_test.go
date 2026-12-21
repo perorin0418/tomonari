@@ -1,6 +1,7 @@
 package infrastructure_test
 
 import (
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -111,7 +112,15 @@ func TestAC_0005_05_VerifyNG(t *testing.T) {
 
 // AC-0005-06-ONCE
 func TestAC_0005_06_Once(t *testing.T) {
-	w, a, b := twoPCs(t)
+	const pass = "correct-horse-battery-staple-tomonari"
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", pass)
+	b := w.AddDevice("laptop", pass)
+	a.Write(L1, "v1")
+	a.AddItem("a", L1)
+	w.Settle()
+	_ = b.SetLocation("a", L1)
+	w.Settle()
 	// 常駐を止めて動かし直す：PC の中に保管した鍵だけで続ける（合言葉は聞かない）。
 	c, err := b.Keys.Load()
 	if err != nil {
@@ -122,7 +131,7 @@ func TestAC_0005_06_Once(t *testing.T) {
 	a.Write(L1, "after-restart")
 	_, ok := w.Until(60e9, func() bool { return b.Has(L1, "after-restart") })
 	key := b.KeyStore.Key
-	keyInVault := w.VaultHasPlain(string(key)) || w.VaultHasPlain("P1")
+	keyInVault := w.VaultHasPlain(string(key)) || w.VaultHasPlain(base64.StdEncoding.EncodeToString(key)) || w.VaultHasPlain(pass)
 	t.Logf("実際: 鍵を読めた=%v、同期を続けた=%v、保管庫に合言葉か鍵がある=%v", err == nil, ok, keyInVault)
 	if !ok || keyInVault {
 		t.Fatal("動かし直した後に続けられないか、保管庫に合言葉か鍵があります")

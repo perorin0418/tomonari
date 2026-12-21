@@ -146,8 +146,14 @@ func TestAC_0006_08_RemovedReturns(t *testing.T) {
 	noWrite := w.Cloud.Writes == writes
 	err := b.Join()
 	w.Settle()
+	if c, stopped := b.Conflict("a", domain.ConfigFile); stopped {
+		// 外されている間の書き換えはぶつかりとして止まる（INV-0121）。B の版を選んでから、再開を確かめる。
+		v, _ := rinfra.VersionAt(c, L1)
+		_ = b.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseVersion, VersionID: v.ID, Seen: rinfra.SeenOf(c)})
+		w.Settle()
+	}
 	b.Write(L1, "b-after-rejoin")
-	_, ok := w.Until(time.Minute, func() bool { return a.Has(L1, "b-after-rejoin") || b.IsStopped("a") })
+	_, ok := w.Until(time.Minute, func() bool { return a.Has(L1, "b-after-rejoin") })
 	t.Logf("実際: 保管庫へ書かなかった=%v、状態=%s（外された=%v）、加え直しの誤り=%v、同期の再開=%v（止まった=%v）", noWrite, m.State, m.RemovedBy, err, ok, b.IsStopped("a"))
 	if !noWrite || m.State != domain.Left || !m.RemovedBy || err != nil || !ok {
 		t.Fatal("外された PC が保管庫へ書いたか、加え直して再開しません")
@@ -337,12 +343,21 @@ func TestAC_0006_20_RejoinRemoved(t *testing.T) {
 func TestAC_0006_21_RemoveOrder(t *testing.T) {
 	w, a, b := twoPCs(t)
 	m := b.Engine.Membership()
-	// 外された記録を書いた直後（キューを消す前）に、PC B の常駐が見回っても、キューはまだある。
+	start := len(w.Cloud.Ops)
 	_ = a.Engine.RemoveOther("laptop")
+	putAt, delAt := -1, -1
+	for i, op := range w.Cloud.Ops[start:] {
+		if strings.HasPrefix(op, "put:r/") && putAt < 0 {
+			putAt = i
+		}
+		if op == "delete-queue:"+m.QueueRef && delAt < 0 {
+			delAt = i
+		}
+	}
 	w.Settle()
 	m2 := b.Engine.Membership()
-	t.Logf("実際: 外された記録=%d、B の状態=%s、キューを作り直した=%v", countPrefix(w, "r/"), m2.State, m2.QueueRef != m.QueueRef)
-	if countPrefix(w, "r/") != 1 || m2.State != domain.Left || m2.QueueRef != m.QueueRef {
+	t.Logf("実際: 外された記録を書いた順=%d、キューを消した順=%d、B の状態=%s、キューを作り直した=%v", putAt, delAt, m2.State, m2.QueueRef != m.QueueRef || contains(w.Cloud.QueueNames(), m.QueueRef))
+	if putAt < 0 || delAt < 0 || putAt > delAt || m2.State != domain.Left || m2.QueueRef != m.QueueRef || contains(w.Cloud.QueueNames(), m.QueueRef) {
 		t.Fatal("外された PC がキューを作り直しました")
 	}
 }

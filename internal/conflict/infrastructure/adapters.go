@@ -3,12 +3,15 @@ package infrastructure
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/gofrs/flock"
 
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
@@ -24,9 +27,23 @@ func (h EngineHost) Conflicts() []domain.Conflict { return h.Engine.Conflicts() 
 func (h EngineHost) Resolve(r domain.Resolution) error { return h.Engine.Resolve(r) }
 
 // ReviewFile は、この PC の ConflictReview を JSON のファイルに覚えます。
+// 常駐とコマンドの両方が読み書きするので、ファイルのロックで、読んでから書くまでを 1 つにまとめます（WithLock）。
 type ReviewFile struct{ Path string }
 
-// Load は覚えを読みます。
+// WithLock は、覚えの読み書きの間、ほかのプロセスを待たせます。
+func (f ReviewFile) WithLock(fn func() error) error {
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		return err
+	}
+	l := flock.New(f.Path + ".lock")
+	if err := l.Lock(); err != nil {
+		return err
+	}
+	defer func() { _ = l.Unlock() }()
+	return fn()
+}
+
+// Load は覚えを読みます。壊れていたら、空の覚えで続けます（通知が止まらないように。誤りは標準エラーに書く）。
 func (f ReviewFile) Load() (map[domain.ConflictId]*domain.ConflictReview, error) {
 	out := map[domain.ConflictId]*domain.ConflictReview{}
 	b, err := os.ReadFile(f.Path)
@@ -36,7 +53,11 @@ func (f ReviewFile) Load() (map[domain.ConflictId]*domain.ConflictReview, error)
 	if err != nil {
 		return nil, err
 	}
-	return out, json.Unmarshal(b, &out)
+	if err := json.Unmarshal(b, &out); err != nil {
+		fmt.Fprintf(os.Stderr, "tomonari: ぶつかりの覚え %s が壊れていたので、空の覚えで続けます：%v\n", f.Path, err)
+		return map[domain.ConflictId]*domain.ConflictReview{}, nil
+	}
+	return out, nil
 }
 
 // Save は覚えを書きます。

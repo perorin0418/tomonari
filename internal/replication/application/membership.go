@@ -34,9 +34,13 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-func (e *Engine) deviceKey(name string) string { return prefixDevice + e.Cipher.ObjectName("device", name) }
-func (e *Engine) removedKey(id string) string  { return prefixRemove + e.Cipher.ObjectName("removed", id) }
-func (e *Engine) leftKey(id string) string     { return prefixLeft + e.Cipher.ObjectName("left", id) }
+func (e *Engine) deviceKey(name string) string {
+	return prefixDevice + e.Cipher.ObjectName("device", name)
+}
+func (e *Engine) removedKey(id string) string {
+	return prefixRemove + e.Cipher.ObjectName("removed", id)
+}
+func (e *Engine) leftKey(id string) string { return prefixLeft + e.Cipher.ObjectName("left", id) }
 
 // verifyKey は、鍵で確かめ用の中身を復号できるかを確かめます（INV-0113）。
 func (e *Engine) verifyKey() error {
@@ -180,7 +184,9 @@ func (e *Engine) putQueueRecord(key string, r queueRecord) error {
 
 // Join は、この PC を同期に加えます（REQ-0006・INV-0112・INV-0113・INV-0124）。
 func (e *Engine) Join(name string) error {
+	e.joining = true
 	done, err := e.begin()
+	e.joining = false
 	if err != nil {
 		return err
 	}
@@ -342,7 +348,10 @@ func (e *Engine) Leave(force bool) error {
 		}
 		return err
 	}
-	_ = e.Notices.Unsubscribe(m.SubRef)
+	if err := e.Notices.Unsubscribe(m.SubRef); err != nil {
+		// 購読を消せなかった：ほかの PC が片付けられるよう、やめた記録を残す（INV-0122）。
+		_ = e.putQueueRecord(e.leftKey(m.DeviceID), queueRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef})
+	}
 	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil {
 		return err
 	}
@@ -380,6 +389,9 @@ func (e *Engine) RemoveOther(name string) error {
 		return err
 	}
 	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return ErrNotJoined
+	}
 	if name == e.st.Membership.Name {
 		return errors.New("この PC 自身は tomonari leave でやめてください")
 	}

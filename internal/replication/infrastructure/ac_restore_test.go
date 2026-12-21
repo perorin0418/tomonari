@@ -84,8 +84,9 @@ func TestAC_0004_05_ExpireTag(t *testing.T) {
 	w.Settle()
 	tag := backupTag(w)
 	n := w.Cloud.Rules[tag]
-	t.Logf("実際: タグ=%s、保管庫の期限切れの設定=%d 日、S3 が消すのは消してから %d 日以上後", tag, n, 10+n)
-	if tag != "expire-in-20" || n != 20 || 10+n < 30 {
+	mark := w.Cloud.Objects()["f/"+a.Engine.Cipher.ObjectName("config", "a")].Tags[application.ExpireTagKey]
+	t.Logf("実際: 消す前の版のタグ=%s、消した印のタグ=%s、保管庫の期限切れの設定=%d 日、S3 が消すのは消してから %d 日以上後", tag, mark, n, 10+n)
+	if tag != "expire-in-20" || mark != "expire-in-20" || n != 20 || 10+n < 30 {
 		t.Fatal("期限切れのタグか設定が違います")
 	}
 }

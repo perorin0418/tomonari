@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
@@ -27,7 +28,7 @@ func (e EntryDir) List() (map[string][]byte, error) {
 		return nil, err
 	}
 	for _, de := range ents {
-		if de.IsDir() || filepath.Ext(de.Name()) == ".tmp" {
+		if de.IsDir() || strings.Contains(de.Name(), "~") { // ~ は書きかけの一時ファイルの印（記載のファイル名には出ない）
 			continue
 		}
 		b, err := os.ReadFile(filepath.Join(e.Dir, de.Name()))
@@ -126,9 +127,24 @@ func (n NotifiedFile) SetNotified(m map[string]string) error {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
+	tmp := filepath.Join(filepath.Dir(path), "~"+filepath.Base(path)+"~")
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る。無いファイルはそのまま）。
+// WSL で動くときは、Windows 側のパス（C:\...）を /mnt/c/... に直してから辿ります。
+func RealPath(wsl bool) func(string) string {
+	return func(p string) string {
+		native := p
+		if wsl && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
+			native = "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+		}
+		if r, err := filepath.EvalSymlinks(native); err == nil {
+			return filepath.ToSlash(r)
+		}
+		return p
+	}
 }

@@ -68,10 +68,22 @@ func NewDeviceLocations() *DeviceLocations {
 // SetLocation は、項目に置き場所を足します。同じ実ファイルが、どこかの項目（同じ項目を含む）に
 // すでにあれば受け付けません（INV-0006-LOCATION-ONE-ITEM）。
 func (d *DeviceLocations) SetLocation(name ItemName, loc Location) error {
-	c := loc.Canonical()
+	return d.SetLocationWith(name, loc, nil)
+}
+
+// SetLocationWith は、real で実体のパス（シンボリックリンクを辿った先）に直してから比べます（compare=canonical-real-file）。
+// 実体のパスを求めるのはファイルに触れるので、インフラストラクチャ層が渡します。
+func (d *DeviceLocations) SetLocationWith(name ItemName, loc Location, real func(Location) Location) error {
+	key := func(l Location) string {
+		if real != nil {
+			l = real(l)
+		}
+		return l.Canonical()
+	}
+	c := key(loc)
 	for other, locs := range d.byItem {
 		for _, l := range locs {
-			if l.Canonical() == c {
+			if key(l) == c {
 				if other == name {
 					return fmt.Errorf("%w：項目 %s にすでに指定してあります（%s）", ErrSameFile, name, l)
 				}
@@ -133,6 +145,8 @@ type SyncItem struct {
 	Name      ItemName
 	State     EntryState
 	Locations []Location
+	// EntryFile は、項目の記載のファイル名です（写しが、記載のぶつかりを項目の名前で見せるため）。
+	EntryFile string
 }
 
 // SyncItemChanged は、項目の状態か置き場所が変わったことを表す公開のイベントです（版 1）。

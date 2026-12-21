@@ -34,10 +34,21 @@ type NotifiedMemory interface {
 	SetNotified(map[string]string) error
 }
 
+// ProblemKind は、記載の形の誤りの区分です（通知の覚えは、ファイル名と区分で持つ。INV-0007）。
+type ProblemKind string
+
+// 記載の形の誤りの区分（spec/detail/strategy.md の「項目の記載の形」）。
+const (
+	BadFileName  ProblemKind = "bad-file-name"
+	Unreadable   ProblemKind = "unreadable"
+	NameMismatch ProblemKind = "name-mismatch"
+)
+
 // Problem は、状態を見るコマンドに示す記載の誤りです。
 type Problem struct {
 	FileName string
 	Item     domain.ItemName // ファイル名から名前に戻せたときだけ
+	Kind     ProblemKind
 	Reason   string
 }
 
@@ -54,6 +65,18 @@ type Service struct {
 	Locations LocationStore
 	Notifier  Notifier
 	Memory    NotifiedMemory
+	// RealPath は、置き場所を実体のパス（シンボリックリンクを辿った先）に直します（無ければ書いたまま比べる）。
+	RealPath func(string) string
+}
+
+func (s *Service) read(name domain.ItemName) (domain.EntryRead, string, error) {
+	file := domain.EncodeFileName(name)
+	files, err := s.Entries.List()
+	if err != nil {
+		return domain.EntryRead{}, file, err
+	}
+	data, ok := files[file]
+	return domain.ReadEntry(name, data, ok), file, nil
 }
 
 // Add は、項目を一覧に足します（REQ-0001-01・REQ-0001-14・REQ-0001-10、INV-0004）。
@@ -62,19 +85,14 @@ func (s *Service) Add(rawName string) (domain.SyncItemChanged, error) {
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	file := domain.EncodeFileName(name)
-	files, err := s.Entries.List()
+	cur, file, err := s.read(name)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	want := domain.ItemEntry{Name: name}.Encode()
-	if cur, ok := files[file]; ok {
-		if entry, canonical, derr := domain.DecodeEntry(cur); derr == nil && canonical && entry.Name == name && !bool(entry.Removed) {
-			return s.changed(name, domain.Listed) // すでに listed なら何も変えない
+	if next, write := domain.AddEntry(name, cur); write {
+		if err := s.Entries.Write(file, next.Encode()); err != nil {
+			return domain.SyncItemChanged{}, err
 		}
-	}
-	if err := s.Entries.Write(file, want); err != nil {
-		return domain.SyncItemChanged{}, err
 	}
 	return s.changed(name, domain.Listed)
 }
@@ -85,15 +103,15 @@ func (s *Service) Remove(rawName string) (domain.SyncItemChanged, error) {
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	file := domain.EncodeFileName(name)
-	files, err := s.Entries.List()
+	cur, file, err := s.read(name)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	if _, ok := files[file]; !ok {
-		return domain.SyncItemChanged{}, fmt.Errorf("項目 %s は一覧にありません", name)
+	next, err := domain.RemoveEntry(name, cur)
+	if err != nil {
+		return domain.SyncItemChanged{}, fmt.Errorf("%w（%v）", ErrNotListed, err)
 	}
-	if err := s.Entries.Write(file, domain.ItemEntry{Name: name, Removed: true}.Encode()); err != nil {
+	if err := s.Entries.Write(file, next.Encode()); err != nil {
 		return domain.SyncItemChanged{}, err
 	}
 	return s.changed(name, domain.Removed)
@@ -109,18 +127,22 @@ func (s *Service) SetLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	files, err := s.Entries.List()
+	cur, _, err := s.read(name)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	if _, ok := files[domain.EncodeFileName(name)]; !ok {
-		return domain.SyncItemChanged{}, fmt.Errorf("項目 %s は一覧にありません。先に足してください", name)
+	if !cur.Exists {
+		return domain.SyncItemChanged{}, fmt.Errorf("%w：%s。先に tomonari item add %s で足してください", ErrNotListed, name, name)
 	}
 	locs, err := s.Locations.Load()
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	if err := locs.SetLocation(name, loc); err != nil {
+	var real func(domain.Location) domain.Location
+	if s.RealPath != nil {
+		real = func(l domain.Location) domain.Location { return domain.Location(s.RealPath(string(l))) }
+	}
+	if err := locs.SetLocationWith(name, loc, real); err != nil {
 		return domain.SyncItemChanged{}, err
 	}
 	if err := s.Locations.Save(locs); err != nil {
@@ -179,26 +201,22 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 	for file, data := range files {
 		name, nerr := domain.DecodeFileName(file)
 		if nerr != nil {
-			problems = append(problems, Problem{FileName: file, Reason: "ファイル名が名前の決まりに合わない"})
+			problems = append(problems, Problem{FileName: file, Kind: BadFileName, Reason: "ファイル名が名前の決まりに合わない"})
 			continue
 		}
-		entry, canonical, derr := domain.DecodeEntry(data)
+		r := domain.ReadEntry(name, data, true)
 		switch {
-		case derr != nil:
-			problems = append(problems, Problem{FileName: file, Item: name, Reason: "記載が読めない（" + derr.Error() + "）"})
-			items = append(items, domain.SyncItem{Name: name, State: domain.Invalid, Locations: locs.Of(name)})
-			continue
-		case entry.Name != name:
-			problems = append(problems, Problem{FileName: file, Item: name, Reason: "記載の中の名前がファイル名と違う"})
-			items = append(items, domain.SyncItem{Name: name, State: domain.Invalid, Locations: locs.Of(name)})
-			continue
-		}
-		if !canonical {
-			if werr := s.Entries.Write(file, entry.Encode()); werr != nil {
+		case errors.Is(r.Err, domain.ErrNameMismatch):
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: NameMismatch, Reason: "記載の中の名前がファイル名と違う"})
+		case r.Err != nil:
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: Unreadable, Reason: "記載が読めない（" + r.Err.Error() + "）"})
+		case !r.Canonical:
+			// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。
+			if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
 				return nil, nil, werr
 			}
 		}
-		items = append(items, domain.SyncItem{Name: name, State: entry.State(), Locations: locs.Of(name)})
+		items = append(items, domain.SyncItem{Name: name, State: r.State(), Locations: locs.Of(name), EntryFile: file})
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	sort.Slice(problems, func(i, j int) bool { return problems[i].FileName < problems[j].FileName })
@@ -218,17 +236,18 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	}
 	next := map[string]string{}
 	for _, p := range problems {
-		if seen[p.FileName] == p.Reason {
-			next[p.FileName] = p.Reason
+		if seen[p.FileName] == string(p.Kind) {
+			next[p.FileName] = string(p.Kind)
 			continue
 		}
+		ev := domain.BadEntryNotificationRequested{FileName: p.FileName, Reason: p.Reason}
 		if s.Notifier != nil {
 			if err := s.Notifier.Notify("tomonari：同期の一覧の記載に誤りがあります",
-				fmt.Sprintf("%s：%s。tomonari status で確かめ、tomonari item add で直せます", p.FileName, p.Reason)); err != nil {
+				fmt.Sprintf("%s：%s。tomonari status で確かめ、tomonari item add で直せます", ev.FileName, ev.Reason)); err != nil {
 				return err
 			}
 		}
-		next[p.FileName] = p.Reason
+		next[p.FileName] = string(p.Kind)
 	}
 	// 直った記載の覚えは消す（また誤ればもう一度知らせる）。
 	return s.Memory.SetNotified(next)
@@ -248,4 +267,4 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 }
 
 // ErrNotListed は、項目が一覧にないことを表します。
-var ErrNotListed = errors.New("項目は一覧にありません")
+var ErrNotListed = domain.ErrNotInList

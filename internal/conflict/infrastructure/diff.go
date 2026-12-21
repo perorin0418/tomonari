@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
+	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 )
 
 // Describe は、版の中身を、行ごとの差分に使える文字列にするか、UTF-8 として読めなければ大きさと SHA-256 を返します（AC-0003-18）。
@@ -167,7 +168,7 @@ func Show(c domain.Conflict) string {
 }
 
 func placeLabel(p string) string {
-	if p == "vault" {
+	if p == rdomain.PlaceVault {
 		return "保管庫（ほかの PC が送った版）"
 	}
 	return p

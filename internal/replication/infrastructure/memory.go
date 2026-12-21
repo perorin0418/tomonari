@@ -43,6 +43,7 @@ type MemoryCloud struct {
 	queues        map[string][]string
 	subs          map[string]string // 購読 → キュー
 	Writes        int               // 書き込みの回数（中身が増えた・変わったかを見る）
+	Ops           []string          // 書き込みとキューの削除の順（"put:<名前>"・"delete-queue:<キュー>"）
 }
 
 // NewMemoryCloud は空のバケットを作ります。
@@ -152,6 +153,7 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	}
 	c.objects[key] = domain.VaultObject{Key: key, Version: ver, Data: append([]byte(nil), data...), Tags: tags}
 	c.Writes++
+	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
 	return ver, nil
 }
@@ -252,6 +254,7 @@ func (n MemoryNotices) DeleteQueue(q string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.queues, q)
+	c.Ops = append(c.Ops, "delete-queue:"+q)
 	return nil
 }
 
@@ -321,7 +324,9 @@ type memFile struct {
 }
 
 // NewMemoryFS はファイルの場を作ります。
-func NewMemoryFS(clock domain.Clock) *MemoryFS { return &MemoryFS{Clock: clock, files: map[string]memFile{}} }
+func NewMemoryFS(clock domain.Clock) *MemoryFS {
+	return &MemoryFS{Clock: clock, files: map[string]memFile{}}
+}
 
 // Stat はファイルの様子を返します。
 func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {

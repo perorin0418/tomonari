@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -190,7 +191,8 @@ func TestAC_0002_08_Catchup(t *testing.T) {
 	a.Write(L1, "while-stopped")
 	w.Settle()
 	// 常駐が止まっている間の知らせは、キューに残るか失われる。失われたときも、動き出したときの全体の突き合わせで取り込む。
-	w.Cloud.DeleteQueueOutside("") // 何もしない（キューは残る）
+	// 止まっている間の知らせを捨てる：動き出したときの全体の突き合わせだけで取り込めることを確かめる。
+	_, _ = b.Engine.Notices.Receive(b.Engine.Membership().QueueRef, 0)
 	b.Stopped = false
 	b.Engine = restart(b)
 	took, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "while-stopped") })
@@ -216,11 +218,12 @@ func TestAC_0002_09_BothDeleted(t *testing.T) {
 	stopped := a.IsStopped("a") || b.IsStopped("a")
 	notes := len(a.Events.Detected) + len(b.Events.Detected)
 	backups := countPrefix(w, "b/")
+	bothMissing := a.Missing(L1) && b.Missing(L1)
 	elapsedFromA := w.Clock.Now().Sub(deletedAtA)
 	err := b.Engine.Restore("a")
-	t.Logf("実際: ぶつかり=%v、ぶつかりの知らせ=%d、A に無い=%v、B に無い=%v、消す前の版=%d 件、A で消してから %s で戻す→誤り=%v",
-		stopped, notes, a.Missing(L1), b.Missing(L1) || b.Has(L1, "v1"), backups, elapsedFromA, err)
-	if stopped || notes != 0 || !a.Missing(L1) || backups < 1 || err != nil {
+	t.Logf("実際: ぶつかり=%v、ぶつかりの知らせ=%d、両方の PC で無い=%v、消す前の版=%d 件、A で消してから %s で戻す→誤り=%v",
+		stopped, notes, bothMissing, backups, elapsedFromA, err)
+	if stopped || notes != 0 || !bothMissing || backups < 1 || err != nil {
 		t.Fatalf("両方で消したときに黙ってそろわないか、A の消す前の版が残っていません")
 	}
 }
@@ -252,4 +255,58 @@ func countPrefix(w *rinfra.World, prefix string) int {
 		}
 	}
 	return n
+}
+
+// AC-0002-07-OFFLINE（ネットが切れている間に、消す→作り直す→消すをしたとき、最後の中身と時刻だけを残す）
+func TestAC_0002_07_OfflineDeleteRecreate(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Offline()
+	a.Remove(L1)
+	w.Settle()
+	a.Write(L1, "Z")
+	w.Settle()
+	a.Remove(L1)
+	second := w.Clock.Now()
+	w.Settle()
+	a.Online()
+	w.Until(time.Minute, func() bool { return b.Missing(L1) })
+	var contents []string
+	var at []time.Time
+	for k, o := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "b/") {
+			plain, _ := a.Engine.Cipher.Open(o.Data)
+			var rec struct {
+				D time.Time `json:"d"`
+				C []byte    `json:"c"`
+			}
+			_ = json.Unmarshal(plain, &rec)
+			contents = append(contents, string(rec.C))
+			at = append(at, rec.D)
+		}
+	}
+	t.Logf("実際: 消す前の版=%q、消した時刻=%v（2 回目に消したのは %v ごろ）", contents, at, second)
+	if len(contents) != 1 || contents[0] != "Z" || at[0].Before(second.Add(-5*time.Second)) {
+		t.Fatal("最後の中身と時刻の消す前の版だけが残りません")
+	}
+}
+
+// AC-0003-15-FETCH（同期している項目に、この PC で置き場所を後から足す）
+func TestAC_0003_15_AddLocationLater(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if err := a.SetLocation("a", L2); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	t.Logf("実際: 足した置き場所=%q、A の元の置き場所=%q、B=%q、保管庫=%q、止まった=%v", mustRead(a, L2), mustRead(a, L1), mustRead(b, L1), vaultContent(w, a, "a"), a.IsStopped("a"))
+	if !a.Has(L2, "v1") || !a.Has(L1, "v1") || !b.Has(L1, "v1") || vaultContent(w, a, "a") != "v1" || a.IsStopped("a") {
+		t.Fatal("後から足した置き場所に版が置かれないか、ほかが変わりました")
+	}
+	// 違う中身があるところを後から足すと、止まる。
+	a.Write("/home/u/other.md", "different")
+	_ = a.SetLocation("a", "/home/u/other.md")
+	w.Settle()
+	t.Logf("実際: 違う中身の置き場所を足したとき止まった=%v、B=%q", a.IsStopped("a"), mustRead(b, L1))
+	if !a.IsStopped("a") || !b.Has(L1, "v1") {
+		t.Fatal("違う中身の置き場所を足したのに止まりません")
+	}
 }

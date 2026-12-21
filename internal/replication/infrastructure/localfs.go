@@ -55,7 +55,7 @@ func (f OSFS) Write(p string, b []byte) error {
 	if fi, err := os.Stat(n); err == nil {
 		mode = fi.Mode().Perm()
 	}
-	tmp := n + ".tomonari.tmp"
+	tmp := filepath.Join(filepath.Dir(n), "~"+filepath.Base(n)+".tomonari~")
 	if err := os.WriteFile(tmp, b, mode); err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func (f OSFS) List(dir string) ([]string, error) {
 	}
 	var out []string
 	for _, e := range ents {
-		if !e.IsDir() && !strings.HasSuffix(e.Name(), ".tmp") {
+		if !e.IsDir() && !strings.Contains(e.Name(), "~") {
 			out = append(out, e.Name())
 		}
 	}

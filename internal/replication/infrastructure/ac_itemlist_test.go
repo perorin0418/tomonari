@@ -1,6 +1,7 @@
 package infrastructure_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -57,8 +58,8 @@ func TestAC_0001_05_NoLocation(t *testing.T) {
 	w.Settle()
 	files, _ := b.FS.List("/home/u/.claude")
 	lb, _, _ := b.List.List()
-	t.Logf("実際: PC B に作られたファイル=%v、PC B の一覧=%s（置き場所 %d 個）", files, lb[0].Name, len(lb[0].Locations))
-	if len(files) != 0 || len(lb[0].Locations) != 0 {
+	t.Logf("実際: PC B に作られたファイル=%v、PC B の一覧=%+v", files, lb)
+	if len(files) != 0 || len(lb) != 1 || lb[0].Name != "claude-md" || len(lb[0].Locations) != 0 {
 		t.Fatal("置き場所の無い PC にファイルが作られました")
 	}
 }
@@ -212,7 +213,7 @@ func TestAC_0001_25_EntryChoices(t *testing.T) {
 	_, pb, _ := b.List.List()
 	t.Logf("実際: 誤り=%v、A の記載が選んだ版=%v、B の記載が選んだ版=%v、A の状態の表示=%v、通知 A=%d・B=%d、保管庫の a の版=%d",
 		err, a.Has(rinfra.EntryPath("a"), string(bad.Content)), b.Has(rinfra.EntryPath("a"), string(bad.Content)), pa, a.BadNotes.Count(), b.BadNotes.Count(), countPrefix(w, "f/"))
-	if err != nil || !a.Has(rinfra.EntryPath("a"), string(bad.Content)) || len(pa) != 1 || len(pb) != 1 || a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || countPrefix(w, "f/") != 1 {
+	if err != nil || !a.Has(rinfra.EntryPath("a"), string(bad.Content)) || !b.Has(rinfra.EntryPath("a"), string(bad.Content)) || len(pa) != 1 || len(pb) != 1 || a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || countPrefix(w, "f/") != 1 {
 		t.Fatal("選んだ形の誤った版が、形の誤りとして扱われません")
 	}
 }
@@ -242,9 +243,10 @@ func TestAC_0001_11_BadEntry(t *testing.T) {
 	a.Write(rinfra.EntryPath("a"), "tomonari-entry 1\nname other\nremoved false\n")
 	w.Settle()
 	w.Settle()
+	_, pa, _ := a.List.List()
 	_, pb, _ := b.List.List()
-	t.Logf("実際: 通知 A=%d・B=%d、B の状態の表示=%+v", a.BadNotes.Count(), b.BadNotes.Count(), pb)
-	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
+	t.Logf("実際: 通知 A=%d・B=%d、A の状態の表示=%+v、B の状態の表示=%+v", a.BadNotes.Count(), b.BadNotes.Count(), pa, pb)
+	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pa) != 1 || pa[0].Item != "a" || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
 		t.Fatal("各 PC で 1 回だけ通知されません")
 	}
 }
@@ -335,8 +337,9 @@ func TestAC_0001_21_Unset(t *testing.T) {
 	w.Settle()
 	b.Write(L1, "b-new")
 	w.Settle()
-	t.Logf("実際: A の元のファイル=%q、B=%q", mustRead(a, L1), mustRead(b, L1))
-	if !a.Has(L1, "v1") || !b.Has(L1, "b-new") {
+	vault := vaultContent(w, b, "a")
+	t.Logf("実際: A の元のファイル=%q、B=%q、保管庫=%q", mustRead(a, L1), mustRead(b, L1), vault)
+	if !a.Has(L1, "v1") || !b.Has(L1, "b-new") || vault != "b-new" {
 		t.Fatal("置き場所を外した PC のファイルが変わりました")
 	}
 }
@@ -350,5 +353,42 @@ func TestAC_0001_23_RemoveMark(t *testing.T) {
 	t.Logf("実際: A の記載が残る=%v（%q）、B で外したものとして示されるまで=%s（%v）", exists, entry, took, ok)
 	if !exists || !strings.Contains(entry, "removed true") || !ok {
 		t.Fatal("外した印が付かないか、届きません")
+	}
+}
+
+// vaultContent は、保管庫の項目 name の設定ファイルの版を復号した中身を返します。
+func vaultContent(w *rinfra.World, d *rinfra.Device, name string) string {
+	o, ok := w.Cloud.Objects()["f/"+d.Engine.Cipher.ObjectName("config", name)]
+	if !ok {
+		return ""
+	}
+	plain, err := d.Engine.Cipher.Open(o.Data)
+	if err != nil {
+		return ""
+	}
+	var env struct {
+		C []byte `json:"c"`
+	}
+	_ = json.Unmarshal(plain, &env)
+	return string(env.C)
+}
+
+// AC-0001-02-NAME-OK（名前が .tmp や . で終わる項目も、ほかの PC に届く）
+func TestAC_0001_02_NameEdgesRemote(t *testing.T) {
+	w, a, b := pair()
+	names := []string{"foo.tmp", "a.", ".", "..", "_x", "con"}
+	for _, n := range names {
+		a.AddItem(n)
+	}
+	w.Settle()
+	var got []string
+	for _, n := range names {
+		got = append(got, n+"="+b.ItemState(n))
+	}
+	t.Logf("実際: PC B の一覧=%v", got)
+	for _, n := range names {
+		if b.ItemState(n) != "listed" {
+			t.Fatalf("%q が PC B の一覧に現れません", n)
+		}
 	}
 }

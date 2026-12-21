@@ -12,6 +12,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/conflict/application"
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	"github.com/perorin0418/tomonari/internal/conflict/infrastructure"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 )
 
 // CLI は、ぶつかりの解決のコマンドです。
@@ -75,7 +76,10 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 	default:
 		return errors.New("--pick・--merged・--delete のどれかで選んでください")
 	}
-	if err := c.Service.Choose(cf, ch); err != nil {
+	if err := c.Service.Choose(cf, ch); errors.Is(err, rapp.ErrAlreadyResolved) {
+		fmt.Fprintf(c.Out, "%s のぶつかりは、選ぶ前に解けていたので、選んだ結果は使いませんでした（ほかの PC で選ばれたか、すべての版が同じ中身になりました）。\n", item)
+		return nil
+	} else if err != nil {
 		fmt.Fprintf(c.Out, "選んだ結果を受け付けられませんでした：%v\n", err)
 		if again, ferr := c.Service.Find(item); ferr == nil {
 			fmt.Fprintln(c.Out, "今の版を見せ直します。")
