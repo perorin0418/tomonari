@@ -1,0 +1,19 @@
+format: sdh/resolutions@1
+bundle: verify
+entries:
+    - key: V6:verify-receipt
+      rule: V6
+      title: テストのコマンドが、ほかで作ったテストの結果のファイルを 1 件読んでいます。その結果は、どこで作られたものか確かめましたか。
+      how: accepted
+      note: 読んでいる外のファイルは、.github/workflows/test.yml の windows-latest の job が出す go test -json と同じ形で、同じ commit 6bb1dec の run 50774482711 から取ったものとされています。中身では TestAC_0005_08_KeyPrivateWin が Windows の API（GetNamedSecurityInfo と、今のプロセスの利用者の SID との比較）で pass していて、失敗した記録は 0 件です。出どころの説明と中身に食い違いは無いので、このままでよいと判断します（run ID を記録に残すことを勧めます）。（skeptic-2。advocate-1・advocate-2・neutral-1・skeptic-1 も同じ判断）
+      by: ai-panel
+      at: "2026-12-21T10:02:34Z"
+      via: panel
+    - key: V4:verify-review
+      rule: V4
+      title: AI レビューの指摘のうち、直さずに残したものが 9 件あります。直さないままでよいですか。
+      how: accepted
+      note: 9 件は、作りの細部（試験の場の置き場所、状態の移しかえ、名前の型、つなぎ方）、用語集や戦略設計との表記の違い、環境に依存する確かめ（Windows の ACL、AWS との結合）です。どれも受入基準のテストで振る舞いを確かめているか、理由がはっきりしていて、ストーリーに応えるのを妨げません。ただ、AWS との結合は出す前に必ず一度動かすこと、AC-0005-08 の理由を今の状態に合わせることを、残りの作業として付けます。（skeptic-1。ほかの 4 体も、そのままでよいと判断）
+      by: ai-panel
+      at: "2026-12-21T10:02:34Z"
+      via: panel
