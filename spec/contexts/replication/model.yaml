@@ -1,0 +1,230 @@
+format: sdh/model@1
+context: replication
+value_objects:
+  - name: ItemName
+    convention: { charset: "A-Za-z0-9._-", length: "1-100", case: sensitive }
+  - name: Location
+    convention: { form: absolute-path, scope: device, compare: canonical-real-file }
+  - name: SyncItem
+    convention: { identity: ItemName, state: "listed|removed|invalid", locations: device-local, content: not-read }
+  - name: FileVersion
+    convention: { content: exact-bytes, transform: none, deletion: tombstone, carries: "location|device|vault" }
+  - name: ConflictId
+    convention: { form: "ItemName+kind+(base-version|first-stop: vault-version-or-none+local-version)", stable: fixed-at-first-stop }
+  - name: Conflict
+    convention: { identity: ConflictId, versions: per-location, kind: "config-file|item-entry" }
+  - name: Resolution
+    convention: { choice: "version|merged-content|delete", based_on: shown-versions }
+  - name: VaultObjectName
+    convention: { form: keyed-hash, plaintext: none }
+aggregates:
+  - name: ReplicaFile
+    root: ReplicaFile
+    states: [untracked, syncing, stopped, suspended]
+    invariants:
+      - id: INV-0101-COMPARE-WITH-BASE
+        statement: 変わったか・ぶつかったかは、そろった版と比べて決める。次のどれかならぶつかりとして止める：そろった版から 2 か所以上で別々に変わった（片方で消し片方で変えたときを含む）。そろった版が無いまま中身が違う。そろった版があるのに、保管庫に版も消した印も無い。ただし、外した印のある項目には当てはめない
+        rationale: 人から聞いた：2 か所で別々に変えたとき、片方で消し片方で変えたとき、新しい PC で始めて元からあるファイルが S3 と違うとき、30 日より長く使っていなかった PC にほかの PC で消したファイルが残っていたときは、止めて選ばせる。AI が決めた：3 つ目の条件は、保管庫から消える理由がほかにもありうるので一般化した
+      - id: INV-0102-STOPPED-NOT-WRITTEN
+        statement: 止めているファイルは、選んだ結果を受け付けるか、ほかの PC でそのぶつかりが解けるか、項目を外すか、invalid になるか、この PC の置き場所が 0 になるまで、この PC からどの置き場所にも保管庫にも書かない（後の 3 つは書かずに止めを外すだけ）
+        rationale: 人から聞いた：上書きせずに止め、差分を見せて利用者が選ぶ（E2E-0003）。AI が決めた：外したときは、外すことをそのぶつかりへの選択として扱う（E2E-0002）
+      - id: INV-0103-ONLY-LISTED
+        statement: 外した印のある項目は、送らず、取り込まず、ぶつかりの判定もしない。invalid の項目は suspended にし、そろった版を持ったまま、送らず取り込まず、保管庫の中身は消さない（invalid が直れば syncing に戻る）
+        rationale: 人から聞いた：一覧から外したら同期だけやめ、S3 の中身は消す。外す方を優先する。AI が決めた：外したかどうかは外した印で決め、形の誤りでは消さない（取り違えて中身を消さないため）
+      - id: INV-0104-EXACT-BYTES
+        statement: 写した中身は、元の中身とバイト単位で同じである（改行・文字コード・パスを書き換えない）。書きかけの中身は写さず、大きさと更新時刻が 1 秒変わらなかったら書き終えたとみなす
+        rationale: 人から聞いた：ファイル丸ごと写す（中身は書き換えない）。AI が決めた：書きかけを写すと、壊れた中身を全ての置き場所へ広げるため。1 秒なら、2 秒ごとの見回りと合わせても 5 秒に収まる
+      - id: INV-0105-DELETE-KEEPS-BACKUP
+        statement: 設定ファイルを消したときは、消した時刻を添えて、消した印と消す前の版を保管庫に残す（ネットが切れていれば、つながってから送る）
+        rationale: 人から聞いた：消す＋戻せる。消す前の版を S3 に 30 日残す。ネットが切れていれば、消す前の版の保管はつながってからまとめて行う
+      - id: INV-0106-RESOLUTION-BASED-ON-CURRENT
+        statement: 選んだ結果は、添えられた版の識別が今の版と同じで、種類に合った選び方（項目の記載では示した版のどれかだけ）のときだけ受け付ける。食い違えば拒む
+        rationale: 人から聞いた：上書きせずに止める。AI が決めた：選ぶ間に変わった版を古い版で上書きしないよう、見ていた版と今の版を比べる（E2E-0005）。選び方の決まりは INV-0201 と同じにする
+      - id: INV-0117-NO-LOCATION-UNTRACKED
+        statement: この PC の置き場所が 0 になった項目は、untrack_local で untracked にする（保管庫の中身は消さない）
+        rationale: AI が決めた：この PC で使わなくなっただけで、ほかの PC はその項目を使い続けるため
+      - id: INV-0118-LOCATION-NOT-IN-VAULT
+        statement: 置き場所（Location）は保管庫に置かない。保管庫に置くのは、項目の名前から作った保管庫での名前と、暗号化した中身だけ
+        rationale: 人から聞いた：置き場所は PC ごとに指定する。全ファイルは PC で暗号化する。AI が決めた：置き場所は PC の中だけの値で、保管庫に置く理由が無く、置けば E2E-0009 の平文の漏れになりうるため
+      - id: INV-0119-CONFLICT-ID-STABLE
+        statement: ぶつかりの識別は、最初に止めたときに決め、見せ直しても変えない。そろった版が無いときは、最初に止めたときの保管庫の版の識別（無ければ「無し」）と、この PC の置き場所の版の識別の組を使う
+        rationale: AI が決めた：見せ直すたびに識別が変わると、通知を 1 回にすること（E2E-0011）と、拒んだ後に同じぶつかりへ戻ることが成り立たないため。PC をまたいで同じかどうかは識別ではなく INV-0116 の版の含み方で決める
+      - id: INV-0114-CONDITIONAL-WRITE
+        statement: 保管庫へは、もとにした版が保管庫の今の版と同じときだけ書く（条件付きの書き込み）。外れたら、取り込み直してから判定し直す
+        rationale: AI が決めた：ほかの PC が同じ時刻に書いても上書きしないため（E2E-0003・E2E-0006）
+      - id: INV-0115-BASE-DROPPED-WHEN-UNTRACKED
+        statement: untracked に移るときは、そろった版を捨てる
+        rationale: AI が決めた：外した後にまた足したとき、保管庫の中身は消してあるので、そろった版が残っているとありもしないぶつかりで止まるため（spec/detail/strategy.md の「また足すときは、そろった版が無いままの判定」）
+      - id: INV-0116-RESOLVED-ELSEWHERE
+        statement: 止めているファイルで、保管庫の版が選んだ結果（見ていた版の識別を持つ）で、この PC の置き場所の版がすべてその見ていた版に含まれるなら、その結果を受け入れて止めを解く（ぶつかりの識別が一致するかは問わない）。含まれない版があれば、新しいぶつかりとして止め直す（restop）
+        rationale: ストーリー STORY-0001-CONFIG-SYNC から：選んだ結果がすべての置き場所に届く（E2E-0005）。AI が決めた：台数分選び直させないため
+    commands:
+      - name: track
+        from: [untracked]
+        to: syncing
+      - name: start_stopped
+        emits: [ConflictDetected]
+        from: [untracked]
+        to: stopped
+      - name: detect_conflict
+        emits: [ConflictDetected]
+        from: [syncing]
+        to: stopped
+      - name: apply_resolution
+        emits: [ConflictResolved, FileChanged]
+        from: [stopped]
+        to: syncing
+      - name: resolved_elsewhere
+        emits: [ConflictResolved, FileChanged]
+        from: [stopped]
+        to: syncing
+      - name: restop
+        emits: [ConflictWithdrawn, ConflictDetected]
+        from: [stopped]
+        to: stopped
+      - name: reject_resolution
+        emits: [ResolutionRejected]
+        from: [stopped]
+        to: stopped
+      - name: suspend
+        emits: [ConflictWithdrawn]
+        from: [syncing, stopped]
+        to: suspended
+      - name: resume
+        from: [suspended]
+        to: syncing
+      - name: remove_item
+        emits: [ConflictWithdrawn]
+        from: [syncing, stopped, suspended]
+        to: untracked
+      - name: untrack_local
+        emits: [ConflictWithdrawn]
+        from: [syncing, stopped, suspended]
+        to: untracked
+      - name: propagate
+        emits: [FileChanged]
+        from: [syncing]
+        to: syncing
+  - name: DeletedBackup
+    root: DeletedBackup
+    states: [kept, restoring, restored, expired, purged]
+    terminal: [restored, expired, purged]
+    invariants:
+      - id: INV-0107-BACKUP-THIRTY-DAYS
+        statement: 消す前の版は、消した時刻から 30 日のあいだ戻せ、30 日を過ぎたら消した印とともに消す。送り待ちの間に 30 日を過ぎた消す前の版と消した印は送らず、保管庫のその版も消さない。そのときほかの PC では、そろった版はあるのにこの PC の置き場所に無いことになり、次の突き合わせでぶつかりとして止める（勝手に戻さず、勝手に消さない）
+        rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月残し、過ぎたら自動で消す。消したはずの設定が勝手に戻らない。AI が決めた：数え始めは保管庫に置いた時刻ではなく消した時刻にする（ネットが切れていた日数だけ長く残らないように）。期限を過ぎた消した印を送ると QLT-0004（32 日を過ぎたら残さない）を破るので送らず、代わりにぶつかりとして利用者に選ばせる（答え「30 日より長く使っていなかった PC は止めて選ばせる」に準じる）
+      - id: INV-0108-RESTORE-THROUGH-CHECK
+        statement: 戻すのは、項目が listed で、その写すファイルが止まっていないときだけ。戻す中身は INV-0101 の判定を通して写し、別の置き場所で作り直されていて中身が違えば、ぶつかりとして止めて kept に戻す（消す前の版は残したまま）。戻せたら、消した印と消す前の版を保管庫から消す
+        rationale: 人から聞いた：消す前の版を S3 に残し、コマンドで戻せる。作り直されていたときは止めて差分を見せる（E2E-0008）
+    commands:
+      - name: keep
+      - name: restore
+        emits: [RestoreRequested]
+        from: [kept]
+        to: restoring
+      - name: restore_accepted
+        from: [restoring]
+        to: restored
+      - name: restore_conflicted
+        from: [restoring]
+        to: kept
+      - name: expire
+        from: [kept, restoring]
+        to: expired
+      - name: purge
+        from: [kept, restoring]
+        to: purged
+  - name: VaultKey
+    root: VaultKey
+    states: [unverified, verified]
+    terminal: [verified]
+    invariants:
+      - id: INV-0109-NO-PLAINTEXT
+        statement: 保管庫に置くものは、中身・ファイル名・項目の名前・一覧のすべてを、合言葉から作った鍵で暗号化する。保管庫での名前は、鍵から作る名前（同じ名前からいつも同じ値になり、名前には戻せない形）にする
+        rationale: 人から聞いた：全ファイルは PC で暗号化して E2E でやり取りする。AI が決めた：どの PC でも同じ項目を見つけられ、かつ平文の名前を置かないため（E2E-0009）
+      - id: INV-0110-PASSPHRASE-NOT-STORED-IN-VAULT
+        statement: 合言葉と鍵は保管庫に置かない
+        rationale: 人から聞いた：合言葉は各 PC で一度入れる。忘れると S3 の中身は読めなくなる
+      - id: INV-0111-INITIALIZE-ONLY-EMPTY
+        statement: 塩と確かめ用の中身を保管庫に書くのは、保管庫に塩も確かめ用の中身も無いとき（最初の PC）だけ
+        rationale: AI が決めた：最初の PC が保管庫を使い始められるようにしつつ、2 台目以降の PC が別の合言葉で上書きしないため
+    commands:
+      - name: enter_passphrase
+      - name: initialize
+        from: [unverified]
+        to: verified
+      - name: verify
+        from: [unverified]
+        to: verified
+  - name: DeviceMembership
+    root: DeviceMembership
+    states: [joining, joined, left]
+    terminal: [left]
+    invariants:
+      - id: INV-0112-QUEUE-PER-DEVICE
+        statement: 加わった PC には、その PC だけの SQS キューと SNS の購読が 1 つずつある。外した PC のキューと購読は消し、その PC の置き場所のファイルは残す
+        rationale: 人から聞いた：S3 の知らせを SNS から PC ごとの SQS キューへ配る。AI が決めた：PC を外すときも、答え「残して同期だけやめる」と同じくファイルは残す
+      - id: INV-0113-JOIN-AFTER-VERIFIED
+        statement: 鍵が verified になるまで、PC は加われない
+        rationale: AI が決めた：合言葉を確かめる前に知らせを受け始めると、読めない中身を取り込もうとするため
+    commands:
+      - name: join
+        from: [joining]
+        to: joined
+      - name: leave
+        from: [joined]
+        to: left
+events:
+  - name: ConflictDetected
+    version: 1
+    published: true
+    fields:
+      - { name: conflict_id, type: ConflictId }
+      - { name: item_name, type: ItemName }
+      - { name: kind, type: "config-file|item-entry" }
+      - { name: versions, type: "list<FileVersion>" }
+  - name: ConflictResolved
+    version: 1
+    published: true
+    fields:
+      - { name: conflict_id, type: ConflictId }
+  - name: ConflictWithdrawn
+    version: 1
+    published: true
+    fields:
+      - { name: conflict_id, type: ConflictId }
+  - name: ResolutionRejected
+    version: 1
+    published: true
+    fields:
+      - { name: conflict_id, type: ConflictId }
+      - { name: versions, type: "list<FileVersion>" }
+  - name: FileChanged
+    version: 1
+    published: false
+  - name: RestoreRequested
+    version: 1
+    published: false
+policies:
+  - id: POL-0101-ENTRIES-FIRST
+    name: EntriesFirst
+    statement: 保管庫から取り込むときは、項目の記載を先に取り込み、同期の一覧から今の SyncItem を受け取ってから、ほかのファイルの判定をする
+    order: { before: [ConflictDetection] }
+    rationale: AI が決めた：外した項目を、30 日を超えて使っていなかった場合と取り違えて止めないため
+  - id: POL-0102-LOCAL-FIRST
+    name: LocalFirst
+    statement: ファイルの変更は、同じ PC の中の別の置き場所へ先に写し、保管庫への送り・消した印・消す前の版は、その後に送る。ネットが切れている間は、保管庫へ送るものを PC の中の送り待ちの列にためておき、つながったら起きた順に送る
+    order: { before: [VaultUpload] }
+    rationale: 人から聞いた：ネットが切れていても、同じ PC の中は 5 秒以内に届ける。S3 への送りと消す前の版の保管は、つながってからまとめて行う
+  - id: POL-0103-RECONCILE
+    name: Reconcile
+    statement: 常駐が動き出したとき、ネットがつながり直したとき、そして 24 時間ごとに、保管庫の全体と突き合わせる。手元の置き場所は、OS の変更の知らせに加えて、2 秒ごとに見回る
+    rationale: AI が決めた：SQS の知らせは長く止まっていた PC には届かず、WSL から Windows 側のドライブを見るときは OS の知らせが欠けることがあるため。2 秒ごとの見回りと 1 秒の書き終わりの判定なら、知らせが欠けても答えの「同じ PC の中は 5 秒以内」に収まる
+  - id: POL-0104-VAULT-WRITE-GATE
+    name: VaultWriteGate
+    statement: 鍵が verified になるまで、写すファイル・消す前の版・PC の参加のどれも、保管庫へ何も書かない（INV-0111 の初期化を除く）
+    rationale: AI が決めた：合言葉を打ち間違えた PC が、別の鍵で暗号化した版を送ってほかの PC で読めなくするのを防ぐ（E2E-0010）。集約をまたぐ決まりなので方針にした
+  - id: POL-0105-PURGE-ON-REMOVE
+    name: PurgeOnRemove
+    statement: 項目に外した印が付いたら、その項目の写すファイルを untracked にし、保管庫からその項目の設定ファイルの版・消した印・消す前の版を消し（消す前の版は purged にする）、待っていたぶつかりを取り下げる。項目の記載は保管庫に残す
+    rationale: 人から聞いた：一覧から外したら、各場所のファイルを残して同期だけやめ、S3 の中身は消す（E2E-0002）

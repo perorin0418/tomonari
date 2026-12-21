@@ -1,0 +1,49 @@
+format: sdh/model@1
+context: conflict
+value_objects:
+  - name: ItemName
+    convention: { charset: "A-Za-z0-9._-", length: "1-100", case: sensitive }
+  - name: ConflictId
+    convention: { form: "ItemName+kind+(base-version|first-stop: vault-version-or-none+local-version)", stable: fixed-at-first-stop }
+  - name: Conflict
+    convention: { identity: ConflictId, versions: per-location, kind: "config-file|item-entry" }
+  - name: FileVersion
+    convention: { content: exact-bytes, transform: none, deletion: tombstone, carries: "location|device|vault" }
+  - name: Resolution
+    convention: { choice: "version|merged-content|delete", based_on: shown-versions }
+aggregates:
+  - name: ConflictReview
+    root: ConflictReview
+    states: [awaiting, submitted, closed, withdrawn]
+    terminal: [closed, withdrawn]
+    invariants:
+      - id: INV-0201-ALLOWED-CHOICES
+        statement: 設定ファイルのぶつかりで選べるのは、示した版のどれか・手で合わせた中身・消す、のどれかだけ。項目の記載のぶつかりで選べるのは、示した版のどれかだけ（外した印のある版を選ぶと外すことになる）
+        rationale: 人から聞いた：止めて差分を見せ、どちらにするか（手で合わせるか）を利用者が選ぶ。片方で消し片方で変えたときは、消すか書き換えた方を残すかを選ぶ。AI が決めた：項目の記載で違いうるのは外した印の有無だけなので、示した版から選べば足りる。写しは記載の中身を読まないので、外した印を自分では書かない
+      - id: INV-0202-NOTIFY-ONCE
+        statement: この PC で、1 つのぶつかりの識別につき、デスクトップ通知は 1 回だけ頼む。見つけ直しても、版を見せ直しても、繰り返さない。ぶつかりが取り下げられたら、通知したという覚えを消す（取り下げの後にまた止まったら、もう一度知らせる）
+        rationale: 人から聞いた：デスクトップ通知で知らせる。AI が決めた：同じことで何度も通知すると邪魔になるため（E2E-0011）
+      - id: INV-0203-NO-DIRECT-WRITE
+        statement: ぶつかりの解決は、置き場所のファイルや保管庫に直接書かず、選んだ結果（見ていた各版の識別を添える）を写しの公開の口へ渡すだけにする。止めているかどうかは、写しの公開の口を照会して知る
+        rationale: AI が決めた：書く場所と止めの状態を写しの 1 つにして、E2E-0003・E2E-0006 を写しの中だけで守るため
+    commands:
+      - name: open
+        emits: [NotificationRequested]
+      # open は、写しの ConflictDetected を受けて awaiting で作る（同じぶつかりの識別で awaiting か submitted のものがあれば作らない）
+      # accepted は、写しの ConflictResolved を受けて閉じる（この PC で選んだときも、ほかの PC で解けたときも）
+      - name: choose
+        from: [awaiting]
+        to: submitted
+      - name: accepted
+        from: [awaiting, submitted]
+        to: closed
+      - name: rejected
+        from: [submitted]
+        to: awaiting
+      - name: withdraw
+        from: [awaiting, submitted]
+        to: withdrawn
+events:
+  - name: NotificationRequested
+    version: 1
+    published: false

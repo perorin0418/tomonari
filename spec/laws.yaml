@@ -1,0 +1,116 @@
+format: sdh/laws@1
+laws:
+  - id: LAW-0001-NO-REVERSE-SYNCSET
+    title: 同期の一覧は写しに依存しない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: depends_on
+      object: { context: replication }
+    rationale: REL-0001 は同期の一覧が上流。写しから同期の一覧へのつながりはファイルだけにする（spec/detail/strategy.md）
+    question: 同期の一覧が写しの部品を使う理由は何ですか。項目の記載のファイルを通して受け取れない事情がありますか
+  - id: LAW-0002-NO-REVERSE-REPLICATION
+    title: 写しはぶつかりの解決に依存しない
+    forbid:
+      kind: relation
+      subject: { context: replication }
+      predicate: depends_on
+      object: { context: conflict }
+    rationale: REL-0002 は写しが公開の口を開く上流で、依存は conflict から replication への一方向
+    question: 写しがぶつかりの解決を呼ぶ必要があったのはなぜですか。公開の口とイベントで足りない事情がありますか
+  - id: LAW-0003-SYNCSET-NO-AWS
+    title: 同期の一覧は AWS の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: imports_external
+      object: { target: "github.com/aws/**" }
+    rationale: 同期の一覧は保管庫に触れない（REL-0001 の rationale）
+  - id: LAW-0004-CONFLICT-NO-AWS
+    title: ぶつかりの解決は AWS の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: imports_external
+      object: { target: "github.com/aws/**" }
+    rationale: ぶつかりの解決は保管庫に直接書かない（INV-0203）
+  - id: LAW-0005-SYNCSET-NO-CRYPTO
+    title: 同期の一覧は暗号の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: imports_external
+      object: { target: "golang.org/x/crypto/**" }
+    rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
+  - id: LAW-0006-CONFLICT-NO-CRYPTO
+    title: ぶつかりの解決は暗号の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: imports_external
+      object: { target: "golang.org/x/crypto/**" }
+    rationale: 暗号と鍵は写しだけが持つ（spec/detail/strategy.md の受け持ちの分け方）
+  - id: LAW-0007-DOMAIN-NO-EXTERNAL
+    title: domain 層は外のモジュールを使わない（github.com）
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "github.com/**" }
+    rationale: AI が決めた：S3・SQS・通知・ファイルの変更の知らせなどの外の部品は infrastructure 層に寄せ、domain 層を手元のテストで確かめられるようにする
+  - id: LAW-0008-DOMAIN-NO-XMOD
+    title: domain 層は外のモジュールを使わない（golang.org）
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "golang.org/**" }
+    rationale: LAW-0007 と同じ
+  - id: LAW-0009-DOMAIN-NO-OS
+    title: domain 層はファイルやプロセスを直接扱わない（os の下）
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "os/**" }
+    rationale: AI が決めた：ファイルの読み書きは infrastructure 層に寄せ、domain 層を手元のテストで確かめられるようにする
+  - id: LAW-0010-DOMAIN-NO-NET
+    title: domain 層はネットを直接扱わない
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "net/**" }
+    rationale: LAW-0009 と同じ
+  - id: LAW-0011-DOMAIN-NO-OS-ROOT
+    title: domain 層はファイルを直接扱わない（os）
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "os" }
+    rationale: LAW-0009 と同じ（os/** に os 自体が当たらない場合に備える）
+  - id: LAW-0012-DOMAIN-NO-NET-ROOT
+    title: domain 層はネットを直接扱わない（net）
+    forbid:
+      kind: relation
+      subject: { layer: domain }
+      predicate: imports_external
+      object: { target: "net" }
+    rationale: LAW-0010 と同じ（net/** に net 自体が当たらない場合に備える）
+  - id: LAW-0013-SYNCSET-NO-STD-CRYPTO
+    title: 同期の一覧は標準の暗号の部品も使わない
+    forbid:
+      kind: relation
+      subject: { context: syncset }
+      predicate: imports_external
+      object: { target: "crypto/**" }
+    rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
+  - id: LAW-0014-CONFLICT-NO-STD-CRYPTO
+    title: ぶつかりの解決は標準の暗号の部品も使わない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: imports_external
+      object: { target: "crypto/**" }
+    rationale: 暗号と鍵は写しだけが持つ

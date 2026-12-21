@@ -1,0 +1,80 @@
+format: sdh/model@1
+context: syncset
+value_objects:
+  - name: ItemName
+    convention: { charset: "A-Za-z0-9._-", length: "1-100", case: sensitive }
+  - name: Location
+    convention: { form: absolute-path, scope: device, compare: canonical-real-file }
+  - name: SyncItem
+    convention: { identity: ItemName, state: "listed|removed|invalid", locations: device-local, content: not-read }
+aggregates:
+  - name: ItemEntry
+    root: ItemEntry
+    states: [listed, removed, invalid]
+    invariants:
+      - id: INV-0001-ITEM-NAME-FORM
+        statement: 項目の名前は空でなく、英数字・-・_・. だけの 1〜100 文字である
+        rationale: AI が決めた：項目の記載はファイル名で見分けるので、Linux・WSL・Windows のどれでもファイル名にできる文字と長さに限る（spec/detail/strategy.md の「項目の記載の形」）
+      - id: INV-0002-ITEM-NAME-MATCHES-FILE
+        statement: 項目の記載のファイル名と、記載の中の項目の名前は一致する
+        rationale: AI が決めた：写しはファイル名だけで項目を見分けるので、食い違うと名前が重なりうるため
+      - id: INV-0003-BAD-ENTRY-NOT-REMOVED
+        statement: ファイル名が INV-0001 に合わない記載は SyncItem にせず、一覧の状態を見るコマンドに誤りを出すだけにする。ファイル名は正しいが中身が誤っている（INV-0002 に合わない、読めない）記載は、ファイル名を項目の名前として状態を invalid にして渡す（写すのを止めるだけで、外したとは扱わない）。外したかどうかは、記載の中の外した印でだけ決める
+        rationale: AI が決めた：打ち間違えや壊れたファイルで、ほかの PC が使っている中身を消さないため（E2E-0012）
+      - id: INV-0004-ENTRY-NEVER-DELETED
+        statement: 外しても記載のファイルは消さず、外した印を付けた中身に書き換える。新しい名前を足すと listed で作る。removed の名前を足すと relist になる。すでに listed の名前を足したときは何も変えない。invalid の名前を足すと、正しい中身に書き直して listed にする（repair）。invalid の名前を外すと、外した印を付けた正しい中身に書き直す。写しが書いた記載の変わりは、読み直して reload_* で状態を移す
+        rationale: AI が決めた：消した印は 30 日で消えるので、記載を消すと、長く使っていなかった PC が外したことを知れなくなるため。足す操作を何度しても同じ結果にするため
+    commands:
+      - name: add
+        emits: [SyncItemChanged]
+      - name: reload_listed
+        emits: [SyncItemChanged]
+        from: [removed, invalid]
+        to: listed
+      - name: reload_removed
+        emits: [SyncItemChanged]
+        from: [listed, invalid]
+        to: removed
+      - name: reload_invalid
+        emits: [SyncItemChanged]
+        from: [listed, removed]
+        to: invalid
+      - name: relist
+        emits: [SyncItemChanged]
+        from: [removed]
+        to: listed
+      - name: remove
+        emits: [SyncItemChanged]
+        from: [listed, invalid]
+        to: removed
+      - name: repair
+        emits: [SyncItemChanged]
+        from: [invalid]
+        to: listed
+  - name: DeviceLocations
+    root: DeviceLocations
+    invariants:
+      - id: INV-0005-LOCATION-ABSOLUTE
+        statement: 置き場所は、その PC の中の絶対パスである（WSL 側のパスと Windows 側のパスのどちらも書ける）
+        rationale: 人から聞いた：1 台のパソコンの WSL 側と Windows 側は同じ PC として扱う。AI が決めた：常駐の起動場所によって意味が変わらないよう、絶対パスに限る
+      - id: INV-0006-LOCATION-ONE-ITEM
+        statement: 同じ実ファイルを指す置き場所は、1 つの項目にだけ、1 回だけ属する（1 つの項目の中でも、同じ実ファイルを 2 回は書けない）。比べる前に、パスを正規の形にそろえる（WSL 側の形に直し、Windows 側のドライブの中は大文字と小文字を区別しない）
+        rationale: AI が決めた：同じファイルを 2 つの項目で写すと、互いに上書きしあうため。/mnt/c/... と C:\... のような別の書き方ですり抜けないようにする
+    commands:
+      - name: set_location
+        emits: [SyncItemChanged]
+      - name: unset_location
+        emits: [SyncItemChanged]
+events:
+  - name: SyncItemChanged
+    version: 1
+    published: true
+    fields:
+      - { name: item_name, type: ItemName }
+      - { name: state, type: "listed|removed|invalid" }
+      - { name: locations, type: "list<Location>" }
+policies:
+  - id: POL-0001-PASS-ALL-SHARED-ITEMS
+    name: PassAllSharedItems
+    statement: 同期の一覧は、この PC に置き場所が無い項目も含めて、共有されている項目をすべて SyncItem として写しへ渡す。SyncItem は、項目の記載（状態）と、この PC の置き場所を合わせて作る読み取り用の値で、同期の一覧のアプリケーション層が作る
+    rationale: AI が決めた：置き場所の無い PC が、ほかの PC が使っている項目を「一覧に無い」と取り違えて保管庫から消さないため
