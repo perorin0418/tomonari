@@ -87,7 +87,7 @@ terms:
     code_name: Passphrase
     meanings:
       - context: replication
-        definition: 利用者が決め、各 PC で一度入れる言葉。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
+        definition: 利用者が決め、各 PC で一度入れる言葉（同期の合言葉とも呼ぶ。リリースの合言葉とは別）。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
   - term: ぶつかりの識別
     code_name: ConflictId
     meanings:
@@ -126,22 +126,45 @@ terms:
       - context: replication
         definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
   - term: tomonari の版
+    code_name: AppVersion
     meanings:
       - context: update
-        definition: tomonari の実行ファイルの版の番号。タグ（v1.2.3 の形）から作り、実行ファイルを作るときに埋め込む。semver で比べ、プレリリースと下書きのリリースは数えない。設定ファイルの版（FileVersion）とは別のもの
-  - term: 求める版
+        definition: tomonari の実行ファイルの版の番号。タグ（v1.2.3 の形）から作り、実行ファイルを作るときに埋め込み、semver で比べる。タグを付けずに作った開発用の版は、どのリリースの版よりも古いとみなす。設定ファイルの版（FileVersion）とは別のもの
+  - term: リリース
+    code_name: Release
+    meanings:
+      - context: update
+        definition: 取ってくるリポジトリの GitHub の Releases にある 1 つの版。プレリリースと下書きは数えない。OS と CPU ごとの実行ファイルと、それぞれのリリースの確かめ値を持つ
+  - term: 取ってくるリポジトリ
+    meanings:
+      - context: update
+        definition: リリースを見に行く GitHub のリポジトリ（既定は perorin0418/tomonari）。利用者が 1 台で設定し、全 PC で共有する。作者以外の利用者は、リポジトリを fork して自分の GitHub の Secrets で自分のリリースを作り、そのリポジトリを設定する
+      - context: replication
+        definition: 1 台で設定された取ってくるリポジトリを、暗号化して保管庫に置き、全 PC に届ける中身の 1 つ
+  - term: 求める版の印
     meanings:
       - context: replication
-        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。新しい版に入れ替えて起動し直すのに成功した PC だけが置く。中身は版の番号だけで、ほかの保管庫の中身と同じく暗号化する。変わったら公開のイベント（RequiredVersionChanged）で知らせる
+        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。中身は版の番号だけで、ほかの保管庫の中身と同じく暗号化する。replication は中身の意味を見ず、読む・置く・変わったら公開のイベント（RequiredVersionChanged）で知らせる口だけを持つ
       - context: update
-        definition: 今の版と比べる相手。今の版の方が古ければ、同期を止めて入れ替えに進む
+        definition: 今の版と比べる相手。確かめに通り、自分の入れ替えに成功した PC だけが、自分の版にする。今の版の方が古ければ、入れ替え待ちの停止を頼んで入れ替えに進む
+  - term: 入れ替え
+    meanings:
+      - context: update
+        definition: 確かめた実行ファイルで今の実行ファイルを置き換え、常駐を起動し直すこと（置き換え＋起動し直し）
+  - term: 入れ替え待ちの停止
+    meanings:
+      - context: replication
+        definition: update に頼まれて、保管庫への送り・保管庫からの取り込み・同じ PC の中の写しをすべて止め、保管庫や置き場所へ書く利用者のコマンドを断っている状態。ぶつかりで 1 つのファイルを止めること（stopped）とは別のもの。求める版の印を読む口と、リリースの合言葉・取ってくるリポジトリを取る口は動き続ける
+      - context: update
+        definition: 求める版の印より今の版が古いとき、replication に頼む停止。入れ替えて起動し直したら解く
   - term: リリースの合言葉
     meanings:
       - context: update
-        definition: リリースの実行ファイルがすり替えられていないかを確かめる共通鍵の合言葉。利用者が決め、GitHub の Secrets と tomonari の設定の 2 か所に入れる。同期の合言葉とは別の値
+        definition: リリースの実行ファイルがすり替えられていないかを確かめる共通鍵の合言葉。利用者が決め、GitHub の Secrets と tomonari の設定の 2 か所に入れる。同期の合言葉（用語「合言葉」）とは別の値
       - context: replication
         definition: 1 台で設定されたリリースの合言葉を、暗号化して保管庫に置き、全 PC に届ける中身の 1 つ
-  - term: 確かめ用の値
+  - term: リリースの確かめ値
+    code_name: ReleaseMac
     meanings:
       - context: update
-        definition: リリースの実行ファイルごとに、リリースの合言葉から作った鍵で求めた HMAC-SHA256（共通鍵で作る改ざん検知の値）。リリースに実行ファイルと一緒に置く
+        definition: リリースの実行ファイルごとに、リリースの合言葉から作った確かめの鍵で求めた HMAC-SHA256（共通鍵で作る改ざん検知の値）。リリースに実行ファイルと一緒に置く。保管庫の確かめ用の中身（用語「鍵」の定義にあるもの）とは別のもの
