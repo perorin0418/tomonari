@@ -26,5 +26,5 @@ derives_from:
 - 差分：UTF-8 として読めない版は、行ごとの差分の代わりに、大きさと SHA-256 を示す。
 - バケットの知らせの設定：今の設定を読み、tomonari の分だけを足して書き戻す（ほかの設定は残す）。
 - 要る AWS の権限（利用者に示す）：S3 の GetObject・PutObject・DeleteObject・ListBucket・GetBucketNotification・PutBucketNotification・PutBucketLifecycleConfiguration・PutObjectTagging、SNS の CreateTopic・Subscribe・Unsubscribe・SetTopicAttributes、SQS の CreateQueue・DeleteQueue・ReceiveMessage・DeleteMessage・SetQueueAttributes・GetQueueAttributes。
-- 項目の記載のファイル名：Windows の大文字と小文字を区別しないファイルシステムでも名前がぶつからないよう、記載のファイル名は項目の名前をそのまま使わず、大文字を「^ と小文字」に置き換えた名前にする（例：Claude-md → ^claude-md）。
+- 項目の記載のファイル名：Windows の大文字と小文字を区別しないファイルシステムでも名前がぶつからないよう、記載のファイル名は項目の名前を可逆に置き換えた名前にする（大文字を「^ と小文字」に置き換える。例：Claude-md → ^claude-md）。syncset の INV-0001〜0003 と REQ-0001-09 の「ファイル名」は、この置き換えを戻した名前で読む（戻した名前が INV-0001 に合うか、記載の中の名前と一致するかで確かめる）。戻せない名前（^ の後が英小文字でない、^ で終わる、置き換えていない大文字が入っている）は「名前の決まりに合わない」として扱う。Windows の予約名（con・nul・aux・prn・com1〜9・lpt1〜9）と、末尾が . の名前は、置き換えた名前の前に「_」を付けて避ける（_ は戻すときに外す）。名前は最大 100 文字なので、置き換えた名前は最大 201 文字で、Windows のファイル名の上限（255 文字）に収まる。記載は tomonari の短い置き場所（例：%LOCALAPPDATA%\tomonari\entries）に置き、パス全体の長さの上限に収まるようにする。
 
