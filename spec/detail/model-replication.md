@@ -1,13 +1,17 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: ReplicaFile, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: DeletedBackup, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: POL-0102-LOCAL-FIRST, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: POL-0103-RECONCILE, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
-  - { id: POL-0140-MARK-RECHECK, blob: 38cfe4a288c8852a1127b9e4b39feb21f2a28e51 }
+  - { id: VaultKey, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: ReplicaFile, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: DeletedBackup, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0103-RECONCILE, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: VersionMark, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: SyncGate, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0142-START-HELD, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
+  - { id: POL-0140-MARK-RECHECK, blob: 9129295c59b4373407c4be89253778da5ec12f96 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -43,4 +47,5 @@ derives_from:
 - 印を読めない誤り（権限が無いなど、つながらない以外）：10 秒ごとに読み直す。自分で停止に入っているときは、読めていないことを RequiredVersionChanged で知らせる（update は確かめを続け、自動アップデートを止めた PC は停止を解く）。同期を続けているときは、同じ回に受け取った知らせのファイルをそのまま取り込む。
 - 動いている常駐に気づかせる：参加のコマンドは常駐とは別のプロセスなので、常駐は、停止の番号が自分の知るものより大きければ、加わったもの（joined）として印を確かめる。スリープから戻ったときは、時計の進みと経過時間の差で見分け、つながり直したものとして扱う。
 - 自動起動：加わった直後は停止していて、解くのは常駐なので、Windows でもタスクを登録したらすぐに起動する。タスクは、電池で動いていても始め、3 日で止めない設定で登録する。
-- VersionMark の集約（INV-0145・INV-0146）：保管庫に置いた求める版の印を、読んだときの姿（読めたか・あるか・復号した中身・保管庫での版）で表す。はじめは replication のコードに型が無かったので、方針（POL-0143・POL-0144）として書いていた。実装で型を作ったので不変条件へ戻し、写しや片付けの対象にしない決まりだけを、集約をまたぐ方針（POL-0144）に残した。停止の型は SyncGate で、ReplicaFile・DeletedBackup・DeviceMembership をまたいで止めるので、決まりは方針（POL-0141・POL-0142）のままにした。
+- VersionMark の集約（INV-0145・INV-0146）：保管庫に置いた求める版の印を、読んだときの姿（読めたか・あるか・復号した中身・保管庫での版）で表す。はじめは replication のコードに型が無かったので、方針（POL-0143・POL-0144）として書いていた。実装で型を作ったので不変条件へ戻し、写しや片付けの対象にしない決まりだけを、集約をまたぐ方針（POL-0144）に残した。停止の口（SyncGate）は、番号の決まり（INV-0147）だけを不変条件にし、何を止めるか・いつ停止に入るかは ReplicaFile・DeletedBackup・DeviceMembership をまたぐので方針（POL-0141・POL-0142）のままにした。
+- update との公開の口（REL-0006）の一覧：(1) RequiredVersionChanged を渡す（印の状態・中身・読んだときの版・理由・停止の番号）。(2) 停止を頼まれる（断る理由の文）。(3) 停止を解くよう頼まれる（停止の番号）。(4) 印を書くよう頼まれ（中身・読んだときの版）、今の印と、書けたかを返す。印を読むだけの口は無く、イベントで渡す。

@@ -87,14 +87,14 @@ aggregates:
     states: [held, released]
     invariants:
       - id: INV-0510-HOLD-FOLLOWS-ROLLOUT
-        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting・restarted のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141・POL-0142）
-        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版のまま同期しない（E2E-0022）。AI が決めた：止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけ（REL-0006）。そのため停止の決定を update の集約にし、replication は頼まれたとおりに止める方針として書いた（停止の状態の持ち主を 1 つにする）
+        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting・restarted のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。解く頼みには、最後に受けた RequiredVersionChanged の hold_number をそのまま添える（理由が changed のときも、受けるたびに覚え直す。番号の意味は解釈せず、増やさない）。held のまま理由の文が変わったとき・自分で入った停止を受けたとき・頼みを伝えられなかったときは、頼み直す。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141・POL-0142）
+        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版のまま同期しない（E2E-0022）。AI が決めた：止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけ（REL-0006）。そのため停止の決定を update の集約にし、実際に止めている状態・番号・理由の文は replication の SyncGate が持つ（コマンドを断るのは、update を知らない replication なので）
     commands:
       - name: request_release
         from: [held]
         to: released
       - name: request_hold
-        from: [released]
+        from: [released, held]
         to: held
       - name: observe_self_hold
         from: [released, held]
@@ -110,5 +110,5 @@ policies:
     rationale: 人から聞いた：見に行く間隔は 30 分ごと。リリースから 1 時間以内に全 PC が入れ替わる（E2E-0021）。AI が決めた：GitHub の「いちばん新しいリリース」は semver の最大とは限らない（下書きに戻した・古い系列の直しを出した）ので、版で選ぶ。印が上がったときは、ほかの PC が先に見つけた新しいリリースが手元の一覧に無いことが多いので、1 回だけ取り直す。問い合わせの上限の見積もり（ふだんは同じ回線で 15 台まで）は spec/detail/strategy.md
   - id: POL-0502-ACT-ON-MARK
     name: ActOnMark
-    statement: replication から RequiredVersionChanged を受けたら、started・reconnected・joined で running なら reconfirm し、changed なら running のまま印と比べ直し（INV-0503。壊れた印・資格を覚えていないのに印が下がったときは reconfirm）、古ければ hold_for_mark で held にして入れ替え待ちの停止を頼み、一覧を取り直してすぐに入れ替えに進む（30 分の見回りを待たない）。disabled なら停止を解くよう頼むだけ。confirming・held・restarting では、比べる相手を読み直した印にする
+    statement: replication から RequiredVersionChanged を受けたら、started・reconnected・joined で running なら reconfirm し、changed なら running のまま印と比べ直し（INV-0503。壊れた印・資格を覚えていないのに印が下がったときは reconfirm）、古ければ hold_for_mark で held にして入れ替え待ちの停止を頼み、一覧を取り直してすぐに入れ替えに進む（30 分の見回りを待たない）。disabled なら停止を解くよう頼むだけ。confirming・held・restarting では、比べる相手を読み直した印にする。「求める版の印が読めない」（INV-0509）で held のときに、読めるようになった印が今の版より新しければ、理由を「印より古い」（INV-0502）に変える（change_cause）。それ以外では held の理由を変えない（入れ替えに失敗した理由（INV-0508）は、印が上がっても変えない。読めるようになった印が今の版以下でも、知らない形の印を置いた新しい版があるはずなので、held のまま新しいリリースを待つ）
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：印が置かれてから 1 分以内に止まり、入れ替える（E2E-0022・E2E-0021）。AI が決めた：つながり直したとき・加わったときも同じイベントで受け、比べ終えるまで止める（POL-0142）
