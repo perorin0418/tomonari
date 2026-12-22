@@ -5,11 +5,13 @@ package infrastructure
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
@@ -52,6 +54,16 @@ func (e EntryDir) Write(fileName string, data []byte) error {
 	return writeAtomic(filepath.Join(e.Dir, fileName), data, 0o600)
 }
 
+// Rewrite は、更新時刻を変えずに記載のファイルを書き直します。
+func (e EntryDir) Rewrite(fileName string, data []byte) error {
+	p := filepath.Join(e.Dir, fileName)
+	fi, err := os.Stat(p)
+	if err != nil {
+		return err
+	}
+	return writeAtomicAt(p, data, 0o600, fi.ModTime())
+}
+
 // LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。
 type LocationFile struct{ Path string }
 
@@ -67,7 +79,7 @@ func (l LocationFile) Load() (*domain.DeviceLocations, error) {
 	}
 	var raw map[string][]string
 	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("この PC の置き場所を覚えるファイル %s が壊れていて読めないので、同期を止めています。別の場所へ移してから、置き場所を指定し直してください（%w）", l.Path, err)
 	}
 	names := make([]string, 0, len(raw))
 	for n := range raw {
@@ -132,32 +144,46 @@ func (n NotifiedFile) SetNotified(m map[string]string) error {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	return writeAtomicAt(path, data, mode, time.Time{})
+}
+
+// writeAtomicAt は、別名で書いてから置き換えます。mod が空でなければ、更新時刻をそれにします。
+func writeAtomicAt(path string, data []byte, mode os.FileMode, mod time.Time) error {
 	tmp := filepath.Join(filepath.Dir(path), "~"+filepath.Base(path)+"~")
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
 		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync() // 電源が落ちても、空のファイルに置き換わらないように
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	if !mod.IsZero() {
+		if err := os.Chtimes(tmp, mod, mod); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tmp, path)
 }
 
 // RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る）。
 // まだ無いファイルは、あるところまでの親フォルダーを辿ります。届いた後に同じファイルになる置き場所を見つけるためです（INV-0006）。
-// WSL で動くときは、Windows 側のパス（C:\...）を /mnt/c/... に直してから辿ります。
-func RealPath(wsl bool) func(string) string {
-	return func(p string) string {
-		native := p
-		if wsl && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
-			native = "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+func RealPath(p string) string {
+	rest := ""
+	for dir := p; ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.ToSlash(filepath.Join(r, rest))
 		}
-		rest := ""
-		for dir := native; ; {
-			if r, err := filepath.EvalSymlinks(dir); err == nil {
-				return filepath.ToSlash(filepath.Join(r, rest))
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				return p
-			}
-			rest, dir = filepath.Join(filepath.Base(dir), rest), parent
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
 		}
+		rest, dir = filepath.Join(filepath.Base(dir), rest), parent
 	}
 }

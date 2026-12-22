@@ -1,5 +1,6 @@
-// tomonari は、Claude Code などの設定ファイルを、同じ PC の中の置き場所どうしと、
-// 別の PC との間で同期するコマンドです。各コンテキストの部品を組み立てるだけで、業務の規則は持ちません。
+// tomonari は、Claude Code などの設定ファイルを、同じ PC の中の置き場所どうしと、別の PC との間で同期するコマンドです。
+// Windows では、常駐がタスクトレイのアイコンと画面を兼ねます。
+// 各コンテキストの部品を組み立てるだけで、業務の規則は持ちません。
 package main
 
 import (
@@ -15,15 +16,12 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
 	"golang.org/x/term"
 
-	capp "github.com/perorin0418/tomonari/internal/conflict/application"
-	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
-	cpres "github.com/perorin0418/tomonari/internal/conflict/presentation"
+	dapp "github.com/perorin0418/tomonari/internal/desktop/application"
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
@@ -44,6 +42,8 @@ var version = "dev"
 
 const usage = `tomonari — 設定ファイルを、同じ PC の中と、別の PC との間で同期します
 
+Windows では、tomonari.exe を開くとタスクトレイにアイコンが出て、下の操作をすべて画面からできます。
+
 最初の設定（PC ごとに 1 回）:
   tomonari setup --bucket <S3 のバケット> --region <リージョン>   合言葉を入れて保管庫を使えるようにする
   tomonari join [--name <PC の名前>]                              この PC を同期に加える（既定はホスト名）
@@ -55,17 +55,21 @@ const usage = `tomonari — 設定ファイルを、同じ PC の中と、別の
   tomonari item remove <名前>                    項目を一覧から外す（ファイルは残る）
   tomonari item list                              一覧を見る
 
-ぶつかり・戻す:
-  tomonari conflicts [<名前>]                     止めているぶつかりと差分を見る
-  tomonari resolve <名前> --seen <印> (--pick <番号> | --merged <ファイル> | --delete)
-  tomonari restore <名前>                         消したファイルを戻す（消してから 30 日以内）
+どちらの中身を使うか選ぶ（この PC のファイルが、共有の中身と違うとき）:
+  tomonari pending [<名前>]                       選ぶのを待っている項目と違いを見る
+  tomonari choose <名前> --local <置き場所>       この PC の中身を使う
+  tomonari choose <名前> --shared                 共有の中身を使う
+
+戻す（消したか上書きされてから 30 日以内の中身）:
+  tomonari versions <名前>                        戻せる版の一覧を見る
+  tomonari restore <名前> [--version <版>]        戻す（消したファイルは、版を選ばなくても戻せる）
 
 PC:
   tomonari status                                 状態を見る
   tomonari devices                                加わっている PC の一覧
   tomonari remove-device <PC の名前>              別の PC の参加をやめさせる
   tomonari leave [--yes]                          この PC の参加をやめる
-  tomonari daemon [--no-auto-update]              常駐する（join で自動起動に登録されます）
+  tomonari daemon [--no-auto-update]              常駐する（Windows ではトレイも出る。join で自動起動に登録されます）
                                                   --no-auto-update は、自動アップデートだけを止めます（同期は続けます）
   tomonari version                                この実行ファイルの版を見る
 
@@ -73,103 +77,87 @@ AWS の認証情報は、環境変数か AWS のプロファイルから読み�
 `
 
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	if err := start(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "tomonari:", err)
 		os.Exit(1)
 	}
 }
 
+func start(args []string) error {
+	if dapp.LaunchOf(args, ownConsole(), trayAvailable) == dapp.LaunchDaemon && len(args) == 0 {
+		a, err := build() // エクスプローラーから開いた
+		if err != nil {
+			return err
+		}
+		_ = a.vault.Attach() // できない理由は、常駐が「つながっていない」に出す
+		return a.daemon(false, openWait)
+	}
+	return run(args)
+}
+
 type app struct {
-	paths   rinfra.Paths
-	list    *ssapp.Service
-	engine  *rapp.Engine
-	keys    *rapp.KeyService
-	review  *capp.Service
-	out     io.Writer
-	isWSL   bool
-	hasAWS  bool
-	notices rdomain.Notices
+	paths  rinfra.Paths
+	list   *ssapp.Service
+	engine *rapp.Engine
+	vault  *rapp.VaultSetup
+	lock   rinfra.DaemonLock
 }
 
-func isWSL() bool {
-	b, err := os.ReadFile("/proc/version")
-	return err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft")
-}
-
-func build(needAWS bool) (*app, error) {
+func build() (*app, error) {
 	paths, err := rinfra.DefaultPaths()
 	if err != nil {
 		return nil, err
 	}
-	a := &app{paths: paths, out: os.Stdout, isWSL: isWSL()}
-	notifier := cinfra.DesktopNotifier{}
+	a := &app{paths: paths, lock: rinfra.DaemonLock{Path: paths.DaemonLock()}}
+	onError := func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
 	a.list = &ssapp.Service{
 		Entries:   ssinfra.EntryDir{Dir: paths.Entries()},
 		Locations: ssinfra.LocationFile{Path: paths.Locations()},
-		Notifier:  notifier,
+		Notifier:  rinfra.DesktopNotifier{},
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
-		RealPath:  ssinfra.RealPath(a.isWSL),
-		Platform:  platform(a.isWSL),
+		RealPath:  ssinfra.RealPath,
+		Platform:  platform(),
+		Tray:      trayAvailable,
+		Lock:      rinfra.FileLock(paths.Lock()),
+		Refuse:    func() error { return rapp.RefuseIfHeld(&rinfra.StateFile{Path: paths.State()}) },
 	}
-	if !needAWS {
-		return a, nil
-	}
-	cfg, ok, err := rinfra.LoadConfig(paths.Config())
+	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
-		return nil, errors.New("まだ設定していません。tomonari setup --bucket <バケット> --region <リージョン> を打ってください")
+	a.engine = &rapp.Engine{
+		FS: rinfra.OSFS{}, Clock: realClock{},
+		Store: &rinfra.StateFile{Path: paths.State()}, Lock: rinfra.FileLock(paths.Lock()),
+		EntryDir: filepath.ToSlash(paths.Entries()), Autostart: autostart(exe),
+		HoldForUpdate: true, // 加えた直後は、常駐が求める版の印を確かめるまで停止して始める
+		DaemonRunning: a.lock.Alive,
+		Events:        rapp.NoticeSender{Notify: rinfra.DesktopNotifier{}.Notify, OnError: onError, Tray: trayAvailable},
+		Items: func() ([]rdomain.SyncItem, error) {
+			items, _, err := a.list.Reload()
+			return items, err
+		},
+		BadEntries: a.list.HasBadEntry,
 	}
-	vault, notices, err := rinfra.NewAWS(context.Background(), cfg.Bucket, cfg.Region)
-	if err != nil {
-		return nil, err
-	}
-	a.notices = notices
-	factory := rinfra.DefaultArgon2()
-	var ring rinfra.KeyringAPI = rinfra.SystemKeyring{}
-	if a.isWSL {
-		ring = nil // WSL には OS の資格情報の保管の仕組みが無いので、利用者だけが読めるファイルに置く
-	}
-	a.keys = &rapp.KeyService{Vault: vault, Notices: notices, Factory: factory,
-		Store: rinfra.KeyStore{Keyring: ring, Service: "tomonari", User: cfg.Bucket, FilePath: paths.Key()}}
-	exe, _ := os.Executable()
-	var auto rdomain.Autostart
+	a.list.TellUnset(func(name string) error { return a.engine.PlacesChanged(rdomain.ItemName(name)) })
+	a.vault = &rapp.VaultSetup{Engine: a.engine, Opener: rinfra.SettingsFile{Paths: paths, Ring: rinfra.SystemKeyring{}}}
+	return a, nil
+}
+
+func autostart(exe string) rdomain.Autostart {
 	if runtime.GOOS == "windows" {
 		name := ""
 		if u, err := user.Current(); err == nil {
 			name = u.Username
 		}
-		auto = rinfra.TaskAutostart{Exe: exe, User: name, Run: rinfra.ExecRunner}
-	} else {
-		home, _ := os.UserHomeDir()
-		auto = rinfra.SystemdAutostart{UnitDir: filepath.Join(home, ".config", "systemd", "user"), Exe: exe, Run: rinfra.ExecRunner}
+		return rinfra.TaskAutostart{Exe: exe, User: name, Run: rinfra.ExecRunner}
 	}
-	a.engine = &rapp.Engine{
-		Vault: vault, Notices: notices, FS: rinfra.OSFS{WSL: a.isWSL}, Clock: realClock{},
-		Store: &rinfra.StateFile{Path: paths.State()}, Lock: rinfra.FileLock(paths.Lock()),
-		EntryDir: filepath.ToSlash(paths.Entries()), Autostart: auto,
-		HoldForUpdate: true, // 加えた直後は、常駐が求める版の印を確かめるまで停止して始める
-		Items: func() ([]rdomain.SyncItem, error) {
-			items, _, err := a.list.Reload()
-			return items, err
-		},
-	}
-	a.review = &capp.Service{Host: cinfra.EngineHost{Engine: a.engine}, Notifier: notifier, Store: cinfra.ReviewFile{Path: paths.Reviews()}}
-	a.review.OnError = func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
-	a.engine.Events = a.review
-	if c, err := a.keys.Load(); err == nil {
-		a.engine.Cipher = c
-	}
-	return a, nil
+	home, _ := os.UserHomeDir()
+	return rinfra.SystemdAutostart{UnitDir: filepath.Join(home, ".config", "systemd", "user"), Exe: exe, Run: rinfra.ExecRunner}
 }
 
-func platform(wsl bool) ssdomain.Platform {
-	switch {
-	case runtime.GOOS == "windows":
+func platform() ssdomain.Platform {
+	if runtime.GOOS == "windows" {
 		return ssdomain.Windows
-	case wsl:
-		return ssdomain.WSL
 	}
 	return ssdomain.Linux
 }
@@ -177,13 +165,6 @@ func platform(wsl bool) ssdomain.Platform {
 type realClock struct{}
 
 func (realClock) Now() time.Time { return time.Now() }
-
-func needCipher(a *app) error {
-	if a.engine.Cipher == nil {
-		return errors.New("合言葉がまだ確かめられていません。tomonari setup を打ってください")
-	}
-	return nil
-}
 
 func readSecret(prompt string) (string, error) {
 	if p := os.Getenv("TOMONARI_PASSPHRASE"); p != "" {
@@ -205,259 +186,131 @@ func run(args []string) error {
 	case "version", "--version":
 		fmt.Println(version)
 		return nil
-	case "item":
-		return runItem(rest)
-	case "setup":
-		fs := flag.NewFlagSet("setup", flag.ContinueOnError)
-		bucket := fs.String("bucket", "", "S3 のバケット")
-		region := fs.String("region", "", "AWS のリージョン")
-		if err := fs.Parse(rest); err != nil {
-			return err
-		}
-		paths, err := rinfra.DefaultPaths()
-		if err != nil {
-			return err
-		}
-		if *bucket != "" || *region != "" {
-			if *bucket == "" || *region == "" {
-				return errors.New("--bucket と --region の両方を指定してください")
-			}
-			if err := rinfra.SaveConfig(paths.Config(), rinfra.Config{Bucket: *bucket, Region: *region}); err != nil {
-				return err
-			}
-		}
-		a, err := build(true)
-		if err != nil {
-			return err
-		}
-		return a.replCLI().Setup()
+	case "conflicts":
+		return errors.New("conflicts は無くなりました。ぶつかったら、いつも新しい方を使います（古い方は 30 日戻せます）。選ぶのを待っている項目は tomonari pending で、戻せる版は tomonari versions <名前> で見られます")
+	case "resolve":
+		return errors.New("resolve は無くなりました。選ぶのを待っている項目は tomonari choose <名前> (--local <置き場所> | --shared) で選びます")
 	}
-	a, err := build(true)
+	a, err := build()
 	if err != nil {
-		if cmd == "status" {
-			fmt.Println("参加: まだ設定していません。tomonari setup --bucket <バケット> --region <リージョン> を打ってください。")
-			if b, berr := build(false); berr == nil {
-				if err := b.updateCLI().Status(); err != nil {
-					return err
-				}
-				return (&sspres.CLI{Service: b.list, Out: os.Stdout}).Status()
-			}
-		}
 		return err
 	}
-	switch cmd {
-	case "join":
-		fs := flag.NewFlagSet("join", flag.ContinueOnError)
-		name := fs.String("name", "", "PC の名前（既定はホスト名）")
-		if err := fs.Parse(rest); err != nil {
+	if cmd != "setup" {
+		if err := a.vault.Attach(); err != nil && cmd != "status" && cmd != "item" && !(cmd == "daemon" && trayAvailable) {
 			return err
 		}
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return a.replCLI().Join(*name)
-	case "leave":
-		fs := flag.NewFlagSet("leave", flag.ContinueOnError)
-		yes := fs.Bool("yes", false, "送れない送り待ちがあっても確かめずにやめる")
-		if err := fs.Parse(rest); err != nil {
-			return err
-		}
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return a.replCLI().Leave(*yes)
-	case "devices":
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return a.replCLI().Devices()
-	case "remove-device":
-		if len(rest) != 1 {
-			return errors.New("tomonari remove-device <PC の名前>")
-		}
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return a.replCLI().RemoveDevice(rest[0])
-	case "restore":
-		if len(rest) != 1 {
-			return errors.New("tomonari restore <項目の名前>")
-		}
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return a.replCLI().Restore(rest[0])
-	case "status":
-		if err := a.replCLI().Status(); err != nil {
-			return err
-		}
-		if err := a.updateCLI().Status(); err != nil {
-			return err
-		}
-		unlock, err := rinfra.FileLock(a.paths.Lock())()
-		if err != nil {
-			return err
-		}
-		defer unlock()
-		return (&sspres.CLI{Service: a.list, Out: a.out}).Status()
-	case "conflicts":
-		item := ""
-		if len(rest) > 0 {
-			item = rest[0]
-		}
-		return (&cpres.CLI{Service: a.review, Out: a.out}).Conflicts(item)
-	case "resolve":
-		if len(rest) < 1 {
-			return errors.New("tomonari resolve <名前> --seen <印> (--pick <番号> | --merged <ファイル> | --delete)")
-		}
-		fs := flag.NewFlagSet("resolve", flag.ContinueOnError)
-		seen := fs.String("seen", "", "tomonari conflicts が示した見た版の印")
-		pick := fs.String("pick", "", "選ぶ版の番号")
-		merged := fs.String("merged", "", "手で合わせた中身のファイル")
-		del := fs.Bool("delete", false, "消す")
-		if err := fs.Parse(rest[1:]); err != nil {
-			return err
-		}
-		if err := needCipher(a); err != nil {
-			return err
-		}
-		return (&cpres.CLI{Service: a.review, Out: a.out}).Resolve(rest[0], *seen, *pick, *merged, *del)
-	case "daemon":
+	}
+	switch {
+	case cmd == "daemon":
 		fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 		noUpdate := fs.Bool("no-auto-update", false, "自動アップデートを止めて動かす（同期は続ける）")
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
-		if err := needCipher(a); err != nil {
+		return a.daemon(*noUpdate, claimWait)
+	case cmd == "item":
+		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: a.replCLI().Compare}).Run(rest)
+	case cmd == "status":
+		if err := a.replCLI().Run(cmd, rest); err != nil {
 			return err
 		}
-		return a.daemon(*noUpdate)
+		if err := (&upres.CLI{Store: uinfra.MemoryFile{Path: a.paths.Update()}, Alive: a.lock.Alive, Version: version, Out: os.Stdout}).Status(); err != nil {
+			return err
+		}
+		return (&sspres.CLI{Service: a.list, Out: os.Stdout}).Status()
+	case rpres.Has(cmd):
+		return a.replCLI().Run(cmd, rest)
 	}
 	return fmt.Errorf("知らないコマンドです：%s（tomonari help で一覧を見られます）", cmd)
 }
 
 func (a *app) replCLI() *rpres.CLI {
-	return &rpres.CLI{Engine: a.engine, Keys: a.keys, Out: a.out, In: bufio.NewReader(os.Stdin), Hostname: os.Hostname, ReadSecret: readSecret}
+	return &rpres.CLI{
+		Engine: a.engine, Vault: a.vault, Out: os.Stdout, In: bufio.NewReader(os.Stdin), Hostname: os.Hostname, ReadSecret: readSecret,
+		NoInput:  !term.IsTerminal(int(os.Stdin.Fd())),
+		Describe: func(h rapp.SyncHealth) []string { return dapp.Describe(h, a.lock.Alive()) },
+	}
 }
 
-func (a *app) updateCLI() *upres.CLI {
-	return &upres.CLI{Store: uinfra.MemoryFile{Path: a.paths.Update()}, Alive: uinfra.DaemonLock{Path: a.paths.DaemonLock()}.Alive, Version: version, Out: os.Stdout}
+// service は、常駐の本体（写しの見回りと自動アップデート）です。
+type service struct {
+	up  *uapp.Updater
+	run func(context.Context) error
+	log *log.Logger
 }
 
-func runItem(rest []string) error {
-	a, err := build(false)
-	if err != nil {
-		return err
-	}
-	// 常駐と同時に記載・通知の覚えを書き換えないよう、PC の中のロックを取る。
-	unlock, err := rinfra.FileLock(a.paths.Lock())()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	c := &sspres.CLI{Service: a.list, Out: a.out}
-	if len(rest) == 0 {
-		return errors.New("tomonari item add|remove|set-location|unset-location|list")
-	}
-	if rest[0] != "list" {
-		// 入れ替え待ちの停止のあいだは、項目の足し外しと置き場所の指定を、理由を示して断る。
-		if err := rapp.RefuseIfHeld(&rinfra.StateFile{Path: a.paths.State()}); err != nil {
-			return err
-		}
-	}
-	switch rest[0] {
-	case "add":
-		if len(rest) < 2 {
-			return errors.New("tomonari item add <名前> [<置き場所>...]")
-		}
-		return c.Add(rest[1], rest[2:])
-	case "remove":
-		if len(rest) != 2 {
-			return errors.New("tomonari item remove <名前>")
-		}
-		return c.Remove(rest[1])
-	case "set-location":
-		if len(rest) != 3 {
-			return errors.New("tomonari item set-location <名前> <絶対パス>")
-		}
-		return c.SetLocation(rest[1], rest[2])
-	case "unset-location":
-		if len(rest) != 3 {
-			return errors.New("tomonari item unset-location <名前> <絶対パス>")
-		}
-		return c.UnsetLocation(rest[1], rest[2])
-	case "list":
-		return c.List()
-	}
-	return fmt.Errorf("知らない item のコマンドです：%s", rest[0])
-}
-
-func (a *app) daemon(noUpdate bool) error {
+// openLog は、常駐のログを開きます。端末の窓が無くても書けるように、ファイルを先に書きます。
+func (a *app) openLog() (*log.Logger, func()) {
+	_ = os.MkdirAll(filepath.Dir(a.paths.Log()), 0o700)
 	f, err := os.OpenFile(a.paths.Log(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err == nil {
-		defer f.Close()
+	if err != nil {
+		return log.New(os.Stderr, "tomonari: ", log.LstdFlags), func() {}
 	}
-	logger := log.New(io.MultiWriter(os.Stderr, orDiscard(f)), "tomonari: ", log.LstdFlags)
+	return log.New(io.MultiWriter(f, quiet{os.Stderr}), "tomonari: ", log.LstdFlags), func() { _ = f.Close() }
+}
+
+// quiet は、書けなくても誤りにしません（端末の窓を持たない常駐の標準エラー）。
+type quiet struct{ w io.Writer }
+
+func (q quiet) Write(b []byte) (int, error) { _, _ = q.w.Write(b); return len(b), nil }
+
+// service は、常駐のロックを取った後に、常駐の本体を組み立てます。stay は、加わっていなくても残るか（トレイを兼ねるか）です。
+func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logger) (*service, error) {
 	onError := func(err error) { logger.Println(err) }
+	a.engine.DaemonRunning = func() bool { return true }
+	a.engine.Events = rapp.NoticeSender{Notify: rinfra.DesktopNotifier{}.Notify, OnError: onError, Tray: trayAvailable}
+	a.engine.Reconnect = a.vault.Connect
+	// 実行ファイルの場所は、置き換える前の今、求めておく。
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return nil, err
+	}
+	ask := uinfra.PlatformRestart(ctx, rinfra.SystemdUnitName, rinfra.WindowsTaskName, exe)
+	up, err := uapp.New(uapp.Config{
+		Version: udomain.ParseVersion(version), Asset: udomain.AssetName(runtime.GOOS, runtime.GOARCH), Disabled: noUpdate,
+		Host: uinfra.EngineHost{Engine: a.engine}, Active: a.engine.Joined, Releases: uinfra.NewGitHub(),
+		Install:  &uinfra.Installer{Exe: exe, Ask: ask},
+		Notifier: uinfra.DesktopNotifier{}, Store: uinfra.MemoryFile{Path: a.paths.Update()},
+		Now: time.Now, OnError: onError, Tray: trayAvailable,
+	})
+	if err != nil {
+		return nil, err
+	}
+	uinfra.Connect(a.engine, up)
+	d := &rapp.Daemon{Engine: a.engine, OnError: onError, Done: up.Done(), Stay: stay}
+	return &service{up: up, log: logger, run: func(ctx context.Context) error {
+		logger.Printf("常駐を始めます（版 %s）", version)
+		defer logger.Println("常駐を終えます")
+		return up.Run(ctx, d.Run)
+	}}, nil
+}
+
+// headless は、トレイの無い常駐（Linux の systemd のユーザーサービス）です。
+func (a *app) headless(noUpdate bool, wait time.Duration) error {
+	if a.engine.Cipher == nil {
+		return rdomain.ErrNotVerified
+	}
+	logger, closeLog := a.openLog()
+	defer closeLog()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	release, err := uinfra.DaemonLock{Path: a.paths.DaemonLock()}.Hold(10 * time.Second)
+	release, err := a.lock.Hold(wait)
 	if err != nil {
 		return err
 	}
 	defer release()
-	// 実行ファイルの場所は、置き換える前の今、求めておく。
-	exe, err := os.Executable()
+	s, err := a.service(ctx, noUpdate, false, logger)
 	if err != nil {
 		return err
 	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
-		return err
-	}
-	ask := uinfra.PlatformRestart(rinfra.SystemdUnitName, rinfra.WindowsTaskName, exe)
-	up, err := uapp.New(uapp.Config{
-		Version: udomain.ParseVersion(version), Asset: udomain.AssetName(runtime.GOOS, runtime.GOARCH), Disabled: noUpdate,
-		Host: uinfra.EngineHost{Engine: a.engine}, Releases: uinfra.NewGitHub(),
-		Install:  &uinfra.Installer{Exe: exe, Ask: uinfra.UnlessStopping(ctx, 2*time.Second, ask)},
-		Notifier: uinfra.DesktopNotifier{}, Store: uinfra.MemoryFile{Path: a.paths.Update()},
-		Now: time.Now, OnError: onError,
-	})
-	if err != nil {
-		return err
-	}
-	uinfra.Connect(a.engine, up)
-	logger.Printf("常駐を始めます（版 %s）", version)
-	stepped := make(chan struct{})
-	go func() {
-		defer close(stepped)
-		t := time.NewTicker(500 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-up.Done():
-				return
-			case <-t.C:
-				up.Step()
-			}
-		}
-	}()
-	err = (&rapp.Daemon{Engine: a.engine, OnError: onError, Done: up.Done()}).Run(ctx)
-	if up.Close() {
-		// 名前の付け替えと起動し直しの頼みの途中なら、終わるまで待つ（実行ファイルが無いまま終わらないため）。
-		select {
-		case <-stepped:
-		case <-time.After(30 * time.Second):
-		}
-	}
-	logger.Println("常駐を終えます")
-	return err
+	return s.run(ctx)
 }
 
-func orDiscard(f *os.File) io.Writer {
-	if f == nil {
-		return io.Discard
-	}
-	return f
-}
+// claimWait は、入れ替えの起動し直しで、前の常駐が終わるのを待つ長さです（POL-0108）。
+const claimWait = 10 * time.Second
+
+// openWait は、エクスプローラーから開いたときに待つ長さです。もう動いていれば、すぐに知らせます。
+const openWait = time.Second

@@ -24,8 +24,11 @@ jobs:
       - name: go vet
         run: go vet ./...
       # 受入基準のテストを、確かめた値（実際: …）も残す形で動かす。結果は sdh attest に渡すため、成果物として残す。
+      # Windows では、本物の窓を開くテストが、画面の写しを TOMONARI_SHOTS に残す（見た目を見るため）。
       - name: go test
         shell: bash
+        env:
+          TOMONARI_SHOTS: ${{ runner.temp }}/shots
         run: go test -v -json ./... > test-${{ runner.os }}.json
       - name: show failures
         if: failure()
@@ -36,3 +39,9 @@ jobs:
         with:
           name: test-${{ runner.os }}
           path: test-${{ runner.os }}.json
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: screens
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn

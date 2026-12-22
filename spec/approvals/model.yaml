@@ -2,34 +2,34 @@ format: sdh/signoff@1
 kind: approval
 bundle: model
 by: ai-panel
-at: "2026-12-22T01:05:25Z"
-tool_version: 0.9.4
+at: "2026-12-22T03:26:30Z"
+tool_version: 0.9.5
 files:
-    - path: spec/contexts/conflict/model.yaml
-      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/desktop/model.yaml
+      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
     - path: spec/contexts/replication/model.yaml
-      blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988
+      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
     - path: spec/contexts/syncset/model.yaml
-      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
     - path: spec/contexts/update/model.yaml
-      blob: aa3df6f5c7efbd4cd1f04c19d53c101d446b5355
+      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
-      blob: 7efcfcb3e14bb50f83cef0ae6b95006b1f13d6a3
+      blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
-    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
+      blob: 96536459137ca5d6499f610b7e165459bcab5090
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
+      blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/laws.yaml
-      blob: bd0833ec1ce2561bc9a52162fa84d2a1f9506334
+      blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 46659ca840bdb20209c3042c91f024ceb45094ac
+      blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc
     - path: spec/strategic/glossary.yaml
-      blob: 26a85c8a08e1601d48be267948505e5ef197b8d8
+      blob: f2349fc9d564eea47473e57de61401573fd8d564
     - path: spec/strategic/quality.yaml
-      blob: 189e69e79d181383865d78ec4d955a074c3cfae1
-round: 2
-epoch: 0
+      blob: be4b470d9eaa9c1d4aebca318603d7fb36fa3bc4
+round: 1
+epoch: 1

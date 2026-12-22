@@ -1,123 +1,75 @@
 format: sdh/review@1
 bundle: verify
 round: 1
-at: "2026-12-22T02:22:35Z"
+at: "2026-12-22T06:34:18Z"
 tool_version: 0.9.5
 files:
-    - path: spec/contexts/conflict/model.yaml
-      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/desktop/model.yaml
+      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
     - path: spec/contexts/replication/model.yaml
-      blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988
+      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
     - path: spec/contexts/syncset/model.yaml
-      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
     - path: spec/contexts/update/model.yaml
-      blob: aa3df6f5c7efbd4cd1f04c19d53c101d446b5355
+      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
-      blob: 709002be374b239a0aaeada1631af7f052374859
+      blob: b59abdebc1af0299b3a9619ac7804961302f9dc0
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
-      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
-    - path: spec/features/FEAT-0003-CONFLICT.yaml
-      blob: c735528316b57675a4f4561a3074debc35eb7383
+      blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
     - path: spec/features/FEAT-0004-RESTORE.yaml
-      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+      blob: d067a00b85021e8e5fc678dd04a874097181dd74
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
-      blob: b5890a056f6540106358ca92617df12475bec331
+      blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+      blob: fe3776904d006d2576c7d5ed9b0313dfa96548ee
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
-      blob: da17f84bfd90177c9e1a2411d133925615ef61c9
+      blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
-    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
+      blob: 96536459137ca5d6499f610b7e165459bcab5090
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
+      blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: code#field
-      blob: 65114678b23a9960f5a8c464f524dc941407e2bd
+      blob: c5cca6588074c0894c567988f37037aa9f92328c
 reviews:
     - reviewer: code-reviewer
       findings:
-          - summary: '[replication] 試験の場（harness.go）が _test.go でない本番のファイルで、同期の一覧のサービスを直接呼んでいる'
-            at: internal/replication/infrastructure/harness.go
-            resolution: declined
-            reason: ぶつかりの解決の受入試験からも使う試験の場で、依存の向き（replication→syncset）は REL-0001 で許されている。別の置き場所へ移すには視野（field.yaml）を直す必要があり、確かめた視野を失効させるので、次に視野を直すときに合わせる
-          - summary: '[replication] DeletedBackup・VaultKey の状態と、ReplicaFile の一部の状態の移しかえが、ドメインのメソッドを通っていない'
+          - summary: '[全体] 4 回目の指摘を直した最後のコミット（921bf6c）は、AI レビュアーが読み直していない'
             at: internal/replication/application/engine.go
             resolution: declined
-            reason: 消す前の版の状態は保管庫にあるか無いかで、鍵の状態は鍵を持っているかで表しており、振る舞いは受入基準の試験で確かめている。ほかの PC で解けた・止め直しはドメインのメソッドにした。残りは振る舞いを変えない作りの細部なので、次に戦術設計を直すときに合わせる
-          - summary: '[replication] 書き終えたかの判定は、大きさと更新時刻が 1 秒変わらないかではなく、更新時刻から 1 秒たったかで決めている'
-            at: internal/replication/application/engine.go
+            reason: レビューは 4 回が上限で、利用者が前に「直して合議へ」と答えている。直した所ごとに試験を足し、全部の試験・race の検査・Windows と Linux の CI で確かめた
+          - summary: '[replication] 置き場所のある外付けドライブを外すと、ファイルを消したものとして扱い、ほかの PC からも消える'
+            at: internal/replication/application/newest.go
             resolution: declined
-            reason: 更新時刻から 1 秒たっていて、前に見た大きさと更新時刻が同じならその指紋を使う形で、INV-0104 の目的（書きかけを写さない）は AC-0002-05 で確かめている。判定のしかたは spec/detail/model-replication.md に書いた
-          - summary: '[replication] 実際の AWS（S3・SNS・SQS）を相手にした結合試験が動いていない'
-            at: internal/replication/infrastructure/aws_integration_test.go
+            reason: この変更の前（main）からある動きで、使い方の決まりに関わるので、AI は変えずに、作業の終わりに利用者へ尋ねる。消した中身は 30 日間戻せる
+          - summary: '[desktop] 選び待ちの読み直し・参加の後の引き継ぎなど、画面だけの細かい場面に、Windows の試験が無い'
+            at: internal/desktop/presentation/screen/app.js
             resolution: declined
-            reason: 試験用のバケットとリージョンを環境変数で渡したときだけ動く。視野の外（AWS の内部の振る舞い）で、手元の受入基準は差し替えた保管庫と知らせで確かめている。利用者のバケットで確かめる
-          - summary: '[replication] 412 で外れ、読み直した版が自分の消した印でないとき、覚えた消す前の版を捨てる。送り直しの数秒の間にほかの PC が作り直していると、その版は戻せない'
-            at: internal/replication/application/engine.go
-            resolution: declined
-            reason: 412 の多くは先を越された場合で、残すと、消していない版が戻せるように見える。重なるのは自動の送り直しの数秒の間だけ。決めたことを spec/detail/model-replication.md に書いた
-          - summary: '[replication] 消した印の届きを確かめる前に記載が誤りになると、届いていない「消す」の版が送られることがある'
-            at: internal/replication/application/engine.go
-            resolution: declined
-            reason: 余分な版が 1 つ残るだけで、30 日で消える。失う側には倒れない
-          - summary: '[replication] 印の書き込みに外れた直後の見回りで印を読めないと、比べ終える前にコマンドを断る印が下りる'
-            at: internal/replication/application/engine.go
-            resolution: declined
-            reason: update は書き込みの返り値で新しい印を受け取ってその場で比べ、停止を頼む。残るすき間は短く、停止のあとはコマンドを断る
-          - summary: '[replication] 読めないファイルの誤りが、約 2 秒ごとに常駐のログに出続ける'
-            at: internal/replication/application/daemon.go
-            resolution: declined
-            reason: 前からの動きで、害はログが増えることだけ。読めない間に気づけるよう、出すこと自体は残す
-          - summary: '[conflict] 版を選んだとき・手で合わせたときに応答が途切れて送り直されると、届いているのに「版が変わりました」と示す'
-            at: internal/replication/application/engine.go
-            resolution: declined
-            reason: 選んだ結果は届いていて、次の見直しで止めが解ける。中身は失われず、害は一時の文言だけ
-          - summary: '[update] 取り下げた版が公開し直されて資格が戻っても、次のつながり直しか起動し直しまで印を上げない'
+            reason: レビュアーがコードを読んで直っていることを確かめた。画面の主な流れ（加わる・選ぶ・指定する・案内が残る）は、本物の WebView2 で試験している
+          - summary: '[update] 入れ替えをやめて終了した後、端末の状態に「起動し直している」と残る'
             at: internal/update/application/updater.go
             resolution: declined
-            reason: ほかの PC も 30 分以内に自分で入れ替わるので、害が小さい。前からの動き
-          - summary: '[update] 知らない形の印で止まった後、手で古い版に戻すと、覚えた版が下がる'
-            at: internal/update/application/updater.go
-            resolution: declined
-            reason: 手で古い版に戻し、印も読める形に戻った場合だけで、ごくまれ
-          - summary: '[update] 印を決めた後・書く前に知らせが届いた場合の直しに、テストが無い'
-            at: internal/update/application/updater.go
-            resolution: declined
-            reason: 起きる順を決まった形で再現できない。決めたときの印をロックの中で取って渡す形にしたことを読んで確かめた
-          - summary: '[syncset] 外した項目の記載がフォルダーになっているとき、案内の item add は足し直しになる'
-            at: internal/syncset/application/service.go
-            resolution: declined
-            reason: 外した項目の記載だけがフォルダーに変わる場合で、ごくまれ。足し直しになっても、もう一度外せる
+            reason: 進み具合を戻す操作は、承認済みの戦術設計（Rollout の遷移）に無い。常駐を始めれば直り、同期とコマンドには影響しないので、次に戦術設計を直すときに扱う
     - reviewer: domain-reviewer
       findings:
-          - summary: Device・Tombstone・VaultObjectName の型が、境界の受け渡しに使われていない
-            at: internal/replication/domain/names.go
+          - summary: '[desktop] OfflineReason の型を宣言しているが、画面とトレイは写しの文をそのまま使い、読んでいない'
+            at: internal/desktop/domain/health.go
             resolution: declined
-            reason: 用語集の code_name の検査（GLOSSARY-CODE-NAME）のために置いている。消した印は版の中の「無い」印で、保管庫での名前は鍵から作る文字列で表している。用語集を直すと戦略設計を確かめ直すので、次に合わせる
-          - summary: SyncItemChanged に受け手がいない。写しは同期の一覧に読み直させて取りに行き、そのとき書き直しと通知も起きる
-            at: spec/strategic/context-map.yaml
+            reason: 承認済みの戦術設計にある型なので、次に戦術設計を直すときに、使うか消すかを決める
+          - summary: '[replication] 戻す前に見る版（CompareVersion）が、選び待ちの片側の型（PendingSide）で返る'
+            at: internal/replication/application/backup.go
             resolution: declined
-            reason: 取りに行く形にしたことと、読み直しで起きることを spec/detail/features.md に書いた。関係の説明（戦略設計）は次に戦略設計を直すときに合わせる
-          - summary: 用語集の code_name と、コードの名前（Conflict.Item・FileVersion.Place）が違う
+            reason: 別の意味の時刻は入れないように直した。型を分けるのは名前の見やすさだけの違いなので、次の機会にする
+          - summary: '[replication] 用語集の「つながっていない」の理由に、変更の知らせだけを受け取れない場面が無い'
             at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 意味は同じで、用語集を直すと戦略設計を確かめ直すので、次に戦略設計を直すときに別名を書き足す
-          - summary: ぶつかりの解決が、写しの公開の口を、写しのエンジンの型で直接つないでいる
-            at: internal/conflict/infrastructure/adapters.go
-            resolution: declined
-            reason: つなぎはインフラストラクチャ層の 1 か所だけで、アプリケーション層は自分の Host のインターフェースだけを使う。運ぶ値は REL-0002 の型だけで、検査（CARRIES-TYPE）にも通る
-          - summary: 資格の覚えの引き継ぎ（Replaced・Qualified）の決まりが、ドメインでなくアプリケーション層にある
-            at: internal/update/application/updater.go
-            resolution: declined
-            reason: PC の中の覚えの扱いで、業務の比べ方（Judge・Blocks）はドメインにある。次に戦術設計を直すときに見直す
-          - summary: REL-0006 と用語集の文に、写しの側が断る・打ち切ることなどが書かれていない
-            at: spec/strategic/context-map.yaml
-            resolution: declined
-            reason: 直すと戦略設計から確かめ直すので、次に戦略設計を直すときに合わせる。詳細は spec/detail/model-replication.md に書いた
-          - summary: 止めている項目の総称が、一覧・状態・仕様で「記載の困りごと」「記載の誤り」「記載の形の誤り」と揺れる
-            at: internal/syncset/presentation/cli.go
-            resolution: declined
-            reason: 場面ごとの見出しで、どれも理由の文が続くので取り違えない。次に用語集を直すときにそろえる
+            reason: 用語集は承認済み。詳細の文書（model-desktop.md）で補い、次に戦略設計を直すときに足す

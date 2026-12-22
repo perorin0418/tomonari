@@ -16,14 +16,16 @@ type Runner func(name string, args ...string) error
 
 // ExecRunner は、本物のコマンドを動かします。
 func ExecRunner(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	cmd := exec.Command(name, args...)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s %s：%v：%s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-// SystemdUnitName は、Linux・WSL の systemd のユーザーサービスの名前です。
+// SystemdUnitName は、Linux の systemd のユーザーサービスの名前です。
 const SystemdUnitName = "tomonari.service"
 
 // WindowsTaskName は、Windows のログイン時のタスクの名前です。
@@ -52,7 +54,7 @@ WantedBy=default.target
 `, s.Exe)
 }
 
-// Register は、ユーザーサービスを書いて有効にし、すぐに起動します。
+// Register は、ユーザーサービスを書いて有効にします。
 func (s SystemdAutostart) Register() error {
 	if err := os.MkdirAll(s.UnitDir, 0o755); err != nil {
 		return err
@@ -63,7 +65,12 @@ func (s SystemdAutostart) Register() error {
 	if err := s.Run("systemctl", "--user", "daemon-reload"); err != nil {
 		return err
 	}
-	return s.Run("systemctl", "--user", "enable", "--now", SystemdUnitName)
+	return s.Run("systemctl", "--user", "enable", SystemdUnitName)
+}
+
+// Start は、登録した常駐をすぐに起動します。
+func (s SystemdAutostart) Start() error {
+	return s.Run("systemctl", "--user", "start", SystemdUnitName)
 }
 
 // Unregister は、ユーザーサービスを止めて無効にし、設定を消します。
@@ -105,11 +112,11 @@ func (t TaskAutostart) XML() string {
 `
 }
 
-// Register は、ログイン時のタスクを登録し、すぐに起動します（加わった直後は停止していて、常駐が印を確かめるまで解けないため）。
-func (t TaskAutostart) Register() error {
-	if err := t.create(); err != nil {
-		return err
-	}
+// Register は、ログイン時のタスクを登録します。
+func (t TaskAutostart) Register() error { return t.create() }
+
+// Start は、登録した常駐をすぐに起動します（加わった直後は停止していて、常駐が印を確かめるまで解けないため）。
+func (t TaskAutostart) Start() error {
 	return t.Run("schtasks", "/Run", "/TN", WindowsTaskName)
 }
 

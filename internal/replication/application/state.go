@@ -1,5 +1,5 @@
 // Package application は、写し（replication）のアプリケーション層です。
-// 手元の見回り・保管庫との突き合わせ・送り待ちの列・ぶつかりの止めと解き・戻す・鍵・PC の参加を受け持ちます。
+// 手元の見回り・保管庫との突き合わせ・送り待ちの列・置き場所の選び待ち・戻す・鍵・PC の参加を受け持ちます。
 package application
 
 import (
@@ -17,41 +17,124 @@ type Observation struct {
 	Hash    string
 }
 
-// BackupToSend は、送り待ちの消す前の版です。
+// BackupToSend は、送り待ちの消す前の版か、上書きされた版です。
 type BackupToSend struct {
-	DeletedAt time.Time
+	DeletedAt time.Time // 消した時刻か、上書きした時刻
 	Content   []byte
-	// Tentative は、ぶつかりで「消す」を選び、消した印が保管庫に届いたかをまだ確かめていない版です（INV-0105）。
-	Tentative bool   `json:",omitempty"`
-	Over      string `json:",omitempty"` // 消した印を書く前の、保管庫の版
-	Alone     bool   `json:",omitempty"` // この版を覚えるために、送り待ちに加えた
+	Kind      domain.BackupKind `json:",omitempty"`
+	Maker     string            `json:",omitempty"`
+	// For は、この中身が失われることになる書き込みの識別です。書けたと確かめるまで送りません（INV-0132）。
+	For string `json:",omitempty"`
 }
 
-// QueueEntry は、送り待ちの列の 1 件です。ファイルごとに最後の版にまとめます（POL-0102）。
+// NoteToSend は、送り待ちの負けた知らせです（INV-0132）。
+type NoteToSend struct {
+	To   string
+	Kind domain.OverwriteKind
+	At   time.Time
+	For  string `json:",omitempty"`
+}
+
+// QueueEntry は、送り待ちの列の 1 件です。今の版と消した印は domain.ReplicaFile が持ち、ここには残す中身と知らせを入れます。
 type QueueEntry struct {
 	Kind    domain.Kind
 	Name    domain.ItemName
 	Backups []BackupToSend
+	Notes   []NoteToSend `json:",omitempty"`
 }
+
+// Link は、保管庫とのつながりの様子です。端末のコマンドと画面が、常駐の気づいた様子を見るために覚えます。
+type Link struct {
+	Offline bool
+	Auth    bool   `json:",omitempty"`
+	Text    string `json:",omitempty"`
+	// NoticesOnly は、変更の知らせだけを受け取れないことです。印は「つながっていない」を使うが、保管庫は読み書きできます。
+	NoticesOnly bool `json:",omitempty"`
+}
+
+// cut は、保管庫を読み書きできないかを返します。
+func (l Link) cut() bool { return l.Offline && !l.NoticesOnly }
+
+// stateFormat は、今の状態の形の番号です。1 より前は、ぶつかりで止めていた版（自動アップデートまで）の形です。
+const stateFormat = 1
 
 // State は、この PC の中に覚えておく写しの状態です。常駐が止まっても失いません（INV-0101）。
 type State struct {
+	Format        int
 	Replicas      map[string]*domain.ReplicaFile
 	Observed      map[string]Observation
 	Queue         map[string]*QueueEntry
+	Seen          map[string]time.Time `json:",omitempty"` // 置き場所にファイルがあると最後に確かめた時刻（ずれを引いたもの。INV-0126）
+	Skew          time.Duration        // この PC の時計の進み（POL-0109）
+	Noted         map[string]time.Time `json:",omitempty"` // 通知を頼んだ、負けた知らせの識別
+	Unreadable    map[string]string    `json:",omitempty"` // 読めなくて比べられていない項目と、その理由
+	Broken        map[string]string    `json:",omitempty"` // 保管庫の中身を読めなくて比べられていない項目と、その理由
+	Link          Link
 	Membership    domain.DeviceMembership
 	PendingLeave  bool // 参加をやめたことを、まだ保管庫に書いていない
 	LastFull      time.Time
 	LastExpiry    time.Time
-	Purged        map[string]bool    // 外した項目の保管庫の中身を消した
-	Gate          domain.SyncGate    // 入れ替え待ちの停止（コマンドが断るために PC の中に覚える）
-	Mark          domain.VersionMark // 最後に読んだ・自分が書いた求める版の印（POL-0140）
-	MarkUnsettled bool               // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
+	Purged        map[string]bool           // 外した項目の保管庫の中身を消した
+	Gate          domain.SyncGate           // 入れ替え待ちの停止（コマンドが断るために PC の中に覚える）
+	Mark          domain.VersionMark        // 最後に読んだ・自分が書いた求める版の印（POL-0140）
+	MarkUnsettled bool                      // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
+	Legacy        map[string]*legacyReplica `json:",omitempty"` // 前の版の状態のうち、まだ移していないもの
+	LegacySavedAt time.Time                 `json:",omitzero"`  // 前の版の状態が最後に書かれた時刻
+}
+
+// legacyReplica は、ぶつかりで止めていた前の版が覚えていた、写すファイルの様子です。
+type legacyReplica struct {
+	State domain.ReplicaState
+	Base  *struct {
+		VaultVersion string
+		Hash         string
+		Deleted      bool
+		Content      []byte
+	}
+	LocalChanged  bool
+	LocalDeleted  time.Time
+	RejoinDeleted bool
+	Confirmed     []string
+	Rewrite       []string
+}
+
+// UnmarshalJSON は、前の版の形なら、写すファイルの様子を Legacy に取り分けて読みます。
+func (s *State) UnmarshalJSON(b []byte) error {
+	type plain State
+	var head struct {
+		Format   int
+		Replicas json.RawMessage
+	}
+	if err := json.Unmarshal(b, &head); err != nil {
+		return err
+	}
+	if head.Format >= stateFormat {
+		return json.Unmarshal(b, (*plain)(s))
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	delete(raw, "Replicas")
+	rest, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(rest, (*plain)(s)); err != nil {
+		return err
+	}
+	if len(head.Replicas) > 0 {
+		if err := json.Unmarshal(head.Replicas, &s.Legacy); err != nil {
+			return err
+		}
+	}
+	s.Format = stateFormat
+	return nil
 }
 
 // NewState は空の状態を作ります。
 func NewState() *State {
-	s := &State{}
+	s := &State{Format: stateFormat}
 	s.fill()
 	return s
 }
@@ -68,6 +151,15 @@ func (s *State) fill() {
 	}
 	if s.Purged == nil {
 		s.Purged = map[string]bool{}
+	}
+	if s.Seen == nil {
+		s.Seen = map[string]time.Time{}
+	}
+	if s.Noted == nil {
+		s.Noted = map[string]time.Time{}
+	}
+	if s.Unreadable == nil {
+		s.Unreadable = map[string]string{}
 	}
 }
 
@@ -114,15 +206,29 @@ type envelope struct {
 	Exists    bool            `json:"e"`
 	Content   []byte          `json:"c,omitempty"`
 	DeletedAt time.Time       `json:"d,omitempty"`
-	Seen      []string        `json:"s,omitempty"` // 選んだ結果のとき、利用者が見ていた版の識別（INV-0116）
+	// ここから下は、版の付随情報です（INV-0125・INV-0132）。前の版の tomonari が置いた版にはありません。
+	At     *time.Time `json:"t,omitempty"` // 比べる時刻（分からないまま送った版は 1970 年）
+	Maker  string     `json:"m,omitempty"` // 作った PC の名前
+	Resent bool       `json:"r,omitempty"` // 変更ではなく、覚えていた中身を送っただけ
+	ID     string     `json:"i,omitempty"` // 書き込みの識別
+	Prev   []string   `json:"p,omitempty"` // 置き換えてきた書き込みの識別（自分の書き込みが届いていたかを、後で確かめるため）
 }
 
-// backupRecord は、保管庫に置く消す前の版（暗号化する前）です。
+// backupRecord は、保管庫に置く消す前の版・上書きされた版（暗号化する前）です。
 type backupRecord struct {
-	Kind      domain.Kind     `json:"k"`
-	Name      domain.ItemName `json:"n"`
-	DeletedAt time.Time       `json:"d"`
-	Content   []byte          `json:"c"`
+	Kind      domain.Kind       `json:"k"`
+	Name      domain.ItemName   `json:"n"`
+	DeletedAt time.Time         `json:"d"`
+	Content   []byte            `json:"c"`
+	Why       domain.BackupKind `json:"w,omitempty"` // 空なら消す前の版
+	Maker     string            `json:"m,omitempty"`
+}
+
+// noteRecord は、保管庫に置く負けた知らせ（暗号化する前）です（INV-0132）。
+type noteRecord struct {
+	Item domain.ItemName      `json:"n"`
+	Kind domain.OverwriteKind `json:"k"`
+	At   time.Time            `json:"t"`
 }
 
 // deviceRecord は、PC の一覧の 1 件（暗号化する前）です（INV-0120）。

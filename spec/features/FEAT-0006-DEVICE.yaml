@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0006-DEVICE
 title: PC の参加を始める・やめる
 purpose: 新しい PC を同期に加えたり、使わなくなった・無くした PC の参加をやめたりして、使う PC の顔ぶれが変わっても、ストーリーの「どの PC で作業しても同じ設定で使える」を保つ。AWS の画面での手作業は無くす（AI が決めた）
-stories: [STORY-0001-CONFIG-SYNC]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
 requirements:
   - id: REQ-0006-03-SETUP
     ears: 利用者が最初の設定で、保管庫に使う S3 のバケットとリージョンを指定したとき、システムはその PC の設定として覚え、AWS の認証情報は AWS の標準の探し方（環境変数・認証情報ファイル）で見つけなければならない
@@ -17,42 +17,42 @@ requirements:
     rationale: 人から聞いた：S3 の知らせを SNS から PC ごとの SQS キューへ配る。AI が決めた：利用者が AWS の画面で手作業をしなくて済むようにする
     touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0113-JOIN-AFTER-VERIFIED], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-05-AUTOSTART
-    ears: 最初の設定で PC を加えたとき、システムは常駐をログイン時に自動で起動するよう登録しなければならない（Linux・WSL は systemd のユーザーサービス、Windows はログイン時のタスク）。PC の参加をやめたときは、やめたことを保管庫に書き終えてから、その登録を消さなければならない
-    rationale: 人から聞いた：ログイン時に自動で起動する（最初に設定するときに登録する）。AI が決めた：最初の設定（setup）は、保管庫の指定・合言葉・参加（join）を続けて行うので、参加した時点で登録する。参加をやめた PC で常駐が動き続けないようにする
-    touches: { context: replication, elements: [DeviceMembership, INV-0122-LEAVE-NO-LOSS], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 最初の設定で PC を加えたとき、システムは常駐をログイン時に自動で起動するよう登録しなければならない（Linux は systemd のユーザーサービス、Windows はログイン時のタスクで、トレイを兼ねる）。常駐が動いていなければすぐに動かし、動いていれば（トレイから加えたとき）登録だけをする。PC の参加をやめたときは、やめたことを保管庫に書き終えてから、その登録を消さなければならない
+    rationale: 人から聞いた：ログイン時に自動で起動する。Windows ではトレイに置き換える（STORY-0002）。AI が決めた：参加した時点で登録し、参加をやめた PC で常駐が動き続けないようにする（INV-0131）
+    touches: { context: replication, elements: [DeviceMembership, INV-0122-LEAVE-NO-LOSS, INV-0131-AUTOSTART-TARGET], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-02-LEAVE
     ears: 利用者がその PC の参加をやめたとき、システムは送り待ちがあれば先に送らなければならない。送れなければ送り待ちの件数を示して続けるか確かめ、続けないなら参加を残し、続けるなら送り待ちを捨てなければならない。参加をやめるときは、その PC の SQS キューと SNS の購読を消し（ネットが切れていて消せなければ、つながったら保管庫にやめたことを書き、ほかの PC が次の突き合わせで消す）、その PC の置き場所のファイルは残さなければならない。参加をやめた後の常駐は、やめたことを書く以外は、同じ PC の中へも写さず、送り待ちにもためてはならない
     rationale: AI が決めた：答え「残して同期だけやめる」と同じくファイルは残す（INV-0112）。送り待ちを黙って捨てると、ほかの PC に届かずに失われるため
-    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0122-LEAVE-NO-LOSS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-06-REMOVE-OTHER
     ears: 利用者が別の PC から、無くした・壊した PC の参加をやめさせたとき、システムは外された記録を保管庫に書き終えてから、その PC の SQS キューと SNS の購読を消し、以後その PC へ変更の知らせが届かないようにしなければならない
     rationale: 人から聞いた：別の PC から外せる（合言葉を変えて無くした PC で読めなくすることは今回は作らない）
-    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0123-REMOVE-OTHER], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-07-REMOVED-RETURNS
-    ears: 別の PC から参加をやめさせられた PC で、常駐が動き出したとき・保管庫と突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、システムはそのことを知って同期を止め、保管庫へ何も書かず、状態を見るコマンドに示し、もう一度加える操作をするまで再開してはならない
+    ears: 別の PC から参加をやめさせられた PC で、常駐が動き出したとき・30 秒ごとに求める版の印を読むとき・保管庫と突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、システムはそのことを知って同期を止め、保管庫へ何も書かず、状態（Windows ではトレイも）に示し、もう一度加える操作をするまで再開してはならない
     rationale: 人から聞いた：加え直すまで止める
-    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-08-LIST
     ears: 利用者が PC の一覧を見るコマンドを打ったとき、システムは加わっている PC の名前と、保管庫の全体といちばん新しく突き合わせた時刻を示さなければならない（PC の名前は保管庫では暗号化する）。PC の名前は最初の設定で指定し（既定はホスト名）、ほかの PC と同じ名前は受け付けてはならない
     rationale: AI が決めた：別の PC から参加をやめさせるときに、どの PC かを取り違えずに選べるようにするため。E2E-0009 に従い名前も暗号化する。時刻は保管庫の全体と突き合わせたとき（動き出したとき・つながり直したとき・24 時間ごと）だけ書き、書くたびに全 PC を起こさないよう、参加の一覧の変わりはファイルの取り込みの対象にしない
-    touches: { context: replication, elements: [DeviceMembership, INV-0109-NO-PLAINTEXT], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0109-NO-PLAINTEXT, INV-0120-DEVICE-LIST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-09-QUEUE-MISSING
     ears: 自分の SQS キューを読めず、キューが無いと分かったのに、保管庫に「外された」記録が無いとき、システムは外されたとは扱わず、キューと購読を作り直して保管庫の全体と突き合わせなければならない
     rationale: AI が決めた：キューは外す以外の理由でも無くなりうるので、外されたかは記録だけで決める（INV-0121）
     touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-10-REJOIN
-    ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの設定ファイルの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（手元と保管庫で中身が違えばぶつかりとして止め、ほかの PC で消していて手元に残っているときも REQ-0003-02 のとおり止める。消した印が保管庫から消えた後は、REQ-0003-03 ではなく REQ-0003-02 のとおり新しいファイルとして配る。送り待ちの消した印と、参加していなかった間（自分でやめたときも、外されたときも）に手元で消したファイルは捨てずに、保管庫に中身の版があればぶつかりとして止め、無ければ止めずに消した状態でそろえる）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない
-    rationale: 人から聞いた：外された PC は加え直すまで止める。人から聞いた（verify）：加え直した PC に、ほかの PC で消したファイルが残っていたら止めて選ばせ、消した記録が保管庫から消えた後（1 か月より後）なら全 PC に配る。人から聞いた（verify）：自分で参加をやめていた PC で、やめている間に消したファイルも、加え直したときに止めて選ばせる（外されていた PC と同じ扱い。INV-0121 の例外を広げる）。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
-    touches: { context: replication, elements: [DeviceMembership, INV-0101-COMPARE-WITH-BASE, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（REQ-0009-04-REJOIN）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない
+    rationale: 人から聞いた：外された PC は加え直すまで止める。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
+    touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0006-04-SETUP, requirement: REQ-0006-03-SETUP, given: "まだ設定していない PC で、AWS の認証情報が環境変数にある", when: "バケット tomonari-test とリージョン ap-northeast-1 を指定して設定する", then: "その PC の設定にバケットとリージョンが残り、tomonari の設定ファイルにも保管庫にも認証情報は書かれない" }
   - { id: AC-0006-05-NOTICE-SETUP, requirement: REQ-0006-04-NOTICE-SETUP, given: "空のバケットがあり、SNS のトピックもバケットの知らせの設定も無い", when: "最初の PC で合言葉を入れて初期化する", then: "SNS のトピックと、バケットの変更をそのトピックへ知らせる設定ができる。もう一度初期化を試みても、SNS のトピックも tomonari の知らせの設定も 2 つ目はできない" }
   - { id: AC-0006-01-JOIN, requirement: REQ-0006-01-JOIN, given: "PC A が加わっている", when: "PC B を加える", then: "PC B だけの SQS キューと、保管庫の SNS への購読が 1 つずつでき、PC A で変えたファイルの知らせが PC B のキューに届く" }
   - { id: AC-0006-02-JOIN-UNVERIFIED, requirement: REQ-0006-01-JOIN, given: "PC B で合言葉がまだ確かめられていない", when: "PC B を加えようとする", then: "加わらず、SQS キューも購読も作られない" }
-  - { id: AC-0006-06-AUTOSTART, requirement: REQ-0006-05-AUTOSTART, given: "まだ加わっていない PC", when: "PC を加え、続けて参加をやめる", then: "加えた後は、Linux・WSL では systemd のユーザーサービスが有効、Windows ではログイン時のタスクが登録されていて、参加をやめた後はどちらも無い" }
+  - { id: AC-0006-06-AUTOSTART, requirement: REQ-0006-05-AUTOSTART, given: "まだ加わっていない PC", when: "PC を加え、続けて参加をやめる", then: "加えた後は、Linux では systemd のユーザーサービスが有効、Windows ではログイン時のタスクが登録されていて、参加をやめた後はどちらも無い" }
   - { id: AC-0006-03-LEAVE, requirement: REQ-0006-02-LEAVE, given: "PC B が加わっていて、項目 a を同期している", when: "PC B で参加をやめる", then: "PC B の SQS キューと購読が無くなり、PC B の置き場所の a はそのまま残り、以後 PC A の変更は PC B に届かない" }
   - { id: AC-0006-07-REMOVE-OTHER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC A と PC B が加わっていて、PC B の電源が切れている", when: "PC A から PC B の参加をやめさせる", then: "PC B の SQS キューと購読が無くなり、PC A の参加の一覧から PC B が消える" }
-  - { id: AC-0006-08-REMOVED-RETURNS, requirement: REQ-0006-07-REMOVED-RETURNS, given: "PC B の電源が切れている間に、PC A から PC B の参加をやめさせた", when: "PC B の常駐を動かし、PC B で a を書き換える", then: "PC B は保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示し、PC B で加える操作をすると同期が再開する" }
+  - { id: AC-0006-08-REMOVED-RETURNS, requirement: REQ-0006-07-REMOVED-RETURNS, given: "PC B の電源が切れている間に、PC A から PC B の参加をやめさせた。PC B は項目 a と b を同期していた", when: "PC B の常駐を動かし、PC B で a を書き換え、その後に PC B で加え直す", then: "加え直すまで PC B は保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示し、加え直すと b の同期が再開し、a は選び待ちになる" }
   - { id: AC-0006-09-LIST, requirement: REQ-0006-08-LIST, given: "PC A（名前 desk）と PC B（名前 laptop）が加わっている", when: "PC A で PC の一覧を見る", then: "desk と laptop が、保管庫の全体といちばん新しく突き合わせた時刻とともに示され、保管庫を平文で調べても desk・laptop は見つからない" }
   - { id: AC-0006-10-LEAVE-QUEUE, requirement: REQ-0006-02-LEAVE, given: "PC B がネットから切れていて、送り待ちが 2 件ある", when: "PC B で参加をやめる", then: "送り待ちが 2 件あることが示され、続けるかを確かめられ、続けないと選ぶと参加はそのまま残る" }
   - { id: AC-0006-11-NOTICE-KEEP, requirement: REQ-0006-04-NOTICE-SETUP, given: "バケットに、別の用途の知らせの設定が 1 つある", when: "最初の PC で初期化する", then: "別の用途の知らせの設定は残り、tomonari の知らせの設定が足される" }
@@ -65,12 +65,6 @@ acceptance:
   - { id: AC-0006-18-LEAVE-OFFLINE-REGISTRATION, requirement: REQ-0006-05-AUTOSTART, given: "PC B がネットから切れている", when: "PC B で参加をやめて続けると選び、後でネットがつながる", then: "つながるまでは自動起動の登録が残り、つながって保管庫にやめたことが書かれた後に登録が消える" }
   - { id: AC-0006-19-REJOIN, requirement: REQ-0006-10-REJOIN, given: "PC B がネットから切れている間に参加をやめ、やめたことの書き込みがまだ PC の中に残っている", when: "PC B をつなぎ、もう一度加える", then: "残したやめたことの書き込みは送られず、保管庫の PC B のやめた記録は無く、古いキューと購読は無く、PC B は前と同じ名前で加わり、PC の一覧に PC B は 1 つだけあり、新しいキューと購読ができ、ほかの PC の突き合わせの後も PC B の新しいキューは残る" }
   - { id: AC-0006-20-REJOIN-REMOVED, requirement: REQ-0006-10-REJOIN, given: "PC A から PC B の参加をやめさせ、外された記録に PC B の古いキューの識別がある", when: "PC B で加え直す", then: "外された記録は無くなり、PC B は前と同じ名前で加わり、古いキューと購読は無く、ほかの PC の突き合わせの後も PC B の新しいキューは残る" }
-  - { id: AC-0006-24-REJOIN-DELETED-ELSEWHERE, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC A で a を消し、保管庫に a の消した印がある。PC B の a は変えていない", when: "PC B を加え直す", then: "a が PC B で止まり、PC B のファイルは上書きされず、1 分たっても PC A に a は作られない" }
-  - { id: AC-0006-25-REJOIN-DELETED-LOCALLY, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を消した。保管庫には a の版がある", when: "PC B を加え直す", then: "a が PC B で止まり、1 分たっても PC A の a は消えず、保管庫の a の版も変わらない" }
-  - { id: AC-0006-26-REJOIN-DELETED-LONG-AGO, requirement: REQ-0006-10-REJOIN, given: "PC B が 40 日外されている間に、PC A で a を消して 32 日たち、保管庫に a の版・消した印・消す前の版が無い。PC B の置き場所に a が残っている", when: "PC B を加え直す", then: "ぶつかりは起きず、1 分以内に保管庫に a の版が置かれ、PC A にも同じ中身が届く" }
-  - { id: AC-0006-27-LEFT-DELETED-LOCALLY, requirement: REQ-0006-10-REJOIN, given: "PC B が自分で参加をやめた後に、PC B の置き場所の a を消した。保管庫には a の版がある", when: "PC B を加え直す", then: "a が PC B で止まり、1 分たっても PC B に a は戻らず、PC A の a も消えない" }
-  - { id: AC-0006-28-REJOIN-BOTH-DELETED, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を消し、PC A でも a を消した（保管庫に a の消した印がある）", when: "PC B を加え直す", then: "ぶつかりは起きず、1 分たっても PC A にも PC B にも a は作られない" }
   - { id: AC-0006-21-REMOVE-ORDER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC B の常駐が動いていてつながっている", when: "PC A から PC B の参加をやめさせる", then: "外された記録が保管庫に書かれる前に PC B のキューが無くなることは無く、PC B はキューを作り直さずに止まる" }
   - { id: AC-0006-22-LEFT-IDLE, requirement: REQ-0006-02-LEAVE, given: "PC B がネットから切れたまま参加をやめ、続けると選んだ", when: "PC B の置き場所 L1 を書き換える", then: "同じ PC の中の L2 へは写されず、送り待ちにも入らない" }
-  - { id: AC-0006-23-REJOIN-EDITED, requirement: REQ-0006-10-REJOIN, given: "PC B が外されている間に、PC B の置き場所の a を書き換え、PC A でも a を別の中身に書き換えた", when: "PC B を加え直す", then: "a はぶつかりとして止まり、PC B の a は上書きされない" }
-
+  - { id: AC-0006-29-JOIN-FROM-TRAY, requirement: REQ-0006-05-AUTOSTART, given: "加わっていない Windows の PC でトレイが出ている", when: "画面から参加し、別の PC では端末から参加する", then: "トレイが出ている PC では登録だけがされて常駐は 1 つのまま、常駐の無い PC では登録されてすぐに動き出す" }

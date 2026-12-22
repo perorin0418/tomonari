@@ -18,14 +18,19 @@ type Daemon struct {
 	OnError func(error)
 	// Done は、入れ替えて起動し直すために常駐を終える合図です（無ければ使わない）。
 	Done <-chan struct{}
+	// Stay は、加わっていない・やめた・外された後も残って、加わるのを待つかです（トレイを兼ねる Windows の常駐。POL-0108）。
+	Stay bool
 }
 
 // Run は、ctx が終わるまで常駐します。
 func (d *Daemon) Run(ctx context.Context) error {
+	d.Engine.endWith(ctx)
+	defer d.Engine.endWith(nil)
 	got := make(chan Received, 16)
 	go func() {
+		poll, last := LongPollWait, ""
 		for ctx.Err() == nil {
-			q := d.Engine.QueueRef()
+			n, q := d.Engine.receiver()
 			if q == "" {
 				select {
 				case <-ctx.Done():
@@ -34,7 +39,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 				}
 				continue
 			}
-			keys, err := d.Engine.Notices.Receive(q, LongPollWait)
+			if q != last {
+				poll, last = 0, q // キューができた直後：待たずに受け取り、すぐに同期を始める（加わった人を画面の前で待たせない）
+			}
+			keys, err := n.Receive(q, poll)
+			poll = LongPollWait
+			if err != nil {
+				poll = 0 // つながり直したことに早く気づくよう、次は待たずに受け取る（POL-0106 の 1 分以内）
+			}
 			select {
 			case got <- Received{Done: true, Keys: keys, Err: err}:
 			case <-ctx.Done():
@@ -81,20 +93,30 @@ func (d *Daemon) Run(ctx context.Context) error {
 			d.Engine.disconnected() // スリープから戻った：つながり直したとして、送る前に印を確かめる（POL-0142）
 		}
 		last = now
-		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil {
+		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil && ctx.Err() == nil {
 			d.OnError(err)
 		}
-		if d.Engine.finished() {
+		if !d.Stay && d.Engine.finished() {
 			return nil // やめた PC の常駐は、やめたことを書き終えたら終わる（INV-0122）
 		}
 	}
 }
 
+// endWith は、常駐の終わりの合図を覚えます。長引くやり取りを、終わるときに打ち切るためです。
+func (e *Engine) endWith(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.ending = ctx
+}
+
 // slept は、前の見回りから今までに PC がスリープしていたかを返します。
 // Go の経過時間はスリープのあいだ進まないので、時計の進みとの差で見分けます。
 func slept(last, now time.Time) bool {
-	return now.Round(0).Sub(last.Round(0))-now.Sub(last) > 5*time.Second
+	return sleptFor(now.Round(0).Sub(last.Round(0)), now.Sub(last))
 }
+
+// sleptFor は、時計の進み（wall）が、経過時間（elapsed）より 5 秒を超えて大きいかです。
+func sleptFor(wall, elapsed time.Duration) bool { return wall-elapsed > 5*time.Second }
 
 // disconnected は、つながりが切れたものとして扱わせます。次に受け取れたときに、つながり直したことになります。
 func (e *Engine) disconnected() {

@@ -9,15 +9,6 @@ laws:
       object: { context: replication }
     rationale: REL-0001 は同期の一覧が上流。写しから同期の一覧へのつながりはファイルだけにする（spec/detail/strategy.md）
     question: 同期の一覧が写しの部品を使う理由は何ですか。項目の記載のファイルを通して受け取れない事情がありますか
-  - id: LAW-0002-NO-REVERSE-REPLICATION
-    title: 写しはぶつかりの解決に依存しない
-    forbid:
-      kind: relation
-      subject: { context: replication }
-      predicate: depends_on
-      object: { context: conflict }
-    rationale: REL-0002 は写しが公開の口を開く上流で、依存は conflict から replication への一方向
-    question: 写しがぶつかりの解決を呼ぶ必要があったのはなぜですか。公開の口とイベントで足りない事情がありますか
   - id: LAW-0003-SYNCSET-NO-AWS
     title: 同期の一覧は AWS の部品を使わない
     forbid:
@@ -26,14 +17,6 @@ laws:
       predicate: imports_external
       object: { target: "github.com/aws/**" }
     rationale: 同期の一覧は保管庫に触れない（REL-0001 の rationale）
-  - id: LAW-0004-CONFLICT-NO-AWS
-    title: ぶつかりの解決は AWS の部品を使わない
-    forbid:
-      kind: relation
-      subject: { context: conflict }
-      predicate: imports_external
-      object: { target: "github.com/aws/**" }
-    rationale: ぶつかりの解決は保管庫に直接書かない（INV-0203）
   - id: LAW-0005-SYNCSET-NO-CRYPTO
     title: 同期の一覧は暗号の部品を使わない
     forbid:
@@ -42,14 +25,6 @@ laws:
       predicate: imports_external
       object: { target: "golang.org/x/crypto/**" }
     rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
-  - id: LAW-0006-CONFLICT-NO-CRYPTO
-    title: ぶつかりの解決は暗号の部品を使わない
-    forbid:
-      kind: relation
-      subject: { context: conflict }
-      predicate: imports_external
-      object: { target: "golang.org/x/crypto/**" }
-    rationale: 同期の暗号と鍵は写しだけが持つ（spec/detail/strategy.md の受け持ちの分け方）
   - id: LAW-0007-DOMAIN-NO-EXTERNAL
     title: domain 層は外のモジュールを使わない（github.com）
     forbid:
@@ -106,11 +81,45 @@ laws:
       predicate: imports_external
       object: { target: "crypto/**" }
     rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
-  - id: LAW-0014-CONFLICT-NO-STD-CRYPTO
-    title: ぶつかりの解決は標準の暗号の部品も使わない
+  - id: LAW-0015-SYNCSET-NO-DESKTOP
+    title: 同期の一覧はデスクトップの操作に依存しない
     forbid:
       kind: relation
-      subject: { context: conflict }
+      subject: { context: syncset }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0003。spec/detail/strategy.md の「法則」）
+    question: 同期の一覧が画面の部品を使う理由は何ですか。application 層の口で足りない事情がありますか
+  - id: LAW-0016-REPLICATION-NO-DESKTOP
+    title: 写しはデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: replication }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0005）。写しは同期の様子をイベントで知らせ、desktop を呼ばない
+    question: 写しが画面の部品を呼ぶ理由は何ですか。SyncHealthChanged で足りない事情がありますか
+  - id: LAW-0018-DESKTOP-NO-AWS
+    title: デスクトップの操作は AWS の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "github.com/aws/**" }
+    rationale: 保管庫とのやり取りは replication だけが持つ（REL-0005）
+  - id: LAW-0019-DESKTOP-NO-XCRYPTO
+    title: デスクトップの操作は暗号の部品を使わない（golang.org/x/crypto）
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "golang.org/x/crypto/**" }
+    rationale: 合言葉と鍵は replication だけが扱い、desktop はそのまま渡す（INV-0302）
+  - id: LAW-0020-DESKTOP-NO-STD-CRYPTO
+    title: デスクトップの操作は標準の暗号の部品も使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
       predicate: imports_external
       object: { target: "crypto/**" }
     rationale: 同期の暗号と鍵は写しだけが持つ
@@ -140,22 +149,6 @@ laws:
       predicate: depends_on
       object: { context: update }
     rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
-  - id: LAW-0033-CONFLICT-NO-UPDATE
-    title: ぶつかりの解決は自動アップデートに依存しない
-    forbid:
-      kind: relation
-      subject: { context: conflict }
-      predicate: depends_on
-      object: { context: update }
-    rationale: ぶつかりの解決と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
-  - id: LAW-0034-UPDATE-NO-CONFLICT
-    title: 自動アップデートはぶつかりの解決に依存しない
-    forbid:
-      kind: relation
-      subject: { context: update }
-      predicate: depends_on
-      object: { context: conflict }
-    rationale: 通知の部品は update の infrastructure に自分で持つ（spec/detail/strategy.md）
   - id: LAW-0035-UPDATE-NO-SYNCSET
     title: 自動アップデートは同期の一覧に依存しない
     forbid:
@@ -164,3 +157,67 @@ laws:
       predicate: depends_on
       object: { context: syncset }
     rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0021-DESKTOP-NO-STD-CRYPTO-ROOT
+    title: デスクトップの操作は標準の暗号の部品を使わない（crypto）
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "crypto" }
+    rationale: LAW-0020 と同じ（crypto/** に crypto 自体が当たらない場合に備える）
+  - id: LAW-0022-DESKTOP-NO-REPLICATION-DOMAIN
+    title: デスクトップの操作は、写しの domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: replication, layer: domain }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0023-DESKTOP-NO-REPLICATION-INFRA
+    title: デスクトップの操作は、写しの infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: replication, layer: infrastructure }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0024-DESKTOP-NO-SYNCSET-DOMAIN
+    title: デスクトップの操作は、同期の一覧の domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: syncset, layer: domain }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0025-DESKTOP-NO-SYNCSET-INFRA
+    title: デスクトップの操作は、同期の一覧の infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: syncset, layer: infrastructure }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0036-DESKTOP-NO-UPDATE-DOMAIN
+    title: デスクトップの操作は、自動アップデートの domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: update, layer: domain }
+    rationale: desktop は update の application 層の、様子を読む口だけを使う（REL-0007）
+  - id: LAW-0037-DESKTOP-NO-UPDATE-INFRA
+    title: デスクトップの操作は、自動アップデートの infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: update, layer: infrastructure }
+    rationale: desktop は update の application 層の、様子を読む口だけを使う（REL-0007）
+  - id: LAW-0038-UPDATE-NO-DESKTOP
+    title: 自動アップデートはデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: update }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0007）

@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -17,15 +18,10 @@ import (
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 )
 
-// OSFS は、この PC の本物のファイルです。Windows 側のパス（C:\...）は、WSL で動くときは /mnt/c/... に直して扱います。
-type OSFS struct{ WSL bool }
+// OSFS は、この PC の本物のファイルです。
+type OSFS struct{}
 
-func (f OSFS) native(p string) string {
-	if f.WSL && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
-		return "/mnt/" + strings.ToLower(p[:1]) + filepath.ToSlash(strings.ReplaceAll(p[2:], "\\", "/"))
-	}
-	return filepath.FromSlash(p)
-}
+func (f OSFS) native(p string) string { return filepath.FromSlash(p) }
 
 // Stat はファイルの様子を返します。
 func (f OSFS) Stat(p string) (domain.LocalFile, error) {
@@ -45,9 +41,12 @@ func (f OSFS) Stat(p string) (domain.LocalFile, error) {
 // Read は中身を読みます。
 func (f OSFS) Read(p string) ([]byte, error) { return os.ReadFile(f.native(p)) }
 
-// Write は、いったん別名で書いてから置き換えます（書きかけをほかに見せない）。元の権限は保ちます。
-func (f OSFS) Write(p string, b []byte) error {
+// WriteAt は、いったん別名で書いてから置き換えます（書きかけをほかに見せない）。元の権限は保ち、更新時刻を mod にします。
+func (f OSFS) WriteAt(p string, b []byte, mod time.Time) error {
 	n := f.native(p)
+	if !filepath.IsAbs(n) {
+		return errors.New(p + " は、この PC の絶対パスではありません")
+	}
 	if err := os.MkdirAll(filepath.Dir(n), 0o755); err != nil {
 		return err
 	}
@@ -56,10 +55,17 @@ func (f OSFS) Write(p string, b []byte) error {
 		mode = fi.Mode().Perm()
 	}
 	tmp := filepath.Join(filepath.Dir(n), "~"+filepath.Base(n)+".tomonari~")
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
+	err := os.WriteFile(tmp, b, mode)
+	if err == nil && !mod.IsZero() {
+		err = os.Chtimes(tmp, mod, mod)
 	}
-	return os.Rename(tmp, n)
+	if err == nil {
+		err = os.Rename(tmp, n)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // Remove はファイルを消します。無ければ何もしません。
@@ -96,6 +102,7 @@ type StateFile struct {
 	Path string
 	mu   sync.Mutex
 	seen fileStamp
+	last [32]byte // 最後に読み書きした中身の指紋
 }
 
 type fileStamp struct {
@@ -135,7 +142,10 @@ func (s *StateFile) Load() (*application.State, error) {
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, err
 	}
-	s.seen = stampOf(s.Path)
+	s.seen, s.last = stampOf(s.Path), sha256.Sum256(b)
+	if len(st.Legacy) > 0 && st.LegacySavedAt.IsZero() {
+		st.LegacySavedAt = s.seen.mod // 前の版では、このときまでファイルがあったとみなす（INV-0126）
+	}
 	return st.Clone(), nil
 }
 
@@ -147,6 +157,10 @@ func (s *StateFile) Save(st *application.State) error {
 	if err != nil {
 		return err
 	}
+	sum := sha256.Sum256(b)
+	if sum == s.last && s.seen != (fileStamp{}) && stampOf(s.Path) == s.seen {
+		return nil // 何も変わっていない：見回りのたびに書かない（INV-0126）
+	}
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return err
 	}
@@ -157,20 +171,24 @@ func (s *StateFile) Save(st *application.State) error {
 	if err := os.Rename(tmp, s.Path); err != nil {
 		return err
 	}
-	s.seen = stampOf(s.Path)
+	s.seen, s.last = stampOf(s.Path), sum
 	return nil
 }
 
 // FileLock は、PC の中のロックのファイルです（常駐とコマンドが同時に状態を書き換えないため）。
 func FileLock(path string) func() (func(), error) {
 	l := flock.New(path)
+	var mu sync.Mutex // flock は、同じ値がもう取っていると待たずに成功を返すので、同じプロセスの中（画面の操作どうし）はこちらで待つ
 	return func() (func(), error) {
+		mu.Lock()
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			mu.Unlock()
 			return nil, err
 		}
 		if err := l.Lock(); err != nil {
+			mu.Unlock()
 			return nil, err
 		}
-		return func() { _ = l.Unlock() }, nil
+		return func() { _ = l.Unlock(); mu.Unlock() }, nil
 	}
 }

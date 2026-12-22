@@ -1,6 +1,8 @@
 package infrastructure_test
 
 import (
+	"crypto/sha256"
+
 	"github.com/perorin0418/tomonari/internal/replication/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
@@ -14,3 +16,5 @@ func restart(d *rinfra.Device) *application.Engine {
 	}
 	return e
 }
+
+func sha256Of(s string) [32]byte { return sha256.Sum256([]byte(s)) }

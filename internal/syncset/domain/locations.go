@@ -19,13 +19,12 @@ type Platform string
 
 // PC の OS。
 const (
-	WSL     Platform = "wsl"     // WSL 側のパスと Windows 側のパスのどちらも書ける
 	Linux   Platform = "linux"   // / で始まるパスだけ
 	Windows Platform = "windows" // ドライブ付きのパスだけ
 )
 
-// NewLocation は、置き場所が絶対パスかを確かめます（WSL として。どちらの形も書ける）。
-func NewLocation(p string) (Location, error) { return NewLocationOn(p, WSL) }
+// NewLocation は、置き場所が絶対パスかを確かめます（Linux として）。
+func NewLocation(p string) (Location, error) { return NewLocationOn(p, Linux) }
 
 // NewLocationOn は、その PC の OS で絶対パスかを確かめます（INV-0005）。
 func NewLocationOn(p string, on Platform) (Location, error) {
@@ -35,42 +34,29 @@ func NewLocationOn(p string, on Platform) (Location, error) {
 	return Location(p), nil
 }
 
-// IsAbsolute は、WSL・Linux の絶対パスか、Windows のドライブ付きの絶対パスかを返します。
-func IsAbsolute(p string) bool { return IsAbsoluteOn(p, WSL) }
+// IsAbsolute は、Linux の絶対パスかを返します。
+func IsAbsolute(p string) bool { return IsAbsoluteOn(p, Linux) }
 
 // IsAbsoluteOn は、その PC の OS で絶対パスかを返します。
 func IsAbsoluteOn(p string, on Platform) bool {
-	unix := strings.HasPrefix(p, "/")
-	drive := len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
-	switch on {
-	case Linux:
-		return unix
-	case Windows:
-		return drive
+	if on == Windows {
+		return len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
 	}
-	return unix || drive
+	return strings.HasPrefix(p, "/")
 }
 
 func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
 
-// Canonical は、同じ実ファイルかを比べるための正規の形にそろえます（WSL として）。
-func (l Location) Canonical() string { return l.CanonicalOn(WSL) }
+// Canonical は、同じ実ファイルかを比べるための正規の形にそろえます（Linux として）。
+func (l Location) Canonical() string { return l.CanonicalOn(Linux) }
 
 // CanonicalOn は、同じ実ファイルかを比べるための正規の形にそろえます（INV-0006）。
-// Windows のパスは WSL の形（/mnt/<小文字のドライブ>/…）に直し、Windows 側のドライブの中は大文字と小文字を区別しないので
-// 小文字にします（WSL と Windows のときだけ。Linux の /mnt の下は区別する）。
+// Windows のパスは、区切りを / にそろえ、大文字と小文字を区別しないので小文字にします。
 func (l Location) CanonicalOn(on Platform) string {
-	p := string(l)
-	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' {
-		drive := strings.ToLower(p[:1])
-		rest := strings.ReplaceAll(p[2:], "\\", "/")
-		p = "/mnt/" + drive + rest
+	if on == Windows {
+		return strings.ToLower(path.Clean(strings.ReplaceAll(string(l), "\\", "/")))
 	}
-	p = path.Clean(p)
-	if on != Linux && strings.HasPrefix(p, "/mnt/") && len(p) >= 6 && isLetter(p[5]) && (len(p) == 6 || p[6] == '/') {
-		p = strings.ToLower(p)
-	}
-	return p
+	return path.Clean(string(l))
 }
 
 // ErrSameFile は、同じ実ファイルがすでに指定されていることを表します。
@@ -95,7 +81,7 @@ func (d *DeviceLocations) SetLocation(name ItemName, loc Location) error {
 // SetLocationWith は、real で実体のパス（シンボリックリンクを辿った先）に直してから比べます（compare=canonical-real-file）。
 // 実体のパスを求めるのはファイルに触れるので、インフラストラクチャ層が渡します。
 func (d *DeviceLocations) SetLocationWith(name ItemName, loc Location, real func(Location) Location) error {
-	return d.SetLocationOn(name, loc, real, WSL)
+	return d.SetLocationOn(name, loc, real, Linux)
 }
 
 // SetLocationOn は、その PC の OS の決まりで正規の形にそろえて比べます。
@@ -129,7 +115,7 @@ func (d *DeviceLocations) Restore(name ItemName, loc Location) {
 
 // UnsetLocation は、項目から置き場所を外します。外した後に置き場所が残っているかを返します。
 func (d *DeviceLocations) UnsetLocation(name ItemName, loc Location) (remaining int, found bool) {
-	return d.UnsetLocationOn(name, loc, WSL)
+	return d.UnsetLocationOn(name, loc, Linux)
 }
 
 // UnsetLocationOn は、その PC の OS の決まりで比べて、項目から置き場所を外します。
@@ -182,7 +168,7 @@ type SyncItem struct {
 	Name      ItemName
 	State     EntryState
 	Locations []Location
-	// EntryFile は、項目の記載のファイル名です（写しが、記載のぶつかりを項目の名前で見せるため）。
+	// EntryFile は、項目の記載のファイル名です（写しが、設定ファイルの変更を記載の比べる時刻に映し、外した記載を確かめるため。INV-0128）。
 	EntryFile string
 }
 

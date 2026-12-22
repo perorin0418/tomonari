@@ -73,7 +73,7 @@ func (w *world) edit(v string, f func(*domain.Release)) {
 }
 
 func (w *world) markKey() string {
-	return "u/" + w.admin.Engine.Cipher.ObjectName("update", "required-version")
+	return "u/" + string(w.admin.Engine.Cipher.ObjectName("update", "required-version"))
 }
 
 func (w *world) putMark(raw string) {
@@ -135,7 +135,8 @@ type pc struct {
 	inst     *installer
 	gh       *github
 	notes    *rinfra.CountingNotifier
-	marks    int // 印を書こうとした回数
+	onHold   func() // 入れ替えのために同期を止める頼みの途中で呼ぶ
+	marks    int    // 印を書こうとした回数
 	boots    int
 	errs     []error
 	warns    []string // 常駐がログに書いた、見回りを止めない誤り
@@ -190,6 +191,7 @@ type installer struct {
 	RenameErr        error
 	RestartErr       error
 	Restarts         int
+	OnRestart        func() error // 起動し直しを頼んでいる途中で呼ぶ
 }
 
 func (i *installer) Running() (domain.ReleaseDigest, error) { return domain.DigestOf(i.started), nil }
@@ -208,8 +210,24 @@ func (i *installer) Restart() error {
 	if i.RestartErr != nil {
 		return i.RestartErr
 	}
+	if i.OnRestart != nil {
+		f := i.OnRestart
+		i.OnRestart = nil
+		if err := f(); err != nil {
+			return err
+		}
+	}
 	i.Restarts++
 	return nil
+}
+
+// RequestHold は、同期が止まるのを待つ間（前の送りが終わるまで戻らない）を作ります。
+func (h countingHost) RequestHold(reason string) error {
+	if f := h.pc.onHold; f != nil && strings.Contains(reason, "新しい版への入れ替え") {
+		h.pc.onHold = nil
+		f()
+	}
+	return h.EngineHost.RequestHold(reason)
 }
 
 type countingHost struct {
@@ -257,7 +275,7 @@ func (p *pc) bootAs(v string) *pc {
 	p.inst.started = p.inst.exe
 	u, err := application.New(application.Config{
 		Version: domain.ParseVersion(v), Asset: asset, Disabled: p.disabled,
-		Host: countingHost{EngineHost: uinfra.EngineHost{Engine: p.Engine}, pc: p}, Releases: p.gh, Install: p.inst,
+		Host: countingHost{EngineHost: uinfra.EngineHost{Engine: p.Engine}, pc: p}, Active: p.Engine.Joined, Releases: p.gh, Install: p.inst,
 		Notifier: heldNotifier{p}, Store: p.mem, Now: p.w.w.Clock.Now, OnError: func(err error) {
 			p.errs = append(p.errs, err)
 			if strings.Contains(err.Error(), "自動アップデートの状態") {

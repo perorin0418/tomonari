@@ -17,6 +17,8 @@ import (
 type EntryStore interface {
 	List() (map[string][]byte, error)
 	Write(fileName string, data []byte) error
+	// Rewrite は、書き方だけを直します。更新時刻は変えません（比べる時刻は、利用者が変えたときのままにする。E2E-0001）。
+	Rewrite(fileName string, data []byte) error
 }
 
 // LocationStore は、この PC の置き場所の組を読み書きします（ほかの PC へは写しません）。
@@ -79,15 +81,51 @@ type Service struct {
 	Memory    NotifiedMemory
 	// RealPath は、置き場所を実体のパス（シンボリックリンクを辿った先）に直します（無ければ書いたまま比べる）。
 	RealPath func(string) string
-	// Platform は、この PC の OS です（置き場所の絶対パスの形。空なら WSL として両方の形を受け付ける）。
+	// Platform は、この PC の OS です（置き場所の絶対パスの形。空なら Linux）。
 	Platform domain.Platform
+	// Lock は、常駐とコマンドと画面が同時に記載を書き換えないための、PC の中のロックです（無ければ使わない）。
+	// Reload は、写しがロックを取ったまま呼ぶので、ロックを取りません。
+	Lock func() (unlock func(), err error)
+	// Refuse は、いま記載と置き場所を変えてよいかを尋ねます。誤りを返せば、その理由で断り、何も変えません（REQ-0001-18）。
+	Refuse func() error
+	// OnUnset は、置き場所の指定を外したことを伝えます（入口が写しにつなぐ。無ければ伝えない）。
+	// 伝えられなかった分は、次に置き場所を指定する前に伝え直します。
+	OnUnset func(domain.SyncItemChanged) error
+	// Tray は、知らせの案内を端末のコマンドではなく、タスクトレイの画面の言葉で書くかです（REQ-0010-06）。
+	Tray bool
 
 	unsaved map[string]string // 通知の覚えを書けないときの、動いている間だけの覚え
 }
 
+// lock は、ロックを取ります。
+func (s *Service) lock() (func(), error) {
+	if s.Lock == nil {
+		return func() {}, nil
+	}
+	return s.Lock()
+}
+
+// edit は、記載か置き場所を変える操作を、断る理由が無いことを確かめてから行います。
+func (s *Service) edit(op func() (domain.SyncItemChanged, error)) (domain.SyncItemChanged, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return domain.SyncItemChanged{}, err
+	}
+	defer unlock()
+	if s.Refuse != nil {
+		if err := s.Refuse(); err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+	}
+	if _, err := s.Locations.Load(); err != nil {
+		return domain.SyncItemChanged{}, err // 置き場所を読めないうちに記載だけを書くと、失敗と見せながら全 PC に届いてしまう
+	}
+	return op()
+}
+
 func (s *Service) platform() domain.Platform {
 	if s.Platform == "" {
-		return domain.WSL
+		return domain.Linux
 	}
 	return s.Platform
 }
@@ -104,6 +142,10 @@ func (s *Service) read(name domain.ItemName) (domain.EntryRead, string, error) {
 
 // Add は、項目を一覧に足します（REQ-0001-01・REQ-0001-14・REQ-0001-10、INV-0004）。
 func (s *Service) Add(rawName string) (domain.SyncItemChanged, error) {
+	return s.edit(func() (domain.SyncItemChanged, error) { return s.add(rawName) })
+}
+
+func (s *Service) add(rawName string) (domain.SyncItemChanged, error) {
 	name, err := domain.NewItemName(rawName)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
@@ -122,6 +164,10 @@ func (s *Service) Add(rawName string) (domain.SyncItemChanged, error) {
 
 // Remove は、項目を一覧から外します。記載のファイルは消さず、外した印を付けます（REQ-0001-13・INV-0004）。
 func (s *Service) Remove(rawName string) (domain.SyncItemChanged, error) {
+	return s.edit(func() (domain.SyncItemChanged, error) { return s.remove(rawName) })
+}
+
+func (s *Service) remove(rawName string) (domain.SyncItemChanged, error) {
 	name, err := domain.NewItemName(rawName)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
@@ -142,6 +188,19 @@ func (s *Service) Remove(rawName string) (domain.SyncItemChanged, error) {
 
 // SetLocation は、この PC での置き場所を項目に指定します（REQ-0001-03・REQ-0001-04・REQ-0001-11）。
 func (s *Service) SetLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {
+	// 前に外したことを写しに伝えられていなければ、先に伝える（外してまた指定した置き場所を、続けて写していたものと取り違えないため）。
+	if name, err := domain.NewItemName(rawName); err == nil && s.OnUnset != nil {
+		if _, err := s.edit(func() (domain.SyncItemChanged, error) { return domain.SyncItemChanged{}, nil }); err != nil {
+			return domain.SyncItemChanged{}, err // 断る理由があれば、何も変えない
+		}
+		if err := s.OnUnset(domain.SyncItemChanged{ItemName: name}); err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+	}
+	return s.edit(func() (domain.SyncItemChanged, error) { return s.setLocation(rawName, rawPath) })
+}
+
+func (s *Service) setLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {
 	name, err := domain.NewItemName(rawName)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
@@ -174,8 +233,23 @@ func (s *Service) SetLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 	return s.changed(name, "")
 }
 
+// TellUnset は、置き場所の指定を外したことを、項目の名前で受け取る先をつなぎます。
+func (s *Service) TellUnset(to func(itemName string) error) {
+	s.OnUnset = func(ev domain.SyncItemChanged) error { return to(string(ev.ItemName)) }
+}
+
 // UnsetLocation は、この PC での置き場所の指定を外します（REQ-0001-12）。
 func (s *Service) UnsetLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {
+	ev, err := s.edit(func() (domain.SyncItemChanged, error) { return s.unsetLocation(rawName, rawPath) })
+	if err == nil && s.OnUnset != nil {
+		// ロックを放してから呼ぶ（写しも同じロックを取る）。もう外れているので、伝えられなくても誤りにしない：
+		// 常駐の見回りか、次に置き場所を指定する前に、もう一度そろえる。
+		_ = s.OnUnset(ev)
+	}
+	return ev, err
+}
+
+func (s *Service) unsetLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {
 	name, err := domain.NewItemName(rawName)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
@@ -238,7 +312,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		default:
 			if !r.Canonical {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
-				if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
+				if werr := s.Entries.Rewrite(file, r.Entry.Encode()); werr != nil {
 					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
 					r = domain.EntryRead{Exists: true, Err: werr}
 				}
@@ -280,7 +354,7 @@ func (s *Service) notifyOnce(problems []Problem) error {
 		p := byFile[f]
 		ev := domain.BadEntryNotificationRequested{FileName: p.FileName, Reason: p.Reason}
 		if s.Notifier != nil {
-			if err := s.Notifier.Notify("tomonari："+p.Title(), fmt.Sprintf("%s：%s。%s", ev.FileName, ev.Reason, Remedy(p))); err != nil {
+			if err := s.Notifier.Notify("tomonari："+p.Title(), fmt.Sprintf("%s：%s。%s", ev.FileName, ev.Reason, Remedy(p, s.Tray))); err != nil {
 				return err
 			}
 		}
@@ -302,6 +376,11 @@ func (s *Service) notifyOnce(problems []Problem) error {
 
 // List は、一覧を返します（置き場所の無い項目も含みます）。
 func (s *Service) List() ([]ItemView, []Problem, error) {
+	unlock, err := s.lock()
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
 	items, problems, err := s.Reload()
 	if err != nil {
 		return nil, nil, err
@@ -316,16 +395,47 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 // ErrNotListed は、項目が一覧にないことを表します。
 var ErrNotListed = domain.ErrNotInList
 
+// Fixable は、足し直せば直る記載の誤りかです。
+func (p Problem) Fixable() bool {
+	return p.Kind != domain.BadFileName && p.Kind != domain.NotRewritten && !p.Unread && p.Item != ""
+}
+
 // Remedy は、記載の誤りの直し方の案内です。
-func Remedy(p Problem) string {
+// tray なら、端末のコマンドではなく、画面の言葉で案内します。
+func Remedy(p Problem, tray bool) string {
 	if p.Kind == domain.BadFileName {
 		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
 	}
 	if p.Unread {
-		return "tomonari の記載のフォルダーにある「" + p.FileName + "」を読めるようにしてください（ファイルでなければ、別の場所へ移してから tomonari item add " + string(p.Item) + "）"
+		return "tomonari の記載のフォルダーにある「" + p.FileName + "」を読めるようにしてください（ファイルでなければ、別の場所へ移してから、" + again(p, tray) + "）"
 	}
 	if p.Kind == domain.NotRewritten {
 		return "記載の中身は正しいので、tomonari の記載のフォルダーに書き込めるようにしてください（空き容量と権限）。書ければ自分で直ります"
 	}
+	if tray {
+		return "タスクトレイの tomonari の画面の「同期する項目」にある「正しい記載に直す」で直せます（要らなければ、一覧から外せます）"
+	}
 	return "tomonari item add " + string(p.Item) + " で正しい記載に直せます（外すなら tomonari item remove " + string(p.Item) + "）"
+}
+
+func again(p Problem, tray bool) string {
+	if tray {
+		return "画面の「項目を足す」で " + string(p.Item) + " を足し直してください"
+	}
+	return "tomonari item add " + string(p.Item) + " を打ってください"
+}
+
+// HasBadEntry は、記載の形の誤り（ファイル名の誤りと、この PC に置き場所の無い項目の誤りを含む）があるかです。
+// 写しがロックを取ったまま呼ぶので、ロックを取りません。
+func (s *Service) HasBadEntry() bool {
+	_, problems, err := s.Reload()
+	if err != nil {
+		return true // 一覧か置き場所を読めず、どの項目も写せない：動いているとは言わない
+	}
+	for _, p := range problems {
+		if p.Kind != NotRewritten {
+			return true
+		}
+	}
+	return false
 }

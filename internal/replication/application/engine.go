@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -36,6 +38,8 @@ const (
 	prefixDevice = "d/"
 	prefixRemove = "r/"
 	prefixLeft   = "l/"
+	prefixShared = "h/" // 配ったことのある印（INV-0129）
+	prefixNote   = "n/" // 負けた知らせ（INV-0132）
 )
 
 // Engine は、1 台の PC の写しです。
@@ -49,10 +53,18 @@ type Engine struct {
 	Events  domain.Events
 	// Items は、同期の一覧に記載を読み直させ、共有されている項目を SyncItem として受け取ります（REL-0001）。
 	Items func() ([]domain.SyncItem, error)
+	// BadEntries は、項目の記載の形の誤りがあるかです（無ければ、誤った項目があるかだけを見る。POL-0106）。
+	BadEntries func() bool
+	// OnHealth は、同期の様子の印のどれかが変わったことを受けます。ロックを放してから呼びます（REL-0005）。
+	OnHealth func(domain.SyncHealthChanged)
+	// Reconnect は、残してある保管庫の設定から部品を作り直します（無ければ、組み立てで渡した部品を使い続ける。VaultSetup.Connect）。
+	Reconnect func(current string) (*Connection, error)
 	// EntryDir は、項目の記載のファイルを置くフォルダーです。
 	EntryDir string
 	// Autostart は、常駐の自動起動の登録です（無ければ使わない）。
 	Autostart domain.Autostart
+	// DaemonRunning は、この PC の常駐がもう動いているかです。動いていれば、join は自動起動の登録だけをします（INV-0131）。
+	DaemonRunning func() bool
 
 	// OnWarn は、見回りを止めずに知らせる誤り（置き場所に書けないなど）を受けます（無ければ捨てる）。
 	OnWarn func(error)
@@ -66,53 +78,70 @@ type Engine struct {
 	// Every は、やり取りの見張りの間隔を刻みます（試験で差し替える。無ければ本物の時計）。
 	Every func(time.Duration) (tick <-chan time.Time, stop func())
 
-	mu            sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
-	st            *State
-	online        bool
-	lastFullTry   time.Time
-	entryNames    map[string]domain.ItemName
-	joining       bool // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
-	lastLocalPoll time.Time
-	removedCheck  bool   // この見回りで、外された記録をもう確かめた
-	seenHold      uint64 // 最後に印を見たときの停止の番号
-	started       bool   // 動き出したときの停止に、もう入った
-	needFull      bool   // 停止を解いた後の突き合わせがまだ
-	needQueue     bool   // 無くなったキューの作り直しがまだ
-	lastQueueTry  time.Time
-	unread        map[string]bool // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
-	markAgain     bool            // 印が同じでも、次の見回りでもう一度イベントを出す
-	noticeEnsured bool            // 印の場所の変更の知らせを、この常駐で確かめた
-	markPending   domain.MarkReason
-	lastMarkRead  time.Time
-	markRetryAt   time.Time
-	markFailSince time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
-	lastMarkOK    time.Time           // 最後に印を読み出せた時刻
-	markFound     *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
-	watching      *markGuard          // 保管庫とのやり取りの見張り
-	wrapped       domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
-	callNotices   domain.Notices      // 替えている間の、打ち切れる知らせ
+	mu               sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
+	st               *State
+	online           bool
+	lastFullTry      time.Time
+	lastRemovedCheck time.Time
+	entryFiles       map[domain.ItemName]string // 項目の名前 → 記載のファイル名
+	joining          bool                       // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
+	lastLocalPoll    time.Time
+	removedCheck     bool   // この見回りで、外された記録をもう確かめた
+	seenHold         uint64 // 最後に印を見たときの停止の番号
+	started          bool   // 動き出したときの停止に、もう入った
+	needFull         bool   // 停止を解いた後の突き合わせがまだ
+	needQueue        bool   // 無くなったキューの作り直しがまだ
+	lastQueueTry     time.Time
+	unread           map[string]bool      // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
+	again            bool                 // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
+	asked            map[string]string    // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
+	wrote            bool                 // 置き場所に書いた
+	seen             map[string]time.Time // 置き場所にファイルがあると確かめた時刻（書き出しは 10 秒に 1 回まで。INV-0126）
+	lastSeenSave     time.Time
+	markTry          map[string]time.Time // 配ったことのある印を置こうとした時刻
+	linkTried        bool                 // 一度は保管庫とやり取りを試みた
+	linkErr          error                // つながらなかった、いちばん新しい誤り
+	lastHealth       *domain.SyncHealth
+	member           atomic.Bool // 加わっているか（ロックを取らずに読む）
+	connID           string      // 今の部品を作った、保管庫の設定
+	connJoined       bool        // 加わった後に、設定を確かめ終えた
+	lastConn         time.Time
+	markAgain        bool // 印が同じでも、次の見回りでもう一度イベントを出す
+	noticeEnsured    bool // 印の場所の変更の知らせを、この常駐で確かめた
+	markPending      domain.MarkReason
+	lastMarkRead     time.Time
+	markRetryAt      time.Time
+	markFailSince    time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
+	lastMarkOK       time.Time           // 最後に印を読み出せた時刻
+	markFound        *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
+	ending           context.Context     // 常駐の終わりの合図（常駐が動いている間だけ）
+	connFailed       bool                // 加わっているのに、保管庫の部品を作れなかった
+	chasing          bool                // 誤りの後の拾い直しを続けている（突き合わせが最後まで済むまで）
+	retrying         bool                // この回の突き合わせは、誤りの後の拾い直し（重い片付けは間引く）
+	lastChores       time.Time           // 突き合わせの後の片付けを最後にした時刻
+	missed           bool                // この回に、比べられなかった項目がある
+	noticeErr        error               // 知らせだけを受け取れない理由（権限など）
+	noticeSince      time.Time           // それが始まった時刻
+	lastLeaveTry     time.Time           // やめたことを保管庫に書こうとした時刻
+	watching         *markGuard          // 保管庫とのやり取りの見張り
+	wrapped          domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
+	callNotices      domain.Notices      // 替えている間の、打ち切れる知らせ
 }
 
 // ErrNotJoined は、この PC が同期に加わっていないことを表します（参加をやめた PC は保管庫へ書かない）。
 var ErrNotJoined = errors.New("この PC は同期に加わっていません。tomonari join で加えてください")
 
-// ErrAlreadyResolved は domain.ErrAlreadyResolved です。
-var ErrAlreadyResolved = domain.ErrAlreadyResolved
-
-// ErrStopped は、ぶつかりで止まっていることを表します。
-var ErrStopped = errors.New("ぶつかりで止まっています。tomonari conflicts で確かめてください")
+// ErrPending は、置き場所の選び待ちなので戻せないことを表します。
+var ErrPending = errors.New("手元と共有の中身のどちらを使うかを、先に選んでください（選び待ち）。tomonari pending で見られます")
 
 // ErrItemRemoved は、一覧から外されていることを表します。
 var ErrItemRemoved = errors.New("一覧から外されています")
 
 // ErrExpired は、戻せる期限を過ぎたことを表します。
-var ErrExpired = errors.New("消してから 30 日の期限を過ぎたので戻せません")
+var ErrExpired = errors.New("30 日の期限を過ぎたので戻せません")
 
-// ErrNoBackup は、戻せる消す前の版が無いことを表します。
-var ErrNoBackup = errors.New("戻せる消す前の版がありません")
-
-// ErrRestoreConflict は、戻そうとした版がほかの版とぶつかったことを表します。
-var ErrRestoreConflict = errors.New("作り直されたファイルと中身が違うので、ぶつかりとして止めました。tomonari conflicts で選んでください")
+// ErrNoBackup は、戻せる版が無いことを表します。
+var ErrNoBackup = errors.New("戻せる版がありません")
 
 // Load は、PC の中の状態を読みます。
 func (e *Engine) Load() error {
@@ -154,13 +183,17 @@ func (e *Engine) begin() (done func(), err error) {
 			return nil, err
 		}
 	}
-	if e.st.PendingLeave && e.st.Membership.State != domain.Joined && !e.joining {
+	e.member.Store(e.st.Membership.State == domain.Joined)
+	e.updateSkew()
+	if e.st.PendingLeave && e.st.Membership.State != domain.Joined && !e.joining && e.Cipher != nil {
 		// やめたことの書き込みが PC の中に残っている：つながっていれば、どのコマンドからでも書く（INV-0122）。
-		_ = e.finishPendingLeave()
+		_ = e.retryPendingLeave()
 	}
 	return func() {
 		e.unguard()
 		e.unwrapCalls()
+		e.updateSkew()
+		e.member.Store(e.st.Membership.State == domain.Joined)
 		_ = e.save()
 		unlock()
 		e.mu.Unlock()
@@ -184,10 +217,33 @@ func (e *Engine) events() domain.Events {
 
 type noEvents struct{}
 
-func (noEvents) ConflictDetected(domain.Conflict)    {}
-func (noEvents) ConflictResolved(domain.ConflictId)  {}
-func (noEvents) ConflictWithdrawn(domain.ConflictId) {}
-func (noEvents) ResolutionRejected(domain.Conflict)  {}
+func (noEvents) OverwriteNoticeRequested(domain.OverwriteNoticeRequested)         {}
+func (noEvents) PendingChoiceNoticeRequested(domain.PendingChoiceNoticeRequested) {}
+
+// updateSkew は、保管庫の返事から計った時計のずれを覚えます（POL-0109）。返事の時刻は秒単位なので、
+// 1 秒以内の差では替えません（同じ PC で続けて書いた 2 つの変更の前後が、計り直しで入れ替わらないように）。
+func (e *Engine) updateSkew() {
+	m, ok := e.realVault().(domain.SkewMeter)
+	if !ok || e.st == nil {
+		return
+	}
+	if skew, measured := m.ClockSkew(); measured {
+		if d := skew - e.st.Skew; d > time.Second || d < -time.Second {
+			e.st.Skew = skew
+		}
+	}
+}
+
+func (e *Engine) realVault() domain.Vault {
+	v := e.Vault
+	if e.wrapped != nil {
+		v = e.wrapped
+	}
+	return v
+}
+
+// now は、この PC の時計のずれを引いた、今の時刻です。
+func (e *Engine) now() time.Time { return e.Clock.Now().Add(-e.st.Skew) }
 
 func hashOf(b []byte) string {
 	h := sha256.Sum256(b)
@@ -196,13 +252,16 @@ func hashOf(b []byte) string {
 
 func (e *Engine) objectKey(kind domain.Kind, name domain.ItemName) string {
 	if kind == domain.ItemEntry {
-		return prefixEntry + e.Cipher.ObjectName("entry", string(name))
+		return prefixEntry + e.objectName("entry", string(name))
 	}
-	return prefixConfig + e.Cipher.ObjectName("config", string(name))
+	return prefixConfig + e.objectName("config", string(name))
 }
 
+// objectName は、保管庫での名前を、パスの一部として使える文字にします。
+func (e *Engine) objectName(kind, name string) string { return string(e.Cipher.ObjectName(kind, name)) }
+
 func (e *Engine) backupPrefix(name domain.ItemName) string {
-	return prefixBackup + e.Cipher.ObjectName("config", string(name)) + "/"
+	return prefixBackup + e.objectName("config", string(name)) + "/"
 }
 
 func (e *Engine) sealJSON(v any) ([]byte, error) {
@@ -223,8 +282,9 @@ func (e *Engine) openJSON(data []byte, v any) error {
 
 // vaultSide は、保管庫の今の版です。
 type vaultSide struct {
-	side domain.Side
-	env  envelope
+	domain.VaultSide
+	tag string // 保管庫での版の識別（条件付きの書き込みに使う）
+	env envelope
 }
 
 func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, error) {
@@ -239,9 +299,14 @@ func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, er
 	if err := e.openJSON(obj.Data, &env); err != nil {
 		return vaultSide{}, fmt.Errorf("保管庫の中身を復号できません：%w", err)
 	}
-	vs := vaultSide{env: env, side: domain.Side{Known: true, Version: obj.Version, Exists: env.Exists}}
+	vs := vaultSide{env: env, tag: obj.Version}
+	vs.Known = true
+	vs.Version = domain.Version{Exists: env.Exists, Maker: env.Maker, Resent: env.Resent, At: obj.ModTime.Truncate(time.Second).UTC()}
+	if env.At != nil {
+		vs.At = *env.At
+	}
 	if env.Exists {
-		vs.side.Hash = hashOf(env.Content)
+		vs.Hash = hashOf(env.Content)
 	}
 	return vs, nil
 }
@@ -278,11 +343,11 @@ func (e *Engine) Tick(receive bool) error {
 	if !receive {
 		return e.TickWith(Received{})
 	}
-	q := e.QueueRef()
+	n, q := e.receiver()
 	if q == "" {
 		return e.TickWith(Received{})
 	}
-	keys, err := e.Notices.Receive(q, 0)
+	keys, err := n.Receive(q, 0)
 	return e.TickWith(Received{Done: true, Keys: keys, Err: err})
 }
 
@@ -314,8 +379,42 @@ func (e *Engine) QueueRef() string {
 	return e.st.Membership.QueueRef
 }
 
-// TickWith は、受け取った知らせを渡して見回りを 1 回行います。
+// notReady は、保管庫を使う部品を作れなかったこと（AWS の設定か、保管した鍵を読めないなど）です。
+type notReady struct{ error }
+
+// TickWith は、受け取った知らせを渡して見回りを 1 回行い、同期の様子が変わっていれば知らせます。
 func (e *Engine) TickWith(r Received) error {
+	if r.Done {
+		e.mu.Lock()
+		if r.Err == nil || errors.Is(r.Err, domain.ErrOffline) || errors.Is(r.Err, domain.ErrQueueMissing) {
+			e.noticeErr, e.noticeSince = nil, time.Time{}
+		} else {
+			if e.noticeErr == nil {
+				e.noticeSince = e.Clock.Now()
+			}
+			e.noticeErr = r.Err
+		}
+		e.mu.Unlock()
+	}
+	err := e.reconnect()
+	if errors.Is(err, errStillNotReady) {
+		e.publishHealth()
+		return nil // 理由は、失敗したときに示してある
+	}
+	broken := err != nil && (e.Vault == nil || e.Joined()) // 加わっているのに部品か鍵を確かめられない：古い鍵で書かない
+	if broken {
+		e.mu.Lock()
+		e.wentOffline(notReady{err})
+		e.mu.Unlock()
+	}
+	if e.Vault != nil && !broken {
+		err = errors.Join(err, e.tick(r))
+	}
+	e.publishHealth()
+	return err
+}
+
+func (e *Engine) tick(r Received) error {
 	if e.HoldForUpdate {
 		// 送り待ちを送る前に、停止に入るかと求める版の印を見る。イベントは、ロックを放してから渡す。
 		ev, err := e.tickMark(r)
@@ -344,7 +443,7 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 		return nil, nil
 	}
 	var reason domain.MarkReason
-	connected := r.Done && (r.Err == nil || errors.Is(r.Err, domain.ErrQueueMissing))
+	connected := r.Done && !errors.Is(r.Err, domain.ErrOffline) // 権限などで断られたのも、つながってはいる
 	switch {
 	case !e.started:
 		reason = domain.MarkStarted
@@ -360,18 +459,31 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 		}
 		e.online = true
 	} else if r.Done && errors.Is(r.Err, domain.ErrOffline) {
-		e.online = false
+		e.wentOffline(r.Err)
 	}
 	if reason != "" && connected {
 		// 停止して始めるので、外されたことは、突き合わせを待たずにここで確かめる（INV-0121）。
-		if removed, err := e.checkRemoved(); err == nil && removed {
-			return nil, nil
-		}
+		e.lastRemovedCheck = time.Time{}
+	}
+	if e.removedNow() {
+		return nil, nil
 	}
 	ev, err := e.watchMark(reason, markNoticed(r.Keys))
 	e.st.MarkUnsettled = ev != nil && e.OnMark != nil
 	e.seenHold = e.st.Gate.Number
 	return ev, err
+}
+
+// removedNow は、30 秒に 1 回、ほかの PC から外されていないかを確かめます。外した PC がキューを消せなくても、
+// 停止している間も、外されたことに気づくためです（INV-0121）。
+func (e *Engine) removedNow() bool {
+	now := e.Clock.Now()
+	if !e.online || now.Sub(e.lastRemovedCheck) < RemovedCheckInterval {
+		return false
+	}
+	e.lastRemovedCheck = now
+	removed, err := e.checkRemoved()
+	return err == nil && removed
 }
 
 func (e *Engine) tickSync(r Received) error {
@@ -384,9 +496,12 @@ func (e *Engine) tickSync(r Received) error {
 	m := e.st.Membership
 	if m.State != domain.Joined {
 		if e.st.PendingLeave {
-			return e.finishPendingLeave()
+			return e.retryPendingLeave()
 		}
 		return nil // 加わっていない・やめた PC は、同じ PC の中も写さない（AC-0006-22）
+	}
+	if e.removedNow() {
+		return nil
 	}
 	if e.st.Gate.Held {
 		// 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）。
@@ -397,29 +512,35 @@ func (e *Engine) tickSync(r Received) error {
 			}
 			e.needQueue = true
 		}
+		if now := e.Clock.Now(); now.Sub(e.lastLocalPoll) >= LocalPollInterval {
+			e.lastLocalPoll = now
+			return e.look() // ファイルがあると確かめることだけは続ける（INV-0126）
+		}
 		return nil
 	}
 	e.guard(true)
 	now := e.Clock.Now()
 	var keys []string
+	var refused error
 	full := false
 	if r.Done {
 		switch {
 		case errors.Is(r.Err, domain.ErrOffline):
-			e.online = false
+			e.wentOffline(r.Err)
 		case errors.Is(r.Err, domain.ErrQueueMissing):
 			if removed, rerr := e.checkRemoved(); rerr != nil || removed {
 				return rerr
 			}
 			e.needQueue = true
-		case r.Err != nil:
-			return r.Err
 		default:
 			if !e.online && !e.HoldForUpdate {
 				full = true // つながり直した（動き出したときを含む）
 				e.online = true
 			}
 			keys = r.Keys
+			if refused = r.Err; refused != nil {
+				e.needFull = true // 知らせだけを受け取れない（権限など）：1 分ごとの突き合わせで変更を拾う（POL-0106）
+			}
 		}
 	}
 	if (e.needQueue || m.SubRef == "") && (e.online || errors.Is(r.Err, domain.ErrQueueMissing)) {
@@ -436,15 +557,21 @@ func (e *Engine) tickSync(r Received) error {
 	if full {
 		e.lastFullTry = now
 	}
-	localDue := now.Sub(e.lastLocalPoll) >= LocalPollInterval
+	localDue := e.again || now.Sub(e.lastLocalPoll) >= LocalPollInterval
+	e.again = false
 	if localDue {
 		e.lastLocalPoll = now
 	}
+	e.retrying = full && (e.chasing || e.noticeErr != nil)
 	err = e.run(keys, full, localDue)
-	if full && e.online && (err == nil || isLocalRead(err)) {
-		e.needFull = false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
+	switch {
+	case e.missed || err != nil && !isLocalRead(err):
+		e.chasing = true
+		e.needFull = true // 途中で終わった：受け取った知らせはキューからもう消えているので、突き合わせで拾い直す
+	case full && e.online && e.noticeErr == nil:
+		e.needFull, e.chasing = false, false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
 	}
-	return err
+	return errors.Join(err, refused)
 }
 
 // restoreQueue は、無くなったキューと購読を元に戻します。戻せなくても同期は続け、戻るまでは 1 分ごとの突き合わせで変更を拾います。
@@ -479,83 +606,166 @@ func (e *Engine) FullReconcile() error {
 	}
 	e.online = true
 	e.removedCheck = false
-	return e.run(nil, true, true)
+	err = e.run(nil, true, true)
+	e.needFull = e.needFull || e.missed // 比べられなかった項目は、1 分ごとに拾い直す
+	return err
 }
 
+// run は、見回りを 1 回行います。項目の記載を先にそろえ、残った記載に従って設定ファイルを写します（POL-0101）。
 func (e *Engine) run(keys []string, full, localDue bool) error {
+	e.missed = false
 	if full && e.online {
 		if removed, err := e.checkRemoved(); err != nil {
 			if !errors.Is(err, domain.ErrOffline) {
 				return err
 			}
-			e.online = false
+			e.wentOffline(err)
 			full = false
 		} else if removed {
 			return nil
 		}
 	}
+	if full && e.online {
+		e.st.Broken = nil // 全部を比べ直すので、読めないものは覚え直す
+	}
 	noticed := map[string]bool{}
 	for _, k := range keys {
 		noticed[k] = true
 	}
-	if e.entryNames == nil {
-		_, _ = e.items() // 記載のぶつかりを項目の名前で見せるため、対応を先に読む
+	// 1. 手元の設定ファイルの変更を、項目の記載の比べる時刻に映す（INV-0128）。外したことも、ここで先に知る。
+	items, err := e.items()
+	if err != nil {
+		return err
 	}
-	// 1. 項目の記載を先に取り込む（strategy.md「ぶつかりの判定」）。
-	if err := e.syncEntries(noticed, full, localDue); err != nil {
+	if localDue || full {
+		for _, it := range items {
+			e.noteChange(it)
+		}
+	}
+	// 2. 項目の記載をそろえる。
+	var unread error
+	badEntries, err := e.syncEntries(noticed, full)
+	if err != nil {
 		return err
 	}
 	if e.st.Membership.State != domain.Joined || e.interrupted() {
 		return nil
 	}
-	// 2. 同期の一覧に読み直させ、SyncItem を受け取る。
-	items, err := e.items()
-	if err != nil {
+	if items, err = e.items(); err != nil {
 		return err
 	}
 	// 外した項目の設定ファイルの知らせが来たら、外した印がもう外れていないかを、保管庫の記載で確かめ直す
 	// （SQS の知らせは順番が入れ替わるので、足し直した記載より先に、足し直した PC が送った版の知らせが届くことがある）。
 	if e.online && !full && e.removedNoticed(items, noticed) {
-		if err := e.syncEntries(noticed, true, true); err != nil {
+		more, err := e.syncEntries(noticed, true)
+		if err != nil {
 			return err
+		}
+		for f, why := range more {
+			badEntries[f] = why
 		}
 		if items, err = e.items(); err != nil {
 			return err
 		}
 	}
+	for f, why := range badEntries {
+		unread = errors.Join(unread, fmt.Errorf("項目の記載 %s を保管庫と比べられません：%w", f, why))
+	}
 	// 3. 設定ファイルを写す。
-	var unread error
 	for _, it := range items {
 		name := domain.ItemName(it.Name)
-		t := target{kind: domain.ConfigFile, name: name}
-		for _, l := range it.Locations {
-			t.locs = append(t.locs, string(l))
+		t := configTarget(it)
+		badEntry, online := badEntries[domain.ItemName(e.entryFiles[name])], e.online
+		if badEntry != nil {
+			e.online = false // 記載を確かめられないうちは、同じ PC の中だけを写す（外された項目を保管庫に戻さないため。INV-0103）
 		}
-		key := e.objectKey(domain.ConfigFile, name)
-		if err := e.handleConfig(t, string(it.State), noticed[key], full, localDue); isLocalRead(err) {
+		err := e.handleConfig(t, string(it.State), noticed[e.objectKey(domain.ConfigFile, name)], full, localDue)
+		if badEntry != nil {
+			e.online = online
+		}
+		if isLocalRead(err) {
 			unread = errors.Join(unread, fmt.Errorf("%s を読めません：%w", name, err))
-		} else if err != nil {
+		} else if errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline) {
 			return err
+		} else if err != nil {
+			e.missed = true // 保管庫の中身が壊れている・一時的な誤りなど：ほかの項目は写し続ける
+			unread = errors.Join(unread, fmt.Errorf("%s を保管庫と比べられません：%w", name, err))
+			e.broken(name, err)
+		} else if e.online && noticed[e.objectKey(domain.ConfigFile, name)] {
+			delete(e.st.Broken, string(name))
+		}
+		if badEntry != nil {
+			e.broken(name, badEntry)
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）
 		}
 	}
-	if e.online {
-		if err := e.resendBackups(); err != nil && !errors.Is(err, domain.ErrOffline) && !errors.Is(err, domain.ErrRemoved) {
-			return err
-		}
+	e.forgetGone(items)
+	e.saveSeen()
+	e.noticePending()
+	if !e.online {
+		return unread
 	}
-	if full && e.online {
-		if err := e.fullHousekeeping(items); err != nil && !errors.Is(err, domain.ErrOffline) {
-			return err
-		}
-	} else if e.online && e.Clock.Now().Sub(e.st.LastExpiry) >= ExpiryInterval {
-		if err := e.expireOld(); err != nil && !errors.Is(err, domain.ErrOffline) {
+	if err := e.afterSync(noticed, full); err != nil {
+		if errors.Is(err, domain.ErrOffline) {
+			e.wentOffline(err)
+		} else if !errors.Is(err, domain.ErrRemoved) {
 			return err
 		}
 	}
 	return unread
+}
+
+// broken は、保管庫の中身を読めなくて比べられない項目を覚えます（様子と、選び待ちを問う口で示すため）。
+func (e *Engine) broken(name domain.ItemName, why error) {
+	if e.st.Broken == nil {
+		e.st.Broken = map[string]string{}
+	}
+	e.st.Broken[string(name)] = why.Error()
+}
+
+// Troubles は、保管庫の中身を読めなくて同期できていない項目を、利用者に見せる文にします。
+func (e *Engine) Troubles() []string {
+	done, err := e.begin()
+	if err != nil {
+		return nil
+	}
+	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return nil
+	}
+	var out []string
+	for n, why := range e.st.Broken {
+		out = append(out, n+" を保管庫の中身と比べられないので、同期できていません（ほかの項目は続けています）："+why)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// afterSync は、残した中身と負けた知らせを送り直し、自分あての負けた知らせを読み、期限切れを片付けます。
+func (e *Engine) afterSync(noticed map[string]bool, full bool) error {
+	if err := e.resendQueues(); err != nil {
+		return err
+	}
+	if err := e.readNotes(noticed, full); err != nil {
+		return err
+	}
+	if full {
+		return e.fullHousekeeping()
+	}
+	if e.Clock.Now().Sub(e.st.LastExpiry) >= ExpiryInterval {
+		return e.expireOld()
+	}
+	return nil
+}
+
+func configTarget(it domain.SyncItem) target {
+	t := target{kind: domain.ConfigFile, name: domain.ItemName(it.Name)}
+	for _, l := range it.Locations {
+		t.locs = append(t.locs, string(l))
+	}
+	return t
 }
 
 func (e *Engine) removedNoticed(items []domain.SyncItem, noticed map[string]bool) bool {
@@ -567,24 +777,28 @@ func (e *Engine) removedNoticed(items []domain.SyncItem, noticed map[string]bool
 	return false
 }
 
-func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error {
-	// 項目の記載は数が少なく、設定ファイルより先に送る必要があるので、毎回見る。
-	localDue = true
+// syncEntries は、項目の記載を写します。数が少なく、設定ファイルより先に送る必要があるので、毎回見ます。
+// 保管庫の中身を読めない記載は飛ばして返します（1 つの誤りで、ほかの項目を止めないため）。
+func (e *Engine) syncEntries(noticed map[string]bool, full bool) (map[domain.ItemName]error, error) {
+	bad := map[domain.ItemName]error{}
 	files := map[string]bool{}
-	if localDue || full {
-		local, err := e.FS.List(e.EntryDir)
-		if err != nil {
-			return err
-		}
-		for _, f := range local {
-			if safeEntryFile(f) {
-				files[f] = true
-			}
+	local, err := e.FS.List(e.EntryDir)
+	if err != nil {
+		return bad, err
+	}
+	for _, f := range local {
+		if safeEntryFile(f) {
+			files[f] = true
 		}
 	}
-	for k, rf := range e.st.Replicas {
-		if rf.Kind == domain.ItemEntry && (localDue || full) {
-			files[strings.TrimPrefix(k, string(domain.ItemEntry)+"|")] = true
+	for _, rf := range e.st.Replicas {
+		if rf.Kind == domain.ItemEntry {
+			files[string(rf.Name)] = true
+		}
+	}
+	for k, l := range e.st.Legacy {
+		if f, ok := strings.CutPrefix(k, string(domain.ItemEntry)+"|"); ok && l.Base != nil {
+			files[f] = true
 		}
 	}
 	vaultFiles := map[string]bool{}
@@ -593,7 +807,7 @@ func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error
 		if full {
 			all, err := e.Vault.List(prefixEntry)
 			if err != nil && !errors.Is(err, domain.ErrOffline) {
-				return err
+				return bad, err
 			}
 			keys = all
 		} else {
@@ -616,8 +830,17 @@ func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error
 			if errors.Is(err, domain.ErrNotFound) {
 				continue
 			}
+			if errors.Is(err, domain.ErrOffline) {
+				e.wentOffline(err)
+				break
+			}
+			if errors.Is(err, domain.ErrRemoved) {
+				return bad, err
+			}
 			if err != nil {
-				return err
+				e.missed = true // この PC がまだ知らない記載：名前は分からないが、ほかの項目は続ける
+				bad["（この PC に届いていないもの）"] = err
+				continue
 			}
 			var env envelope
 			if err := e.openJSON(obj.Data, &env); err != nil || env.Kind != domain.ItemEntry || !safeEntryFile(string(env.Name)) {
@@ -637,55 +860,64 @@ func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error
 	}
 	sort.Strings(names)
 	for _, f := range names {
-		if err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); err != nil && !isLocalRead(err) { // 読めない記載は、同期の一覧が利用者に知らせる
-			return err
+		switch err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); {
+		case err == nil || isLocalRead(err): // 読めない記載は、同期の一覧が利用者に知らせる
+		case errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline):
+			return bad, err
+		default:
+			e.missed = true
+			bad[domain.ItemName(f)] = err
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
-			return nil
+			return bad, nil
 		}
 	}
-	return nil
+	return bad, nil
 }
 
+// handleConfig は、項目の記載の状態に従って、設定ファイルを写すか、写すのをやめるかを決めます。
 func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bool) error {
 	k := replicaKey(t.kind, t.name)
+	e.migrate(t)
 	rf := e.replica(t.kind, t.name)
+	e.syncPlaces(rf, t.locs)
 	switch state {
 	case "removed":
-		// 外した項目：同期だけやめ、保管庫の中身を消す（INV-0103・E2E-0002）。
-		e.withdraw(rf)
-		rf.DropBase()
-		delete(e.st.Queue, k)
-		// 記載のぶつかりが残っている間は、外したかどうかがまだ決まっていないので、保管庫の中身を消さない（AC-0001-25）。
-		if e.online && !e.anyEntryStopped() && (!e.st.Purged[k] || noticed || full) {
-			if err := e.purgeVault(t.name, e.st.Purged[k] && !full); err != nil {
-				if errors.Is(err, domain.ErrOffline) {
-					e.online = false
-					return nil
-				}
+		// 外した項目：同期だけやめ、保管庫の中身を消す（INV-0103・POL-0105）。
+		e.leaveList(t, rf)
+		if e.online && (!e.st.Purged[k] || noticed || full) {
+			done, err := e.purgeVault(t.name)
+			if errors.Is(err, domain.ErrOffline) {
+				e.wentOffline(err)
+				return nil
+			}
+			if err != nil {
 				return err
 			}
-			e.st.Purged[k] = true
+			e.st.Purged[k] = done
 		}
 		return nil
 	case "invalid":
-		// 形の誤った記載：写すのを止めるだけ（suspended、そろった版は持ったまま）。
-		e.withdraw(rf)
-		if rf.State == domain.Syncing {
-			rf.State = domain.Suspended // 一度も写していない（untracked）ものは、そのままにする
+		// 形の誤った記載：写すのを止めるだけ（suspended、そろった版と選び待ちは持ったまま）。
+		rf.Suspend()
+		if localDue {
+			e.lookAt(t.locs)
 		}
 		return nil
 	}
 	delete(e.st.Purged, k)
+	e.backOnList(rf, t.locs)
 	if len(t.locs) == 0 {
-		// 置き場所が 0 になった（INV-0117・INV-0115）。
-		e.withdraw(rf)
-		rf.DropBase()
-		delete(e.st.Queue, k)
+		// 置き場所が 0 になった（INV-0117）。
+		// 残すと決めた負けた中身と知らせは、置き場所が無くなっても送る（INV-0105）。
+		delete(e.st.Unreadable, string(t.name))
+		if rf.State != domain.Untracked || rf.Unsent != nil {
+			rf.Forget()
+		}
 		return nil
 	}
 	if rf.State == domain.Suspended || rf.State == domain.Untracked {
-		rf.State = domain.Syncing
+		rf.Resume()
 		return e.reconcile(t, true)
 	}
 	if !localDue && !noticed && !full {
@@ -694,1261 +926,240 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 	return e.reconcile(t, noticed || full)
 }
 
-// items は、同期の一覧から SyncItem を受け取り、記載のファイル名と項目の名前の対応を覚えます。
+// PlacesChanged は、項目の置き場所の指定が変わったことを受け取ります。常駐が動いていない間に、外してからまた指定した
+// 置き場所を、続けて写していた置き場所と取り違えないためです（INV-0117）。
+func (e *Engine) PlacesChanged(name domain.ItemName) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]
+	if rf == nil {
+		return nil
+	}
+	items, err := e.items()
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if domain.ItemName(it.Name) != name {
+			continue
+		}
+		e.syncPlaces(rf, configTarget(it).locs)
+		if len(rf.Places) == 0 && !rf.Removed {
+			rf.Forget()
+		}
+	}
+	return e.save() // 残せなければ伝わっていない：次に置き場所を指定する前に、もう一度伝えてもらう
+}
+
+// syncPlaces は、指定を外した置き場所の分を捨て（forget_location）、足した置き場所を覚えます。
+// 項目が外れている間に足した置き場所は、一覧に戻ったときに、版が届く前でも選ばせます（INV-0115）。
+func (e *Engine) syncPlaces(rf *domain.ReplicaFile, locs []string) {
+	now := map[string]bool{}
+	for _, l := range locs {
+		now[l] = true
+		if rf.Places[l] == nil {
+			rf.Place(l).Ask = rf.Removed
+		}
+	}
+	for l := range rf.Places {
+		if !now[l] {
+			delete(rf.Places, l)
+			delete(e.st.Observed, l)
+			delete(e.st.Seen, l)
+			delete(e.seen, l)
+		}
+	}
+}
+
+// leaveList は、外した項目の写しをやめます。届いていない変更があれば、「同期をやめた」と知らせます（POL-0110）。
+func (e *Engine) leaveList(t target, rf *domain.ReplicaFile) {
+	delete(e.st.Queue, replicaKey(t.kind, t.name))
+	delete(e.st.Unreadable, string(t.name))
+	if rf.Removed {
+		return
+	}
+	self := e.removedHere(t.name)
+	undelivered := false
+	if rf.Pending == nil {
+		undelivered = rf.Unsent != nil && !rf.Unsent.Resent
+		if locals, err := e.observe(t.locs); err == nil {
+			for _, ls := range locals {
+				undelivered = undelivered || e.classify(rf, ls) == changed
+			}
+		}
+	}
+	rf.RemoveItem(self)
+	if undelivered && !self {
+		_ = e.save()
+		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: t.name, Kind: domain.NoticeSyncEnded})
+	}
+}
+
+// removedHere は、項目を外したのがこの PC かを、記載の版を作った PC の名前で見分けます。
+func (e *Engine) removedHere(name domain.ItemName) bool {
+	file, ok := e.entryFiles[name]
+	if !ok {
+		return false
+	}
+	rf := e.replica(domain.ItemEntry, domain.ItemName(file))
+	t := e.entryTarget(file)
+	p := rf.Place(t.locs[0])
+	if locals, err := e.observe(t.locs); err == nil && e.classify(rf, locals[0]) == changed {
+		return true // 手元で外して、まだ記載を比べていない
+	}
+	return p.Base != nil && p.Base.Maker != "" && p.Base.Maker == e.st.Membership.Name
+}
+
+// purgeVault は、外した項目の設定ファイルを保管庫から消します（POL-0105）。保管庫の今の記載が、この PC がそろえた
+// 外した印でなければ消しません。配ったことのある印を先に消し、途中で止まっても印だけが残らないようにします。
+func (e *Engine) purgeVault(name domain.ItemName) (done bool, err error) {
+	key := e.objectKey(domain.ConfigFile, name)
+	tag := func() (string, error) {
+		obj, err := e.Vault.Get(key)
+		if errors.Is(err, domain.ErrNotFound) {
+			return "", nil
+		}
+		return obj.Version, err
+	}
+	before, err := tag()
+	if err != nil {
+		return false, err
+	}
+	if ok, err := e.entryIsCurrent(name); err != nil || !ok {
+		return false, err
+	}
+	if err := e.ensureNotRemovedForWrite(); err != nil {
+		return false, err
+	}
+	del := func(k string) error {
+		if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		return nil
+	}
+	shared := e.sharedKey(name)
+	if there, err := e.isShared(name); err != nil {
+		return false, err
+	} else if there {
+		if err := del(shared); err != nil {
+			return false, err
+		}
+		if there, err = e.isShared(name); err != nil || there {
+			return false, err
+		}
+	}
+	after, err := tag()
+	if err != nil || after != before {
+		return false, err // 確かめた後に、だれかが版を置いた：比べ直す
+	}
+	if before != "" { // 無いキーを消し直すと、消したことの知らせで消し合いが続くので、あるときだけ消す
+		if err := del(key); err != nil {
+			return false, err
+		}
+	}
+	keys, err := e.Vault.List(e.backupPrefix(name))
+	if err != nil {
+		return false, err
+	}
+	for _, k := range keys {
+		if err := del(k); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// entryIsCurrent は、保管庫の今の記載が、この PC がそろえた記載と同じ版かを返します。
+func (e *Engine) entryIsCurrent(name domain.ItemName) (bool, error) {
+	file, ok := e.entryFiles[name]
+	if !ok {
+		return false, nil
+	}
+	rf := e.replica(domain.ItemEntry, domain.ItemName(file))
+	if rf.Unsent != nil || rf.VaultVersion == "" {
+		return false, nil
+	}
+	obj, err := e.Vault.Get(e.objectKey(domain.ItemEntry, domain.ItemName(file)))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && obj.Version == rf.VaultVersion, err
+}
+
+func (e *Engine) sharedKey(name domain.ItemName) string {
+	return prefixShared + e.objectName("shared", string(name))
+}
+
+func (e *Engine) isShared(name domain.ItemName) (bool, error) {
+	_, err := e.Vault.Get(e.sharedKey(name))
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// sharedMarkRetry は、配ったことのある印を置けなかったときに、やり直すまでの間隔です。
+const sharedMarkRetry = 10 * time.Second
+
+// markShared は、保管庫に版か消した印がある項目に、配ったことのある印を置きます（INV-0129）。
+func (e *Engine) markShared(rf *domain.ReplicaFile) error {
+	if rf.Marked || rf.VaultVersion == "" {
+		return nil
+	}
+	k := string(rf.Name)
+	now := e.Clock.Now()
+	if last, ok := e.markTry[k]; ok && now.Sub(last) < sharedMarkRetry {
+		return nil
+	}
+	if e.markTry == nil {
+		e.markTry = map[string]time.Time{}
+	}
+	e.markTry[k] = now
+	if ok, err := e.entryIsCurrent(rf.Name); err != nil || !ok {
+		return err // 外されたかもしれない：記載をそろえてから、置き直す
+	}
+	if err := e.ensureNotRemovedForWrite(); err != nil {
+		return err
+	}
+	sealed, err := e.Cipher.Seal([]byte("shared"))
+	if err != nil {
+		return err
+	}
+	if _, err := e.Vault.Put(e.sharedKey(rf.Name), sealed, domain.PutOptions{IfNoneMatch: true}); err != nil && !errors.Is(err, domain.ErrPrecondition) {
+		return err
+	}
+	rf.Marked = true
+	return nil
+}
+
+// items は、同期の一覧から SyncItem を受け取り、項目の名前と記載のファイル名の対応を覚えます。
 func (e *Engine) items() ([]domain.SyncItem, error) {
 	items, err := e.Items()
 	if err != nil {
 		return nil, err
 	}
-	m := map[string]domain.ItemName{}
+	m := map[domain.ItemName]string{}
 	for _, it := range items {
 		if it.EntryFile != "" {
-			m[it.EntryFile] = domain.ItemName(it.Name)
+			m[domain.ItemName(it.Name)] = it.EntryFile
 		}
 	}
-	e.entryNames = m
+	e.entryFiles = m
 	return items, nil
 }
 
-// displayName は、ぶつかりを利用者に見せるときの項目の名前です。記載のぶつかりでは、ファイル名を項目の名前に戻します
-// （対応が分からないときは、ファイル名のまま見せる）。
-func (e *Engine) displayName(t target) domain.ItemName {
-	if t.kind == domain.ItemEntry {
-		if n, ok := e.entryNames[string(t.name)]; ok {
-			return n
-		}
-	}
-	return t.name
-}
-
-func (e *Engine) anyEntryStopped() bool {
-	for _, rf := range e.st.Replicas {
-		if rf.Kind == domain.ItemEntry && rf.State == domain.Stopped {
-			return true
-		}
-	}
-	return false
-}
-
-func (e *Engine) withdraw(rf *domain.ReplicaFile) {
-	if rf.State == domain.Stopped && rf.Conflict != nil {
-		id := rf.Conflict.ID
-		rf.Conflict = nil
-		rf.State = domain.Syncing
-		e.events().ConflictWithdrawn(id)
-	}
-}
-
-func (e *Engine) purgeVault(name domain.ItemName, onlyIfPresent bool) error {
-	key := e.objectKey(domain.ConfigFile, name)
-	if onlyIfPresent {
-		// 知らせのたびに無いキーを消し直すと、消したことの知らせで消し合いが続くので、あるときだけ消す。
-		if _, err := e.Vault.Get(key); errors.Is(err, domain.ErrNotFound) {
-			return nil
-		} else if err != nil {
-			return err
-		}
-	}
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return err
-	}
-	if err := e.Vault.Delete(key); err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return err
-	}
-	keys, err := e.Vault.List(e.backupPrefix(name))
-	if err != nil {
-		return err
-	}
-	for _, k := range keys {
-		if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-	}
-	return nil
-}
-
-// localState は、置き場所 1 つの今の中身です。
-type localState struct {
-	loc     string
-	exists  bool
-	hash    string
-	content []byte
-}
-
-// localReadError は、この PC のファイルを 1 つ読めないことを表します。そのファイルだけを飛ばし、ほかは写し続けます（E2E-0012）。
-type localReadError struct{ error }
-
-func (l localReadError) Unwrap() error { return l.error }
-
-func isLocalRead(err error) bool {
-	var l localReadError
-	return errors.As(err, &l)
-}
-
-func (l localState) versionID() string { return domain.VersionID(l.exists, l.hash) }
-
-// observe は、置き場所を見ます。書きかけ（更新から 1 秒たっていない）のものがあれば stable=false。
-// 項目の記載は、同期の一覧が別名で書いてから置き換えるので書きかけが無く、待たずに見る
-// （設定ファイルより先に記載を送り、ほかの PC が足し直しを先に知るため）。
-func (e *Engine) observe(locs []string, waitStable bool) (out []localState, stable bool, err error) {
-	now := e.Clock.Now()
-	stable = true
-	for _, loc := range locs {
-		fi, err := e.FS.Stat(loc)
-		if err != nil {
-			return nil, false, localReadError{err}
-		}
-		ls := localState{loc: loc, exists: fi.Exists}
-		if fi.Exists {
-			prev, ok := e.st.Observed[loc]
-			if ok && prev.Exists && prev.Size == fi.Size && prev.ModTime.Equal(fi.ModTime) && prev.Hash != "" {
-				ls.hash = prev.Hash
-			} else {
-				if waitStable && now.Sub(fi.ModTime) < StableAfter {
-					stable = false // 書きかけは写さない（INV-0104）
-				}
-				b, err := e.FS.Read(loc)
-				if err != nil {
-					return nil, false, localReadError{err}
-				}
-				ls.content = b
-				ls.hash = hashOf(b)
-				if stable {
-					e.st.Observed[loc] = Observation{Exists: true, Size: fi.Size, ModTime: fi.ModTime, Hash: ls.hash}
-				}
-			}
-		} else {
-			e.st.Observed[loc] = Observation{}
-		}
-		out = append(out, ls)
-	}
-	return out, stable, nil
-}
-
-func (e *Engine) contentOf(ls localState) ([]byte, error) {
-	if !ls.exists {
-		return nil, nil
-	}
-	if ls.content != nil || ls.hash == hashOf(nil) {
-		return ls.content, nil
-	}
-	b, err := e.FS.Read(ls.loc)
-	if err != nil {
-		return nil, localReadError{err}
-	}
-	return b, nil
-}
-
-func sameAsBase(ls localState, b *domain.BaseVersion) bool {
-	if b == nil {
-		return false
-	}
-	if b.Deleted {
-		return !ls.exists
-	}
-	return ls.exists && ls.hash == b.Hash
-}
-
-// reconcile は、1 つのファイルを、そろった版と比べて写します（INV-0101）。
-func (e *Engine) reconcile(t target, needVault bool) error {
-	k := replicaKey(t.kind, t.name)
-	err := e.tryReconcile(t, needVault || e.unread[k])
-	switch {
-	case isLocalRead(err):
-		if e.unread == nil {
-			e.unread = map[string]bool{}
-		}
-		e.unread[k] = true
-	case err == nil:
-		delete(e.unread, k)
-	}
-	return err
-}
-
-func (e *Engine) tryReconcile(t target, needVault bool) error {
-	for attempt := 0; attempt < 3; attempt++ {
-		err := e.reconcileOnce(t, needVault)
-		if errors.Is(err, domain.ErrPrecondition) {
-			needVault = true
-			continue // 取り込み直してから判定し直す（INV-0114）
-		}
-		if errors.Is(err, domain.ErrOffline) {
-			e.online = false
-			return e.reconcileOnce(t, false)
-		}
-		if errors.Is(err, domain.ErrRemoved) {
-			return nil
-		}
-		return err
-	}
-	return nil
-}
-
-func (e *Engine) reconcileOnce(t target, needVault bool) error {
-	rf := e.replica(t.kind, t.name)
-	if rf.State == domain.Untracked {
-		rf.State = domain.Syncing
-	}
-	locals, stable, err := e.observe(t.locs, t.kind == domain.ConfigFile)
-	if err != nil {
-		return err
-	}
-	if !stable {
-		return nil
-	}
-	if rf.State == domain.Stopped {
-		if !e.online {
-			return nil
-		}
-		return e.refreshStopped(t, rf, locals)
-	}
-	if rf.RejoinDeleted {
-		if !e.online {
-			return nil
-		}
-		return e.reconcileRejoinDeleted(t, rf, locals)
-	}
-	if len(rf.Rewrite) > 0 {
-		if werr := e.rewritePending(rf, locals); werr != nil {
-			e.warn(fmt.Errorf("%s の置き場所に、そろった版を書き直せません（書けるようになったら書き直します）：%w", t.name, werr))
-		}
-		if locals, _, err = e.observe(t.locs, false); err != nil {
-			return err
-		}
-		// まだ書けない置き場所は、変わったとは数えず、残りの置き場所で判定を続ける。
-		if len(rf.Rewrite) > 0 {
-			pending := map[string]bool{}
-			for _, l := range rf.Rewrite {
-				pending[l] = true
-			}
-			var rest []localState
-			for _, ls := range locals {
-				if !pending[ls.loc] {
-					rest = append(rest, ls)
-				}
-			}
-			locals = rest
-			if len(locals) == 0 {
-				return nil
-			}
-		}
-	}
-	base := rf.Base
-	// 後から足した置き場所（そろった版と結び付いていない置き場所）は、そろった版が無いときと同じに判定する（REQ-0003-02）。
-	// 無ければそろった版で埋め、同じなら結び付け、違えばぶつかりとして止める。
-	var known []localState
-	if base != nil {
-		for _, ls := range locals {
-			if rf.IsConfirmed(ls.loc) {
-				known = append(known, ls)
-				continue
-			}
-			switch {
-			case !ls.exists:
-				known = append(known, ls) // 取り込み先：fillLocals か書き込みで埋まる
-			case sameAsBase(ls, base):
-				rf.Confirmed = append(rf.Confirmed, ls.loc)
-				known = append(known, ls)
-			default:
-				// 保管庫に、そろった版より新しい同じ中身があれば止めない（知らせが届く前に足したとき。REQ-0003-02 は保管庫と比べる）。
-				if e.online {
-					if vs, err := e.getVault(t.kind, t.name); err == nil && vs.env.Exists && vs.side.Hash == ls.hash {
-						known = append(known, ls)
-						continue
-					}
-				}
-				return e.stop(t, rf, locals, vaultSide{}, false)
-			}
-		}
-		if len(rf.Confirmed) == 0 && len(known) == len(locals) {
-			// 前の版の状態（結び付けを覚えていない）：無い置き場所が消したと取り違えられないよう、ある置き場所だけを結び付ける。
-			for _, ls := range locals {
-				if ls.exists {
-					rf.Confirmed = append(rf.Confirmed, ls.loc)
-				}
-			}
-		}
-	} else {
-		known = locals
-	}
-	// この PC の側の様子を決める。
-	var changed []localState
-	for _, ls := range known {
-		if base != nil && !ls.exists && !rf.IsConfirmed(ls.loc) {
-			continue // 後から足した、まだ無い置き場所は、消したとは数えない
-		}
-		if !sameAsBase(ls, base) {
-			changed = append(changed, ls)
-		}
-	}
-	distinct := map[string]localState{}
-	for _, ls := range changed {
-		if base == nil && !ls.exists {
-			continue // そろった版が無いとき、無い置き場所は取り込み先
-		}
-		distinct[ls.versionID()] = ls
-	}
-	var side localState
-	switch {
-	case len(distinct) > 1:
-		// 同じ PC の中の 2 か所以上で、別々に変わった。
-		return e.stop(t, rf, locals, vaultSide{}, false)
-	case len(distinct) == 1:
-		for _, ls := range distinct {
-			side = ls
-		}
-		if base != nil {
-			if !rf.LocalChanged {
-				rf.LocalChanged = true
-			}
-			if side.exists && !rf.LocalDeleted.IsZero() {
-				// 消した後に作り直した：送り待ちの消す前の版は、最後の版だけにまとめる（POL-0102）。
-				rf.LocalDeleted = time.Time{}
-				e.clearQueuedBackups(t)
-			}
-			if !side.exists && !base.Deleted && rf.LocalDeleted.IsZero() {
-				// 消した：消した時刻と消す前の版を覚える（INV-0105）。作り直して消し直したときは、最後の中身と時刻だけを残す。
-				rf.LocalDeleted = e.Clock.Now()
-				e.clearQueuedBackups(t)
-				e.enqueueBackup(t, rf.LocalDeleted, base.Content)
-			}
-		}
-	default:
-		if base == nil {
-			side = localState{exists: false}
-		} else {
-			side = localState{exists: !base.Deleted, hash: base.Hash, content: base.Content}
-		}
-	}
-	if base == nil && side.exists {
-		rf.LocalChanged = true
-	}
-	if !rf.LocalChanged && !needVault {
-		// 手元は変わっていない。置き場所の中でそろっていないもの（無いもの）があれば、そろった版で埋める。
-		return e.fillLocals(t, rf, locals)
-	}
-	content, err := e.contentOf(side)
-	if err != nil {
-		return err
-	}
-	side.content = content
-	var vs vaultSide
-	if e.online {
-		vs, err = e.getVault(t.kind, t.name)
-		if err != nil {
-			return err
-		}
-	} else {
-		// つながっていない：保管庫はそろった版のまま変わっていないとみなし、同じ PC の中だけ写す。
-		return e.applyOffline(t, rf, locals, side)
-	}
-	in := domain.DecideInput{
-		Base:         base,
-		LocalChanged: rf.LocalChanged,
-		Local:        domain.Side{Exists: side.exists, Hash: side.hash},
-		Vault:        vs.side,
-		LocalDeleted: rf.LocalDeleted,
-		Now:          e.Clock.Now(),
-	}
-	switch domain.Decide(in) {
-	case domain.Nothing:
-		return e.fillLocals(t, rf, locals)
-	case domain.Push:
-		return e.push(t, rf, locals, side, vs)
-	case domain.PushDelete:
-		return e.pushDelete(t, rf, locals, vs)
-	case domain.Fetch:
-		return e.adopt(t, rf, locals, vs)
-	case domain.DeleteLocal:
-		return e.adopt(t, rf, locals, vs)
-	case domain.Align:
-		return e.align(t, rf, locals, side, vs)
-	case domain.StopIt:
-		return e.stop(t, rf, locals, vs, true)
-	}
-	return nil
-}
-
-func (e *Engine) enqueueBackup(t target, at time.Time, content []byte) {
-	k := replicaKey(t.kind, t.name)
-	q := e.st.Queue[k]
-	if q == nil {
-		q = &QueueEntry{Kind: t.kind, Name: t.name}
-		e.st.Queue[k] = q
-	}
-	q.Backups = append(q.Backups, BackupToSend{DeletedAt: at, Content: append([]byte(nil), content...)})
-}
-
-// settleTentative は、「消す」を選んだときに覚えた消す前の版を、消した印が届いたかで決めます。届いていれば、ふつうの送り待ちにします。
-// 保管庫が書く前の版のままなら届いていないので捨てます。別の版に変わっていれば、届いた後に作り直されたのかもしれないので、残します
-// （余分に残っても 30 日で消えるが、失うと戻せない）。
-func (e *Engine) settleTentative(t target, vs vaultSide) {
-	e.dropTentative(t, func(b BackupToSend) bool { return !isTombstoneOf(vs, b.DeletedAt) && vs.side.Version == b.Over })
-}
-
-func isTombstoneOf(vs vaultSide, at time.Time) bool {
-	return vs.side.Known && !vs.env.Exists && vs.env.DeletedAt.Equal(at)
-}
-
-func (e *Engine) dropTentative(t target, drop func(BackupToSend) bool) {
-	k := replicaKey(t.kind, t.name)
-	q := e.st.Queue[k]
-	if q == nil {
-		return
-	}
-	var rest []BackupToSend
-	alone := false
-	for _, b := range q.Backups {
-		if b.Tentative && drop(b) {
-			alone = alone || b.Alone
-			continue
-		}
-		b.Tentative, b.Over, b.Alone = false, "", false
-		rest = append(rest, b)
-	}
-	q.Backups = rest
-	if alone && len(rest) == 0 {
-		delete(e.st.Queue, k)
-	}
-}
-
-// dropQueueIfSent は、送り待ちの消す前の版をすべて送れたときだけ、送り待ちから外します（INV-0105）。
-func (e *Engine) dropQueueIfSent(t target) {
-	k := replicaKey(t.kind, t.name)
-	if q := e.st.Queue[k]; q == nil || len(q.Backups) == 0 {
-		delete(e.st.Queue, k)
-	}
-}
-
-// resendBackups は、送れずに残った消す前の版を送り直します。
-func (e *Engine) resendBackups() error {
-	for k, q := range e.st.Queue {
-		if len(q.Backups) == 0 {
-			continue
-		}
-		rf := e.st.Replicas[k]
-		if rf != nil && (rf.LocalChanged || rf.State == domain.Suspended || rf.State == domain.Stopped) {
-			continue // 版や消した印と一緒に送る。形の誤った項目・止めているファイルは送らない（INV-0102・INV-0103）
-		}
-		t := target{kind: q.Kind, name: q.Name}
-		if err := e.sendBackups(t); err != nil {
-			return err
-		}
-		e.dropQueueIfSent(t)
-	}
-	return nil
-}
-
-func (e *Engine) clearQueuedBackups(t target) {
-	if q := e.st.Queue[replicaKey(t.kind, t.name)]; q != nil {
-		q.Backups = nil
-	}
-}
-
-func (e *Engine) markQueued(t target) {
-	k := replicaKey(t.kind, t.name)
-	if e.st.Queue[k] == nil {
-		e.st.Queue[k] = &QueueEntry{Kind: t.kind, Name: t.name}
-	}
-}
-
-// writeLocals は、そろった版を先に覚えてから、置き場所に書きます（自分で書いた中身を変わったと数えない）。
-func (e *Engine) writeLocals(rf *domain.ReplicaFile, locals []localState, exists bool, content []byte) error {
-	// 書けた（または既に同じ）置き場所だけをそろった版に結び付ける。書けなかった置き場所は書き直し待ちとして覚え、
-	// 次の見回りで書き直す（古い中身を「この PC で変わった」と数えて、選んだ結果を上書きしないため）。
-	var confirmed, failed []string
-	var firstErr error
-	h := hashOf(content)
-	for _, ls := range locals {
-		var err error
-		if exists {
-			if !(ls.exists && ls.hash == h) {
-				if err = e.FS.Write(ls.loc, content); err == nil {
-					// 書いた直後の様子は覚えない。同じ時刻・同じ大きさで利用者が書き直しても見逃さないよう、
-					// 更新から 1 秒たって落ち着いた様子だけを覚える（observe）。
-					delete(e.st.Observed, ls.loc)
-				}
-			}
-		} else if ls.exists {
-			if err = e.FS.Remove(ls.loc); err == nil {
-				e.st.Observed[ls.loc] = Observation{}
-			}
-		}
-		if err != nil {
-			failed = append(failed, ls.loc)
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		confirmed = append(confirmed, ls.loc)
-	}
-	// 今回の locals に入っていない書き直し待ちは、そのまま残す。
-	inLocals := map[string]bool{}
-	for _, ls := range locals {
-		inLocals[ls.loc] = true
-	}
-	for _, l := range rf.Rewrite {
-		if !inLocals[l] {
-			failed = append(failed, l)
-		}
-	}
-	rf.Confirmed = confirmed
-	rf.Rewrite = failed
-	if firstErr != nil {
-		e.warn(firstErr)
-	}
-	return firstErr
-}
-
-// soft は、置き場所に書けなかった誤りを、見回りを止めない誤りとして扱います（書き直し待ちに入っている）。
-func (e *Engine) soft(error) {}
-
-// warn は、見回りを止めずに知らせる誤りです（常駐はログに書く）。
-func (e *Engine) warn(err error) {
-	if e.OnWarn != nil {
-		e.OnWarn(err)
-	}
-}
-
-// rewritePending は、前に書けなかった置き場所に、そろった版を書き直します。
-func (e *Engine) rewritePending(rf *domain.ReplicaFile, locals []localState) error {
-	if len(rf.Rewrite) == 0 || rf.Base == nil {
-		return nil
-	}
-	pending := map[string]bool{}
-	for _, l := range rf.Rewrite {
-		pending[l] = true
-	}
-	var targets []localState
-	for _, ls := range locals {
-		if pending[ls.loc] {
-			targets = append(targets, ls)
-		}
-	}
-	keep := append([]string(nil), rf.Confirmed...)
-	err := e.writeLocals(rf, targets, !rf.Base.Deleted, rf.Base.Content)
-	rf.Confirmed = append(keep, rf.Confirmed...)
-	return err
-}
-
-func (e *Engine) setBase(rf *domain.ReplicaFile, vaultVersion string, exists bool, content []byte) {
-	b := &domain.BaseVersion{VaultVersion: vaultVersion, Deleted: !exists}
-	if exists {
-		b.Hash = hashOf(content)
-		b.Content = append([]byte(nil), content...)
-	}
-	rf.Base = b
-}
-
-func (e *Engine) fillLocals(t target, rf *domain.ReplicaFile, locals []localState) error {
-	if rf.Base == nil {
-		return nil
-	}
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, !rf.Base.Deleted, rf.Base.Content))
-	return nil
-}
-
-func (e *Engine) applyOffline(t target, rf *domain.ReplicaFile, locals []localState, side localState) error {
-	if !rf.LocalChanged {
-		return e.fillLocals(t, rf, locals)
-	}
-	vv := ""
-	if rf.Base != nil {
-		vv = rf.Base.VaultVersion
-	}
-	e.setBase(rf, vv, side.exists, side.content)
-	e.markQueued(t)
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, side.exists, side.content))
-	return nil
-}
-
-func (e *Engine) putEnvelope(t target, env envelope, vs vaultSide) (string, error) {
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return "", err
-	}
-	data, err := e.sealJSON(env)
-	if err != nil {
-		return "", err
-	}
-	opt := domain.PutOptions{}
-	if vs.side.Known {
-		opt.IfMatch = vs.side.Version
-	} else {
-		opt.IfNoneMatch = true
-	}
-	if !env.Exists {
-		opt.Tags = map[string]string{ExpireTagKey: expireTag(env.DeletedAt, e.Clock.Now())}
-	}
-	return e.Vault.Put(e.objectKey(t.kind, t.name), data, opt)
-}
-
-func expireTag(deletedAt, now time.Time) string {
-	return fmt.Sprintf("expire-in-%d", domain.ExpiryTagDays(deletedAt, now))
-}
-
-func (e *Engine) push(t target, rf *domain.ReplicaFile, locals []localState, side localState, vs vaultSide) error {
-	env := envelope{Kind: t.kind, Name: t.name, Exists: true, Content: side.content}
-	ver, err := e.putEnvelope(t, env, vs)
-	if err != nil {
-		return err
-	}
-	e.setBase(rf, ver, true, side.content)
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	if err := e.sendBackups(t); err != nil {
-		return err
-	}
-	e.dropQueueIfSent(t)
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, true, side.content))
-	return nil
-}
-
-// sendBackups は、送り待ちの消す前の版を送ります。30 日を過ぎたものは送りません（INV-0107）。
-func (e *Engine) sendBackups(t target) error {
-	q := e.st.Queue[replicaKey(t.kind, t.name)]
-	if q == nil || t.kind != domain.ConfigFile {
-		return nil
-	}
-	now := e.Clock.Now()
-	var rest []BackupToSend
-	for _, b := range q.Backups {
-		if now.Sub(b.DeletedAt) > domain.Retention {
-			continue
-		}
-		if err := e.putBackup(t.name, b.DeletedAt, b.Content); err != nil {
-			if errors.Is(err, domain.ErrOffline) {
-				rest = append(rest, b)
-				continue
-			}
-			return err
-		}
-	}
-	q.Backups = rest
-	return nil
-}
-
-func (e *Engine) putBackup(name domain.ItemName, at time.Time, content []byte) error {
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return err
-	}
-	data, err := e.sealJSON(backupRecord{Kind: domain.ConfigFile, Name: name, DeletedAt: at, Content: content})
-	if err != nil {
-		return err
-	}
-	key := e.backupPrefix(name) + e.Cipher.ObjectName("backup", fmt.Sprintf("%s|%d", name, at.UnixNano()))
-	_, err = e.Vault.Put(key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(at, e.Clock.Now())}})
-	return err
-}
-
-func (e *Engine) pushDelete(t target, rf *domain.ReplicaFile, locals []localState, vs vaultSide) error {
-	at := rf.LocalDeleted
-	if at.IsZero() {
-		at = e.Clock.Now()
-	}
-	env := envelope{Kind: t.kind, Name: t.name, Exists: false, DeletedAt: at}
-	ver, err := e.putEnvelope(t, env, vs)
-	if err != nil {
-		return err
-	}
-	if err := e.sendBackups(t); err != nil {
-		return err
-	}
-	e.setBase(rf, ver, false, nil)
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	e.dropQueueIfSent(t)
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, false, nil))
-	return nil
-}
-
-// adopt は、保管庫の版をこの PC の置き場所に取り込みます（取り込み・消す）。
-func (e *Engine) adopt(t target, rf *domain.ReplicaFile, locals []localState, vs vaultSide) error {
-	e.setBase(rf, vs.side.Version, vs.env.Exists, vs.env.Content)
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	e.dropQueueIfSent(t)
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, vs.env.Exists, vs.env.Content))
-	return nil
-}
-
-// align は、両方が同じ中身（両方で消したときを含む）なので、そろった版を進めるだけにします。
-func (e *Engine) align(t target, rf *domain.ReplicaFile, locals []localState, side localState, vs vaultSide) error {
-	if !side.exists && t.kind == domain.ConfigFile && !rf.LocalDeleted.IsZero() {
-		late := e.Clock.Now().Sub(rf.LocalDeleted) > domain.Retention
-		if !late {
-			// 両方で消した：この PC で消した消す前の版も残す（AC-0002-09）。
-			if !vs.side.Known {
-				env := envelope{Kind: t.kind, Name: t.name, Exists: false, DeletedAt: rf.LocalDeleted}
-				ver, err := e.putEnvelope(t, env, vs)
-				if err != nil {
-					return err
-				}
-				vs.side = domain.Side{Known: true, Version: ver}
-			}
-			if err := e.sendBackups(t); err != nil {
-				return err
-			}
-		}
-	}
-	e.setBase(rf, vs.side.Version, side.exists, side.content)
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	e.dropQueueIfSent(t)
-	_ = e.save()
-	e.soft(e.writeLocals(rf, locals, side.exists, side.content))
-	return nil
-}
-
-func (e *Engine) versionsOf(t target, locals []localState, vs vaultSide, extra []domain.FileVersion) ([]domain.FileVersion, error) {
-	now := e.Clock.Now()
-	var out []domain.FileVersion
-	for _, ls := range locals {
-		c, err := e.contentOf(ls)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, domain.FileVersion{ID: ls.versionID(), Place: ls.loc, Exists: ls.exists, Content: c, At: now})
-	}
-	if vs.side.Known {
-		out = append(out, domain.FileVersion{ID: domain.VersionID(vs.env.Exists, vs.side.Hash), Place: domain.PlaceVault, Exists: vs.env.Exists, Content: vs.env.Content, At: now})
-	}
-	return append(out, extra...), nil
-}
-
-// stop は、ぶつかりとして止めます（INV-0102・INV-0119）。
-func (e *Engine) stop(t target, rf *domain.ReplicaFile, locals []localState, vs vaultSide, vaultKnown bool) error {
-	return e.stopWith(t, rf, locals, vs, nil)
-}
-
-func (e *Engine) stopWith(t target, rf *domain.ReplicaFile, locals []localState, vs vaultSide, extra []domain.FileVersion) error {
-	versions, err := e.versionsOf(t, locals, vs, extra)
-	if err != nil {
-		return err
-	}
-	var localIDs []string
-	for _, ls := range locals {
-		localIDs = append(localIDs, ls.versionID())
-	}
-	id := domain.NewConflictId(t.name, t.kind, rf.Base, vs.side.Version, localIDs)
-	c := domain.Conflict{ID: id, Item: e.displayName(t), Kind: t.kind, Versions: versions, Base: rf.Base, At: e.Clock.Now(), VaultVersion: vs.side.Version}
-	rf.Stop(c)
-	_ = e.save()
-	e.events().ConflictDetected(*rf.Conflict)
-	return nil
-}
-
-func versionSet(vs []domain.FileVersion) string {
-	ids := make([]string, 0, len(vs))
-	for _, v := range vs {
-		ids = append(ids, v.Place+"="+v.ID)
-	}
-	sort.Strings(ids)
-	return strings.Join(ids, ",")
-}
-
-// refreshStopped は、止めているファイルの版を見直します（INV-0116。ほかの PC で解けたか、止め直すか）。
-func (e *Engine) refreshStopped(t target, rf *domain.ReplicaFile, locals []localState) error {
-	vs, err := e.getVault(t.kind, t.name)
-	if err != nil {
-		return err
-	}
-	c := rf.Conflict
-	e.settleTentative(t, vs) // 前に「消す」を選んで、途中で終わっていた
-	// ほかの PC で解けた：保管庫の版が選んだ結果で、手元の版がすべて見ていた版に含まれる。
-	if len(vs.env.Seen) > 0 && vs.side.Version != c.VaultVersion {
-		var localIDs []string
-		for _, ls := range locals {
-			localIDs = append(localIDs, ls.versionID())
-		}
-		if domain.AcceptsElsewhere(vs.env.Seen, localIDs) {
-			id, _ := rf.ResolvedElsewhere()
-			if err := e.adopt(t, rf, locals, vs); err != nil {
-				return err
-			}
-			e.events().ConflictResolved(id)
-			return nil
-		}
-		// 含まれない版がある：取り下げて、新しいぶつかりとして止め直す（restop）。
-		versions, err := e.versionsOf(t, locals, vs, nil)
-		if err != nil {
-			return err
-		}
-		nc := domain.Conflict{ID: domain.NewConflictId(t.name, t.kind, nil, vs.side.Version, localIDs), Item: e.displayName(t), Kind: c.Kind,
-			Versions: versions, Base: rf.Base, At: e.Clock.Now(), VaultVersion: vs.side.Version}
-		old := rf.Restop(nc)
-		_ = e.save()
-		e.events().ConflictWithdrawn(old)
-		e.events().ConflictDetected(nc)
-		return nil
-	}
-	// すべての版が同じ中身になった：止める理由が無い。
-	ids := map[string]bool{}
-	for _, ls := range locals {
-		ids[ls.versionID()] = true
-	}
-	if vs.side.Known {
-		ids[domain.VersionID(vs.env.Exists, vs.side.Hash)] = true
-	}
-	for _, v := range keepExtra(c.Versions) {
-		ids[v.ID] = true // 戻そうとした消す前の版も、選べる版として残す
-	}
-	// 保管庫に版も消した印も無いことで止めたとき（INV-0101 の 3 つ目）は、手元が 1 つでも止めたままにする。
-	allMissing := !ids[domain.VersionID(true, "")] && len(ids) == 1 && ids[domain.DeletedVersionID]
-	if len(ids) == 1 && (vs.side.Known || allMissing) {
-		// すべての版が同じ中身になった：INV-0102 の「ほかの PC でそのぶつかりが解ける」に含めて読む（spec/detail/features.md）。
-		id, _ := rf.ResolvedElsewhere()
-		side := localState{exists: vs.env.Exists, hash: vs.side.Hash, content: vs.env.Content}
-		if !vs.side.Known && len(locals) > 0 {
-			side = locals[0]
-			b, err := e.contentOf(side)
-			if err != nil {
-				return err
-			}
-			side.content = b
-		}
-		if err := e.align(t, rf, locals, side, vs); err != nil {
-			return err
-		}
-		e.events().ConflictResolved(id)
-		return nil
-	}
-	versions, err := e.versionsOf(t, locals, vs, keepExtra(c.Versions))
-	if err != nil {
-		return err
-	}
-	if versionSet(versions) != versionSet(c.Versions) || c.Item != e.displayName(t) {
-		nc := *c
-		nc.Versions = versions
-		nc.Item = e.displayName(t)
-		nc.VaultVersion = vs.side.Version
-		rf.Stop(nc) // 止め直す。識別は変えない（INV-0119）
-		_ = e.save()
-		e.events().ConflictDetected(*rf.Conflict)
-	}
-	return nil
-}
-
-// keepExtra は、置き場所でも保管庫でもない版（戻そうとした消す前の版）を残します。
-func keepExtra(vs []domain.FileVersion) []domain.FileVersion {
-	var out []domain.FileVersion
-	for _, v := range vs {
-		if v.Place == PlaceBackup {
-			out = append(out, v)
-		}
-	}
-	return out
-}
-
-// PlaceBackup は、戻そうとした消す前の版の置き場所の名前です。
-const PlaceBackup = domain.PlaceBackup
-
-// Conflicts は、止めているぶつかりの一覧を返します。PC の中の状態を読めなければ空です。
-func (e *Engine) Conflicts() []domain.Conflict {
-	out, _ := e.ConflictList()
-	return out
-}
-
-// ConflictList は、止めているぶつかりの一覧を返します（REL-0002 の公開の口）。
-// PC の中の状態を読めなければ、「無い」と取り違えないよう誤りを返します。
-func (e *Engine) ConflictList() ([]domain.Conflict, error) {
-	done, err := e.begin()
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	var out []domain.Conflict
-	for _, rf := range e.st.Replicas {
-		if rf.State == domain.Stopped && rf.Conflict != nil {
-			out = append(out, *rf.Conflict)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
-}
-
-func (e *Engine) findStopped(id domain.ConflictId) (*domain.ReplicaFile, bool) {
-	for _, rf := range e.st.Replicas {
-		if rf.State == domain.Stopped && rf.Conflict != nil && rf.Conflict.ID == id {
-			return rf, true
-		}
-	}
-	return nil, false
-}
-
-func (e *Engine) locationsFor(kind domain.Kind, name domain.ItemName) (target, error) {
-	if kind == domain.ItemEntry {
-		return e.entryTarget(string(name)), nil
-	}
-	items, err := e.items()
-	if err != nil {
-		return target{}, err
-	}
+// forgetGone は、一覧から無くなった項目（記載のファイルごと無い）の、読めないことの覚えを捨てます。
+func (e *Engine) forgetGone(items []domain.SyncItem) {
+	have := map[string]bool{}
 	for _, it := range items {
-		if domain.ItemName(it.Name) == name {
-			t := target{kind: kind, name: name}
-			for _, l := range it.Locations {
-				t.locs = append(t.locs, string(l))
-			}
-			return t, nil
+		have[string(it.Name)] = true
+	}
+	for n := range e.st.Unreadable {
+		if !have[n] {
+			delete(e.st.Unreadable, n)
 		}
 	}
-	return target{kind: kind, name: name}, nil
-}
-
-// Resolve は、利用者が選んだ結果を受け付けます（INV-0106・REL-0002 の公開の口）。
-func (e *Engine) Resolve(r domain.Resolution) error {
-	done, err := e.begin()
-	if err != nil {
-		return err
-	}
-	defer done()
-	if e.st.Membership.State != domain.Joined {
-		return ErrNotJoined
-	}
-	if err := e.refuse(); err != nil {
-		return err
-	}
-	rf, ok := e.findStopped(r.ConflictID)
-	if !ok {
-		return fmt.Errorf("%w：このぶつかりはもう止まっていません", domain.ErrResolutionRejected)
-	}
-	t, err := e.locationsFor(rf.Kind, rf.Name)
-	if err != nil {
-		return err
-	}
-	locals, _, err := e.observe(t.locs, false)
-	if err != nil {
-		return err
-	}
-	e.online = true
-	if err := e.refreshStopped(t, rf, locals); err != nil {
-		return err
-	}
-	if rf.State != domain.Stopped {
-		return ErrAlreadyResolved // 見直したら解けていた
-	}
-	c := *rf.Conflict
-	if err := domain.ValidateResolution(c, r); err != nil {
-		e.events().ResolutionRejected(c)
-		return err
-	}
-	vs, err := e.getVault(t.kind, t.name)
-	if err != nil {
-		return err
-	}
-	now := e.Clock.Now()
-	var exists bool
-	var content []byte
-	switch r.Choice {
-	case domain.ChooseVersion:
-		for _, v := range c.Versions {
-			if v.ID == r.VersionID {
-				exists, content = v.Exists, v.Content
-				break
-			}
-		}
-	case domain.ChooseMerged:
-		exists, content = true, r.Merged
-	case domain.ChooseDelete:
-		exists = false
-	}
-	env := envelope{Kind: t.kind, Name: t.name, Exists: exists, Content: content, Seen: r.Seen}
-	if !exists {
-		env.DeletedAt = now
-	}
-	if !exists && t.kind == domain.ConfigFile {
-		// 消すを選んだ：選んだ時刻を消した時刻とし、消す前の版を残す（INV-0105）。消した印を書くと保管庫の版が上書きされるので、
-		// 途中で切れても失わないよう、書く前に送り待ちに覚える。書けたか分からない誤りのときも残し、次の見直しで決める。
-		var before []byte
-		found := false
-		if vs.env.Exists {
-			before, found = vs.env.Content, true
-		}
-		for _, v := range c.Versions {
-			if !found && v.Exists {
-				before, found = v.Content, true
-			}
-		}
-		if found {
-			alone := e.st.Queue[replicaKey(t.kind, t.name)] == nil
-			e.enqueueBackup(t, now, before)
-			q := e.st.Queue[replicaKey(t.kind, t.name)]
-			b := &q.Backups[len(q.Backups)-1]
-			b.Tentative, b.Over, b.Alone = true, vs.side.Version, alone
-			if err := e.save(); err != nil {
-				return err
-			}
-		}
-	}
-	ver, err := e.putEnvelope(t, env, vs)
-	if errors.Is(err, domain.ErrPrecondition) && !exists {
-		// 応答だけが途切れると、AWS の部品が自動で送り直し、書けているのに条件に外れる。自分の消した印なら、書けている。
-		now2, gerr := e.getVault(t.kind, t.name)
-		if gerr != nil {
-			return gerr // 届いたか分からない：覚えた消す前の版は、次の見直しで決める
-		}
-		if isTombstoneOf(now2, now) {
-			ver, err = now2.side.Version, nil
-		} else {
-			e.dropTentative(t, func(BackupToSend) bool { return true })
-		}
-	}
-	if errors.Is(err, domain.ErrPrecondition) {
-		e.events().ResolutionRejected(c)
-		return fmt.Errorf("%w：選んでいる間に保管庫の版が変わりました", domain.ErrResolutionRejected)
-	}
-	if err != nil {
-		return err
-	}
-	e.dropTentative(t, func(BackupToSend) bool { return false }) // 届いた
-	rf.Conflict = nil
-	rf.State = domain.Syncing
-	e.setBase(rf, ver, exists, content)
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	e.dropQueueIfSent(t)
-	_ = e.save()
-	e.events().ConflictResolved(c.ID) // 保管庫に書いた時点で、選んだ結果は受け付けた
-	werr := e.writeLocals(rf, locals, exists, content)
-	// 消す前の版を送る。送れなければ送り待ちに残り、常駐が送り直す。
-	if err := e.sendBackups(t); err != nil {
-		e.warn(err)
-	}
-	e.dropQueueIfSent(t)
-	if werr != nil {
-		return fmt.Errorf("%w：%v", domain.ErrResolvedLocalWrite, werr)
-	}
-	return nil
-}
-
-// pendingCount は、送れる送り待ちの件数です（ぶつかりで止めているファイルは、選ぶまで送らないので数えない）。
-func (e *Engine) pendingCount() int {
-	n := 0
-	for k := range e.st.Queue {
-		if rf := e.st.Replicas[k]; rf != nil && rf.State == domain.Stopped {
-			continue
-		}
-		n++
-	}
-	return n
-}
-
-// QueueLength は、送り待ちの件数を返します（ぶつかりで止めているファイルは除く）。
-func (e *Engine) QueueLength() int {
-	if done, err := e.begin(); err == nil {
-		defer done()
-	} else if e.st == nil {
-		e.st = NewState()
-	}
-	return e.pendingCount()
-}
-
-// fullHousekeeping は、全体の突き合わせのときの片付けです（外した項目の中身・期限切れ・やめた PC のキュー・PC の一覧の時刻）。
-func (e *Engine) fullHousekeeping(items []domain.SyncItem) error {
-	if err := e.expireOld(); err != nil {
-		return err
-	}
-	if err := e.cleanupQueues(); err != nil {
-		return err
-	}
-	if e.HoldForUpdate && !e.noticeEnsured {
-		// 自動アップデートを持たない版で加わった PC の保管庫にも、印の場所の変更の知らせを足す（POL-0144）。
-		// 足せなくても、30 秒ごとの読み直しで 1 分以内を守る（POL-0140）。
-		if err := e.notices().EnsureTopicAndBucketNotification(); err != nil {
-			e.warn(fmt.Errorf("求める版の印の変更の知らせを足せません（30 秒ごとに読み直します）：%w", err))
-		} else {
-			e.noticeEnsured = true
-		}
-	}
-	e.st.LastFull = e.Clock.Now()
-	return e.touchDeviceRecord()
-}
-
-// expireOld は、消してから 30 日を過ぎた消す前の版と消した印を保管庫から消します（INV-0107・AC-0004-03）。
-func (e *Engine) expireOld() error {
-	now := e.Clock.Now()
-	e.st.LastExpiry = now
-	keys, err := e.Vault.List(prefixBackup)
-	if err != nil {
-		return err
-	}
-	for _, k := range keys {
-		obj, err := e.Vault.Get(k)
-		if err != nil {
-			continue
-		}
-		var b backupRecord
-		if err := e.openJSON(obj.Data, &b); err != nil {
-			continue
-		}
-		if now.Sub(b.DeletedAt) > domain.Retention {
-			if err := e.ensureNotRemovedForWrite(); err != nil {
-				return err
-			}
-			if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
-				return err
-			}
-		}
-	}
-	fkeys, err := e.Vault.List(prefixConfig)
-	if err != nil {
-		return err
-	}
-	for _, k := range fkeys {
-		obj, err := e.Vault.Get(k)
-		if err != nil {
-			continue
-		}
-		var env envelope
-		if err := e.openJSON(obj.Data, &env); err != nil {
-			continue
-		}
-		if !env.Exists && now.Sub(env.DeletedAt) > domain.Retention {
-			if err := e.ensureNotRemovedForWrite(); err != nil {
-				return err
-			}
-			if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// Restore は、消したファイルを戻します（REQ-0004・INV-0108）。
-func (e *Engine) Restore(rawName string) error {
-	done, err := e.begin()
-	if err != nil {
-		return err
-	}
-	defer done()
-	if e.st.Membership.State != domain.Joined {
-		return ErrNotJoined
-	}
-	if err := e.refuse(); err != nil {
-		return err
-	}
-	name := domain.ItemName(rawName)
-	items, err := e.items()
-	if err != nil {
-		return err
-	}
-	var item *domain.SyncItem
-	for i := range items {
-		if domain.ItemName(items[i].Name) == name {
-			item = &items[i]
-		}
-	}
-	if item == nil || string(item.State) == "removed" {
-		return fmt.Errorf("%s は%w", name, ErrItemRemoved)
-	}
-	if string(item.State) == "invalid" {
-		return fmt.Errorf("%s の記載の形が誤っているので戻せません。tomonari item add %s で直してください", name, name)
-	}
-	rf := e.replica(domain.ConfigFile, name)
-	if rf.State == domain.Stopped {
-		return fmt.Errorf("%s は%w", name, ErrStopped)
-	}
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return err
-	}
-	now := e.Clock.Now()
-	keys, err := e.Vault.List(e.backupPrefix(name))
-	if err != nil {
-		return err
-	}
-	var backups []domain.DeletedBackup
-	for _, k := range keys {
-		obj, err := e.Vault.Get(k)
-		if errors.Is(err, domain.ErrOffline) {
-			return err // 読めていないだけなので、「戻せる版が無い」とは言わない
-		}
-		if err != nil {
-			continue
-		}
-		var b backupRecord
-		if err := e.openJSON(obj.Data, &b); err != nil {
-			continue
-		}
-		backups = append(backups, domain.DeletedBackup{Item: name, DeletedAt: b.DeletedAt, Content: b.Content, State: domain.Kept, Key: k})
-	}
-	best, ok := domain.LatestRestorable(backups, now)
-	if !ok {
-		if len(backups) > 0 {
-			return fmt.Errorf("%s：%w", name, ErrExpired)
-		}
-		return fmt.Errorf("%s：%w", name, ErrNoBackup)
-	}
-	t := target{kind: domain.ConfigFile, name: name}
-	for _, l := range item.Locations {
-		t.locs = append(t.locs, string(l))
-	}
-	locals, _, err := e.observe(t.locs, false)
-	if err != nil {
-		return err
-	}
-	vs, err := e.getVault(t.kind, t.name)
-	if err != nil {
-		return err
-	}
-	h := hashOf(best.Content)
-	differs := vs.env.Exists && vs.side.Hash != h
-	for _, ls := range locals {
-		if ls.exists && ls.hash != h {
-			differs = true
-		}
-	}
-	if differs {
-		// 作り直されていて中身が違う：止めて選ばせる。消す前の版は残す（INV-0108）。
-		extra := []domain.FileVersion{{ID: domain.VersionID(true, h), Place: PlaceBackup, Exists: true, Content: best.Content, At: best.DeletedAt}}
-		if err := e.stopWith(t, rf, locals, vs, extra); err != nil {
-			return err
-		}
-		return fmt.Errorf("%s：%w", name, ErrRestoreConflict)
-	}
-	ver, err := e.putEnvelope(t, envelope{Kind: t.kind, Name: t.name, Exists: true, Content: best.Content}, vs)
-	if err != nil {
-		return err
-	}
-	e.setBase(rf, ver, true, best.Content)
-	rf.State = domain.Syncing
-	rf.LocalChanged = false
-	rf.LocalDeleted = time.Time{}
-	delete(e.st.Queue, replicaKey(t.kind, t.name))
-	_ = e.save()
-	if err := e.writeLocals(rf, locals, true, best.Content); err != nil {
-		return err
-	}
-	// 戻せたら、その項目の消す前の版をすべて消す（消した印は版で置き換わった）。
-	for _, b := range backups {
-		if err := e.Vault.Delete(b.Key); err != nil && !errors.Is(err, domain.ErrNotFound) {
-			return err
-		}
-	}
-	return nil
-}
-
-// reconcileRejoinDeleted は、加え直す前に手元で消していたファイルを判定します（INV-0121）。
-func (e *Engine) reconcileRejoinDeleted(t target, rf *domain.ReplicaFile, locals []localState) error {
-	vs, err := e.getVault(t.kind, t.name)
-	if err != nil {
-		return err
-	}
-	rf.RejoinDeleted = false
-	anyLocal := false
-	for _, ls := range locals {
-		if ls.exists {
-			anyLocal = true
-		}
-	}
-	if vs.env.Exists && !anyLocal {
-		return e.stop(t, rf, locals, vs, true)
-	}
-	return e.reconcileOnce(t, true)
 }

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -37,16 +36,34 @@ func TestAC_0001_04_Location(t *testing.T) {
 	w.Settle()
 	la, _, _ := a.List.List()
 	lb, _, _ := b.List.List()
-	inVault := false
-	for _, o := range w.Cloud.Objects() {
-		if plain, err := a.Engine.Cipher.Open(o.Data); err == nil && strings.Contains(string(plain), "/home/u/.claude/CLAUDE.md") {
-			inVault = true
-		}
+	opened, inVault := pathInVault(w, a, "/home/u/.claude/CLAUDE.md")
+	t.Logf("実際: PC A の置き場所=%v、PC B の置き場所=%v、保管庫を復号した %d 件の中にパスが見つかる=%v", la[0].Locations, lb[0].Locations, opened, inVault)
+	// 探し方そのものを確かめる：中身にパスを書けば、見つかる。
+	a.Write("/home/u/.claude/CLAUDE.md", "body /home/u/.claude/CLAUDE.md")
+	w.Settle()
+	if _, found := pathInVault(w, a, "/home/u/.claude/CLAUDE.md"); !found || opened < 2 {
+		t.Fatal("保管庫の中身を探せていません")
 	}
-	t.Logf("実際: PC A の置き場所=%v、PC B の置き場所=%v、保管庫を復号してパスが見つかる=%v", la[0].Locations, lb[0].Locations, inVault)
 	if len(la[0].Locations) != 1 || len(lb[0].Locations) != 0 || inVault {
 		t.Fatal("置き場所が PC の中だけに保たれていません")
 	}
+}
+
+// pathInVault は、保管庫のファイルを復号し、包みと中身の両方からパスを探します。
+func pathInVault(w *rinfra.World, d *rinfra.Device, p string) (opened int, found bool) {
+	for _, o := range w.Cloud.Objects() {
+		plain, err := d.Engine.Cipher.Open(o.Data)
+		if err != nil {
+			continue
+		}
+		opened++
+		var env struct {
+			C []byte `json:"c"`
+		}
+		_ = json.Unmarshal(plain, &env)
+		found = found || strings.Contains(string(plain), p) || strings.Contains(string(env.C), p)
+	}
+	return opened, found
 }
 
 // AC-0001-05-NO-LOCATION
@@ -68,173 +85,26 @@ func TestAC_0001_05_NoLocation(t *testing.T) {
 // AC-0001-07-REMOVE
 func TestAC_0001_07_Remove(t *testing.T) {
 	w, a, b := twoPCs(t)
+	b.Offline()
+	b.Write(L1, "from-b")
+	w.Step(10 * time.Second)
+	a.Write(L1, "v2")
+	w.Settle()
+	b.Online()
+	w.Step(time.Minute)
+	if countPrefix(w, "b/") != 1 || countPrefix(w, "h/") == 0 || !b.Has(L1, "v2") {
+		t.Fatalf("前提：上書きされた版=%d、配ったことのある印=%d", countPrefix(w, "b/"), countPrefix(w, "h/"))
+	}
 	if _, err := a.List.Remove("a"); err != nil {
 		t.Fatal(err)
 	}
 	took, ok := w.Until(time.Minute, func() bool {
-		return b.ItemState("a") == "removed" && countPrefix(w, "f/") == 0 && countPrefix(w, "b/") == 0
+		return b.ItemState("a") == "removed" && countPrefix(w, "f/")+countPrefix(w, "b/")+countPrefix(w, "h/") == 0
 	})
-	t.Logf("実際: %s（%v）で、A のファイル=%v、B のファイル=%v、保管庫の版と消した印=%d、消す前の版=%d、B の一覧=%s",
-		took, ok, a.Has(L1, "v1"), b.Has(L1, "v1"), countPrefix(w, "f/"), countPrefix(w, "b/"), b.ItemState("a"))
-	if !ok || !a.Has(L1, "v1") || !b.Has(L1, "v1") {
+	t.Logf("実際: %s（%v）で、A のファイル=%v、B のファイル=%v、保管庫の版と消した印=%d、消す前の版と上書きされた版=%d、配ったことのある印=%d、B の一覧=%s",
+		took, ok, a.Has(L1, "v2"), b.Has(L1, "v2"), countPrefix(w, "f/"), countPrefix(w, "b/"), countPrefix(w, "h/"), b.ItemState("a"))
+	if !ok || !a.Has(L1, "v2") || !b.Has(L1, "v2") {
 		t.Fatal("外したときにファイルが残らないか、保管庫から消えません")
-	}
-}
-
-// AC-0001-08-MERGE
-func TestAC_0001_08_Merge(t *testing.T) {
-	w, a, b := pair()
-	a.Offline()
-	b.Offline()
-	a.AddItem("a")
-	b.AddItem("b")
-	w.Settle()
-	a.Online()
-	b.Online()
-	took, ok := w.Until(time.Minute, func() bool {
-		return a.ItemState("a") == "listed" && a.ItemState("b") == "listed" && b.ItemState("a") == "listed" && b.ItemState("b") == "listed"
-	})
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: 両方の一覧が a と b を持つまで=%s（%v）、ぶつかり=%d", took, ok, conflicts)
-	if !ok || conflicts != 0 {
-		t.Fatal("両方の変更が合わさりません")
-	}
-}
-
-// AC-0001-09-ENTRY-CONFLICT
-func TestAC_0001_09_EntryConflict(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	_, _ = b.List.Remove("a")
-	w.Settle()
-	_, _ = b.List.Add("a")
-	w.Settle()
-	a.Online()
-	w.Settle()
-	b.Online()
-	w.Settle()
-	_, sa := a.Conflict("a", domain.ItemEntry)
-	_, sb := b.Conflict("a", domain.ItemEntry)
-	t.Logf("実際: 記載のぶつかり PC A=%v、PC B=%v", sa, sb)
-	if !sa && !sb {
-		t.Fatal("記載のぶつかりとして止まりません")
-	}
-}
-
-// AC-0001-26-BOTH-RELIST
-func TestAC_0001_26_BothRelist(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Add("a")
-	_, _ = b.List.Add("a")
-	w.Settle()
-	a.Online()
-	b.Online()
-	took, ok := w.Until(time.Minute, func() bool { return a.ItemState("a") == "listed" && b.ItemState("a") == "listed" })
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: ぶつかり=%d、両方で使う状態になるまで=%s（%v）", conflicts, took, ok)
-	if conflicts != 0 || !ok {
-		t.Fatal("両方で足し直したときにぶつかるか、使う状態になりません")
-	}
-}
-
-// AC-0001-28-ENTRY-BAD-VS-RELIST
-func TestAC_0001_28_EntryBadVsRelist(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Add("a")
-	b.Write(rinfra.EntryPath("a"), "読めない中身")
-	w.Settle()
-	a.Online()
-	w.Settle()
-	b.Online()
-	w.Settle()
-	_, sa := a.Conflict("a", domain.ItemEntry)
-	_, sb := b.Conflict("a", domain.ItemEntry)
-	t.Logf("実際: 記載のぶつかり PC A=%v、PC B=%v", sa, sb)
-	if !sa && !sb {
-		t.Fatal("記載のぶつかりとして止まりません")
-	}
-}
-
-// entryConflict は、PC A が外した印付き、PC B が形の誤った中身の、a の記載のぶつかりを作ります。
-// PC B が先につながって形の誤った版を送り、後からつながった PC A で止まります。
-func entryConflict(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device, domain.Conflict) {
-	t.Helper()
-	w, a, b := twoPCs(t)
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	b.Write(rinfra.EntryPath("a"), "tomonari-entry 1\nname zzz\nremoved false\n")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	a.Online()
-	w.Settle()
-	c, ok := a.Conflict("a", domain.ItemEntry)
-	if !ok {
-		t.Fatalf("前提：記載のぶつかりで止まっていません")
-	}
-	return w, a, b, c
-}
-
-// AC-0001-27-ENTRY-CHOICES-ONLY
-func TestAC_0001_27_EntryChoicesOnly(t *testing.T) {
-	_, a, _, c := entryConflict(t)
-	e1 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseMerged, Merged: []byte("x"), Seen: rinfra.SeenOf(c)})
-	e2 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseDelete, Seen: rinfra.SeenOf(c)})
-	t.Logf("実際: 手で合わせた中身→%v、消す→%v", e1, e2)
-	if e1 == nil || e2 == nil || !strings.Contains(e1.Error(), "示した版のどれかだけ") || !strings.Contains(e2.Error(), "示した版のどれかだけ") {
-		t.Fatal("受け付けられたか、選べるものが示されません")
-	}
-}
-
-// AC-0001-25-ENTRY-CHOICES
-func TestAC_0001_25_EntryChoices(t *testing.T) {
-	w, a, b, c := entryConflict(t)
-	bad, _ := rinfra.VersionAt(c, "vault") // PC B が送った版
-	err := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseVersion, VersionID: bad.ID, Seen: rinfra.SeenOf(c)})
-	w.Settle()
-	w.Settle()
-	_, pa, _ := a.List.List()
-	_, pb, _ := b.List.List()
-	t.Logf("実際: 誤り=%v、A の記載が選んだ版=%v、B の記載が選んだ版=%v、A の状態の表示=%v、通知 A=%d・B=%d、保管庫の a の版=%d",
-		err, a.Has(rinfra.EntryPath("a"), string(bad.Content)), b.Has(rinfra.EntryPath("a"), string(bad.Content)), pa, a.BadNotes.Count(), b.BadNotes.Count(), countPrefix(w, "f/"))
-	if err != nil || !a.Has(rinfra.EntryPath("a"), string(bad.Content)) || !b.Has(rinfra.EntryPath("a"), string(bad.Content)) || len(pa) != 1 || len(pb) != 1 || a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || countPrefix(w, "f/") != 1 {
-		t.Fatal("選んだ形の誤った版が、形の誤りとして扱われません")
-	}
-}
-
-// AC-0001-10-REMOVE-WINS
-func TestAC_0001_10_RemoveWins(t *testing.T) {
-	w, a, b := twoPCs(t)
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	b.Write(L1, "edited-on-b")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	w.Settle()
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: B の送り待ち=%d、保管庫の a の版=%d、B のファイル=%v、A のファイル=%v、ぶつかり=%d",
-		b.Engine.QueueLength(), countPrefix(w, "f/"), b.Has(L1, "edited-on-b"), a.Has(L1, "v1"), conflicts)
-	if b.Engine.QueueLength() != 0 || countPrefix(w, "f/") != 0 || !b.Has(L1, "edited-on-b") || !a.Has(L1, "v1") || conflicts != 0 {
-		t.Fatal("外す方が優先されません")
 	}
 }
 
@@ -359,7 +229,7 @@ func TestAC_0001_23_RemoveMark(t *testing.T) {
 
 // vaultContent は、保管庫の項目 name の設定ファイルの版を復号した中身を返します。
 func vaultContent(w *rinfra.World, d *rinfra.Device, name string) string {
-	o, ok := w.Cloud.Objects()["f/"+d.Engine.Cipher.ObjectName("config", name)]
+	o, ok := w.Cloud.Objects()["f/"+string(d.Engine.Cipher.ObjectName("config", name))]
 	if !ok {
 		return ""
 	}
@@ -470,35 +340,6 @@ func TestRecreateQueueCut(t *testing.T) {
 	}
 }
 
-// E2E-0012（ぶつかりで止めているファイルが、更新時刻を変えずに読めなくなっても、ほかの項目は写し続ける）
-func TestUnreadableStoppedKeepsOthers(t *testing.T) {
-	w, a, b := twoPCs(t)
-	a.AddItem("z", "/home/u/z.txt")
-	w.Settle()
-	if err := b.SetLocation("z", "/home/u/z.txt"); err != nil {
-		t.Fatal(err)
-	}
-	w.Settle()
-	b.Offline()
-	b.Write(L1, "b2")
-	a.Write(L1, "a2")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	stopped := len(b.Engine.Conflicts())
-	b.FS.FailRead = map[string]bool{L1: true}
-	b.Write("/home/u/z.txt", "z1")
-	for i := 0; i < 40; i++ {
-		w.Clock.Advance(500 * time.Millisecond)
-		_ = a.Engine.Tick(true)
-		_ = b.Engine.Tick(true)
-	}
-	t.Logf("実際: ぶつかり=%d 件、z が A に届いた=%v", stopped, a.Has("/home/u/z.txt", "z1"))
-	if stopped != 1 || !a.Has("/home/u/z.txt", "z1") {
-		t.Fatal("ほかの項目まで止まりました")
-	}
-}
-
 // E2E-0012・AC-0006-17-QUEUE-MISSING（読めない間に来た知らせを、読めるようになったときに失わない。読めない間も、全体の突き合わせを繰り返さない）
 func TestUnreadableNoticeKept(t *testing.T) {
 	w, a, b := twoPCs(t)
@@ -521,5 +362,26 @@ func TestUnreadableNoticeKept(t *testing.T) {
 	t.Logf("実際: 読めない間に突き合わせを繰り返した=%v、読めるようになって 10 秒後に届いた=%v", again, b.Has(L1, "while-unreadable"))
 	if again || !b.Has(L1, "while-unreadable") {
 		t.Fatal("変更が届かないか、突き合わせを繰り返しました")
+	}
+}
+
+// 常駐が止まっている間に手で書いた記載を書き直しても、比べる時刻は書いたときのまま（INV-0008・E2E-0001）
+func TestRewriteKeepsTime(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Stopped = true
+	a.Write(rinfra.EntryPath("a"), "tomonari-entry 1\r\nname a\r\nremoved true\r\n")
+	hand := a.ModTime(rinfra.EntryPath("a"))
+	w.Step(5 * time.Minute)
+	b.Write(L1, "from-b") // 外したより新しい変更
+	w.Step(5 * time.Minute)
+	if _, _, err := a.List.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	kept := a.ModTime(rinfra.EntryPath("a")).Equal(hand)
+	a.Engine, a.Stopped = restart(a), false
+	w.Step(time.Minute)
+	t.Logf("実際: 書き直した後も時刻が同じ=%v、状態 A=%s B=%s、A の中身=%q", kept, a.ItemState("a"), b.ItemState("a"), mustRead(a, L1))
+	if !kept || a.ItemState("a") != "listed" || b.ItemState("a") != "listed" || !a.Has(L1, "from-b") {
+		t.Fatal("古い変更が、書き直しで新しい変更に勝ちました")
 	}
 }

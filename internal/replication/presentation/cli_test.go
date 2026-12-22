@@ -18,7 +18,7 @@ func TestAC_0006_16_NameDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	c := &presentation.CLI{Engine: d.Engine, Keys: d.Keys, Out: &out, In: bufio.NewReader(strings.NewReader("")),
+	c := &presentation.CLI{Engine: d.Engine, Vault: d.Vault, Sleep: w.Step, Out: &out, In: bufio.NewReader(strings.NewReader("")),
 		Hostname: func() (string, error) { return "laptop", nil }}
 	err := c.Join("")
 	t.Logf("実際: 誤り=%v、PC の名前=%s、表示=%q", err, d.Engine.Membership().Name, out.String())

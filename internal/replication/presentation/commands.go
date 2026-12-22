@@ -1,0 +1,139 @@
+package presentation
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/perorin0418/tomonari/internal/replication/application"
+)
+
+type command struct {
+	usage string
+	run   func(c *CLI, args []string) error
+}
+
+// commands は、写しの端末のコマンドです。画面から呼べる操作は、これと照らして確かめます（AC-0010-18）。
+var commands = map[string]command{
+	"setup": {"setup --bucket <バケット> --region <リージョン>", func(c *CLI, args []string) error {
+		fs := flags("setup")
+		bucket := fs.String("bucket", "", "S3 のバケット")
+		region := fs.String("region", "", "AWS のリージョン")
+		if err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		return c.Setup(application.Settings{Bucket: *bucket, Region: *region})
+	}},
+	"join": {"join [--name <PC の名前>]", func(c *CLI, args []string) error {
+		fs := flags("join")
+		name := fs.String("name", "", "PC の名前（既定はホスト名）")
+		if err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		return c.Join(*name)
+	}},
+	"leave": {"leave [--yes]", func(c *CLI, args []string) error {
+		fs := flags("leave")
+		yes := fs.Bool("yes", false, "送れない送り待ちがあっても確かめずにやめる")
+		if err := parse(fs, args, 0); err != nil {
+			return err
+		}
+		return c.Leave(*yes)
+	}},
+	"devices": {"devices", func(c *CLI, args []string) error {
+		if len(args) != 0 {
+			return errUsage
+		}
+		return c.Devices()
+	}},
+	"remove-device": {"remove-device <PC の名前>", func(c *CLI, args []string) error {
+		if len(args) != 1 {
+			return errUsage
+		}
+		return c.RemoveDevice(args[0])
+	}},
+	"pending": {"pending [<項目の名前>]", func(c *CLI, args []string) error {
+		switch len(args) {
+		case 0:
+			return c.Pending("")
+		case 1:
+			return c.Pending(args[0])
+		}
+		return errUsage
+	}},
+	"choose": {"choose <項目の名前> (--local <置き場所> | --shared) [--overwrite]", func(c *CLI, args []string) error {
+		if len(args) < 1 {
+			return errUsage
+		}
+		fs := flags("choose")
+		local := fs.String("local", "", "この PC の、この置き場所の中身を使う")
+		shared := fs.Bool("shared", false, "共有の中身を使う")
+		over := fs.Bool("overwrite", false, "届いていない共有の中身を置き換えて、戻せなくなってもよい")
+		if err := parse(fs, args[1:], 0); err != nil {
+			return err
+		}
+		if (*local == "") == !*shared {
+			return errUsage
+		}
+		return c.Choose(args[0], application.Choice{Shared: *shared, Location: *local, Overwrite: *over})
+	}},
+	"versions": {"versions <項目の名前>", func(c *CLI, args []string) error {
+		if len(args) != 1 {
+			return errUsage
+		}
+		return c.Versions(args[0])
+	}},
+	"restore": {"restore <項目の名前> [--version <版>]", func(c *CLI, args []string) error {
+		if len(args) < 1 {
+			return errUsage
+		}
+		fs := flags("restore")
+		version := fs.String("version", "", "戻す版（tomonari versions で見る）")
+		if err := parse(fs, args[1:], 0); err != nil {
+			return err
+		}
+		return c.Restore(args[0], *version)
+	}},
+	"status": {"status", func(c *CLI, args []string) error { return c.Status() }},
+}
+
+var errUsage = errors.New("使い方が違います")
+
+func flags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
+
+func parse(fs *flag.FlagSet, args []string, rest int) error {
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("%w：%v", errUsage, err)
+	}
+	if fs.NArg() != rest {
+		return errUsage
+	}
+	return nil
+}
+
+// Commands は、写しの端末のコマンドの名前です。
+func Commands() []string {
+	var out []string
+	for name := range commands {
+		out = append(out, name)
+	}
+	return out
+}
+
+// Has は、写しのコマンドかを返します。
+func Has(name string) bool { _, ok := commands[name]; return ok }
+
+// Run は、コマンドを行います。
+func (c *CLI) Run(name string, args []string) error {
+	cmd := commands[name]
+	err := cmd.run(c, args)
+	if errors.Is(err, errUsage) {
+		return fmt.Errorf("%w。tomonari %s", err, cmd.usage)
+	}
+	return err
+}

@@ -64,11 +64,11 @@ func heldOlder(t *testing.T) (*world, *pc) {
 func TestAC_0007_14_HoldRefuse(t *testing.T) {
 	w, a := heldOlder(t)
 	refused := map[string]error{
-		"項目を足す（item add）":     rapp.RefuseIfHeld(a.Engine.Store),
-		"戻す（restore）":         a.Engine.Restore("a"),
-		"別の PC を外す":           a.Engine.RemoveOther("B"),
-		"参加をやめる（leave）":       a.Engine.Leave(true),
-		"ぶつかりの選んだ結果（resolve）": a.ResolveEmpty(),
+		"項目を足す（item add）": rapp.RefuseIfHeld(a.Engine.Store),
+		"戻す（restore）":     a.Engine.Restore("a", ""),
+		"別の PC を外す":       a.Engine.RemoveOther("B"),
+		"参加をやめる（leave）":   a.Engine.Leave(true),
+		"選び待ちで選ぶ（choose）": a.ChooseShared("a"),
 	}
 	for name, err := range refused {
 		t.Logf("実際: %s → %q", name, err)

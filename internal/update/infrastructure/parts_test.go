@@ -179,8 +179,8 @@ func TestRestartAsk(t *testing.T) {
 		}
 		return nil
 	}
-	linux := uinfra.SystemdRestart("tomonari.service", run)
-	windows := uinfra.TaskRestart("tomonari", `C:\t\tomonari.exe`, 42, run, run)
+	linux := uinfra.SystemdRestart(context.Background(), "tomonari.service", run)
+	windows := uinfra.TaskRestart("tomonari", `C:\it's\tomonari.exe`, 42, run, run)
 	e1, e2 := linux(), windows()
 	n := len(ran)
 	enabled = true
@@ -188,6 +188,22 @@ func TestRestartAsk(t *testing.T) {
 	t.Logf("実際: 登録なし=%v / %v、登録あり=%v / %v、頼んだ命令=%q", e1, e2, ok1, ok2, ran[n:])
 	if e1 == nil || e2 == nil || n != 2 || ok1 != nil || ok2 != nil || !strings.Contains(ran[n+1], "restart --no-block tomonari.service") {
 		t.Fatal("起動し直しの頼み方が違います")
+	}
+	// 前の常駐を待つ → タスクを始める → 始まったかを繰り返し見る → 見えなかったときだけ直接動かす、の順。
+	script, at := ran[len(ran)-1], -1
+	for _, want := range []string{"Wait-Process -Id 42", "schtasks /Run /TN 'tomonari'", "foreach", `$_.Path -eq 'C:\it''s\tomonari.exe'`, "$seen = $true; break", "if (-not $seen)", `Start-Process -FilePath 'C:\it''s\tomonari.exe' -ArgumentList 'daemon'`} {
+		i := strings.Index(script, want)
+		if i <= at {
+			t.Fatalf("Windows の起動し直しの手順に %q が順に出ません：%s", want, script)
+		}
+		at = i
+	}
+	// 登録が無いときは、利用者が終了したところでも、頼めたことにしない（元に戻すため）。
+	quitting, quit := context.WithCancel(context.Background())
+	quit()
+	enabled = false
+	if uinfra.SystemdRestart(quitting, "tomonari.service", run)() == nil || windows() == nil {
+		t.Fatal("起動し直しを頼めていないのに、成功にしました")
 	}
 	// 頼んだ結果として自分が止められ始めたら、成功とみなす。
 	ctx, cancel := context.WithCancel(context.Background())
@@ -201,7 +217,7 @@ func TestRestartAsk(t *testing.T) {
 	}
 }
 
-func TestMemoryFileAndDaemonLock(t *testing.T) {
+func TestMemoryFile(t *testing.T) {
 	dir := t.TempDir()
 	f := uinfra.MemoryFile{Path: filepath.Join(dir, "sub", "update.json")}
 	if m, err := f.Load(); err != nil || m.Failed != nil {
@@ -217,20 +233,5 @@ func TestMemoryFileAndDaemonLock(t *testing.T) {
 	_ = os.WriteFile(f.Path, []byte("{"), 0o600)
 	if m, err := f.Load(); err != nil || m.Failed != nil {
 		t.Fatal("壊れた覚えで止まりました", err)
-	}
-	l := uinfra.DaemonLock{Path: filepath.Join(dir, "daemon.lock")}
-	if l.Alive() {
-		t.Fatal("動いていない常駐が動いていると出ました")
-	}
-	release, err := l.Hold(0)
-	if err != nil || !l.Alive() {
-		t.Fatal("動いている常駐が見えません", err)
-	}
-	if _, err := l.Hold(0); err == nil {
-		t.Fatal("2 つ目の常駐を始められました")
-	}
-	release()
-	if l.Alive() {
-		t.Fatal("終わった常駐が動いていると出ました")
 	}
 }

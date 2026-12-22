@@ -44,7 +44,7 @@ func TestAC_0007_62_ReadFailHold(t *testing.T) {
 	b.off = true
 	now, _ := a.Read(L1)
 	stopped := a.stopped()
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	out := show(t, a)
 	t.Logf("実際: PC A の L1=%q→%q、戻すコマンド=%q、印を書いた回数=%d", before, now, err, w.markWrites()-writes)
 	w.want(stopped && now == before && !a.Has(L1, "from-b") && w.markWrites() == writes, "同期を続けたか、印を書きました")
@@ -331,8 +331,8 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	content, _ := a.Read(L1)
 	writes := w.w.Cloud.Writes
 	for name, err := range map[string]error{
-		"戻す（restore）": a.Engine.Restore("a"), "別の PC を外す": a.Engine.RemoveOther("B"),
-		"参加をやめる（leave）": a.Engine.Leave(true), "ぶつかりの選んだ結果（resolve）": a.ResolveEmpty(),
+		"戻す（restore）": a.Engine.Restore("a", ""), "別の PC を外す": a.Engine.RemoveOther("B"),
+		"参加をやめる（leave）": a.Engine.Leave(true), "選び待ちで選ぶ（choose）": a.ChooseShared("a"),
 	} {
 		lines := strings.Split(errString(err), "\n")
 		t.Logf("実際: %s → %q", name, err)
@@ -342,7 +342,7 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	w.want(!a.Engine.Gate().Held && w.w.Cloud.Writes == writes && a.Has(L1, content), "断ったのに変えました")
 	a.bootAs("v1.1.0")
 	w.run(5 * time.Second)
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 常駐が比べ終えた後の戻す=%v（状態=%s）", err, a.u.State())
 	w.want(errors.Is(err, rapp.ErrNoBackup), "比べ終えても受け付けません") // 戻せる版が無い、という本来の答えまで進む
 }
@@ -353,14 +353,14 @@ func TestAC_0007_73_StaleCommandOlder(t *testing.T) {
 	a.off = true
 	w.publish("v1.1.0")
 	w.setMark("v1.1.0")
-	first := a.Engine.Restore("a")
+	first := a.Engine.Restore("a", "")
 	a.gh.Offline = true
 	a.boot()
 	w.run(5 * time.Second)
-	second := a.Engine.Restore("a")
+	second := a.Engine.Restore("a", "")
 	a.gh.Offline = false
 	w.run(11 * time.Minute)
-	third := a.Engine.Restore("a")
+	third := a.Engine.Restore("a", "")
 	t.Logf("実際: 常駐が動く前=%q、比べ終えた後=%q、%s に入れ替わった後=%v", first, second, a.version(), third)
 	w.want(strings.HasPrefix(errString(first), "求める版の印を確かめている\n") && strings.HasPrefix(errString(second), "新しい版への入れ替えを待っている\n"), "断る理由が違います")
 	w.want(a.version() == "v1.1.0" && errors.Is(third, rapp.ErrNoBackup), "入れ替わった後に受け付けません")
@@ -381,7 +381,7 @@ func TestAC_0007_74_CommandOffline(t *testing.T) {
 func refusedUnchanged(t *testing.T, w *world, a *pc, want string) {
 	t.Helper()
 	writes := w.w.Cloud.Writes
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	_, exists := a.Read(L1)
 	t.Logf("実際: 戻す=%q、停止=%v、保管庫へ書いた回数=%d、L1 が戻った=%v", err, a.Engine.Gate().Held, w.w.Cloud.Writes-writes, exists)
 	w.want(strings.Contains(errString(err), want) && !a.Engine.Gate().Held && w.w.Cloud.Writes == writes && !exists, "断っていないか、何かを変えました")
@@ -405,7 +405,7 @@ func TestAC_0007_75_CommandReadFail(t *testing.T) {
 	a.Trouble.MarkErr = errDenied
 	refusedUnchanged(t, w, a, "AccessDenied")
 	a.Trouble.MarkErr = nil
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 読み出せるようになった後の戻す=%v", err)
 	w.want(err == nil, "読み出せても戻せません")
 }
@@ -425,7 +425,7 @@ func TestAC_0007_76_CommandDisabled(t *testing.T) {
 	refusedUnchanged(t, w, a, "求める版の印を確かめている\n")
 	a.boot()
 	w.run(5 * time.Second)
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 同じ引数で常駐が動いた後の戻す=%v、版=%s", err, a.version())
 	w.want(err == nil && a.version() == "v1.0.0", "印を読み終えても受け付けません")
 }
@@ -471,7 +471,7 @@ func TestCommandInterrupted(t *testing.T) {
 			a.Trouble.SendTime = 0
 		}
 	}
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 印が変わってから %s で戻った。誤り=%v、停止=%v", w.now().Sub(at), err, a.Engine.Gate().Held)
 	w.want(a.Trouble.Cuts == 1 && w.now().Sub(at) <= time.Minute && !a.Engine.Gate().Held, "1 分以内に打ち切っていません")
 }
@@ -525,7 +525,7 @@ func TestCommandOfflineThenOnline(t *testing.T) {
 	w.setMark("v1.1.0")
 	a.Trouble.MarkErr = rapp.ErrOffline
 	writes := w.w.Cloud.Writes
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	_, exists := a.Read(L1)
 	t.Logf("実際: 戻す=%q、保管庫へ書いた回数=%d、L1 が戻った=%v", err, w.w.Cloud.Writes-writes, exists)
 	w.want(errors.Is(err, rapp.ErrOffline) && w.w.Cloud.Writes == writes && !exists, "確かめないまま書きました")
@@ -533,7 +533,7 @@ func TestCommandOfflineThenOnline(t *testing.T) {
 	w.setMark("v1.0.0")
 	a.boot()
 	w.run(5 * time.Second)
-	err = a.Engine.Restore("a")
+	err = a.Engine.Restore("a", "")
 	t.Logf("実際: 確かめられた後の戻す=%v", err)
 	w.want(err == nil, "後のコマンドまで、つながらないままです")
 }
@@ -617,12 +617,12 @@ func TestCommandWhileUnsettled(t *testing.T) {
 	compare := a.Engine.OnMark
 	var during error
 	a.Engine.OnMark = func(ev rapp.RequiredVersionChanged) {
-		during = a.Engine.Restore("a")
+		during = a.Engine.Restore("a", "")
 		compare(ev)
 	}
 	w.setMark("v1.2.0")
 	w.run(35 * time.Second)
-	after := a.Engine.Restore("a")
+	after := a.Engine.Restore("a", "")
 	t.Logf("実際: 比べ終える前の戻す=%q、比べ終えた後の戻す=%v", during, after)
 	w.want(strings.HasPrefix(errString(during), "求める版の印を確かめている\n") && errors.Is(after, rapp.ErrNoBackup), "比べ終える前に受け付けたか、後も断りました")
 }
@@ -636,7 +636,7 @@ func TestRestoreReadCut(t *testing.T) {
 		}
 		return nil
 	}
-	err := a.Engine.Restore("a")
+	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 戻す=%v", err)
 	w.want(errors.Is(err, rapp.ErrOffline) && !errors.Is(err, rapp.ErrNoBackup), "読めていないだけなのに、版が無いと示しました")
 }
@@ -705,9 +705,9 @@ func TestCommandAfterLostWrite(t *testing.T) {
 	stale := a.Engine.Mark()
 	w.setMark("v1.2.0")
 	_, written, werr := a.Engine.WriteMark([]byte("x"), stale)
-	during := a.Engine.Restore("a")
+	during := a.Engine.Restore("a", "")
 	w.run(time.Second)
-	after := a.Engine.Restore("a")
+	after := a.Engine.Restore("a", "")
 	t.Logf("実際: 書けた=%v（%v）、比べ終える前の戻す=%q、比べ終えた後の戻す=%v", written, werr, during, after)
 	w.want(!written && werr == nil && strings.HasPrefix(errString(during), "求める版の印を確かめている\n") && errors.Is(after, rapp.ErrNoBackup), "比べ終える前に受け付けたか、後も断りました")
 }

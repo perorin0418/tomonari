@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0001-ITEM-LIST
 title: 同期の一覧を決める
 purpose: 複数の場所・PC で Claude Code などを使う開発者が、どの設定ファイルをどの置き場所で同期するかを決め、全 PC で同じ一覧を使えるようにする。ストーリーの「どの場所・PC で作業しても同じ設定で使え、写し漏れによる食い違いを無くせる」ため、一覧そのものも全 PC でそろえる（答え「任意のファイルだけ」「項目は共有」）
-stories: [STORY-0001-CONFIG-SYNC]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
 requirements:
   - id: REQ-0001-01-ADD
     ears: 利用者が項目の名前を指定して一覧に足したとき、システムはその項目を全 PC で共有する一覧に加えなければならない
@@ -25,7 +25,7 @@ requirements:
     rationale: AI が決めた：この PC で使わなくなっただけで、ほかの PC は使い続けるため（INV-0117）
     touches: { context: replication, elements: [ReplicaFile, INV-0117-NO-LOCATION-UNTRACKED], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-04-SAME-FILE
-    ears: 利用者が、すでにどこかの項目（同じ項目を含む）で使っている実ファイルを、同じ書き方か別の書き方（/mnt/c/... と C:\... など）で指定したとき、システムは受け付けずに誤りを示さなければならない
+    ears: 利用者が、すでにどこかの項目（同じ項目を含む）で使っている実ファイルを、同じ書き方か別の書き方（Windows での大文字と小文字・区切りの文字の違い、シンボリックリンクなど）で指定したとき、システムは受け付けずに誤りを示さなければならない
     rationale: AI が決めた：同じファイルを 2 か所として写すと互いに上書きしあうため（INV-0006）
     touches: { context: syncset, elements: [DeviceLocations, INV-0006-LOCATION-ONE-ITEM], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-13-REMOVE-MARK
@@ -43,23 +43,11 @@ requirements:
   - id: REQ-0001-06-MERGE
     ears: 2 台の PC で別々の項目をほぼ同時に足したり外したりしたとき、システムは両方の変更を合わせ、すべての PC で同じ一覧にしなければならない
     rationale: 人から聞いた：自動で合わせる
-    touches: { context: syncset, elements: [ItemEntry, POL-0001-PASS-ALL-SHARED-ITEMS], flows: [FLOW-0001-ITEM-SHARE] }
-  - id: REQ-0001-07-ENTRY-CONFLICT
-    ears: 項目の記載のぶつかりを選ぶとき、システムは示した記載の版のどれかだけを利用者に選ばせなければならない。形の誤った記載の版が選ばれたときは、REQ-0001-09 のとおり記載の形の誤りとして扱わなければならない
-    rationale: 人から聞いた：止めて選ばせる。AI が決めた：記載で違いうるのは外した印の有無と形の誤りだけなので、示した版から選べば足りる（INV-0201）
-    touches: { context: conflict, elements: [ConflictReview, INV-0201-ALLOWED-CHOICES], flows: [FLOW-0002-CONFLICT-RESOLVE] }
-  - id: REQ-0001-16-ENTRY-STOP
-    ears: 同じ項目の記載を、別々の PC でほぼ同時に違う中身にしたとき、システムは、片方に外した印があり片方に無いとき、またはどちらかの版の形が誤っているときは、その項目の記載のぶつかりとして止めなければならない。どちらも形が正しく外した印の有無がそろっているとき（足し直し同士・書き直し同士など）は、止めずにそろえなければならない
-    rationale: 人から聞いた：同じ項目を片方で外し、もう片方で変えたときだけ止めて選ばせる。自動で合わせる。AI が決めた：同期の一覧は、記載を「名前と外した印の有無」だけの決まった書き方で書く。そのため、外した印の有無がそろっていれば（足し直し同士・書き直し同士）2 つの版は同じバイト列になり、写しは中身を読まずにバイト列を比べるだけで、同じならそろえ、違えば止める（写しと同期の一覧のつながりはファイルだけのまま。外してから足し直した側は、途中で中身が一度変わっているので、元のバイト列に戻っていても変わったとされる（INV-0101）。そのため、片方で外し、もう片方で外して足し直すと、両方が変わり中身が違うので止まる。利用者が決まった書き方から外れて直接書き換えたときは、違うバイト列になるので止める。tomonari の操作で記載が変わるのは、外す・足し直す・書き直すことだけで、ほかに利用者がファイルを直接書き換えることがある）
-    touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE, INV-0103-ONLY-LISTED], flows: [FLOW-0002-CONFLICT-RESOLVE] }
-  - id: REQ-0001-08-REMOVE-WINS
-    ears: ある PC で項目を外したのとほぼ同時に、別の PC でその設定ファイルの中身を書き換えていたとき（ネットが切れていて送り待ちだったときを含む）、システムは外す方を優先し、書き換えた版を保管庫に残さず、書き換えた中身はその PC の置き場所に残さなければならない
-    rationale: 人から聞いた：外す方を優先（書き換えた中身はその PC の手元に残るので失われない）
-    touches: { context: replication, elements: [ReplicaFile, INV-0103-ONLY-LISTED, POL-0105-PURGE-ON-REMOVE, POL-0101-ENTRIES-FIRST], flows: [FLOW-0001-ITEM-SHARE] }
+    touches: { context: syncset, elements: [ItemEntry, INV-0008-ENTRY-CANONICAL, POL-0001-PASS-ALL-SHARED-ITEMS], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-09-BAD-ENTRY
     ears: 記載の形が誤っている（記載の中の名前がファイル名と違う、記載が読めない、ファイル名が名前の決まりに合わない）記載を受け取ったとき、システムは、その記載ごとにこの PC でデスクトップ通知を 1 回だけ頼み、状態を見るコマンドにその記載と誤りを示さなければならない
     rationale: 人から聞いた：デスクトップ通知を 1 回出し、状態コマンドで知らせる。AI が決めた：記載が直ってまた誤ったときは、もう一度知らせる
-    touches: { context: syncset, elements: [ItemEntry, INV-0003-BAD-ENTRY-NOT-REMOVED], flows: [FLOW-0001-ITEM-SHARE] }
+    touches: { context: syncset, elements: [ItemEntry, INV-0002-ITEM-NAME-MATCHES-FILE, INV-0003-BAD-ENTRY-NOT-REMOVED, INV-0007-BAD-ENTRY-NOTIFY-ONCE], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-15-SUSPEND
     ears: 記載の形が誤っている項目について、システムはその項目の設定ファイルを写すのをやめ、保管庫の中身を消してはならない
     rationale: AI が決めた：壊れた記載で、ほかの PC が使っている中身を消さないため（INV-0003・INV-0103）
@@ -68,22 +56,25 @@ requirements:
     ears: 利用者が、記載の形が誤っている項目をもう一度足したとき、システムは記載を正しい中身に書き直して同期を再開しなければならない。外したときは、外した印を付けた正しい中身に書き直さなければならない
     rationale: AI が決めた：壊れた記載を直す入口を用意するため（INV-0004 の repair）
     touches: { context: syncset, elements: [ItemEntry, INV-0004-ENTRY-NEVER-DELETED], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0001-18-HELD
+    ears: 入れ替え待ちの停止の間に利用者が項目の足し外し・置き場所の指定・指定の取り消しをしたとき、システムは理由を示して断り、記載も置き場所の指定も変えてはならない
+    rationale: 人から聞いた（STORY-0003）：入れ替わるまで止める。AI が決めた：停止の間に一覧だけが変わらないようにする（POL-0002）
+    touches: { context: syncset, elements: [ItemEntry, DeviceLocations, POL-0002-ASK-BEFORE-WRITE], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0001-17-UNSET-ONE
+    ears: 利用者が、置き場所が 2 つ以上ある項目の置き場所の指定を 1 つだけ外したとき、システムは残りの置き場所の同期を続け、外した置き場所のファイルを変えてはならない
+    rationale: AI が決めた：1 つ外しただけで、残りの置き場所の写しが止まらないようにする（INV-0117）
+    touches: { context: replication, elements: [ReplicaFile, INV-0117-NO-LOCATION-UNTRACKED, INV-0115-BASE-DROPPED-WHEN-UNTRACKED], flows: [FLOW-0001-ITEM-SHARE] }
 acceptance:
   - { id: AC-0001-01-ADD, requirement: REQ-0001-01-ADD, given: "PC A と PC B が同じ保管庫に加わっていて、一覧が空である", when: "PC A で項目 claude-md を足す", then: "1 分以内に、PC B の一覧にも claude-md が現れる" }
   - { id: AC-0001-02-NAME-OK, requirement: REQ-0001-02-NAME-RULE, given: "一覧が空である", when: "項目 Claude_settings.v2-json（22 文字）を足す", then: "足され、一覧に Claude_settings.v2-json が現れる" }
-  - { id: AC-0001-29-NAME-CASE, requirement: REQ-0001-02-NAME-RULE, given: "一覧に claude-md がある（Windows の PC を含む）", when: "項目 Claude-md と、ちょうど 100 文字の名前の項目を足す", then: "どちらも足され、claude-md と Claude-md は別の項目として一覧に並び、Windows の PC でも 2 つの記載がぶつからない" }
+  - { id: AC-0001-29-NAME-CASE, requirement: REQ-0001-02-NAME-RULE, given: "一覧に claude-md がある（Windows の PC を含む）", when: "項目 Claude-md と、ちょうど 100 文字の名前の項目を足す", then: "どちらも足され、claude-md と Claude-md は別の項目として一覧に並び、Windows の PC でも 2 つの記載が別々のファイルになる" }
   - { id: AC-0001-03-NAME-NG, requirement: REQ-0001-02-NAME-RULE, given: "一覧が空である", when: "項目 「設定」、「a b」、「a/b」、空の名前、101 文字の名前をそれぞれ足す", then: "どれも足されず、誤りの説明が示され、一覧は空のままである" }
   - { id: AC-0001-04-LOCATION, requirement: REQ-0001-03-LOCATION, given: "PC A と PC B が加わり、項目 claude-md がある", when: "PC A で claude-md の置き場所を /home/u/.claude/CLAUDE.md に指定する", then: "PC A の置き場所の一覧には現れ、PC B の置き場所の一覧には現れず、保管庫のどの中身を復号してもそのパスは含まれない" }
   - { id: AC-0001-05-NO-LOCATION, requirement: REQ-0001-03-LOCATION, given: "PC A には claude-md の置き場所があり、PC B には無い", when: "PC A で claude-md の中身を変える", then: "PC B ではどのファイルも作られず、PC B の一覧には claude-md が置き場所なしとして示される" }
-  - { id: AC-0001-06-SAME-FILE, requirement: REQ-0001-04-SAME-FILE, given: "WSL で、項目 a の置き場所が /mnt/c/Users/u/.claude/CLAUDE.md である", when: "項目 b の置き場所に C:\\Users\\U\\.claude\\claude.md を指定する", then: "受け付けられず、項目 a と同じファイルであることが示される" }
-  - { id: AC-0001-07-REMOVE, requirement: REQ-0001-05-REMOVE, given: "PC A と PC B で claude-md を同期していて、両方の置き場所に同じ中身がある", when: "PC A で claude-md を一覧から外す", then: "1 分以内に、両方の置き場所のファイルは外す前とバイト単位で同じまま残り、保管庫には claude-md の設定ファイルの版・消した印・消す前の版が無く、PC B の一覧で claude-md が外したものとして示される" }
-  - { id: AC-0001-08-MERGE, requirement: REQ-0001-06-MERGE, given: "PC A と PC B がネットから切れている", when: "PC A で項目 a を、PC B で項目 b を足し、両方をつなぐ", then: "1 分以内に、両方の一覧が a と b の両方を持ち、ぶつかりは起きない" }
-  - { id: AC-0001-09-ENTRY-CONFLICT, requirement: REQ-0001-16-ENTRY-STOP, given: "項目 a が両方の PC で使われていて、PC A と PC B がネットから切れている", when: "PC A で a を外し、PC B で a を外してからまた足し、両方をつなぐ", then: "a の記載のぶつかりとして止まる" }
-  - { id: AC-0001-26-BOTH-RELIST, requirement: REQ-0001-16-ENTRY-STOP, given: "項目 a が外されていて、PC A と PC B がネットから切れている", when: "PC A と PC B の両方で a を足し直し、両方をつなぐ", then: "ぶつかりは起きず、1 分以内に両方の PC で a が使う状態になる" }
-  - { id: AC-0001-28-ENTRY-BAD-VS-RELIST, requirement: REQ-0001-16-ENTRY-STOP, given: "項目 a が外されていて、PC A と PC B がネットから切れている", when: "PC A で a を足し直し、PC B で a の記載のファイルを読めない中身に書き換え、両方をつなぐ", then: "a の記載のぶつかりとして止まる" }
-  - { id: AC-0001-27-ENTRY-CHOICES-ONLY, requirement: REQ-0001-07-ENTRY-CONFLICT, given: "項目 a の記載のぶつかりで止まっている", when: "手で合わせた中身を選ぶ、消すを選ぶ、をそれぞれ試す", then: "どちらも受け付けられず、選べるのは示した記載の版のどれかだけだと示される" }
-  - { id: AC-0001-25-ENTRY-CHOICES, requirement: REQ-0001-07-ENTRY-CONFLICT, given: "項目 a の記載のぶつかりで、PC A の版は外した印付き、PC B の版は形の誤った中身である", when: "PC B の版を選ぶ", then: "選んだ版がすべての置き場所に届き、a は記載の形の誤りとして扱われ（通知が 1 回、状態を見るコマンドに表示）、保管庫の a の設定ファイルの版は消えない" }
-  - { id: AC-0001-10-REMOVE-WINS, requirement: REQ-0001-08-REMOVE-WINS, given: "項目 a を両方の PC で同期していて、PC B がネットから切れている", when: "PC A で a を外し、PC B で a の設定ファイルを書き換えてから PC B をつなぐ", then: "PC B の送り待ちの a の版は送られず、保管庫に a の設定ファイルの版が残らず、PC B の置き場所には書き換えた中身が残り、PC A の置き場所は変わらず、ぶつかりは起きない" }
+  - { id: AC-0001-06-SAME-FILE, requirement: REQ-0001-04-SAME-FILE, given: "Windows で、項目 a の置き場所が C:\\Users\\u\\.claude\\CLAUDE.md である", when: "項目 b の置き場所に c:/Users/U/.claude/claude.md を指定する", then: "受け付けられず、項目 a と同じファイルであることが示される" }
+  - { id: AC-0001-07-REMOVE, requirement: REQ-0001-05-REMOVE, given: "PC A と PC B で claude-md を同期していて、両方の置き場所に同じ中身があり、保管庫に claude-md の上書きされた版が 1 つある", when: "PC A で claude-md を一覧から外す", then: "1 分以内に、両方の置き場所のファイルは外す前とバイト単位で同じまま残り、保管庫には claude-md の設定ファイルの版・消した印・消す前の版・上書きされた版・配ったことのある印が無く、PC B の一覧で claude-md が外したものとして示される" }
+  - { id: AC-0001-08-MERGE, requirement: REQ-0001-06-MERGE, given: "PC A と PC B がネットから切れている", when: "PC A で項目 a を、PC B で項目 b を足し、両方をつなぐ", then: "1 分以内に、両方の一覧が a と b の両方を持ち、どちらの PC でも通知は頼まれない" }
+  - { id: AC-0001-26-BOTH-RELIST, requirement: REQ-0001-06-MERGE, given: "項目 a が外されていて、PC A と PC B がネットから切れている", when: "PC A と PC B の両方で a を足し直し、両方をつなぐ", then: "どちらの PC でも通知は頼まれず、1 分以内に両方の PC で a が使う状態になる" }
   - { id: AC-0001-11-BAD-ENTRY, requirement: REQ-0001-09-BAD-ENTRY, given: "項目 a を両方の PC で同期している", when: "PC A の a の記載のファイルを、中の名前がファイル名と違う中身に書き換える", then: "各 PC でデスクトップ通知が 1 回だけ頼まれ、状態を見るコマンドに a と「記載の中の名前がファイル名と違う」ことが示される" }
   - { id: AC-0001-15-BAD-ENTRY-UNREADABLE, requirement: REQ-0001-09-BAD-ENTRY, given: "項目 a を同期している", when: "a の記載のファイルを、記載として読めないバイト列に書き換える", then: "デスクトップ通知が 1 回だけ頼まれ、状態を見るコマンドに a と「記載が読めない」ことが示される" }
   - { id: AC-0001-16-BAD-ENTRY-NAME, requirement: REQ-0001-09-BAD-ENTRY, given: "同期している", when: "記載の置き場所に、ファイル名が「a b」の記載のファイルが届く", then: "その記載は項目として使われず、デスクトップ通知が 1 回だけ頼まれ、状態を見るコマンドにそのファイル名と「名前の決まりに合わない」ことが示される" }
@@ -96,3 +87,6 @@ acceptance:
   - { id: AC-0001-22-SAME-FILE-IN-ITEM, requirement: REQ-0001-04-SAME-FILE, given: "項目 a の置き場所が /home/u/.claude/CLAUDE.md である", when: "同じ項目 a に、置き場所 /home/u/.claude/CLAUDE.md をもう 1 つ指定する", then: "受け付けられず、すでに指定してあることが示される" }
   - { id: AC-0001-23-REMOVE-MARK, requirement: REQ-0001-13-REMOVE-MARK, given: "項目 a を両方の PC で使っている", when: "PC A で a を外す", then: "a の記載のファイルは消えずに外した印を持つ中身になり、1 分以内に PC B の一覧でも a が外したものとして示される" }
   - { id: AC-0001-24-RELIST, requirement: REQ-0001-14-RELIST, given: "項目 a が外されている", when: "a をもう一度足し、続けてもう一度足す", then: "1 回目で a が使う状態に戻り、2 回目では記載のファイルが変わらない" }
+  - { id: AC-0001-32-HELD, requirement: REQ-0001-18-HELD, given: "PC A が入れ替え待ちの停止をしていて、項目 a に置き場所 L1 がある", when: "項目 b を足す、a を外す、a に置き場所 L2 を指定する、L1 の指定を外す、をそれぞれ行う", then: "どれも停止の理由が示されて断られ、記載のファイルも置き場所の一覧も変わらない" }
+  - { id: AC-0001-31-UNSET-ONE, requirement: REQ-0001-17-UNSET-ONE, given: "PC A の項目 a に置き場所 L1 と L2 があり、そろっている", when: "L2 の指定を外し、続けて L1 を書き換える", then: "L2 のファイルは変わらず、保管庫と PC B の a は L1 の新しい中身になる" }
+  - { id: AC-0001-30-BAD-ENTRY-NEWER, requirement: REQ-0001-15-SUSPEND, given: "項目 a が外されていて、PC A と PC B がネットから切れている", when: "PC A で 10:00 に a を足し直し、PC B で 10:05 に a の記載のファイルを読めない中身に書き換え、両方をつなぐ", then: "新しい方の読めない記載にそろい、どちらの PC でも a は記載の形の誤りとして示され、a をもう一度足すと直る" }

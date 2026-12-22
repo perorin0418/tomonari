@@ -13,6 +13,9 @@ import (
 // MarkRecheckInterval は、知らせが届かなくても求める版の印を読み直す間隔です（POL-0140）。
 const MarkRecheckInterval = 30 * time.Second
 
+// RemovedCheckInterval は、知らせが届かなくても、ほかの PC から外されていないかを確かめる間隔です（INV-0121）。
+const RemovedCheckInterval = 30 * time.Second
+
 // MarkFailLimit は、印を読み出せない誤りがこれだけ続いたら、停止に入る長さです（POL-0140・REQ-0007-15）。
 const MarkFailLimit = 20 * time.Second
 
@@ -33,6 +36,12 @@ const prefixUpdate = "u/"
 type (
 	// VersionMark は domain.VersionMark です。
 	VersionMark = domain.VersionMark
+	// SyncHealth・Passphrase・ItemName は、desktop が受け取り、渡す値です（REL-0005）。
+	SyncHealth = domain.SyncHealth
+	Passphrase = domain.Passphrase
+	ItemName   = domain.ItemName
+	// SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです。
+	SyncHealthChanged = domain.SyncHealthChanged
 	// RequiredVersionChanged は domain.RequiredVersionChanged です。
 	RequiredVersionChanged = domain.RequiredVersionChanged
 )
@@ -79,7 +88,10 @@ func (e *Engine) refuse() error {
 	if err := e.st.refuse(); err != nil {
 		return err
 	}
-	if !e.HoldForUpdate || e.Cipher == nil {
+	if e.Cipher == nil {
+		return domain.ErrNotVerified
+	}
+	if !e.HoldForUpdate {
 		return nil
 	}
 	const hint = "常駐（tomonari daemon）が確かめ終えて同期を始めると使えます。常駐の様子は tomonari status で見られます"
@@ -155,7 +167,7 @@ func (e *Engine) RequestRelease(number uint64) error {
 }
 
 func (e *Engine) markKey() string {
-	return prefixUpdate + e.Cipher.ObjectName("update", "required-version")
+	return prefixUpdate + e.objectName("update", "required-version")
 }
 
 func (e *Engine) fetchMark() (domain.VersionMark, error) {
@@ -200,7 +212,7 @@ func (e *Engine) WriteMark(data []byte, base domain.VersionMark) (now domain.Ver
 	}
 	defer func() {
 		if errors.Is(err, domain.ErrOffline) {
-			e.online = false // つながり直したときに、もう一度確かめられるようにする
+			e.wentOffline(err) // つながり直したときに、もう一度確かめられるようにする
 		}
 	}()
 	if iv, ok := e.Vault.(domain.InterruptibleVault); ok {
@@ -263,7 +275,7 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	if err != nil && found != nil && pending == "" {
 		// 見張りが見つけた、変わった印を読み直せない：見つけた印で比べさせる。
 		if errors.Is(err, domain.ErrOffline) {
-			e.online = false
+			e.wentOffline(err)
 		}
 		m, err = last, nil
 	} else if err == nil {
@@ -271,7 +283,7 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	}
 	switch {
 	case errors.Is(err, domain.ErrOffline) && !(pending != "" && errors.Is(err, domain.ErrNoAnswer)):
-		e.online = false
+		e.wentOffline(err)
 		e.markFailSince = time.Time{}
 		if pending == "" {
 			return nil, nil

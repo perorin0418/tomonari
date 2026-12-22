@@ -1,11 +1,14 @@
 package infrastructure
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/perorin0418/tomonari/internal/replication/application"
 )
 
 // Config は、この PC の tomonari の設定です。AWS の認証情報は書きません（環境変数か AWS のプロファイルから読む。AC-0006-04）。
@@ -37,10 +40,18 @@ func (p Paths) Lock() string       { return filepath.Join(p.Dir, "state.lock") }
 func (p Paths) Entries() string    { return filepath.Join(p.Dir, "entries") }
 func (p Paths) Locations() string  { return filepath.Join(p.Dir, "locations.json") }
 func (p Paths) Notified() string   { return filepath.Join(p.Dir, "notified.json") }
-func (p Paths) Reviews() string    { return filepath.Join(p.Dir, "reviews.json") }
 func (p Paths) Update() string     { return filepath.Join(p.Dir, "update.json") }
 func (p Paths) DaemonLock() string { return filepath.Join(p.Dir, "daemon.lock") }
 func (p Paths) Log() string        { return filepath.Join(p.Dir, "daemon.log") }
+
+// WebView は、画面の部品（WebView2）が自分のファイルを置くフォルダーです。ほかの PC へ移すものではないので、
+// 利用者のフォルダーのうち、この PC だけのもの（%LocalAppData%）に置きます。
+func (p Paths) WebView() string {
+	if base, err := os.UserCacheDir(); err == nil && os.Getenv("TOMONARI_HOME") == "" {
+		return filepath.Join(base, "tomonari", "webview")
+	}
+	return filepath.Join(p.Dir, "webview")
+}
 
 // LoadConfig は設定を読みます。無ければ ok=false です。
 func LoadConfig(path string) (Config, bool, error) {
@@ -65,4 +76,31 @@ func SaveConfig(path string, c Config) error {
 		return err
 	}
 	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+// SettingsFile は、保管庫の設定をこの PC のファイルに置き、設定から AWS の部品を作ります（application.Opener）。
+type SettingsFile struct {
+	Paths Paths
+	Ring  KeyringAPI // OS の資格情報の保管の仕組み（無ければ、利用者だけが読めるファイルに鍵を置く）
+}
+
+// Settings は、残した設定を読みます。
+func (f SettingsFile) Settings() (application.Settings, bool, error) {
+	c, ok, err := LoadConfig(f.Paths.Config())
+	return application.Settings{Bucket: c.Bucket, Region: c.Region}, ok, err
+}
+
+// Save は、設定を書きます。
+func (f SettingsFile) Save(s application.Settings) error {
+	return SaveConfig(f.Paths.Config(), Config{Bucket: s.Bucket, Region: s.Region})
+}
+
+// Open は、設定から保管庫と鍵の部品を作ります。
+func (f SettingsFile) Open(s application.Settings) (*application.KeyService, error) {
+	vault, notices, err := NewAWS(context.Background(), s.Bucket, s.Region)
+	if err != nil {
+		return nil, err
+	}
+	return &application.KeyService{Vault: vault, Notices: notices, Factory: DefaultArgon2(),
+		Store: KeyStore{Keyring: f.Ring, Service: "tomonari", User: s.Bucket, FilePath: f.Paths.Key()}}, nil
 }

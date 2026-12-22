@@ -35,6 +35,9 @@ func (c *CLI) Status() error {
 	} else {
 		fmt.Fprintf(c.Out, "  進み具合: %s\n", s.Progress)
 	}
+	if s.Failed != "" {
+		fmt.Fprintf(c.Out, "  入れ替えに失敗した版: %s\n", s.Failed)
+	}
 	if s.Reason != "" {
 		fmt.Fprintf(c.Out, "  止めている理由: %s\n", s.Reason)
 	}

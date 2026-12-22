@@ -12,6 +12,8 @@ type VaultObject struct {
 	Version string
 	Data    []byte
 	Tags    map[string]string
+	// ModTime は、保管庫がその中身を置いた時刻です（比べる時刻の無い、前の版の中身に使う。INV-0125）。
+	ModTime time.Time
 }
 
 // PutOptions は、保管庫へ書くときの条件です（INV-0114）。
@@ -29,6 +31,11 @@ type Vault interface {
 	List(prefix string) ([]string, error)
 	// EnsureExpiryRules は、タグごとの期限切れの設定（タグの値 → 日数）を確かめ、無ければ足します。
 	EnsureExpiryRules(rules map[string]int) error
+}
+
+// SkewMeter は、返事を受けるたびに、この PC の時計が保管庫の時計よりどれだけ進んでいるかを計る保管庫です（POL-0109）。
+type SkewMeter interface {
+	ClockSkew() (skew time.Duration, measured bool)
 }
 
 // InterruptibleVault は、呼び出しを途中でやめられる保管庫です。
@@ -64,7 +71,7 @@ type InterruptibleNotices interface {
 type Cipher interface {
 	Seal(plain []byte) ([]byte, error)
 	Open(sealed []byte) ([]byte, error)
-	ObjectName(kind, name string) string // 鍵から作る名前。名前には戻せない
+	ObjectName(kind, name string) VaultObjectName // 鍵から作る名前。名前には戻せない
 }
 
 // CipherFactory は、合言葉と塩から鍵を作ります。
@@ -91,25 +98,66 @@ type LocalFile struct {
 type LocalFS interface {
 	Stat(path string) (LocalFile, error)
 	Read(path string) ([]byte, error)
-	Write(path string, content []byte) error // フォルダーが無ければ作る
-	Remove(path string) error                // 無ければ何もしない
-	List(dir string) ([]string, error)       // フォルダーの中のファイル名。無ければ空
+	// WriteAt は中身を書きます。フォルダーが無ければ作ります。mod がゼロでなければ、ファイルの更新時刻にします（INV-0125）。
+	WriteAt(path string, content []byte, mod time.Time) error
+	Remove(path string) error          // 無ければ何もしない
+	List(dir string) ([]string, error) // フォルダーの中のファイル名。無ければ空
 }
 
 // Clock は時計です（試験では差し替えます）。
 type Clock interface{ Now() time.Time }
 
-// Autostart は、常駐をすぐに起動し、ログイン時にも自動で起動する登録です（REQ-0006-05）。
+// Autostart は、常駐をログイン時に自動で起動する登録です（REQ-0006-05・INV-0131）。
 type Autostart interface {
-	Register() error
+	Register() error // 登録だけをする
+	Start() error    // 登録した常駐を、すぐに起動する
 	Unregister() error
 }
 
-// Events は、写しが公開するイベントの受け口です（REL-0002 の公開のイベント）。
-// ぶつかりの解決がこれを受けます。写しはぶつかりの解決に依存しません。
-type Events interface {
-	ConflictDetected(c Conflict)
-	ConflictResolved(id ConflictId)
-	ConflictWithdrawn(id ConflictId)
-	ResolutionRejected(c Conflict)
+// OverwriteKind は、上書きの通知の種類です。
+type OverwriteKind string
+
+// 上書きの通知の種類（POL-0110）。
+const (
+	NoticeOverwritten      OverwriteKind = "overwritten"       // 書き換えが上書きされた
+	NoticeDeletionReverted OverwriteKind = "deletion-reverted" // 消したことが戻った
+	NoticeRestoredOver     OverwriteKind = "restored-over"     // 版を戻したことで上書きされた
+	NoticeSyncEnded        OverwriteKind = "sync-ended"        // 項目が外れて、書き換えが写らなくなった
+)
+
+// OverwriteNoticeRequested は、選ばれなかった変更があった PC で、通知を頼むイベントです。
+type OverwriteNoticeRequested struct {
+	Item ItemName
+	Kind OverwriteKind
 }
+
+// PendingChoiceNoticeRequested は、選び待ちを画面でも端末でも見せていないので、通知を頼むイベントです。
+type PendingChoiceNoticeRequested struct{ Item ItemName }
+
+// Events は、写しが出すイベントの受け口です。
+type Events interface {
+	OverwriteNoticeRequested(OverwriteNoticeRequested)
+	PendingChoiceNoticeRequested(PendingChoiceNoticeRequested)
+}
+
+// ErrAuth は、AWS の認証に失敗して保管庫を使えないことを表します。ErrOffline と一緒に包みます（POL-0106）。
+var ErrAuth = errors.New("AWS の認証に失敗しました")
+
+// SyncHealth は、同期の様子の印の組です（POL-0106）。印が 1 つも無ければ、ふつうに動いています。
+type SyncHealth struct {
+	Running       bool   // 常駐が見回っている
+	Offline       bool   // 保管庫につながっていない
+	Auth          bool   // つながっていない理由が AWS の認証の失敗
+	OfflineText   string // つながっていない理由の文
+	NoticesOnly   bool   // つながっていないのは、変更の知らせの受け取りだけ（保管庫は読み書きでき、同期は続いている）
+	NotJoined     bool
+	Removed       bool // ほかの PC から外された
+	LeavePending  bool // やめたことをまだ保管庫に書けていない
+	BadEntry      bool // 項目の記載の形の誤りがある
+	PendingChoice bool // 置き場所の選び待ちがある
+	Held          bool // 入れ替え待ちの停止をしている
+	HeldReason    string
+}
+
+// SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです（REL-0005）。
+type SyncHealthChanged struct{ Health SyncHealth }

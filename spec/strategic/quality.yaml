@@ -15,21 +15,35 @@ goals:
     relates_to: [E2E-0007-DELIVERY-TIME]
     rationale: 人から聞いた：別の PC に座り直すころには届いているように
   - id: QLT-0003-BACKUP-KEEP
-    statement: 消す前の版は、消してから 30 日のあいだ戻せる
-    measured_by: 保管庫に残っている消す前の版の、消した日からの日数
-    unit: 日
-    threshold: { min: 30 }
-    relates_to: [E2E-0008-RESTORE]
-    rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月
+    statement: 消す前の版と上書きされた版は、消してから・上書きしてから 30 日のあいだ戻せる
+    measured_by: 消してから・上書きしてから 30 日以内なのに、戻せなくなっている消す前の版・上書きされた版の数（一覧から外した項目の版を除く）
+    unit: 件
+    threshold: { max: 0 }
+    relates_to: [E2E-0008-RESTORE, E2E-0003-NEWEST-WINS]
+    rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月。上書きされた古い方も 30 日残して戻せる（STORY-0002）
   - id: QLT-0004-BACKUP-EXPIRE
-    statement: 消してから 32 日を過ぎた消す前の版と消した印は、保管庫に無い
-    measured_by: 保管庫に残っている消す前の版・消した印のうち、消した日から 32 日を過ぎたものの数
+    statement: 消してから・上書きしてから 32 日を過ぎた消す前の版・上書きされた版と消した印は、保管庫に無い
+    measured_by: 保管庫に残っている消す前の版・上書きされた版・消した印のうち、消した日・上書きした日から 32 日を過ぎたものの数
     unit: 件
     threshold: { max: 0 }
     relates_to: [E2E-0008-RESTORE]
     rationale: 人から聞いた：30 日を過ぎたら自動で消す。AI が決めた：S3 の期限切れの削除は日単位で行われ遅れることがあるので、2 日の遅れまでを許す
+  - id: QLT-0005-TRAY-DELAY
+    statement: replication がこの PC の同期の様子の変化に気づいてから 5 秒以内に、トレイのアイコンが今の様子を示す
+    measured_by: 1 台の試験の場で、replication が同期の様子の変化を知らせた時刻（つながりの失敗を起こす・ほかの PC から外す・項目の記載を壊す・置き場所の選び待ちにする・入れ替え待ちの停止をする）と、desktop がアイコンの様子を決め直した時刻の差（同じ時計で測る）。アイコンが画面に出ることは視野外で、Windows の PC で手で確かめる
+    unit: 秒
+    threshold: { max: 5 }
+    relates_to: [E2E-0013-HEALTH-SHOWN]
+    rationale: 人から聞いた（STORY-0002-GUI-TRAY）：様子が変わってからトレイのアイコンに出るまで、5 秒を超えると困る（同じ PC の中で届くまでの 5 秒とそろえる）。5 秒は tomonari が気づいてから数える
+  - id: QLT-0006-OFFLINE-NOTICE
+    statement: ネットのつながりが切れてから 1 分以内に、replication が「つながっていない」と気づく
+    measured_by: 1 台の試験の場で、保管庫と知らせの差し替えを「つながらない」に切り替えた時刻と、replication が同期の様子を「つながっていない」にした時刻の差（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0016-OFFLINE-NOTICED]
+    rationale: 人から聞いた（STORY-0002-GUI-TRAY）：ネットが切れてから気づくまでは 1 分以内（別の PC へ届く 1 分とそろえる）
   - id: QLT-0007-ROLLOUT-HOUR
-    statement: 確かめに通る新しい版をリリースに置いてから 1 時間以内に、E2E-0021 の条件に当たる（自分向けの実行ファイルがあり、自動アップデートを止めていない）動いていてつながっているすべての PC がその版で動く
+    statement: 確かめに通る新しい版をリリースに置いてから 1 時間以内に、E2E-0021 の条件に当たる（同期に加わっていて、自分向けの実行ファイルがあり、自動アップデートを止めていない）動いていてつながっているすべての PC がその版で動く
     measured_by: 試験の場で、試験用に差し替えたリリースの置き場にリリースを公開した時刻と、各 PC が新しい版で動き出した時刻の差の最大（同じ時計で測る）
     unit: 分
     threshold: { max: 60 }

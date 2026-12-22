@@ -7,12 +7,22 @@ import (
 	"strings"
 
 	"github.com/perorin0418/tomonari/internal/syncset/application"
+	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // CLI は、同期の一覧のコマンドです。
 type CLI struct {
 	Service *application.Service
 	Out     io.Writer
+	// Compare は、置き場所を指定した後に、共有の中身と比べて違えば選ばせる部品です（写しが受け持つ。無ければ何もしない）。
+	Compare func(items ...string) error
+}
+
+func (c *CLI) compare(name string) error {
+	if c.Compare == nil {
+		return nil
+	}
+	return c.Compare(name)
 }
 
 // Add は項目を足します。
@@ -23,13 +33,14 @@ func (c *CLI) Add(name string, locations []string) error {
 	}
 	fmt.Fprintf(c.Out, "項目 %s を一覧に足しました（状態: %s）。ほかの PC にも 1 分以内に届きます。\n", ev.ItemName, label(string(ev.State)))
 	for _, l := range locations {
-		if err := c.SetLocation(name, l); err != nil {
+		if _, err := c.setLocation(name, l); err != nil {
 			return err
 		}
 	}
-	if len(locations) == 0 {
-		fmt.Fprintf(c.Out, "この PC で写すには、tomonari item set-location %s <絶対パス> で置き場所を指定してください。\n", name)
+	if len(locations) > 0 {
+		return c.compare(name)
 	}
+	fmt.Fprintf(c.Out, "この PC で写すには、tomonari item set-location %s <絶対パス> で置き場所を指定してください。\n", name)
 	return nil
 }
 
@@ -42,13 +53,26 @@ func (c *CLI) Remove(name string) error {
 	return nil
 }
 
-// SetLocation は、この PC での置き場所を指定します。
+// SetLocation は、この PC での置き場所を指定し、共有の中身と違えば選ばせます。
 func (c *CLI) SetLocation(name, path string) error {
-	if _, err := c.Service.SetLocation(name, path); err != nil {
+	listed, err := c.setLocation(name, path)
+	if err != nil || !listed {
 		return err
 	}
+	return c.compare(name)
+}
+
+func (c *CLI) setLocation(name, path string) (listed bool, err error) {
+	ev, err := c.Service.SetLocation(name, path)
+	if err != nil {
+		return false, err
+	}
 	fmt.Fprintf(c.Out, "項目 %s の、この PC での置き場所に %s を指定しました（ほかの PC へは写しません）。\n", name, path)
-	return nil
+	if ev.State == domain.Removed {
+		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s でもう一度足すまで同期しません。\n", name, name)
+		return false, nil
+	}
+	return true, nil
 }
 
 // UnsetLocation は、この PC での置き場所の指定を外します。
@@ -103,7 +127,7 @@ func (c *CLI) printProblems(problems []application.Problem) error {
 		if p.Kind == application.NotRewritten {
 			head = "記載を書き直せません"
 		}
-		fmt.Fprintf(c.Out, "%s: %s：%s（この項目は写していません。%s）\n", head, name, p.Reason, application.Remedy(p))
+		fmt.Fprintf(c.Out, "%s: %s：%s（この項目は写していません。%s）\n", head, name, p.Reason, application.Remedy(p, false))
 	}
 	return nil
 }
@@ -115,7 +139,7 @@ func label(state string) string {
 	case "removed":
 		return "外した"
 	case "invalid":
-		return "記載の困りごとで止めている"
+		return "記載の誤りで止めている"
 	}
 	return state
 }

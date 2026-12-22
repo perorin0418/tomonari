@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0002-PROPAGATE
 title: 変更を届ける
 purpose: 設定を変えるたびにほかの場所・PC へ手で写す手間と、写し漏れによる食い違いを無くす（ストーリー STORY-0001-CONFIG-SYNC の「なぜなら」）
-stories: [STORY-0001-CONFIG-SYNC]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
 requirements:
   - id: REQ-0002-01-LOCAL
     ears: ある置き場所でファイルを書き終えたとき、システムは同じ PC の中の別の置き場所へ、ネットのつながりに関わらず 5 秒以内に同じ中身を写さなければならない
@@ -33,12 +33,11 @@ requirements:
     rationale: AI が決めた：止まっていた PC にも、動き出してから 1 分以内に届ける（E2E-0007）。SQS の知らせは長く止まっていた PC には届かないため、動き出したときに保管庫の全体と突き合わせる（POL-0103）
     touches: { context: replication, elements: [ReplicaFile, POL-0103-RECONCILE, POL-0101-ENTRIES-FIRST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0002-08-BOTH-DELETED
-    ears: 2 台の PC の両方で同じ設定ファイルを消していたとき（片方が長くネットから切れていたときを含む）、システムはぶつかりとして止めずに、消した状態でそろえ、後から届いた消す前の版も、その PC で消した時刻から 30 日以内なら戻せるように残さなければならない
+    ears: 2 台の PC の両方で同じ設定ファイルを消していたとき（片方が長くネットから切れていたときを含む）、システムは選ばせずに消した状態でそろえ、後から届いた消す前の版も、その PC で消した時刻から 30 日以内なら戻せるように残さなければならない
     rationale: 人から聞いた：黙ってそろえる。消す＋戻せる
-    touches: { context: replication, elements: [ReplicaFile, INV-0101-COMPARE-WITH-BASE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0002-01-LOCAL, requirement: REQ-0002-01-LOCAL, given: "PC A で項目 a の置き場所が 2 つ（L1・L2）あり、中身がそろっている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 とバイト単位で同じになる" }
-  - { id: AC-0002-12-LOCAL-WSL, requirement: REQ-0002-01-LOCAL, given: "WSL で動く常駐が、項目 a の置き場所を WSL 側の /home/u/.claude/CLAUDE.md と Windows 側の /mnt/c/Users/u/.claude/CLAUDE.md の 2 つに持ち、OS の変更の知らせが届かない", when: "WSL 側の置き場所を書き終える", then: "5 秒以内に Windows 側の置き場所の中身が同じになる。逆向きに Windows 側を書き終えたときも、5 秒以内に WSL 側が同じになる" }
   - { id: AC-0002-02-LOCAL-OFFLINE, requirement: REQ-0002-01-LOCAL, given: "AC-0002-01 と同じで、PC A がネットから切れている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 と同じになる" }
   - { id: AC-0002-03-REMOTE, requirement: REQ-0002-02-REMOTE, given: "PC A と PC B が項目 a を同期していて、どちらもつながっている", when: "PC A の置き場所を新しい中身に書き終える", then: "1 分以内に PC B の置き場所の中身が PC A とバイト単位で同じになる" }
   - { id: AC-0002-04-EXACT, requirement: REQ-0002-03-EXACT, given: "PC A と PC B が項目 a を同期している", when: "PC A で CRLF の改行・BOM 付き UTF-8・Shift_JIS のバイト列・空のファイル・1 MB のファイルをそれぞれ書く", then: "どの場合も PC B の置き場所の中身が PC A とバイト単位で同じになる" }
@@ -46,5 +45,5 @@ acceptance:
   - { id: AC-0002-06-DELETE, requirement: REQ-0002-05-DELETE, given: "PC A と PC B が項目 a を同期している", when: "PC A の置き場所のファイルを消す", then: "1 分以内に PC B の置き場所のファイルも無くなり、保管庫に a の消す前の版が残る" }
   - { id: AC-0002-07-OFFLINE, requirement: REQ-0002-06-OFFLINE, given: "PC A がネットから切れている", when: "PC A で a を書き換え、続けて b を消し、PC A をつなぐ", then: "つないでから 1 分以内に、PC B で a が新しい中身になり b が無くなり、保管庫に b の消す前の版が残る" }
   - { id: AC-0002-08-CATCHUP, requirement: REQ-0002-07-CATCHUP, given: "PC B の常駐が止まっている間に、PC A で a を書き換えた", when: "PC B の常駐を動かす", then: "動かしてから 1 分以内に PC B の置き場所が新しい中身になる" }
-  - { id: AC-0002-09-BOTH-DELETED, requirement: REQ-0002-08-BOTH-DELETED, given: "PC A と PC B が項目 a を同期していて、PC A がネットから切れている", when: "PC B で a を消して 31 日たち、PC A では 29 日目に a を消してから、31 日目に PC A をつなぐ", then: "ぶつかりは起きず、両方の PC で a が無いまま、通知も出ず、保管庫に PC A から届いた a の消す前の版が残り、PC A で消した時刻から 30 日以内は戻せる" }
-  - { id: AC-0002-11-BOTH-DELETED-LATE, requirement: REQ-0002-08-BOTH-DELETED, given: "AC-0002-09 と同じ", when: "PC B で a を消して 31 日たち、PC A では 1 日目に a を消してから、31 日目に PC A をつなぐ", then: "ぶつかりは起きず、両方の PC で a が無いまま、通知も出ず、保管庫に a の版・消した印・消す前の版は無い" }
+  - { id: AC-0002-09-BOTH-DELETED, requirement: REQ-0002-08-BOTH-DELETED, given: "PC A と PC B が項目 a を同期していて、PC A がネットから切れている", when: "PC B で a を消して 31 日たち、PC A では 29 日目に a を消してから、31 日目に PC A をつなぐ", then: "選び待ちにならず、両方の PC で a が無いまま、通知も出ず、保管庫に PC A から届いた a の消す前の版が残り、PC A で消した時刻から 30 日以内は戻せる" }
+  - { id: AC-0002-11-BOTH-DELETED-LATE, requirement: REQ-0002-08-BOTH-DELETED, given: "AC-0002-09 と同じ", when: "PC B で a を消して 31 日たち、PC A では 1 日目に a を消してから、PC A で消して 30 日と 1 時間たったときに PC A をつなぐ", then: "選び待ちにならず、両方の PC で a が無いまま、通知も出ず、保管庫に a の版・消した印・残した版は無い" }

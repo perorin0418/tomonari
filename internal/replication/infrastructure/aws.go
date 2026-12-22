@@ -33,8 +33,12 @@ import (
 // この中の部品は、本物の AWS（S3・SNS・SQS）を使う保管庫と知らせです。
 // 意味は memory.go の差し替えと同じにします。資格情報は環境変数・プロファイルからだけ読み、どこにも書きません。
 
-// callTimeout は、AWS への 1 回の呼び出しで待つ長さです（長いポーリングは別に足します）。
-const callTimeout = 60 * time.Second
+// AWS への 1 回の呼び出しで待つ長さです（長いポーリングは別に足します）。中身を伴わない呼び出しは、つながらないことに
+// 早く気づくために短くします（POL-0106）。
+const (
+	callTimeout    = 30 * time.Second
+	contentTimeout = 60 * time.Second // 中身の読み書き
+)
 
 // expireTagKey は、期限切れの設定が見るタグの名前です。
 const expireTagKey = "tomonari-expire"
@@ -47,6 +51,7 @@ const (
 	notificationIDFiles   = NotificationName + "-f"
 	notificationIDEntries = NotificationName + "-e"
 	notificationIDUpdate  = NotificationName + "-u"
+	notificationIDNotes   = NotificationName + "-n"
 )
 
 // sqsMaxWait は、SQS の長いポーリングで待てる最大の秒数です。
@@ -70,8 +75,13 @@ func NewAWS(ctx context.Context, bucket, region string) (*S3Vault, *AWSNotices, 
 	if err != nil {
 		return nil, nil, fmt.Errorf("AWS の設定を読めません: %w", err)
 	}
+	if cfg.Credentials != nil {
+		cfg.Credentials = aws.NewCredentialsCache(checkedCredentials{cfg.Credentials})
+	}
+	meter := &skewMeter{now: time.Now}
+	cfg.APIOptions = append(cfg.APIOptions, meter.install)
 	s3c := s3.NewFromConfig(cfg)
-	v := &S3Vault{Client: s3c, Bucket: bucket}
+	v := &S3Vault{Client: s3c, Bucket: bucket, meter: meter}
 	n := &AWSNotices{S3: s3c, SNS: sns.NewFromConfig(cfg), SQS: sqs.NewFromConfig(cfg), Bucket: bucket}
 	return v, n, nil
 }
@@ -85,19 +95,20 @@ func classify(err error) error {
 	if errors.Is(err, domain.ErrOffline) {
 		return err
 	}
-	var sendErr *smithyhttp.RequestSendError
-	var netErr net.Error
-	var opErr *net.OpError
-	var dnsErr *net.DNSError
-	switch {
-	case errors.As(err, &sendErr),
-		errors.As(err, &opErr),
-		errors.As(err, &dnsErr),
-		errors.As(err, &netErr),
-		errors.Is(err, context.DeadlineExceeded):
+	if isAuthFailure(err) {
+		return fmt.Errorf("%w（%w）：%w", domain.ErrOffline, domain.ErrAuth, err)
+	}
+	if isNetwork(err) {
 		return fmt.Errorf("%w: %w", domain.ErrOffline, err)
 	}
 	return err
+}
+
+// isNetwork は、通信が届かなかった誤りかを返します。
+func isNetwork(err error) bool {
+	var sendErr *smithyhttp.RequestSendError
+	var netErr net.Error
+	return errors.As(err, &sendErr) || errors.As(err, &netErr) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // apiCode は、AWS が返したエラーの符号です（AWS のエラーでなければ空）。
@@ -118,15 +129,19 @@ func httpStatus(err error) int {
 	return 0
 }
 
-// callCtx は、ctx（無ければ合図なし）が終わるか、60 秒たつとやめる ctx です。
-func callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+// callCtx は、ctx（無ければ合図なし）が終わるか、limit がたつとやめる ctx です。
+func callCtx(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return context.WithTimeout(ctx, callTimeout)
+	return context.WithTimeout(ctx, limit)
 }
 
-func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) { return callCtx(v.ctx) }
+func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) { return callCtx(v.ctx, callTimeout) }
+
+func (v *S3Vault) contentCtx() (context.Context, context.CancelFunc) {
+	return callCtx(v.ctx, contentTimeout)
+}
 
 func trimETag(s *string) string { return strings.Trim(aws.ToString(s), `"`) }
 
@@ -135,7 +150,16 @@ type S3Vault struct {
 	Client *s3.Client
 	Bucket string
 
-	ctx context.Context // 呼び出しをやめる合図（WithContext）
+	meter *skewMeter      // 時計のずれ（WithContext の写しと共有する）
+	ctx   context.Context // 呼び出しをやめる合図（WithContext）
+}
+
+// ClockSkew は、返事の時刻から計った、この PC の時計の進みです（POL-0109）。
+func (v *S3Vault) ClockSkew() (time.Duration, bool) {
+	if v.meter == nil {
+		return 0, false
+	}
+	return v.meter.get()
 }
 
 // WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
@@ -147,7 +171,7 @@ func (v *S3Vault) WithContext(ctx context.Context) domain.Vault {
 
 // Get は中身を読みます。無ければ ErrNotFound です。
 func (v *S3Vault) Get(key string) (domain.VaultObject, error) {
-	ctx, cancel := v.callCtx()
+	ctx, cancel := v.contentCtx()
 	defer cancel()
 	// 期限が来たとき、つながっていたのに応答が無いのか、つながらなかったのかを見分ける。
 	var connected atomic.Bool
@@ -174,7 +198,7 @@ func (v *S3Vault) Get(key string) (domain.VaultObject, error) {
 		return domain.VaultObject{}, classify(err)
 	}
 	// タグは書くだけで、写しは読み返さないので、ここでは取りません。
-	return domain.VaultObject{Key: key, Version: trimETag(out.ETag), Data: data}, nil
+	return domain.VaultObject{Key: key, Version: trimETag(out.ETag), Data: data, ModTime: aws.ToTime(out.LastModified)}, nil
 }
 
 func isNoSuchKey(err error) bool {
@@ -210,7 +234,7 @@ func (v *S3Vault) Put(key string, data []byte, opt domain.PutOptions) (string, e
 		}
 		in.Tagging = aws.String(q.Encode())
 	}
-	ctx, cancel := v.callCtx()
+	ctx, cancel := v.contentCtx()
 	defer cancel()
 	out, err := v.Client.PutObject(ctx, in)
 	if err != nil {
@@ -368,7 +392,9 @@ func (n *AWSNotices) WithContext(ctx context.Context) domain.Notices {
 	return &AWSNotices{S3: n.S3, SNS: n.SNS, SQS: n.SQS, Bucket: n.Bucket, TopicName: n.TopicName, ctx: ctx}
 }
 
-func (n *AWSNotices) callCtx() (context.Context, context.CancelFunc) { return callCtx(n.ctx) }
+func (n *AWSNotices) callCtx() (context.Context, context.CancelFunc) {
+	return callCtx(n.ctx, callTimeout)
+}
 
 // topicName は、トピックの名前です。SNS の名前に使えない「.」は「-」に置き換えます。
 func (n *AWSNotices) topicName() string {
@@ -423,8 +449,8 @@ func (d policyDoc) String() string {
 	return string(b)
 }
 
-// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印）。
-var watchedPrefixes = []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}}
+// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印・負けた知らせ）。
+var watchedPrefixes = []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}, {notificationIDNotes, "n/"}}
 
 // addNotifications は、今の知らせの設定をすべて残したまま、足りない tomonari の分だけを足します（INV-0111・POL-0144）。
 func addNotifications(cur *s3.GetBucketNotificationConfigurationOutput, topicArn string) (*s3types.NotificationConfiguration, bool) {

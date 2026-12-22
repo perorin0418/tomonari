@@ -135,6 +135,11 @@ func contains(xs []string, s string) bool {
 // AC-0006-08-REMOVED-RETURNS
 func TestAC_0006_08_RemovedReturns(t *testing.T) {
 	w, a, b := twoPCs(t)
+	a.Write(L2, "b1")
+	a.AddItem("b", L2)
+	w.Settle()
+	_ = b.SetLocation("b", L2)
+	w.Settle()
 	b.Stopped = true
 	_ = a.Engine.RemoveOther("laptop")
 	b.Engine = restart(b)
@@ -146,16 +151,11 @@ func TestAC_0006_08_RemovedReturns(t *testing.T) {
 	noWrite := w.Cloud.Writes == writes
 	err := b.Join()
 	w.Settle()
-	if c, stopped := b.Conflict("a", domain.ConfigFile); stopped {
-		// 外されている間の書き換えはぶつかりとして止まる（INV-0121）。B の版を選んでから、再開を確かめる。
-		v, _ := rinfra.VersionAt(c, L1)
-		_ = b.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseVersion, VersionID: v.ID, Seen: rinfra.SeenOf(c)})
-		w.Settle()
-	}
-	b.Write(L1, "b-after-rejoin")
-	_, ok := w.Until(time.Minute, func() bool { return a.Has(L1, "b-after-rejoin") })
-	t.Logf("実際: 保管庫へ書かなかった=%v、状態=%s（外された=%v）、加え直しの誤り=%v、同期の再開=%v（止まった=%v）", noWrite, m.State, m.RemovedBy, err, ok, b.IsStopped("a"))
-	if !noWrite || m.State != domain.Left || !m.RemovedBy || err != nil || !ok {
+	pending := b.IsPending("a") && !b.IsPending("b")
+	a.Write(L2, "b-after-rejoin")
+	_, ok := w.Until(time.Minute, func() bool { return b.Has(L2, "b-after-rejoin") })
+	t.Logf("実際: 保管庫へ書かなかった=%v、状態=%s（外された=%v）、加え直しの誤り=%v、b の同期の再開=%v、a だけが選び待ち=%v", noWrite, m.State, m.RemovedBy, err, ok, pending)
+	if !pending || !noWrite || m.State != domain.Left || !m.RemovedBy || err != nil || !ok {
 		t.Fatal("外された PC が保管庫へ書いたか、加え直して再開しません")
 	}
 }
@@ -376,109 +376,5 @@ func TestAC_0006_22_LeftIdle(t *testing.T) {
 	t.Logf("実際: L2=%q、送り待ち=%d", mustRead(b, L2), b.Engine.QueueLength())
 	if !b.Has(L2, "1") || b.Engine.QueueLength() != 0 {
 		t.Fatal("やめた PC が写しました")
-	}
-}
-
-// AC-0006-23-REJOIN-EDITED
-func TestAC_0006_23_RejoinEdited(t *testing.T) {
-	w, a, b := twoPCs(t)
-	_ = a.Engine.RemoveOther("laptop")
-	w.Settle()
-	b.Write(L1, "b-while-removed")
-	a.Write(L1, "a-meanwhile")
-	w.Settle()
-	err := b.Join()
-	w.Settle()
-	t.Logf("実際: 誤り=%v、止まった=%v、B の a=%q", err, b.IsStopped("a"), mustRead(b, L1))
-	if err != nil || !b.IsStopped("a") || !b.Has(L1, "b-while-removed") {
-		t.Fatal("外されている間の書き換えがぶつかりにならないか、上書きされました")
-	}
-}
-
-// AC-0006-24-REJOIN-DELETED-ELSEWHERE
-func TestAC_0006_24_RejoinDeletedElsewhere(t *testing.T) {
-	w, a, b := twoPCs(t)
-	_ = a.Engine.RemoveOther("laptop")
-	w.Settle()
-	a.Remove(L1)
-	w.Settle()
-	err := b.Join()
-	w.Settle()
-	w.Step(time.Minute)
-	t.Logf("実際: 誤り=%v、B で止まった=%v、B の a=%q、1 分たって A に作られた=%v", err, b.IsStopped("a"), mustRead(b, L1), !a.Missing(L1))
-	if err != nil || !b.IsStopped("a") || !b.Has(L1, "v1") || !a.Missing(L1) {
-		t.Fatal("加え直した PC に、ほかで消したファイルが残っていたのに止まりません")
-	}
-}
-
-// AC-0006-25-REJOIN-DELETED-LOCALLY
-func TestAC_0006_25_RejoinDeletedLocally(t *testing.T) {
-	w, a, b := twoPCs(t)
-	_ = a.Engine.RemoveOther("laptop")
-	w.Settle()
-	b.Remove(L1)
-	w.Settle()
-	before := vaultContent(w, a, "a")
-	err := b.Join()
-	w.Settle()
-	w.Step(time.Minute)
-	t.Logf("実際: 誤り=%v、B で止まった=%v、1 分たって A の a=%q、保管庫の a=%q→%q", err, b.IsStopped("a"), mustRead(a, L1), before, vaultContent(w, a, "a"))
-	if err != nil || !b.IsStopped("a") || !a.Has(L1, "v1") || vaultContent(w, a, "a") != before {
-		t.Fatal("外されている間に手元で消したファイルが、止まらずに伝わりました")
-	}
-}
-
-// AC-0006-26-REJOIN-DELETED-LONG-AGO
-func TestAC_0006_26_RejoinDeletedLongAgo(t *testing.T) {
-	w, a, b := twoPCs(t)
-	_ = a.Engine.RemoveOther("laptop")
-	w.Settle()
-	b.Stopped = true
-	w.Step(8 * 24 * time.Hour) // 外されて 8 日後に PC A で消し、そこから 32 日たつ（外されていたのは 40 日）
-	a.Remove(L1)
-	w.Settle()
-	w.Step(32 * 24 * time.Hour)
-	left := vaultContent(w, a, "a") != "" || countPrefix(w, "b/") > 0 || tombstoned(w, a)
-	b.Stopped = false
-	err := b.Join()
-	took, ok := w.Until(time.Minute, func() bool { return a.Has(L1, "v1") })
-	t.Logf("実際: 32 日後に保管庫に残っていた=%v、誤り=%v、ぶつかり=%v、PC A に届くまで=%s（%v）", left, err, b.IsStopped("a"), took, ok)
-	if left || err != nil || b.IsStopped("a") || !ok {
-		t.Fatal("消した記録が消えた後に加え直した PC のファイルが、配られません")
-	}
-}
-
-// AC-0006-27-LEFT-DELETED-LOCALLY
-func TestAC_0006_27_LeftDeletedLocally(t *testing.T) {
-	w, a, b := twoPCs(t)
-	if err := b.Engine.Leave(false); err != nil {
-		t.Fatal(err)
-	}
-	w.Settle()
-	b.Remove(L1)
-	w.Settle()
-	err := b.Join()
-	w.Settle()
-	w.Step(time.Minute)
-	t.Logf("実際: 誤り=%v、B で止まった=%v、B に戻った=%v、A の a=%q", err, b.IsStopped("a"), !b.Missing(L1), mustRead(a, L1))
-	if err != nil || !b.IsStopped("a") || !b.Missing(L1) || !a.Has(L1, "v1") {
-		t.Fatal("自分でやめた後に手元で消したファイルが、加え直すと黙って戻るか伝わりました")
-	}
-}
-
-// AC-0006-28-REJOIN-BOTH-DELETED
-func TestAC_0006_28_RejoinBothDeleted(t *testing.T) {
-	w, a, b := twoPCs(t)
-	_ = a.Engine.RemoveOther("laptop")
-	w.Settle()
-	b.Remove(L1)
-	a.Remove(L1)
-	w.Settle()
-	err := b.Join()
-	w.Settle()
-	w.Step(time.Minute)
-	t.Logf("実際: 誤り=%v、ぶつかり=%v、A に作られた=%v、B に作られた=%v", err, b.IsStopped("a") || a.IsStopped("a"), !a.Missing(L1), !b.Missing(L1))
-	if err != nil || b.IsStopped("a") || a.IsStopped("a") || !a.Missing(L1) || !b.Missing(L1) {
-		t.Fatal("両方で消していたのに、ぶつかるか作られました")
 	}
 }

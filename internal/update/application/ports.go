@@ -76,6 +76,7 @@ type Status struct {
 	Mark     string    // 求める版の印
 	Progress string    // 進み具合
 	Reason   string    // 止めている理由
+	Failed   string    // 入れ替えに失敗して止めているなら、失敗した版
 	Note     string    // 資格の無い版で動いていること・自動アップデートを止めていること
 	At       time.Time // この様子になった時刻
 }

@@ -1,11 +1,13 @@
 package application
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -13,6 +15,9 @@ import (
 
 // ErrNameTaken は、PC の名前がほかの PC に使われていることを表します（AC-0006-15）。
 var ErrNameTaken = errors.New("その PC の名前はほかの PC が使っています。--name でほかの名前を指定してください")
+
+// ErrLeaveOffline は、送り待ちは無いが、やめたことを今は保管庫に書けないことを表します（続けるなら、つながってから書く。INV-0122）。
+var ErrLeaveOffline = errors.New("保管庫につながらないので、やめたことは、つながったときに保管庫へ書きます")
 
 // ErrPendingQueue は、送り待ちがあって送れないことを表します（AC-0006-10）。
 type ErrPendingQueue struct{ Count int }
@@ -35,12 +40,12 @@ func newID() string {
 }
 
 func (e *Engine) deviceKey(name string) string {
-	return prefixDevice + e.Cipher.ObjectName("device", name)
+	return prefixDevice + e.objectName("device", name)
 }
 func (e *Engine) removedKey(id string) string {
-	return prefixRemove + e.Cipher.ObjectName("removed", id)
+	return prefixRemove + e.objectName("removed", id)
 }
-func (e *Engine) leftKey(id string) string { return prefixLeft + e.Cipher.ObjectName("left", id) }
+func (e *Engine) leftKey(id string) string { return prefixLeft + e.objectName("left", id) }
 
 // verifyKey は、鍵で確かめ用の中身を復号できるかを確かめます（INV-0113）。
 func (e *Engine) verifyKey() error {
@@ -271,7 +276,12 @@ func (e *Engine) Join(name string) error {
 		}
 	}
 	e.st.Membership.State = domain.Joined
-	e.online = false // 次の見回りで、保管庫の全体と突き合わせる
+	if e.Autostart != nil && (e.DaemonRunning == nil || !e.DaemonRunning()) {
+		if err := e.Autostart.Start(); err != nil {
+			e.warn(fmt.Errorf("加わりましたが、常駐を起動できません（次のログインで起動します）：%w", err))
+		}
+	}
+	e.online, e.linkErr, e.st.Link = false, nil, Link{} // 次の見回りで、保管庫の全体と突き合わせる
 	e.st.LastFull = time.Time{}
 	e.st.Gate = domain.SyncGate{Number: e.st.Gate.Number}
 	if e.HoldForUpdate {
@@ -281,43 +291,37 @@ func (e *Engine) Join(name string) error {
 }
 
 // resetForRejoin は、加え直すときに、送り待ちとそろった版を捨てます（INV-0121）。
-// 送り待ちの消した印と、外されていた間に手元で消したファイルは、保管庫に版があれば止めて選ばせます。
+// 写していた置き場所からファイルが無くなっていれば、保管庫に版があるときに選ばせるよう覚えます（INV-0127 の (3)）。
 func (e *Engine) resetForRejoin() error {
 	items, err := e.Items()
 	if err != nil {
 		return err
 	}
-	locsOf := map[string][]string{}
+	missing := map[string][]string{}
 	for _, it := range items {
-		var ls []string
-		for _, l := range it.Locations {
-			ls = append(ls, string(l))
-		}
-		locsOf[replicaKey(domain.ConfigFile, domain.ItemName(it.Name))] = ls
-	}
-	for k, rf := range e.st.Replicas {
-		deletedHere := false
-		if rf.Base != nil {
-			if rf.Base.Deleted && rf.LocalChanged {
-				deletedHere = true
-			} else if !rf.Base.Deleted {
-				locs := locsOf[k]
-				if rf.Kind == domain.ItemEntry {
-					locs = e.entryTarget(string(rf.Name)).locs
-				}
-				missing := len(locs) > 0
-				for _, l := range locs {
-					if fi, err := e.FS.Stat(l); err == nil && fi.Exists {
-						missing = false
-					}
-				}
-				deletedHere = missing
+		t := configTarget(it)
+		e.migrate(t)
+		rf := e.replica(t.kind, t.name)
+		undelivered := rf.Unsent != nil && !rf.Unsent.Exists
+		for _, l := range t.locs {
+			p := rf.Places[l]
+			if p == nil || rf.Removed || !(p.Missing || undelivered || p.Base != nil && p.Base.Exists) {
+				continue
+			}
+			if fi, err := e.FS.Stat(l); err == nil && !fi.Exists {
+				missing[replicaKey(t.kind, t.name)] = append(missing[replicaKey(t.kind, t.name)], l)
 			}
 		}
-		e.withdraw(rf) // 止めていたぶつかりは取り下げる（ぶつかりの解決に知らせる）
-		rf.DropBase()
-		rf.RejoinDeleted = deletedHere
 	}
+	e.st.Legacy = nil
+	for k, rf := range e.st.Replicas {
+		rf.Forget()
+		for _, l := range missing[k] {
+			rf.Place(l).Missing = true
+		}
+	}
+	e.st.Unreadable, e.st.Broken = map[string]string{}, nil
+	e.asked = nil
 	e.st.Queue = map[string]*QueueEntry{}
 	e.st.Observed = map[string]Observation{}
 	return nil
@@ -337,6 +341,9 @@ func (e *Engine) Leave(force bool) error {
 	if err := e.refuse(); err != nil {
 		return err
 	}
+	if removed, err := e.checkRemoved(); err == nil && removed {
+		return domain.ErrRemoved
+	}
 	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
@@ -353,6 +360,11 @@ func (e *Engine) Leave(force bool) error {
 			return ErrPendingQueue{Count: e.pendingCount()}
 		}
 		e.st.Queue = map[string]*QueueEntry{}
+		for _, rf := range e.st.Replicas {
+			if rf.Unsent != nil && rf.Unsent.Exists {
+				rf.Unsent = nil // 捨てた消したことは、加え直したときに選ばせるために残す
+			}
+		}
 		e.st.Membership.State = domain.Left
 		e.st.PendingLeave = true
 		return e.finishPendingLeave()
@@ -364,10 +376,11 @@ func (e *Engine) Leave(force bool) error {
 		}
 		if errors.Is(err, domain.ErrOffline) {
 			if !force {
-				return ErrPendingQueue{Count: 0}
+				return ErrLeaveOffline
 			}
 			e.st.Membership.State = domain.Left
 			e.st.PendingLeave = true
+			e.wentOffline(err)
 			return nil
 		}
 		return err
@@ -390,6 +403,29 @@ func (e *Engine) Leave(force bool) error {
 	return nil
 }
 
+// leaveTryTimeout は、やめたことの書き込みをやり直すときに待つ長さの上限です。
+const leaveTryTimeout = 10 * time.Second
+
+// retryPendingLeave は、10 秒に 1 回まで、やめたことの書き込みをやり直します（応答の無い回線で、操作のたびに待たせないため。POL-0106）。
+func (e *Engine) retryPendingLeave() error {
+	now := e.Clock.Now()
+	if !e.lastLeaveTry.IsZero() && now.Sub(e.lastLeaveTry) < 10*time.Second {
+		return nil
+	}
+	base := e.ending
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, leaveTryTimeout) // ロックを取ったまま長く待たせない。常駐を終えるときも打ち切る
+	e.wrapCalls(ctx, domain.ErrOffline)
+	defer func() {
+		cancel()
+		e.unwrapCalls()
+		e.lastLeaveTry = e.Clock.Now() // 終わった時刻から数える：応答の無い回線で、続けて待たせない
+	}()
+	return e.finishPendingLeave()
+}
+
 // finishPendingLeave は、PC の中に残したやめたことの書き込みを保管庫に書きます（AC-0006-18）。
 func (e *Engine) finishPendingLeave() error {
 	m := e.st.Membership
@@ -400,7 +436,9 @@ func (e *Engine) finishPendingLeave() error {
 	if err != nil {
 		return err
 	}
-	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil && !errors.Is(err, domain.ErrOffline) {
+	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); errors.Is(err, domain.ErrOffline) {
+		return nil // 一覧からまだ取り下げていない：つながってから、もう一度書く
+	} else if err != nil {
 		return err
 	}
 	e.st.PendingLeave = false
@@ -421,6 +459,10 @@ func (e *Engine) RemoveOther(name string) error {
 		return ErrNotJoined
 	}
 	if err := e.refuse(); err != nil {
+		return err
+	}
+	e.removedCheck = false
+	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
 	}
 	if name == e.st.Membership.Name {
@@ -460,9 +502,9 @@ func (e *Engine) cleanupQueues() error {
 			if r.QueueRef == e.st.Membership.QueueRef {
 				continue
 			}
-			_ = e.notices().DeleteQueue(r.QueueRef)
-			_ = e.notices().Unsubscribe(r.SubRef)
-			if prefix == prefixLeft {
+			qerr, serr := e.notices().DeleteQueue(r.QueueRef), e.notices().Unsubscribe(r.SubRef)
+			gone := (qerr == nil || errors.Is(qerr, domain.ErrQueueMissing)) && serr == nil
+			if prefix == prefixLeft && gone { // 片付けられなければ、次の突き合わせでまた試す
 				_ = e.Vault.Delete(k) // 外された記録は、相手が加え直すまで残す
 			}
 		}
@@ -477,6 +519,9 @@ func (e *Engine) Devices() ([]DeviceInfo, error) {
 		return nil, err
 	}
 	defer done()
+	if e.Cipher == nil {
+		return nil, domain.ErrNotVerified
+	}
 	keys, err := e.Vault.List(prefixDevice)
 	if err != nil {
 		return nil, err
@@ -510,4 +555,20 @@ func ExpiryRules() map[string]int {
 		rules[fmt.Sprintf("expire-in-%d", n)] = n
 	}
 	return rules
+}
+
+// DeviceName は、加えるときの PC の名前です。指定が無ければ、前に加わっていた名前、それも無ければホスト名を使います
+// （AC-0006-16・AC-0006-19）。
+func (e *Engine) DeviceName(name string, hostname func() (string, error)) (string, error) {
+	if name = strings.TrimSpace(name); name != "" {
+		return name, nil
+	}
+	if name = e.Membership().Name; name != "" {
+		return name, nil
+	}
+	h, err := hostname()
+	if err != nil {
+		return "", fmt.Errorf("ホスト名を読めないので、PC の名前を指定してください：%w", err)
+	}
+	return h, nil
 }

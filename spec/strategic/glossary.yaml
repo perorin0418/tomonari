@@ -4,9 +4,11 @@ terms:
     code_name: Device
     meanings:
       - context: syncset
-        definition: tomonari の常駐 1 つが受け持つ範囲。1 台のパソコンの WSL 側と Windows 側は、同じ PC として扱う
+        definition: tomonari の常駐 1 つが受け持つ範囲。Linux か Windows の 1 つの環境（WSL は対象外で、見分けない）
       - context: replication
         definition: 同じ PC の中の置き場所どうしは保管庫を通さず直接写し、別の PC とは保管庫を通して写す単位
+      - context: desktop
+        definition: トレイが動く Windows の PC。画面から加わり、操作する単位
   - term: 項目
     code_name: SyncItem
     meanings:
@@ -21,8 +23,8 @@ terms:
         definition: 項目を見分ける名前。英数字・-・_・. だけの 1〜100 文字
       - context: replication
         definition: 写す対象を見分ける名前。保管庫での名前は、ここから鍵で作る
-      - context: conflict
-        definition: ぶつかりを利用者に見せるときの名前
+      - context: desktop
+        definition: 画面で項目を示し、操作の対象を指す名前
   - term: 外した印
     code_name: RemovedMark
     meanings:
@@ -32,9 +34,9 @@ terms:
     code_name: ItemEntry
     meanings:
       - context: syncset
-        definition: 共有する一覧の、項目 1 つ分の小さなファイル。項目の名前と、外した印の有無を持つ。外しても消さない。項目ごとに別のファイルなので、別々の項目を同時に足す・外しても自動で合わさる。同じ項目の記載を、別々の PC でほぼ同時に違う中身にした（片方で外し、もう片方でまた足した など）ときだけ、ぶつかりとして止める。片方で外し、もう片方でその設定ファイルの中身を書き換えたときは、外す方を優先する
+        definition: 共有する一覧の、項目 1 つ分の小さなファイル。項目の名前と、外した印の有無を持つ。外しても消さない。項目ごとに別のファイルなので、別々の項目を同時に足す・外しても自動で合わさる。同じ項目の記載を別々の PC で違う中身にしたとき（片方で外し、もう片方でまた足した など）と、片方で外しもう片方でその設定ファイルを書き換えたときは、写しが新しい方にそろえ、同期の一覧はそろった記載を読み直す
       - context: replication
-        definition: 決まった名前の場所に置かれる、写す対象の 1 つ。中身は読まずにバイト列として写す。どの項目の記載かは、保管庫での名前（ファイル名）だけで見分ける。記載のファイルは消されないので、消す前の版を戻すコマンドの対象にならない
+        definition: 決まった名前の場所に置かれる、写す対象の 1 つ。中身は読まずにバイト列として写す。どの項目の記載かは、保管庫での名前（ファイル名）だけで見分ける。その項目の設定ファイルが変わったとき（消したときを含む）は、記載も同じ中身のまま比べる時刻だけ新しくして送る（外したことと書き換えのどちらが新しいかを、記載どうしで決めるため）。記載のファイルは消されず、上書きされた記載は戻す対象にしない（項目を足す・外すのは同期の一覧の操作だけにする）。記載が上書きされたことは通知しない（設定ファイルが上書きされたことだけを通知する）
   - term: 置き場所
     code_name: Location
     meanings:
@@ -51,14 +53,12 @@ terms:
     code_name: FileVersion
     meanings:
       - context: replication
-        definition: ある置き場所か保管庫にある、ある時点の設定ファイルの中身 1 つ、または消した印と、その識別
-      - context: conflict
-        definition: ぶつかりに含まれる、置き場所ごとの中身 1 つ、または消した印。差分を見せ、利用者が選ぶ対象
+        definition: ある置き場所か保管庫にある、ある時点の設定ファイルの中身 1 つ、または消した印と、その識別と比べる時刻
   - term: そろった版
     code_name: BaseVersion
     meanings:
       - context: replication
-        definition: 前回、すべての置き場所で中身が同じになったときの版。変わったかどうか、ぶつかったかどうかを、これと比べて決める
+        definition: 前回、すべての置き場所で中身が同じになったときの版。変わったかどうかを、これと比べて決める
   - term: 消した印
     code_name: Tombstone
     meanings:
@@ -68,43 +68,38 @@ terms:
     code_name: DeletedBackup
     meanings:
       - context: replication
-        definition: 消したファイルの、消す前の中身。保管庫に 30 日残し、その間はコマンドで戻せる。30 日を過ぎたら、消した印とともに自動で消す
+        definition: 消したファイルの、消す前の中身。保管庫に 30 日残し、その間はコマンドと画面で戻せる。30 日を過ぎたら、消した印とともに自動で消す
+      - context: desktop
+        definition: 画面で一覧にし、戻す対象として選べる中身
+  - term: 上書きされた版
+    meanings:
+      - context: replication
+        definition: 比べる時刻の古い方として選ばれなかった変更の中身（版を戻したことで上書きされた中身を含む）。消す前の版と同じく保管庫に 30 日残し、その間はコマンドと画面で戻せる。30 日を過ぎたら自動で消す。選ばれなかった変更があった PC にだけ、デスクトップ通知で知らせる
+      - context: desktop
+        definition: 画面で一覧にし、戻す対象として選べる中身
+  - term: 比べる時刻
+    meanings:
+      - context: replication
+        definition: どちらが新しいかを決める時刻。その変更が起きた置き場所でのファイルの更新時刻（消したときは、tomonari がそこにファイルがあると最後に確かめた時刻）を、その PC の時計のずれで直し、秒にそろえたもの。版を戻したときは戻した時刻、置き場所の選び待ちで選んだときは選んだ時刻。変更を見つけた時刻より先なら（未来の更新時刻が付いたファイルなど）、見つけた時刻にする。版に添えて運ぶ。同じ秒なら、PC の名前（全 PC で重ならない、加わるときに取った名前）、置き場所の順に文字の並びで比べて後の方を使う
+  - term: 時計のずれ
+    meanings:
+      - context: replication
+        definition: PC の時計と、S3 の返事に添えられた時刻（AWS の時計）との差。S3 とやり取りするたびに計り直し、ネットが切れている間は最後に計ったものを使う
   - term: ぶつかり
     code_name: Conflict
     meanings:
       - context: replication
-        definition: そろった版から 2 か所以上で別々に変わったこと（片方で消し片方で変えたことを含む）、そろった版が無いまま中身が違うこと（新しい PC で始めた、一覧に足したときに中身の違うファイルがある）、そろった版があるのに保管庫に版も消した印も無いこと（30 日より長く使っていなかった PC）。ただし、外した印のある項目には当てはめない。見つけたら、そのファイルだけ同期を止め、ほかは続ける。種類（設定ファイルか、項目の記載か。決まった名前の場所かどうかで見分ける）、項目の名前、置き場所ごとの版、そろった版を持ち、公開の口でぶつかりの解決に見せる
-      - context: conflict
-        definition: 利用者が選ぶのを待っている、止めたファイル。種類（設定ファイルか、項目の記載か）、項目の名前、ぶつかった置き場所ごとの版を持つ
-  - term: 選んだ結果
-    code_name: Resolution
-    meanings:
-      - context: conflict
-        definition: ぶつかりに対して利用者が選んだもの。どれかの版、手で合わせた中身、消す、のどれか
-      - context: replication
-        definition: 公開の口で受け取る、止めを解くための指示。受け取ったら、その中身をすべての置き場所へ写す（設定ファイルを消すなら消す前の版を残す。項目の記載では示した版のどれかだけを受け付ける）
+        definition: そろった版から 2 か所以上で別々に変わったこと（片方で消し片方で書き換えた、長く使っていなかった PC でも変えていた、同期の一覧の記載が別々に変わった、を含む）。そろった版が無い置き場所に違うファイルがあったときと、全 PC で消してから 30 日を過ぎたファイルが残っていたときは、ぶつかりではなく置き場所の選び待ちにする。そろった版から変わっていないファイルは、古くてもぶつかりではない。止めずに、比べる時刻の新しい方をすべての置き場所へ届け、選ばれなかった変更を上書きされた版（消して選ばれたなら、消した中身は消す前の版）として 30 日残す。前の tomonari の版で止めたまま選んでいないものも、同じく新しい方で解く
   - term: 合言葉
     code_name: Passphrase
     meanings:
       - context: replication
         definition: 利用者が決め、各 PC で一度入れる言葉（同期の合言葉とも呼ぶ）。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
-  - term: ぶつかりの識別
-    code_name: ConflictId
-    meanings:
-      - context: replication
-        definition: 項目の名前・種類・ぶつかりの元にしたそろった版の組（そろった版が無いときは、示した各版の識別の組）。同じ項目で 2 回目のぶつかりが起きても、前のものと見分けられる
-      - context: conflict
-        definition: 見せているぶつかりを見分ける値。通知を 1 回にするときに使う
   - term: 写すファイル
     code_name: ReplicaFile
     meanings:
       - context: replication
-        definition: 1 つの項目の、この PC での写しの状態（写している・止めている・写していない）とそろった版を持つまとまり
-  - term: ぶつかりの見せ方
-    code_name: ConflictReview
-    meanings:
-      - context: conflict
-        definition: 1 つのぶつかりを利用者に見せ、選んだ結果を写しへ渡し、写しの返事を待つまとまり。止めている状態そのものは写しが持つ
+        definition: 1 つの項目の、この PC での写しの状態（写している・置き場所の選び待ち・形の誤りで止めている・写していない）とそろった版を持つまとまり
   - term: 鍵
     code_name: VaultKey
     meanings:
@@ -125,11 +120,43 @@ terms:
     meanings:
       - context: replication
         definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
+  - term: 置き場所の選び待ち
+    meanings:
+      - context: replication
+        definition: この PC のファイルと共有の中身のどちらを使うかを、利用者が選ぶまで写さない状態。その PC の、その項目のすべての置き場所について待つ（ほかの PC と、ほかの項目は写し続ける）。join・置き場所の指定で違うファイルがあったとき、全 PC で消して 30 日を過ぎたファイルが残っていたとき、加え直した PC で、前に写していたファイルが無くなっていて保管庫には中身があるときに入る
+      - context: desktop
+        definition: 違うファイルを一覧で見せて、どちらを使うかを利用者に選ばせる対象
+  - term: 配ったことのある印
+    meanings:
+      - context: replication
+        definition: 項目の設定ファイルを一度でも保管庫に置いたことを表す、中身も時刻も持たない小さな印。中身の版を置いた後に置き、期限で消さず、項目を一覧から外したときに消す。この印があるのに中身の版も消した印も無ければ、全 PC で消してから 30 日を過ぎたと分かる
+  - term: 常駐
+    meanings:
+      - context: replication
+        definition: tomonari daemon のプロセス。1 つの PC に 1 つだけ動き、加わっていれば、その中で同期と自動アップデートを動かす。Windows では、加わっていなくてもトレイを出して動く
+  - term: 同期の様子
+    meanings:
+      - context: replication
+        definition: この PC の同期の今の様子。次の印の組で、いくつかが同時に成り立つことがある：動いている（同期が動いている）・つながっていない（理由：ネットか AWS の認証）・加わっていない・ほかの PC から外された・やめたことをまだ保管庫に書けていない・項目の記載の形が誤っている・置き場所の選び待ち（共有の中身と違うファイルか、共有からはもう消えたファイルがあり、どちらにするか選ぶまで写していない）・入れ替え待ちの停止（update から渡された理由の文を添える）。replication が様子の変化に気づいたら、公開のイベント（SyncHealthChanged）で知らせる
+      - context: desktop
+        definition: replication から受け取った同期の様子の写し。トレイのアイコン（TrayIcon）とメニューの文は、ここから決める
+  - term: トレイのアイコン
+    code_name: TrayIcon
+    meanings:
+      - context: desktop
+        definition: トレイに出す印。外された・置き場所の選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す（直しにくい順）。示さなかった印は、メニューの文にすべて出す。AWS の認証の失敗は、つながっていないと同じアイコンで、メニューの文で理由を分ける
+  - term: トレイ
+    code_name: Tray
+    meanings:
+      - context: desktop
+        definition: Windows のタスクトレイに置く tomonari のアイコンとメニュー。Windows で加わっている PC ではログイン時に、まだ加わっていない PC では利用者が手で起動し、その中で同期を動かす。常駐（tomonari daemon）がそのままトレイになる。終了すると、その PC の同期と自動アップデートも止まる
   - term: tomonari の版
     code_name: AppVersion
     meanings:
       - context: update
         definition: tomonari の実行ファイルの版の番号。タグ（v1.2.3 の形）から作り、実行ファイルを作るときに埋め込み、semver で比べる。タグを付けずに作った開発用の版は、どのリリースの版よりも古いとみなす。設定ファイルの版（FileVersion）とは別のもの
+      - context: desktop
+        definition: 画面に出す、この PC の今の版と求める版。desktop は比べない
   - term: リリース
     code_name: Release
     meanings:
@@ -143,9 +170,11 @@ terms:
     code_name: RequiredVersion
     meanings:
       - context: replication
-        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。中身は版の番号と、印の形の番号だけで、ほかの保管庫の中身と同じく暗号化する。replication は中身の意味を見ず、読む・置く・変わったら公開のイベント（RequiredVersionChanged）で知らせる口だけを持つ
+        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。中身は版の番号と、印の形の番号だけで、ほかの保管庫の中身と同じく暗号化する。replication は中身の意味を見ず、読む・置く・変わったら公開のイベント（RequiredVersionChanged）で中身ごと知らせることと、条件付きで置く口だけを持つ
       - context: update
         definition: 今の版と比べる相手。今動いている実行ファイルが、リリースにある同じ版として確かめに通る PC（自動で入れ替えた PC も、リリースの実行ファイルを手で入れた PC も）だけが、自分の版に上げる。今の版の方が古ければ、入れ替え待ちの停止を頼んで入れ替えに進む
+      - context: desktop
+        definition: 状態の画面に、この PC の今の版と並べて出す版
   - term: 入れ替え
     meanings:
       - context: update
@@ -154,7 +183,7 @@ terms:
     code_name: UpdateHold
     meanings:
       - context: replication
-        definition: 保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断っている状態。常駐が動き出したとき・つながり直したとき・PC が加わったときに自分で入り、update に頼まれて解く。update に頼まれて入ることもある。ぶつかりで 1 つのファイルを止めること（stopped）とは別のもの。求める版の印を読む口と書く口、PC を加えるコマンドは動き続ける
+        definition: 保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め、保管庫や置き場所へ書く利用者の操作（端末のコマンドと画面）を理由を示して断っている状態。常駐が動き出したとき・つながり直したとき・PC が加わったときに自分で入り、update に頼まれて解く。update に頼まれて入ることもある。形の誤りや置き場所の選び待ちで 1 つの項目だけを写さないこととは別のもの。同期の様子の 1 つとして知らせる。求める版の印を読むことと書くこと、ファイルがあると確かめた時刻を残すこと、PC を加える操作は動き続ける
       - context: update
         definition: 今の版が求める版の印より古いとき、求める版の印が読めないとき、新しいリリースへの入れ替えに失敗したとき、動き出したとき・つながり直したとき・PC が加わったときに印を確かめ終えるまで、replication に続けてもらう停止。入れ替えて起動し直すか、確かめが済んだら解くよう頼む
   - term: リリースの確かめ値
@@ -167,3 +196,5 @@ terms:
     meanings:
       - context: update
         definition: 常駐が 1 回動いている間の、自動アップデートの進み具合（印を確かめている・同期している・入れ替え待ちで止めている・自動アップデートを止めて動いている・起動し直している・起動し直しを頼み終えた）
+      - context: desktop
+        definition: 状態の画面に、状態を見るコマンドと同じ文で出す、update の今の様子
