@@ -376,7 +376,7 @@ async function compare(names, box) {
 
 // ---- 選び待ち ----
 async function pendingPage(root, alive) {
-  root.append(head("選び待ち", "この PC のファイルが、共有の中身と違います。どちらを使うかを選ぶまで、その項目は止めておきます。"));
+  root.append(head("選び待ち", "どちらを使うかを選ぶまで、その項目の同期は止めておきます。"));
   const body = h("div", { class: "page" });
   root.append(body);
   let first = params.rep;
@@ -491,9 +491,9 @@ async function restorePage(root, alive) {
         const look = h("button", { class: "quiet", "aria-expanded": "false", "aria-label": `${b.kind}（${when(b.at)}）の中身を見る`, onclick: () => act(look, err, async () => {
           if (seen.hidden && !seen.dataset.read) {
             const c = await call("version", { name, version: b.id });
-            seen.firstChild.append(c.binary ? h("p", { class: "sub small" }, "文字のファイルではないので、中身は表示できません。")
+            add(seen.firstChild, [c.binary ? h("p", { class: "sub small" }, "文字のファイルではないので、中身は表示できません。")
               : c.same ? h("p", { class: "sub small" }, "いまの中身と同じです。")
-                : [h("p", { class: "sub small" }, "この版に戻すと、赤い − の行が消え、緑の ＋ の行が入ります。"), diffLines(c.diff, "いまの中身との違い")]);
+                : [h("p", { class: "sub small" }, "この版に戻すと、赤い − の行が消え、緑の ＋ の行が入ります。"), diffLines(c.diff, "いまの中身との違い")]]);
             seen.dataset.read = "1";
           }
           seen.hidden = !seen.hidden;

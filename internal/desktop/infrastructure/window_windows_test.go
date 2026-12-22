@@ -52,6 +52,9 @@ func open(t *testing.T, w *rinfra.World, d *rinfra.Device, page application.Page
 	s.desk = &application.Desk{Engine: d.Engine, Vault: d.Vault, Items: d.List, Sleep: w.Step, Hostname: func() (string, error) { return d.Name, nil },
 		OpenFile: func(string) error { return nil }, PickFile: func() (string, error) { return claude, nil }, LogPath: `C:\Users\u\AppData\Roaming\tomonari\daemon.log`,
 		Update: func() uapp.Status {
+			if !d.Engine.Joined() {
+				return uapp.Status{Version: "v1.4.0", Progress: uapp.NotJoinedProgress}
+			}
 			return uapp.Status{Version: "v1.4.0", Mark: "v1.4.0", Progress: "同期している"}
 		}}
 	dir, err := os.MkdirTemp("", "tomonari-webview") // 部品のプロセスが少し後まで使うので、片付けの失敗は気にしない
@@ -247,6 +250,7 @@ func TestScreenOnWindows(t *testing.T) {
 func TestScreenJoinAndChoose(t *testing.T) {
 	w, _, _ := joined(t)
 	d := w.NewBlankDevice("tablet")
+	w.Step(3 * time.Hour)
 	d.Write(claude, local)
 	s := open(t, w, d, application.PageStatus)
 	s.until("最初の画面", func() bool {
