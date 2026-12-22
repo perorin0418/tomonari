@@ -1,10 +1,10 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: syncset, blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9 }
-  - { id: replication, blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9 }
-  - { id: desktop, blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9 }
-  - { id: update, blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9 }
+  - { id: syncset, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
+  - { id: replication, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
+  - { id: desktop, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
+  - { id: update, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
 ---
 # 視野の詳細
 
@@ -16,18 +16,18 @@ derives_from:
   - `replication`（写し）：ファイルの変更を見つけ、暗号化して保管庫（AWS の S3）と突き合わせ、送る・取り込む・消す。別の PC の変更は、S3 の知らせを SNS から PC ごとの SQS キューへ配り、ロングポーリングで受けて知る。同期の途中で 2 か所以上で別々に変わったとき（片方で消し片方で書き換えた、長く使っていなかった PC に古いファイルが残っていた、同期の一覧の記載が別々に変わった、を含む）は、止めずに時刻の新しい方を残してすべての置き場所へ届ける（人から聞いた「すべて時刻で決める」）。変えたのが 1 か所だけでも、更新時刻が古ければ届けず、今の中身に戻す（人から聞いた「届けない」）。ただし、次の 2 つの場面は時刻で決めずに「置き場所の選び待ち」にし、利用者が選ぶまで写さない（人から聞いた「先に知らせて選ばせる」）：(1) join・置き場所の指定のときに、手元に共有の中身と違うファイルがある。(2) 全 PC で消してから 30 日を過ぎて、消した記録がもう無いファイルが残っている。選び待ちの状態と、選ぶ口は replication が持つ。上書きされた古い方と消す前の版は、保管庫に 30 日残して戻せるようにする。上書きされた変更があった PC にだけ、デスクトップ通知を頼む（人から聞いた）。常駐の処理（変更の知らせを受ける・見回る・やり直す）もここに置く。
   - `desktop`（デスクトップの操作）：Windows のタスクトレイと画面での操作（STORY-0002）。下の「STORY-0002」の節。
   - `update`（自動アップデート）：新しい版の実行ファイルを取ってきて入れ替え、古い版の PC の同期を止めるかを決める（STORY-0003）。下の「STORY-0003」の節。
-- これまであった `conflict`（ぶつかりの解決）は、なくした。人から聞いた（STORY-0002、model の段）：「ファイルの変更がぶつかったら、常に新しいものを使う」。同期の途中で止めて差分を見せ、選ばせる場面が無くなったため（join・置き場所の指定のときなどの選び待ちは残るが、写すかどうかの状態なので replication が持つ）。上書きされた古い方を戻すことは、消したファイルを戻すのと同じ仕組みで replication が持つ（人から聞いた「30 日残して戻せる」）。既存の `internal/conflict/` のコードは、実装の工程で消すか replication へ移す。それまでは `code.exclude` で視野から外し、視野外に理由を書いた。conflict を主語・目的語にしている法則は、spec/laws.yaml を検索して、戦術設計の工程で消す。前の版で止めたまま選んでいないぶつかりは、新しい版で、時刻の新しい方で解く（人から聞いた「すべて時刻で決める」から AI が決めた。古い方は 30 日残して通知する）。
+- これまであった `conflict`（ぶつかりの解決）は、なくした。人から聞いた（STORY-0002、model の段）：「ファイルの変更がぶつかったら、常に新しいものを使う」。同期の途中で止めて差分を見せ、選ばせる場面が無くなったため（join・置き場所の指定のときなどの選び待ちは残るが、写すかどうかの状態なので replication が持つ）。上書きされた古い方を戻すことは、消したファイルを戻すのと同じ仕組みで replication が持つ（人から聞いた「30 日残して戻せる」）。既存の `internal/conflict/` のコードは、実装の工程で消し、差分の表示などの要るものは replication へ移した。それまでは `code.exclude` で視野から外し、視野外に理由を書いた。conflict を主語・目的語にしている法則は、spec/laws.yaml を検索して、戦術設計の工程で消す。前の版で止めたまま選んでいないぶつかりは、新しい版で、時刻の新しい方で解く（人から聞いた「すべて時刻で決める」から AI が決めた。古い方は 30 日残して通知する）。
 
 ### 言語・コードの置き場所
 - 対象の OS は Linux と Windows（人から聞いた）。WSL は対象外で、動きを保証しない（動かせば普通の Linux として動く）。
 - 言語は Go。Linux・Windows で動く 1 つの実行ファイルにでき、常駐・ファイル変更の知らせ・S3・暗号の部品がそろっているため。読み方は telescope（go）。文字コードは UTF-8。
 - コードの場所は `internal/<コンテキスト>/<層>/` とし、層は domain・application・infrastructure・presentation の 4 つにした。S3・ファイル・暗号・通知を扱う部品は infrastructure、端末のコマンドは presentation に置く。
-- 起動の入口 `cmd/tomonari` は、部品を組み立てて渡すだけにする（常駐のループや業務の判断は置かない）。そのため視野から外し、視野外に理由を書いた。いまの入口に残っている 2 つの手順は、実装の工程で移す：自動アップデートを回すループと、終わるときに入れ替えの途中なら待つ手順は update の application 層へ。入れ替え待ちの停止の間に項目の変更を断る判断は、端末と画面の両方が必ず通る口へ。
+- 起動の入口 `cmd/tomonari` は、部品を組み立てて渡すだけにする（常駐のループや業務の判断は置かない）。そのため視野から外し、視野外に理由を書いた。入口に残っていた 2 つの手順は、実装の工程で移した：自動アップデートを回すループと、終わるときに入れ替えの途中なら待つ手順は update の application 層へ。入れ替え待ちの停止の間に項目の変更を断る判断は、端末と画面の両方が必ず通る口へ。
 - テスト（`*_test.go`）は、検査するコードと同じ場所に置き、視野に含める。
 
 ### WSL を特別に扱わない
 - 人から聞いた（STORY-0002、model の段）：WSL は動作の邪魔なので使えないようにし、そもそも WSL かどうかの判定もしない。そのため、tomonari は WSL を見分けず、WSL の中で動かしたときも普通の Linux として振る舞う。WSL の側と Windows の側を同じ PC とみなす扱い、WSL のときの鍵の保管の切り替え、WSL から見た Windows 側のドライブの中を大文字と小文字を区別せずに比べる扱いは、すべてなくす。Windows で動くときに、大文字と小文字を区別せずにパスを比べる扱いは残す（同じファイルを 2 つの置き場所と数えないため）。
-- 今のコードにある WSL の判定と扱いは、internal・cmd のどこにあるものも、実装の工程ですべてなくす。いまあるのは、internal/syncset（domain/locations.go の WSL の値、application/service.go の OS が空なら WSL とみなす既定、infrastructure/files.go の RealPath）、internal/replication/infrastructure（localfs.go の OSFS、keystore.go）、internal/update/infrastructure/notifier.go の isWSL、internal/conflict/infrastructure/adapters.go、cmd/tomonari の platform・isWSL と、それらのコメント。
+- コードにあった WSL の判定と扱いは、internal・cmd のどこにあるものも、実装の工程ですべてなくした。あったのは、internal/syncset（domain/locations.go の WSL の値、application/service.go の OS が空なら WSL とみなす既定、infrastructure/files.go の RealPath）、internal/replication/infrastructure（localfs.go の OSFS、keystore.go）、internal/update/infrastructure/notifier.go の isWSL、internal/conflict/infrastructure/adapters.go、cmd/tomonari の platform・isWSL と、それらのコメント。
 
 ### 変更の見つけ方・届け方
 - OS の変更の知らせは欠けることがあるので、知らせに加えて定期の見回りでも変更を拾う。手元の見回りの間隔は、利用者の答え「同じ PC の中は 5 秒以内」に収まるように決める。別の PC へは SQS のロングポーリングで、答えの「1 分以内」より速く（数秒で）届く。

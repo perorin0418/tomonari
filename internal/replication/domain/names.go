@@ -8,7 +8,7 @@ type SyncItem = ssdomain.SyncItem
 // Location は、この PC の中での置き場所です（REL-0001 の運ぶ値）。保管庫には置きません（INV-0118）。
 type Location = ssdomain.Location
 
-// Device は、同期に加わる 1 台の PC です。同じ機械の WSL と Windows は同じ PC として扱います。
+// Device は、同期に加わる 1 台の PC です。
 type Device struct {
 	ID   string // 加わるたびに作る識別
 	Name string // 利用者が付ける PC の名前

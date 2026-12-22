@@ -1,7 +1,8 @@
 # tomonari
 
-Claude Code などの設定ファイルを、同じ PC の中の置き場所どうし（WSL と Windows など）と、別の PC との間で同期するコマンドです。
+Claude Code などの設定ファイルを、同じ PC の中の置き場所どうしと、別の PC との間で同期するコマンドです。
 PC の間は AWS の S3 を通して写します。中身と名前は、あなたの合言葉から作った鍵で暗号化してから置きます。
+Windows では、タスクトレイのアイコンと画面から、すべての操作ができます。Linux では端末のコマンドで使います。
 
 ## 入れ方
 
@@ -9,7 +10,7 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
 
    | OS | ファイル |
    |---|---|
-   | Linux・WSL（x86-64） | `tomonari_linux_amd64` |
+   | Linux（x86-64） | `tomonari_linux_amd64` |
    | Linux（ARM64） | `tomonari_linux_arm64` |
    | Windows（x86-64） | `tomonari_windows_amd64.exe` |
    | Windows（ARM64） | `tomonari_windows_arm64.exe` |
@@ -19,21 +20,60 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
    Linux では `chmod +x` で実行できるようにします。
 3. PC ごとに 1 回、設定して加えます。AWS の認証情報は、環境変数か AWS のプロファイルから読みます。
 
+   **Windows**：`tomonari.exe` をダブルクリックすると、タスクトレイにアイコンが出ます。アイコンを押して画面を開き、
+   「この PC を同期に加える」から、バケット・リージョン・合言葉と、この PC の名前を入れます。
+
+   **端末**（Linux と、Windows のコマンドプロンプト）：
+
    ```sh
    tomonari setup --bucket <S3 のバケット> --region <リージョン>
    tomonari join
    ```
 
-   `join` すると常駐（`tomonari daemon`）がすぐに動き、次からはログイン時に自動で動きます。
-   常駐が版を確かめ終えるまでの数秒は、次の手順のコマンドが断られます。`tomonari status` に「同期している」と出てから進めてください。
+   加えると常駐（`tomonari daemon`）がすぐに動き、次からはログイン時に自動で動きます。
+   常駐が版を確かめ終えるまでの数秒は、次の手順の操作が断られます。様子が「同期している」になってから進めてください。
 
-4. 同期するファイルを足します。
+4. 同期するファイルを足します。画面では「同期する項目」のページを使います。
 
    ```sh
-   tomonari item add claude-md ~/.claude/CLAUDE.md /mnt/c/Users/me/.claude/CLAUDE.md
+   tomonari item add claude-md ~/.claude/CLAUDE.md
    ```
 
-様子は `tomonari status`、コマンドの一覧は `tomonari help` で見られます。
+   2 台目からは、同じ名前の項目に、その PC での置き場所を指定します（`tomonari item set-location claude-md <絶対パス>`）。
+   その PC のファイルが共有の中身と違うときは、差分を見せて、どちらを使うかを尋ねます。
+
+様子は画面の「状態」か `tomonari status`、コマンドの一覧は `tomonari help` で見られます。
+
+## タスクトレイ（Windows）
+
+アイコンの形で、いまの様子が分かります。重ねるか右クリックすると、文でも出ます。
+2 つ以上が当てはまるときは、上にあるものを出します。
+
+| アイコン | 様子 | すること |
+|---|---|---|
+| 赤い丸に × | ほかの PC から外された | 使い続けるなら、画面から加え直します |
+| 橙の四角に、分かれる矢印 | 選ぶのを待っている項目がある | 右クリックの「選ぶのを待っている項目…」から選びます |
+| 灰色の輪に斜めの線 | つながっていない | ネットと、AWS の認証情報を確かめます（理由はメニューに出ます）。同じ PC の中の同期は続きます |
+| 青い四角に 2 本の棒 | 新しい版に入れ替わるのを待っている | 待ちます。続くときは下の「困ったとき」を見ます |
+| 紫の丸に 3 つの点 | やめたことを、まだ保管庫に書けていない | つながるのを待ちます |
+| 黄色の三角に ! | 項目の記載に誤りがある | 画面の「状態」に、直し方が出ます |
+| 灰色の輪に + | 同期に加わっていない | 画面から加えます |
+| 緑の四角に、行き来する矢印 | 同期している | — |
+
+- メニューの「終了」を選ぶと、同期も止まります。もう一度始めるには `tomonari.exe` を開くか、ログインし直します。
+- 画面には Microsoft の WebView2 ランタイムを使います（Windows 11 には初めから入っています）。無い PC でも、アイコンと同期は動き、端末のコマンドで同じ操作ができます。
+
+## 中身がぶつかったとき
+
+2 台以上で同じファイルを変えたら、**更新時刻の新しい方**を使い、すべての PC をそろえます。PC の時計のずれは、S3 の時刻で直して比べます。
+使われなかった方と、消したファイルは 30 日間残り、画面の「前の版に戻す」か、次のコマンドで戻せます。上書きされた PC には、デスクトップの知らせが出ます。
+
+```sh
+tomonari versions claude-md
+tomonari restore claude-md --version <版>
+```
+
+PC を加えたときと、置き場所を指定したときだけは、時刻で決めずに、どちらを使うかを尋ねます（`tomonari pending`・`tomonari choose`）。
 
 ## 自動アップデート
 
@@ -48,9 +88,9 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
 
 自動アップデートを持たない版は自分で入れ替わらないので、手で入れ替えます。
 
-1. 常駐を止めます。Linux・WSL は `systemctl --user stop tomonari`、Windows は `schtasks /End /TN tomonari` です。
+1. 常駐を止めます。Linux は `systemctl --user stop tomonari`、Windows は `schtasks /End /TN tomonari` です。
 2. リリースから取ってきた実行ファイルで、今の `tomonari` を置き換えます。
-3. 常駐を動かします。Linux・WSL は `systemctl --user start tomonari`、Windows は `schtasks /Run /TN tomonari` です。
+3. 常駐を動かします。Linux は `systemctl --user start tomonari`、Windows は `schtasks /Run /TN tomonari` です。
 4. `tomonari status` で、今の版と「同期している」が出ることを確かめます。
 
 全部の PC を入れ替えるまでは、古い版の PC も同期を続けるので、続けて入れ替えてください。
@@ -88,7 +128,7 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
 
 常駐のログに「長引くやり取りを打ち切りました」と繰り返し出ていれば、回線が遅く、ファイルを送る間に版の確かめができていません。
 版が混ざらないように、確かめを優先して送りを途中でやめています。速い回線につなぐか、そのファイルを項目から外してください。
-ログは、Linux・WSL は `journalctl --user -u tomonari` で見られます。
+ログは、画面かトレイの「ログを開く」か、Linux の `journalctl --user -u tomonari` で見られます。
 
 ### 新しい版にしたら、常駐が落ち続ける
 
@@ -98,7 +138,7 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
 2. `tomonari` を消し、`tomonari.old` を `tomonari` に戻します（Windows は `tomonari.exe.old` を `tomonari.exe` に）。
 3. 直した版が出るまで、自動アップデートを止めて動かします。付けないと、同じ版にまた入れ替わります。
 
-   - Linux・WSL：`systemctl --user edit tomonari` で次を書き、`systemctl --user restart tomonari` を打ちます。
+   - Linux：`systemctl --user edit tomonari` で次を書き、`systemctl --user restart tomonari` を打ちます。
 
      ```ini
      [Service]
@@ -109,6 +149,11 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
    - Windows：コマンドプロンプト（PowerShell では引用符が崩れます）で `schtasks /Change /TN tomonari /TR "\"C:\…\tomonari.exe\" daemon --no-auto-update"` を打ち、`schtasks /Run /TN tomonari` で動かします。
 
 4. 直した版が出たら、3 の設定を戻して、手で新しい版に入れ替えます。
+
+### 前からの PC で WSL を使っていた
+
+WSL を特別に扱うことはやめました。WSL の中で動かすと、Windows とは別の、普通の Linux の PC として同期します。
+Windows 側のファイルは、Windows で動かした tomonari で同期してください。
 
 ## リリースの作り方
 
