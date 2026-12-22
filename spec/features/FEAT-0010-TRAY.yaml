@@ -13,12 +13,12 @@ requirements:
     rationale: 人から聞いた：トレイに置き換え、1 台で常駐は 1 つ（E2E-0014）
     touches: { context: desktop, elements: [Tray, INV-0303-START-BY-OUTCOME], flows: [FLOW-0004-SYNC-HEALTH] }
   - id: REQ-0010-03-ICON
-    ears: 同期の様子が変わったことに常駐が気づいたとき、システムは 5 秒以内に、外された・選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・記載の形の誤り・加わっていない・動いている、の順で最初に当たるアイコンを示し、当たるものすべてと理由をメニューに出さなければならない
+    ears: 同期の様子が変わったことに常駐が気づいたとき、システムは 5 秒以内に、外された・選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・記載の形の誤り・加わっていない・動いている、の順で最初に当たるアイコンを示し、当たるものすべてと理由をメニューに出さなければならない。どれにも当たらないとき（動き出してまだ何も確かめていないとき）は、「動いている」のアイコンで「始めています」と出す
     rationale: 人から聞いた：様子はトレイで分かるようにし、気づいてから 5 秒以内に出す。直しにくい順に示し、示さなかったものはメニューに出す（E2E-0013・QLT-0005）
     touches: { context: desktop, elements: [Tray, INV-0304-ICON-FOLLOWS-HEALTH, POL-0301-ICON-PRIORITY], flows: [FLOW-0004-SYNC-HEALTH] }
   - id: REQ-0010-04-NOTICED
-    ears: つながっている PC で、ほかの PC から外されたこと・記載の形の誤り・別の端末のコマンドでの参加とやめたことが起きたとき、システムは 1 分以内に気づいて様子に入れなければならない
-    rationale: AI が決めた：トレイに出すもとの変化に、いつまでも気づかないことが無いようにする（E2E-0027）
+    ears: つながりが切れた・つながり直したとき、またはつながっている PC で、ほかの PC から外されたこと・記載の形の誤り・別の端末のコマンドでの参加とやめたことが起きたとき、システムは 1 分以内に気づいて様子に入れなければならない
+    rationale: 人から聞いた：切れてから気づくまでは 1 分以内（E2E-0016）。AI が決めた：トレイに出すもとの変化に、いつまでも気づかないことが無いようにする（E2E-0027）
     touches: { context: replication, elements: [DeviceMembership, POL-0106-HEALTH-NOTICE, INV-0121-REMOVED-STOPS], flows: [FLOW-0004-SYNC-HEALTH] }
   - id: REQ-0010-05-QUIT
     ears: 利用者がトレイを終了したとき、システムはその PC の同期と自動アップデートを止めてからアイコンを消して終わらなければならない。実行ファイルを入れ替えている途中なら、それが済むのを待たなければならない
@@ -48,6 +48,10 @@ requirements:
     ears: 参加をやめた・外されたとき、システムは同期を止めてトレイを「加わっていない」か「外された」で残し、自動アップデートも止めなければならない。実行ファイルの入れ替えの途中なら、それが済むか元に戻すまで待ってから自動アップデートを止めなければならない
     rationale: AI が決めた：また加われるようにする。入れ替えの途中で止めると、実行ファイルが無くなりうる（INV-0307・POL-0108）
     touches: { context: replication, elements: [DeviceMembership, POL-0108-ONE-DAEMON], flows: [FLOW-0004-SYNC-HEALTH, FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0010-12-LOG
+    ears: 利用者がトレイのメニューか画面からログを開いたとき、システムは常駐が書いているログのファイルを、OS の既定のアプリで開かなければならない
+    rationale: 人から聞いた：ログを開くことも画面からできるようにする
+    touches: { context: desktop, elements: [Tray, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0004-SYNC-HEALTH] }
 acceptance:
   - { id: AC-0010-01-START, requirement: REQ-0010-01-TRAY, given: "加わっている Windows の PC で、トレイが動いていない", when: "常駐を動かす", then: "アイコンが 1 つ出て、同期が始まる" }
   - { id: AC-0010-02-START-NOT-JOINED, requirement: REQ-0010-01-TRAY, given: "まだ設定していない Windows の PC", when: "常駐を動かし、画面から設定と参加を済ませる", then: "初めは「加わっていない」のアイコンが出て同期は始まらず、参加が済むと、常駐を起動し直さずに同期が始まる" }
@@ -55,15 +59,16 @@ acceptance:
   - { id: AC-0010-04-SECOND, requirement: REQ-0010-02-ONE, given: "常駐が動いている", when: "もう一度、常駐を動かす", then: "2 つ目は同期もアイコンも始めずに終わり、「すでに動いている」という知らせが 1 回頼まれ、1 つ目は動き続ける" }
   - { id: AC-0010-05-EXPLORER, requirement: REQ-0010-02-ONE, given: "端末の窓を持たずに引数なしで tomonari.exe が開かれた（エクスプローラーから開いた）", when: "常駐が動いていないときと動いているときに、それぞれ開く", then: "動いていなければ常駐とトレイが始まり、動いていれば「すでに動いている」という知らせが頼まれて終わる" }
   - { id: AC-0010-06-NO-ARG-TERMINAL, requirement: REQ-0010-02-ONE, given: "端末から引数なしで tomonari を打つ", when: "使い方を見る", then: "常駐は始まらず、コマンドの使い方が示される" }
-  - { id: AC-0010-07-PRIORITY, requirement: REQ-0010-03-ICON, given: "同期の様子の印の、すべての組み合わせ（256 通り）", when: "それぞれでアイコンとメニューの文を決める", then: "どの組でも、決まった順で最初に当たるアイコンになり、メニューには立っている印がすべて出る" }
+  - { id: AC-0010-07-PRIORITY, requirement: REQ-0010-03-ICON, given: "同期の様子の印の、すべての組み合わせ（256 通り）", when: "それぞれでアイコンとメニューの文を決める", then: "どの組でも、決まった順で最初に当たるアイコンになり、メニューには立っている印がすべて出る。印が 1 つも無い組では「動いている」のアイコンと「始めています」になる" }
   - { id: AC-0010-08-FOLLOW, requirement: REQ-0010-03-ICON, given: "つながっていて同期している PC で、トレイが出ている", when: "保管庫とのやり取りを失敗させ、その後に成功させる", then: "印が変わってから 5 秒以内に「つながっていない」になり、戻ってから 5 秒以内に「動いている」になる" }
   - { id: AC-0010-09-AUTH, requirement: REQ-0010-03-ICON, given: "AWS の認証情報が期限切れになった", when: "保管庫とのやり取りが失敗する", then: "アイコンはネットが切れたときと同じで、メニューの文には認証の失敗と出る" }
   - { id: AC-0010-10-HELD, requirement: REQ-0010-03-ICON, given: "入れ替え待ちの停止をしていて、選び待ちの項目もある", when: "メニューを開く", then: "停止の理由と、停止が解けたら選べることが、どちらも出る" }
-  - { id: AC-0010-11-HELD-CONFIRMING, requirement: REQ-0010-03-ICON, given: "常駐が動き出して求める版の印を確かめている途中の停止と、入れ替えに失敗した停止", when: "それぞれでメニューを開く", then: "確かめている途中と、失敗したことが、別の文で出る" }
+  - { id: AC-0010-11-HELD-CONFIRMING, requirement: REQ-0010-03-ICON, given: "求める版の印を確かめている途中の停止、印より古いので入れ替えを待っている停止、入れ替えに失敗した停止", when: "それぞれでメニューを開く", then: "順に「求める版の印を確かめている」「新しい版への入れ替えを待っている」「新しい版への入れ替えを待っている」と失敗の理由（どの版への入れ替えがなぜ失敗したか）が出て、3 つを見分けられる" }
   - { id: AC-0010-12-START-STATE, requirement: REQ-0010-03-ICON, given: "選び待ちの項目が残ったまま常駐が止まっている", when: "常駐を動かす", then: "アイコンが出てから 5 秒以内に選び待ちになる" }
   - { id: AC-0010-13-REMOVED, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、トレイが出ている", when: "PC A から PC B を外す", then: "外した記録が置かれてから 1 分以内に、PC B の様子に「外された」が入り、同期が止まる" }
   - { id: AC-0010-14-BAD-ENTRY, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、項目 a の置き場所は PC B に無い", when: "a の記載が誤った形になって PC B に届く", then: "届いてから 1 分以内に、PC B の様子に「記載の形の誤り」が入り、直ると外れる" }
   - { id: AC-0010-15-LEAVE-TERMINAL, requirement: REQ-0010-04-NOTICED, given: "トレイが出ている", when: "別の端末のコマンドで参加をやめる", then: "1 分以内に様子が「加わっていない」になり、同期と自動アップデートが止まり、トレイは残る" }
+  - { id: AC-0010-30-OFFLINE-NOTICED, requirement: REQ-0010-04-NOTICED, given: "つながっていて、トレイが出ている", when: "保管庫と知らせの応答が返らない形でつながりを切り、2 分後に戻す", then: "切ってから 1 分以内に「つながっていない」が立ち、戻してから 1 分以内に外れる" }
   - { id: AC-0010-16-QUIT, requirement: REQ-0010-05-QUIT, given: "PC B で同期している", when: "トレイを終了し、その後 PC A で a を書き換える", then: "常駐のプロセスが終わり、アイコンが消え、PC B の a は変わらない" }
   - { id: AC-0010-17-QUIT-REPLACING, requirement: REQ-0010-05-QUIT, given: "実行ファイルを入れ替えている途中である", when: "トレイを終了する", then: "置き換えて起動し直すか元に戻し終えてから終わり、決まった場所に実行ファイルがある" }
   - { id: AC-0010-18-ALL-OPS, requirement: REQ-0010-06-SAME-RULES, given: "端末のコマンドの操作の一覧（画面を開くこと自体と、常駐・版の表示・自動アップデートを止める指定を除く）", when: "画面が呼べる操作の一覧と照らす", then: "どの操作も画面から呼べる" }
@@ -78,3 +83,4 @@ acceptance:
   - { id: AC-0010-27-UPDATE-VIEW, requirement: REQ-0010-10-UPDATE-VIEW, given: "v1.2.0 への入れ替えに失敗して止まっている PC", when: "画面の状態と端末の状態を見る", then: "どちらにも今の版・v1.2.0・失敗の理由が同じ中身で出る" }
   - { id: AC-0010-28-REMOVED-REPLACING, requirement: REQ-0010-11-LEAVE-STAYS, given: "実行ファイルを入れ替えている途中である", when: "ほかの PC から外されたことに気づく", then: "同期はすぐに止まり、決まった場所に実行ファイルがある状態になってから自動アップデートが止まる" }
   - { id: AC-0010-29-REJOIN, requirement: REQ-0010-11-LEAVE-STAYS, given: "画面から参加をやめ、トレイが残っている", when: "画面から加え直す", then: "常駐を起動し直さずに同期と自動アップデートが始まり、印を確かめ終えるまでは書かない" }
+  - { id: AC-0010-31-LOG, requirement: REQ-0010-12-LOG, given: "常駐が動いていて、ログを書いている", when: "メニューからログを開き、次に画面からログを開く", then: "どちらも、常駐が書いているログのファイルの場所が、開く部品に渡される" }

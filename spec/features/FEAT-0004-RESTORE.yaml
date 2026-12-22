@@ -36,6 +36,7 @@ acceptance:
   - { id: AC-0004-07-RESTORE-LATEST, requirement: REQ-0004-01-RESTORE, given: "a を中身 X で消し、作り直して中身 Y で消した（どちらも 30 日以内）", when: "版を選ばずに a を戻す", then: "すべての置き場所の a が中身 Y になり、保管庫から消した印と Y の消す前の版が消え、X は期限まで版の一覧に残る" }
   - { id: AC-0004-04-LATE-DELETE, requirement: REQ-0004-04-LATE-DELETE, given: "PC A がネットから切れている間に a を消し、31 日たった。その間 PC B の a は変えていない", when: "PC A をつなぐ", then: "1 分以内に PC B の a も無くなり、消えた中身は、つないだ日から 30 日戻せる" }
   - { id: AC-0004-11-LATE-DELETE-WITHIN, requirement: REQ-0004-04-LATE-DELETE, given: "PC A が 31 日ネットから切れていて、つなぐ前日に a を消した（ほかの PC は a を変えていない）", when: "PC A をつなぐ", then: "1 分以内に PC B の a も無くなり、保管庫に a の消す前の版が残り、PC A で消した時刻から 30 日以内は戻せる" }
+  - { id: AC-0004-16-EXPIRE-OVERWRITTEN, requirement: REQ-0004-03-EXPIRE, given: "a の中身が上書きされ、上書きされた版が保管庫にある。少なくとも 1 台の PC の常駐が動いている", when: "時計を進めて、上書きから 30 日と 1 時間たったところで突き合わせが行われる", then: "保管庫にその上書きされた版が無く、a の今の版は残る" }
   - { id: AC-0004-12-VERSIONS, requirement: REQ-0004-05-VERSIONS, given: "a に、消す前の版が 1 つ、上書きされた版が 2 つあり、そのうち 1 つは 31 日前に上書きされた", when: "版の一覧を見る", then: "30 日以内の 2 つだけが、種類・時刻・PC の名前・期限と一緒に新しい順に示される" }
   - { id: AC-0004-13-RESTORE-OVERWRITTEN, requirement: REQ-0004-01-RESTORE, given: "a の中身 X が Y に上書きされ、X が上書きされた版として残っている", when: "X を選んで戻す", then: "1 分以内に、すべての置き場所の a が X とバイト単位で同じになり、Y が上書きされた版として残る" }
   - { id: AC-0004-14-LATE-DELETE-OLDER, requirement: REQ-0004-04-LATE-DELETE, given: "PC A がネットから切れている間に a を消し、その後に PC B で a を書き換えて 31 日たった", when: "PC A をつなぐ", then: "PC B の a は変わらず、PC A に PC B の中身が戻り、PC A で「消したことが戻った」という通知が 1 回頼まれる" }

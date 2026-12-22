@@ -23,19 +23,19 @@ requirements:
   - id: REQ-0006-02-LEAVE
     ears: 利用者がその PC の参加をやめたとき、システムは送り待ちがあれば先に送らなければならない。送れなければ送り待ちの件数を示して続けるか確かめ、続けないなら参加を残し、続けるなら送り待ちを捨てなければならない。参加をやめるときは、その PC の SQS キューと SNS の購読を消し（ネットが切れていて消せなければ、つながったら保管庫にやめたことを書き、ほかの PC が次の突き合わせで消す）、その PC の置き場所のファイルは残さなければならない。参加をやめた後の常駐は、やめたことを書く以外は、同じ PC の中へも写さず、送り待ちにもためてはならない
     rationale: AI が決めた：答え「残して同期だけやめる」と同じくファイルは残す（INV-0112）。送り待ちを黙って捨てると、ほかの PC に届かずに失われるため
-    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0122-LEAVE-NO-LOSS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-06-REMOVE-OTHER
     ears: 利用者が別の PC から、無くした・壊した PC の参加をやめさせたとき、システムは外された記録を保管庫に書き終えてから、その PC の SQS キューと SNS の購読を消し、以後その PC へ変更の知らせが届かないようにしなければならない
     rationale: 人から聞いた：別の PC から外せる（合言葉を変えて無くした PC で読めなくすることは今回は作らない）
-    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0123-REMOVE-OTHER], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-07-REMOVED-RETURNS
     ears: 別の PC から参加をやめさせられた PC で、常駐が動き出したとき・30 秒ごとに求める版の印を読むとき・保管庫と突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、システムはそのことを知って同期を止め、保管庫へ何も書かず、状態（Windows ではトレイも）に示し、もう一度加える操作をするまで再開してはならない
     rationale: 人から聞いた：加え直すまで止める
-    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-08-LIST
     ears: 利用者が PC の一覧を見るコマンドを打ったとき、システムは加わっている PC の名前と、保管庫の全体といちばん新しく突き合わせた時刻を示さなければならない（PC の名前は保管庫では暗号化する）。PC の名前は最初の設定で指定し（既定はホスト名）、ほかの PC と同じ名前は受け付けてはならない
     rationale: AI が決めた：別の PC から参加をやめさせるときに、どの PC かを取り違えずに選べるようにするため。E2E-0009 に従い名前も暗号化する。時刻は保管庫の全体と突き合わせたとき（動き出したとき・つながり直したとき・24 時間ごと）だけ書き、書くたびに全 PC を起こさないよう、参加の一覧の変わりはファイルの取り込みの対象にしない
-    touches: { context: replication, elements: [DeviceMembership, INV-0109-NO-PLAINTEXT], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [DeviceMembership, INV-0109-NO-PLAINTEXT, INV-0120-DEVICE-LIST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-09-QUEUE-MISSING
     ears: 自分の SQS キューを読めず、キューが無いと分かったのに、保管庫に「外された」記録が無いとき、システムは外されたとは扱わず、キューと購読を作り直して保管庫の全体と突き合わせなければならない
     rationale: AI が決めた：キューは外す以外の理由でも無くなりうるので、外されたかは記録だけで決める（INV-0121）
@@ -52,7 +52,7 @@ acceptance:
   - { id: AC-0006-06-AUTOSTART, requirement: REQ-0006-05-AUTOSTART, given: "まだ加わっていない PC", when: "PC を加え、続けて参加をやめる", then: "加えた後は、Linux では systemd のユーザーサービスが有効、Windows ではログイン時のタスクが登録されていて、参加をやめた後はどちらも無い" }
   - { id: AC-0006-03-LEAVE, requirement: REQ-0006-02-LEAVE, given: "PC B が加わっていて、項目 a を同期している", when: "PC B で参加をやめる", then: "PC B の SQS キューと購読が無くなり、PC B の置き場所の a はそのまま残り、以後 PC A の変更は PC B に届かない" }
   - { id: AC-0006-07-REMOVE-OTHER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC A と PC B が加わっていて、PC B の電源が切れている", when: "PC A から PC B の参加をやめさせる", then: "PC B の SQS キューと購読が無くなり、PC A の参加の一覧から PC B が消える" }
-  - { id: AC-0006-08-REMOVED-RETURNS, requirement: REQ-0006-07-REMOVED-RETURNS, given: "PC B の電源が切れている間に、PC A から PC B の参加をやめさせた", when: "PC B の常駐を動かし、PC B で a を書き換える", then: "PC B は保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示し、PC B で加える操作をすると同期が再開する" }
+  - { id: AC-0006-08-REMOVED-RETURNS, requirement: REQ-0006-07-REMOVED-RETURNS, given: "PC B の電源が切れている間に、PC A から PC B の参加をやめさせた。PC B は項目 a と b を同期していた", when: "PC B の常駐を動かし、PC B で a を書き換え、その後に PC B で加え直す", then: "加え直すまで PC B は保管庫へ何も書かず、状態を見るコマンドに「ほかの PC から外された」と示し、加え直すと b の同期が再開し、a は選び待ちになる" }
   - { id: AC-0006-09-LIST, requirement: REQ-0006-08-LIST, given: "PC A（名前 desk）と PC B（名前 laptop）が加わっている", when: "PC A で PC の一覧を見る", then: "desk と laptop が、保管庫の全体といちばん新しく突き合わせた時刻とともに示され、保管庫を平文で調べても desk・laptop は見つからない" }
   - { id: AC-0006-10-LEAVE-QUEUE, requirement: REQ-0006-02-LEAVE, given: "PC B がネットから切れていて、送り待ちが 2 件ある", when: "PC B で参加をやめる", then: "送り待ちが 2 件あることが示され、続けるかを確かめられ、続けないと選ぶと参加はそのまま残る" }
   - { id: AC-0006-11-NOTICE-KEEP, requirement: REQ-0006-04-NOTICE-SETUP, given: "バケットに、別の用途の知らせの設定が 1 つある", when: "最初の PC で初期化する", then: "別の用途の知らせの設定は残り、tomonari の知らせの設定が足される" }

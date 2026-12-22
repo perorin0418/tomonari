@@ -43,22 +43,24 @@ requirements:
   - id: REQ-0008-10-NEWEST-ENTRY
     ears: 同じ項目を、ある PC で外し、別の PC でその設定ファイルを変えたとき（書き換え・消したこと）、システムは外した時刻と変えた時刻の新しい方にそろえなければならない。外した方が新しければ外れたままにして、変えた中身はその PC の手元に残し、その PC に同期をやめたと知らせる。変えた方が新しければ、項目を全 PC の一覧に戻してその変更を届け、外した PC の手元の中身を残して知らせる
     rationale: 人から聞いた：時刻で決める（STORY-0001 の「外す方を優先」は覆った）。項目が戻ったことは知らせない（E2E-0002）
-    touches: { context: replication, elements: [ReplicaFile, INV-0128-ENTRY-TOUCH, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, POL-0101-ENTRIES-FIRST, POL-0105-PURGE-ON-REMOVE], flows: [FLOW-0001-ITEM-SHARE] }
+    touches: { context: replication, elements: [ReplicaFile, INV-0128-ENTRY-TOUCH, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, INV-0105-DELETE-KEEPS-BACKUP, POL-0101-ENTRIES-FIRST, POL-0105-PURGE-ON-REMOVE, POL-0110-OVERWRITE-NOTICE], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0008-11-RELIST
-    ears: 外した項目をもう一度足したとき、システムは選ばせずに、各 PC が覚えている中身のうち比べる時刻のいちばん新しいものにそろえなければならない
+    ears: 外した項目をもう一度足したとき、保管庫とそろったことのある置き場所どうしは、システムは選ばせずに、各 PC が覚えている中身のうち比べる時刻のいちばん新しいものにそろえなければならない
     rationale: AI が決めた：外す前にそろっていた中身どうしなので、時刻で決められる。どの PC が先につながっても同じ結果にする（E2E-0002）
     touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, INV-0129-SHARED-MARK], flows: [FLOW-0001-ITEM-SHARE] }
 acceptance:
   - { id: AC-0008-01-NEWEST, requirement: REQ-0008-01-NEWEST, given: "PC A と PC B が項目 a を同期していて、PC B がネットから切れている", when: "PC A で 10:00 に、PC B で 10:05 に a をそれぞれ違う中身に書き換え、PC B をつなぐ", then: "止まらずに、1 分以内に両方の置き場所の a が PC B の中身になる" }
   - { id: AC-0008-02-NEWEST-VAULT, requirement: REQ-0008-01-NEWEST, given: "AC-0008-01 と同じ", when: "PC A で 10:05 に、PC B で 10:00 に書き換え、PC B をつなぐ", then: "止まらずに、1 分以内に両方の置き場所の a が PC A の中身になる" }
   - { id: AC-0008-03-SAME-SECOND, requirement: REQ-0008-01-NEWEST, given: "PC desk と PC laptop が項目 a を同期していて、laptop がネットから切れている", when: "両方の PC で、直した時刻が同じ秒になるように a を違う中身に書き換え、laptop をつなぐ", then: "名前の並びで後の laptop の中身に、両方の PC がそろい、その後の突き合わせで入れ替わり続けない" }
-  - { id: AC-0008-04-SAME-SECOND-ONE, requirement: REQ-0008-01-NEWEST, given: "PC A の項目 a に置き場所 L1 と L2 があり、そろったばかりである", when: "L1 を、そろった版と同じ秒のうちに別の中身に書き換える", then: "5 秒以内に L2 も新しい中身になる（元に戻されない）" }
-  - { id: AC-0008-05-DELETE-NEWER, requirement: REQ-0008-02-DELETE-TIME, given: "PC A と PC B が項目 a を同期していて、PC B がネットから切れているが常駐は動いている", when: "PC A で 10:00 に a を書き換え、PC B で 10:05 に a を消してから、PC B をつなぐ", then: "1 分以内に両方の置き場所から a が無くなり、PC A の中身を消す前の版として戻せる" }
+  - { id: AC-0008-04-SAME-SECOND-ONE, requirement: REQ-0008-01-NEWEST, given: "PC A の項目 a に置き場所 L1 と L2 があり、そろったばかりである", when: "L1 を、そろった版と同じ秒のうちに別の中身に書き換える", then: "5 秒以内に L2 も、1 分以内に PC B も新しい中身になる（元に戻されない）" }
+  - { id: AC-0008-05-DELETE-NEWER, requirement: REQ-0008-02-DELETE-TIME, given: "PC A と PC B が項目 a を同期していて、PC B がネットから切れているが常駐は動いている", when: "PC A で 10:00 に a を書き換え、PC B で 10:05 に a を消してから、PC B をつなぐ", then: "1 分以内に両方の置き場所から a が無くなり、PC A の中身を消す前の版として戻せ、PC A で通知が 1 回頼まれ、PC B では頼まれない" }
   - { id: AC-0008-06-EDIT-NEWER, requirement: REQ-0008-02-DELETE-TIME, given: "AC-0008-05 と同じ", when: "PC B で 10:00 に a を消し、PC A で 10:05 に a を書き換えてから、PC B をつなぐ", then: "1 分以内に両方の置き場所の a が PC A の中身になる" }
-  - { id: AC-0008-07-DELETE-WHILE-STOPPED, requirement: REQ-0008-02-DELETE-TIME, given: "PC B の常駐が 9:00 に止まり、PC A で 10:00 に a を書き換えた", when: "PC B で 11:00 に a を消してから、PC B の常駐を動かす", then: "消した時刻は 9:00 ごろとみなされ、1 分以内に PC B の a が PC A の中身で戻る" }
+  - { id: AC-0008-07-DELETE-WHILE-STOPPED, requirement: REQ-0008-02-DELETE-TIME, given: "PC B の常駐が 9:00 に止まり、PC A で 10:00 に a を書き換えた", when: "PC B で 11:00 に a を消してから、PC B の常駐を動かす", then: "消した時刻は 9:00 ごろとみなされ、1 分以内に PC B の a が PC A の中身で戻り、PC B で「消したことが戻った」という通知が 1 回頼まれる" }
   - { id: AC-0008-08-DELETE-JUST-AFTER, requirement: REQ-0008-02-DELETE-TIME, given: "PC A と PC B が項目 a を同期している", when: "PC A で a を書き換え、届いた直後（確かめた時刻が書き出される前）に a を消す", then: "1 分以内に両方の置き場所から a が無くなり、a は戻らない" }
   - { id: AC-0008-09-DELETE-WHILE-HELD, requirement: REQ-0008-02-DELETE-TIME, given: "PC B が入れ替え待ちの停止をしていて、PC A で 10:00 に a を書き換えた", when: "PC B で 11:00 に a を消し、その後に停止が解ける", then: "両方の置き場所から a が無くなる" }
-  - { id: AC-0008-10-OLD-MTIME, requirement: REQ-0008-03-OLD-NOT-SENT, given: "PC A と PC B の a が昨日の中身でそろっている", when: "PC A の a を、更新時刻が 1 か月前の別の中身に置き換える", then: "PC A の a が昨日の中身に戻り、PC B の a は変わらず、置き換えた中身は上書きされた版として戻せる" }
+  - { id: AC-0008-40-DELETE-WHILE-BAD, requirement: REQ-0008-02-DELETE-TIME, given: "a の記載の形が誤っていて、写すのが止まっている", when: "PC A で 10:00 に a を書き換え、PC B で 11:00 に a を消し、その後に記載を直す", then: "両方の置き場所から a が無くなる" }
+  - { id: AC-0008-10-OLD-MTIME, requirement: REQ-0008-03-OLD-NOT-SENT, given: "PC A と PC B の a が昨日の中身でそろっている", when: "PC A の a を、更新時刻が 1 か月前の別の中身に置き換える", then: "PC A の a が昨日の中身に戻り、PC B の a は変わらず、置き換えた中身は上書きされた版として戻せ、PC A で a の名前を添えた通知が 1 回頼まれる" }
+  - { id: AC-0008-41-OLD-RECREATED, requirement: REQ-0008-03-OLD-NOT-SENT, given: "PC A と PC B で a を消してそろい、5 日たった", when: "PC A に、更新時刻が 1 か月前の a をバックアップから戻す", then: "PC A の a はまた無くなり、PC B に a は作られず、戻した中身は消す前の版として戻せ、PC A で通知が 1 回頼まれる" }
   - { id: AC-0008-11-TOUCH, requirement: REQ-0008-04-TOUCH-ONLY, given: "PC A と PC B が項目 a を同期していて、そろっている", when: "PC A の a の更新時刻だけを今に変え、2 回突き合わせる", then: "保管庫の a の版も、項目の記載の版も変わらない" }
   - { id: AC-0008-12-NO-ECHO, requirement: REQ-0008-04-TOUCH-ONLY, given: "PC A と PC B が項目 a を同期している", when: "PC A で a を書き換え、PC B に届いた後、両方で 3 回突き合わせる", then: "保管庫への a の書き込みは PC A からの 1 回だけである" }
   - { id: AC-0008-13-SKEW, requirement: REQ-0008-05-CLOCK, given: "PC B の時計が 1 時間進んでいて、PC B はネットから切れている", when: "正しい時刻で、PC B が 10:00 に、PC A が 10:05 に a を書き換え、PC B をつなぐ", then: "両方の a が PC A の中身になる" }
@@ -66,8 +68,8 @@ acceptance:
   - { id: AC-0008-15-MTIME-ROUNDTRIP, requirement: REQ-0008-05-CLOCK, given: "PC B の時計が 1 時間進んでいる", when: "PC A で a を書き換え、PC B に届く", then: "PC B の a の更新時刻から PC B のずれを引いた値が、PC A で書いた時刻と同じ秒になる" }
   - { id: AC-0008-16-FUTURE, requirement: REQ-0008-05-CLOCK, given: "PC A と PC B が項目 a を同期している", when: "PC A の a を、更新時刻が 9 時間先の中身に置き換え、届いた 1 分後に PC B で a を書き換える", then: "1 分以内に両方の a が PC B の中身になる" }
   - { id: AC-0008-17-KEEP-LOSER, requirement: REQ-0008-06-KEEP-LOSER, given: "AC-0008-01 と同じ場面で、PC A の中身が上書きされた", when: "戻せる版の一覧を見る", then: "PC A の中身が上書きされた版として、上書きした時刻・PC A の名前と一緒に示され、中身は PC A で書いたものとバイト単位で同じである" }
-  - { id: AC-0008-18-KEEP-LOSER-OFFLINE, requirement: REQ-0008-06-KEEP-LOSER, given: "PC A の a に置き場所 L1 と L2 があり、ネットが切れている", when: "L1 と L2 を順に違う中身に書き換え、その後につなぐ", then: "つないだ後に、L1 の中身が上書きされた版として戻せる" }
-  - { id: AC-0008-39-KEEP-EACH, requirement: REQ-0008-06-KEEP-LOSER, given: "PC A の a に置き場所 L1 と L2 があり、ネットが切れている", when: "L1 を X、L2 を Y、L1 を Z の順に、写り終えるのを待たずにぶつかるように書き換え、その後につなぐ", then: "両方の a が Z になり、X と Y がどちらも、上書きされた版として 1 つずつ戻せる" }
+  - { id: AC-0008-18-KEEP-LOSER-OFFLINE, requirement: REQ-0008-06-KEEP-LOSER, given: "PC A の a に置き場所 L1 と L2 があり、ネットが切れている", when: "L1 と、その 2 秒後に L2 を、違う中身に書き終えてから見回りが来て、その後につなぐ", then: "つないだ後に、L1 の中身が上書きされた版として戻せる" }
+  - { id: AC-0008-39-KEEP-EACH, requirement: REQ-0008-06-KEEP-LOSER, given: "PC A の a に置き場所 L1 と L2 があり、ネットが切れている", when: "L1 を X、L2 を Y（X より 2 秒後）に書き終えてから見回りが来て Y にそろい、続けて L1 を Z、L2 を W（Z より 2 秒後）に書き終えてから見回りが来て W にそろい、その後につなぐ", then: "両方の a が W になり、X と Z がどちらも、上書きされた版として 1 つずつ戻せる" }
   - { id: AC-0008-19-NOTIFY-SELF, requirement: REQ-0008-07-NOTIFY-LOSER, given: "PC B がネットから切れている間に、PC B で 10:00 に、PC A で 10:05 に a を書き換えた", when: "PC B をつなぎ、その後 3 回突き合わせる", then: "PC B で a の名前を添えた通知が 1 回だけ頼まれ、PC A では頼まれない" }
   - { id: AC-0008-20-NOTIFY-OTHER, requirement: REQ-0008-07-NOTIFY-LOSER, given: "PC A が 10:00 に a を書き換えて送り終え、切れていた PC B が 10:05 に a を書き換えている", when: "PC B をつなぐ", then: "PC A で通知が 1 回だけ頼まれ、PC B では頼まれず、負けた知らせは保管庫から消える" }
   - { id: AC-0008-21-NOTIFY-LATER, requirement: REQ-0008-07-NOTIFY-LOSER, given: "AC-0008-20 と同じで、PC B がつながったとき PC A は止まっていて、その後 PC B で a をもう一度書き換えた", when: "PC A の常駐を動かす", then: "PC A で通知が 1 回だけ頼まれる" }
@@ -84,7 +86,7 @@ acceptance:
   - { id: AC-0008-32-DELETE-NEWER, requirement: REQ-0008-10-NEWEST-ENTRY, given: "PC B がネットから切れているが常駐は動いている", when: "PC A で 10:00 に a を外し、PC B で 10:05 に a を消し、PC B をつなぐ", then: "a が一覧に戻って両方の置き場所から無くなり、PC A の中身は消す前の版として戻せ、PC A で通知が 1 回頼まれる" }
   - { id: AC-0008-33-REMOVE-TWICE, requirement: REQ-0008-10-NEWEST-ENTRY, given: "PC A と PC B がネットから切れている", when: "PC A で 10:00 に a を外し、PC B で 10:01 に a を外してから 10:02 に足し直し、両方をつなぐ", then: "止まらずに、両方の PC で a が使う状態にそろう" }
   - { id: AC-0008-34-RELIST-SAME, requirement: REQ-0008-11-RELIST, given: "PC A と PC B の a が同じ中身のまま、a を外して保管庫が空になった", when: "a を足し直し、その後に PC C を加えて a の置き場所を指定する", then: "PC C の a が同じ中身になり、どの PC でも選び待ちにも通知にもならない" }
-  - { id: AC-0008-35-RELIST-OLD-FIRST, requirement: REQ-0008-11-RELIST, given: "PC A は a の古い中身（1 日）、PC B は新しい中身（2 日）でそろったまま、a が外され、足し直された。PC B は止まっている", when: "PC A が先につながって古い中身を送り、その後に PC B の常駐を動かす", then: "両方の a が PC B の新しい中身になる" }
+  - { id: AC-0008-35-RELIST-OLD-FIRST, requirement: REQ-0008-11-RELIST, given: "PC A は a の古い中身（1 日）、PC B は新しい中身（2 日）でそろったまま、a が外され、足し直された。PC B は止まっている", when: "PC A が先につながって古い中身を送り、その後に PC B の常駐を動かす", then: "両方の a が PC B の新しい中身になり、PC A の古い中身は変えたものではないので、どちらの PC でも通知は頼まれない" }
   - { id: AC-0008-36-RELIST-DELETED, requirement: REQ-0008-11-RELIST, given: "PC B で 10:05 に a を消し、それを受け取っていない PC A が 10:10 に a を外した。PC A には古い a が残っている", when: "11:00 に a を足し直し、両方をつなぐ", then: "両方の置き場所で a は無いままになり、PC A の古い a は消す前の版として戻せる" }
   - { id: AC-0008-37-RELIST-MISSING, requirement: REQ-0008-11-RELIST, given: "a を外した後に、PC A の a のファイルを手で消した", when: "a を足し直す", then: "PC B の a は消えず、PC A に PC B の中身が写る" }
   - { id: AC-0008-38-REMOVE-CUT, requirement: REQ-0008-11-RELIST, given: "PC A で a を外し、保管庫の中身を消し始めた", when: "消している途中で PC A を止め、PC B の新しい書き換えで a が一覧に戻る", then: "どの PC でも選び待ちにならず、両方の a が PC B の中身になる" }
