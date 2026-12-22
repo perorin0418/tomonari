@@ -8,3 +8,7 @@ delegations:
       cycle: new
       by: 16815485+perorin0418@users.noreply.github.com
       at: "2026-12-21T14:05:45Z"
+    - story: STORY-0002-GUI-TRAY
+      cycle: new
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-22T02:57:56Z"
