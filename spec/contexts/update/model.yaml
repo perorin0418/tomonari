@@ -69,6 +69,9 @@ aggregates:
         emits: [ReplacementFailed]
         from: [held]
         to: held
+      - name: change_cause
+        from: [held]
+        to: held
       - name: replace
         from: [running, held]
         to: restarting
@@ -84,7 +87,7 @@ aggregates:
     states: [held, released]
     invariants:
       - id: INV-0510-HOLD-FOLLOWS-ROLLOUT
-        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141〜0144）
+        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting・restarted のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141・POL-0142）
         rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版のまま同期しない（E2E-0022）。AI が決めた：止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけ（REL-0006）。そのため停止の決定を update の集約にし、replication は頼まれたとおりに止める方針として書いた（停止の状態の持ち主を 1 つにする）
     commands:
       - name: request_release
@@ -94,7 +97,7 @@ aggregates:
         from: [released]
         to: held
       - name: observe_self_hold
-        from: [released]
+        from: [released, held]
         to: held
 events:
   - name: ReplacementFailed
