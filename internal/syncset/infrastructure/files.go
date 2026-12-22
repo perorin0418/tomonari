@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
@@ -50,6 +51,16 @@ func (e EntryDir) Write(fileName string, data []byte) error {
 		return err
 	}
 	return writeAtomic(filepath.Join(e.Dir, fileName), data, 0o600)
+}
+
+// Rewrite は、更新時刻を変えずに記載のファイルを書き直します。
+func (e EntryDir) Rewrite(fileName string, data []byte) error {
+	p := filepath.Join(e.Dir, fileName)
+	fi, err := os.Stat(p)
+	if err != nil {
+		return err
+	}
+	return writeAtomicAt(p, data, 0o600, fi.ModTime())
 }
 
 // LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。
@@ -132,9 +143,19 @@ func (n NotifiedFile) SetNotified(m map[string]string) error {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	return writeAtomicAt(path, data, mode, time.Time{})
+}
+
+// writeAtomicAt は、別名で書いてから置き換えます。mod が空でなければ、更新時刻をそれにします。
+func writeAtomicAt(path string, data []byte, mode os.FileMode, mod time.Time) error {
 	tmp := filepath.Join(filepath.Dir(path), "~"+filepath.Base(path)+"~")
 	if err := os.WriteFile(tmp, data, mode); err != nil {
 		return err
+	}
+	if !mod.IsZero() {
+		if err := os.Chtimes(tmp, mod, mod); err != nil {
+			return err
+		}
 	}
 	return os.Rename(tmp, path)
 }

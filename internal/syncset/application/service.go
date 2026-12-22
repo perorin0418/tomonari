@@ -17,6 +17,8 @@ import (
 type EntryStore interface {
 	List() (map[string][]byte, error)
 	Write(fileName string, data []byte) error
+	// Rewrite は、書き方だけを直します。更新時刻は変えません（比べる時刻は、利用者が変えたときのままにする。E2E-0001）。
+	Rewrite(fileName string, data []byte) error
 }
 
 // LocationStore は、この PC の置き場所の組を読み書きします（ほかの PC へは写しません）。
@@ -282,7 +284,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		default:
 			if !r.Canonical {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
-				if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
+				if werr := s.Entries.Rewrite(file, r.Entry.Encode()); werr != nil {
 					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
 					r = domain.EntryRead{Exists: true, Err: werr}
 				}

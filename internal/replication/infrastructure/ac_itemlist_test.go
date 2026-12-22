@@ -36,16 +36,34 @@ func TestAC_0001_04_Location(t *testing.T) {
 	w.Settle()
 	la, _, _ := a.List.List()
 	lb, _, _ := b.List.List()
-	inVault := false
-	for _, o := range w.Cloud.Objects() {
-		if plain, err := a.Engine.Cipher.Open(o.Data); err == nil && strings.Contains(string(plain), "/home/u/.claude/CLAUDE.md") {
-			inVault = true
-		}
+	opened, inVault := pathInVault(w, a, "/home/u/.claude/CLAUDE.md")
+	t.Logf("実際: PC A の置き場所=%v、PC B の置き場所=%v、保管庫を復号した %d 件の中にパスが見つかる=%v", la[0].Locations, lb[0].Locations, opened, inVault)
+	// 探し方そのものを確かめる：中身にパスを書けば、見つかる。
+	a.Write("/home/u/.claude/CLAUDE.md", "body /home/u/.claude/CLAUDE.md")
+	w.Settle()
+	if _, found := pathInVault(w, a, "/home/u/.claude/CLAUDE.md"); !found || opened < 2 {
+		t.Fatal("保管庫の中身を探せていません")
 	}
-	t.Logf("実際: PC A の置き場所=%v、PC B の置き場所=%v、保管庫を復号してパスが見つかる=%v", la[0].Locations, lb[0].Locations, inVault)
 	if len(la[0].Locations) != 1 || len(lb[0].Locations) != 0 || inVault {
 		t.Fatal("置き場所が PC の中だけに保たれていません")
 	}
+}
+
+// pathInVault は、保管庫のファイルを復号し、包みと中身の両方からパスを探します。
+func pathInVault(w *rinfra.World, d *rinfra.Device, p string) (opened int, found bool) {
+	for _, o := range w.Cloud.Objects() {
+		plain, err := d.Engine.Cipher.Open(o.Data)
+		if err != nil {
+			continue
+		}
+		opened++
+		var env struct {
+			C []byte `json:"c"`
+		}
+		_ = json.Unmarshal(plain, &env)
+		found = found || strings.Contains(string(plain), p) || strings.Contains(string(env.C), p)
+	}
+	return opened, found
 }
 
 // AC-0001-05-NO-LOCATION
@@ -67,15 +85,25 @@ func TestAC_0001_05_NoLocation(t *testing.T) {
 // AC-0001-07-REMOVE
 func TestAC_0001_07_Remove(t *testing.T) {
 	w, a, b := twoPCs(t)
+	b.Offline()
+	b.Write(L1, "from-b")
+	w.Step(10 * time.Second)
+	a.Write(L1, "v2")
+	w.Settle()
+	b.Online()
+	w.Step(time.Minute)
+	if countPrefix(w, "b/") != 1 || countPrefix(w, "h/") == 0 || !b.Has(L1, "v2") {
+		t.Fatalf("前提：上書きされた版=%d、配ったことのある印=%d", countPrefix(w, "b/"), countPrefix(w, "h/"))
+	}
 	if _, err := a.List.Remove("a"); err != nil {
 		t.Fatal(err)
 	}
 	took, ok := w.Until(time.Minute, func() bool {
-		return b.ItemState("a") == "removed" && countPrefix(w, "f/") == 0 && countPrefix(w, "b/") == 0
+		return b.ItemState("a") == "removed" && countPrefix(w, "f/")+countPrefix(w, "b/")+countPrefix(w, "h/") == 0
 	})
-	t.Logf("実際: %s（%v）で、A のファイル=%v、B のファイル=%v、保管庫の版と消した印=%d、消す前の版=%d、B の一覧=%s",
-		took, ok, a.Has(L1, "v1"), b.Has(L1, "v1"), countPrefix(w, "f/"), countPrefix(w, "b/"), b.ItemState("a"))
-	if !ok || !a.Has(L1, "v1") || !b.Has(L1, "v1") {
+	t.Logf("実際: %s（%v）で、A のファイル=%v、B のファイル=%v、保管庫の版と消した印=%d、消す前の版と上書きされた版=%d、配ったことのある印=%d、B の一覧=%s",
+		took, ok, a.Has(L1, "v2"), b.Has(L1, "v2"), countPrefix(w, "f/"), countPrefix(w, "b/"), countPrefix(w, "h/"), b.ItemState("a"))
+	if !ok || !a.Has(L1, "v2") || !b.Has(L1, "v2") {
 		t.Fatal("外したときにファイルが残らないか、保管庫から消えません")
 	}
 }
@@ -334,5 +362,26 @@ func TestUnreadableNoticeKept(t *testing.T) {
 	t.Logf("実際: 読めない間に突き合わせを繰り返した=%v、読めるようになって 10 秒後に届いた=%v", again, b.Has(L1, "while-unreadable"))
 	if again || !b.Has(L1, "while-unreadable") {
 		t.Fatal("変更が届かないか、突き合わせを繰り返しました")
+	}
+}
+
+// 常駐が止まっている間に手で書いた記載を書き直しても、比べる時刻は書いたときのまま（INV-0008・E2E-0001）
+func TestRewriteKeepsTime(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Stopped = true
+	a.Write(rinfra.EntryPath("a"), "tomonari-entry 1\r\nname a\r\nremoved true\r\n")
+	hand := a.ModTime(rinfra.EntryPath("a"))
+	w.Step(5 * time.Minute)
+	b.Write(L1, "from-b") // 外したより新しい変更
+	w.Step(5 * time.Minute)
+	if _, _, err := a.List.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	kept := a.ModTime(rinfra.EntryPath("a")).Equal(hand)
+	a.Engine, a.Stopped = restart(a), false
+	w.Step(time.Minute)
+	t.Logf("実際: 書き直した後も時刻が同じ=%v、状態 A=%s B=%s、A の中身=%q", kept, a.ItemState("a"), b.ItemState("a"), mustRead(a, L1))
+	if !kept || a.ItemState("a") != "listed" || b.ItemState("a") != "listed" || !a.Has(L1, "from-b") {
+		t.Fatal("古い変更が、書き直しで新しい変更に勝ちました")
 	}
 }

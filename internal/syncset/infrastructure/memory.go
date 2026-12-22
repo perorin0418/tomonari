@@ -12,6 +12,7 @@ type FileOps interface {
 	List(dir string) ([]string, error)
 	Read(p string) ([]byte, error)
 	Write(p string, b []byte) error
+	Rewrite(p string, b []byte) error // 更新時刻を変えずに書く
 }
 
 // DirStore は、FileOps の上の、項目の記載のフォルダーです。
@@ -47,6 +48,11 @@ func (d DirStore) List() (map[string][]byte, error) {
 // Write は記載のファイルを書きます。
 func (d DirStore) Write(fileName string, data []byte) error {
 	return d.FS.Write(path.Join(d.Dir, fileName), data)
+}
+
+// Rewrite は、更新時刻を変えずに記載のファイルを書き直します。
+func (d DirStore) Rewrite(fileName string, data []byte) error {
+	return d.FS.Rewrite(path.Join(d.Dir, fileName), data)
 }
 
 // MemoryLocations は、試験のための置き場所の組です。

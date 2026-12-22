@@ -555,6 +555,15 @@ func (f *MemoryFS) Read(p string) ([]byte, error) {
 // Write は、利用者がいま書いたことを表します（更新時刻は、この PC の時計）。
 func (f *MemoryFS) Write(p string, b []byte) error { return f.WriteAt(p, b, f.Clock.Now()) }
 
+// Rewrite は、更新時刻を変えずに中身を書きます。
+func (f *MemoryFS) Rewrite(p string, b []byte) error {
+	fi, err := f.Stat(p)
+	if err != nil {
+		return err
+	}
+	return f.WriteAt(p, b, fi.ModTime)
+}
+
 // WriteAt は、更新時刻を決めて中身を書きます。
 func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
 	if mod.IsZero() {

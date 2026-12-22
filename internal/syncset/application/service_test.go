@@ -42,6 +42,8 @@ func (m *memFS) Write(p string, b []byte) error {
 	return nil
 }
 
+func (m *memFS) Rewrite(p string, b []byte) error { return m.Write(p, b) }
+
 type notes struct{ n []string }
 
 func (n *notes) Notify(title, body string) error { n.n = append(n.n, body); return nil }
