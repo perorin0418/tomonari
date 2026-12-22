@@ -49,7 +49,7 @@ requirements:
     rationale: AI が決めた：SQS の知らせは届かないことがあるので、印 1 つだけを 30 秒ごとにも読む（POL-0140）
     touches: { context: replication, elements: [POL-0140-MARK-RECHECK, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-12-MARK-PLACE
-    ears: 求める版の印を保管庫に置くとき、システムは設定ファイルと項目の記載とは別の場所に暗号化して置き、読んだときから変わっていなければだけ書き、写すファイル・ぶつかり・消す前の版の対象にしてはならない
+    ears: 求める版の印を保管庫に置くとき、システムは設定ファイルと項目の記載とは別の場所に暗号化して置き、読んだときから変わっていなければだけ書き、写すファイル・時刻で比べること・残す版の対象にしてはならない
     rationale: AI が決めた：自動アップデートを持たない今の版が読み飛ばせる場所に置く。2 台が同時に上げても古い版で上書きしない（INV-0145・INV-0146・POL-0144）
     touches: { context: replication, elements: [VersionMark, INV-0145-MARK-NOT-INTERPRETED, INV-0146-MARK-PLACE, POL-0144-UPDATE-OUTSIDE-SYNC, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-13-STATUS
@@ -65,7 +65,7 @@ requirements:
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：印を読み出せない間は、ほかの PC が新しい版になったことに気づけず、1 分を超えて版が混ざりうる（E2E-0022 の「印が読めないときは (1) と同じく止める」）。AI が決めた：保管庫の一時的な誤り 1 回では止めない（POL-0140・POL-0142）。比べ終えるまで解かないことと、止めている理由を保つことは update が決める（INV-0503・INV-0508・POL-0502）
     touches: { context: replication, elements: [SyncGate, INV-0147-STALE-RELEASE-IGNORED, POL-0140-MARK-RECHECK, POL-0141-HOLD-STOPS-ALL, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-16-STALE-COMMAND
-    ears: 利用者が、保管庫へ直接書くコマンド（ぶつかりの選んだ結果、消す前の版を戻す、別の PC を外す、参加をやめる）を打ったとき、求める版の印が、この PC が直近に読んだもの（自分で書いたものを含む）から変わっていれば、システムは停止していなくても（自動アップデートを止めた PC でも）、理由と、常駐が確かめ終えて同期を始めれば使えることを示して断らなければならない。印を読み出せない誤りか、印の読み取りの応答が無いときは、それを示して断る。停止していなければ、保管庫につながらないときは印を理由に断ってはならず、項目の足し外しも印を理由に断ってはならない
+    ears: 利用者が、保管庫へ直接書くコマンド（選び待ちを選ぶ、消す前の版・上書きされた版を戻す、別の PC を外す、参加をやめる）を打ったとき、求める版の印が、この PC が直近に読んだもの（自分で書いたものを含む）から変わっていれば、システムは停止していなくても（自動アップデートを止めた PC でも）、理由と、常駐が確かめ終えて同期を始めれば使えることを示して断らなければならない。印を読み出せない誤りか、印の読み取りの応答が無いときは、それを示して断る。停止していなければ、保管庫につながらないときは印を理由に断ってはならず、項目の足し外しも印を理由に断ってはならない
     rationale: AI が決めた：常駐がつながり直しに気づく前や、常駐が動いていない間に、古い版のまま保管庫へ書かないため（E2E-0022・POL-0141）。つながらなければ保管庫へは書けないので、印で断る必要が無い。応答が無いだけのときは、書くほうだけが通ることがあるので断る。項目の足し外しは PC の中だけを書き換え、送るのは印を確かめた後の常駐なので断らない
     touches: { context: replication, elements: [VersionMark, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-17-INTERRUPT
@@ -128,7 +128,7 @@ acceptance:
   - { id: AC-0007-39-RECHECK, requirement: REQ-0007-11-RECHECK, given: "PC A が v1.0.0 で同期していて、PC A には保管庫の変更の知らせが届かない", when: "PC B が印を v1.1.0 に上げる", then: "PC A は 1 分以内に同期をすべて止める" }
   - { id: AC-0007-40-MARK-PLACE, requirement: REQ-0007-12-MARK-PLACE, given: "PC A が印を v1.1.0 に置いた", when: "保管庫の中身を一覧し、自動アップデートを持たない前の版の常駐で保管庫と突き合わせる", then: "印は設定ファイル（f/）と項目の記載（e/）の外に暗号化して置かれ、平文で v1.1.0 は見つからず、前の版の常駐は印を写すファイルとして扱わない" }
   - { id: AC-0007-41-MARK-CONDITIONAL, requirement: REQ-0007-12-MARK-PLACE, given: "PC A が印 v1.0.0 を読んだ後に、PC B が印を v1.2.0 にした", when: "PC A が読んだときの印をもとに v1.1.0 を書こうとする", then: "書き込みは断られ、PC A は読み直した v1.2.0 と比べる" }
-  - { id: AC-0007-55-MARK-NOT-SYNCED, requirement: REQ-0007-12-MARK-PLACE, given: "保管庫に印 v1.1.0 があり、項目 a を同期している", when: "24 時間ごとの突き合わせと、a のぶつかりの判定をする", then: "印は写すファイル・ぶつかり・消した印・消す前の版として扱われず、どの置き場所にも書かれない" }
+  - { id: AC-0007-55-MARK-NOT-SYNCED, requirement: REQ-0007-12-MARK-PLACE, given: "保管庫に印 v1.1.0 があり、項目 a を同期している", when: "24 時間ごとの突き合わせと、a の新しい方を決める判定をする", then: "印は写すファイル・消した印・残す版として扱われず、どの置き場所にも書かれない" }
   - { id: AC-0007-56-MARK-UNVERIFIED, requirement: REQ-0007-12-MARK-PLACE, given: "合言葉を打ち間違えて鍵が確かめられていない PC が、リリースの v1.2.0 で動いている", when: "常駐が動き出す", then: "印を保管庫に書かず、加わっていないので同期もしない" }
   - { id: AC-0007-42-STATUS, requirement: REQ-0007-13-STATUS, given: "v1.0.0 で、印 v1.1.0 より古いので止めていて、v1.1.0 の入れ替えを試している", when: "状態を見るコマンドを打つ", then: "今の版 v1.0.0、求める版の印 v1.1.0、入れ替え待ちで止めていること、その理由が示される" }
   - { id: AC-0007-43-STATUS-FAIL-REASON, requirement: REQ-0007-13-STATUS, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "ネットがつながり直し、状態を見るコマンドを打つ", then: "利用者のコマンドを断る理由は「新しい版への入れ替えを待っている」のままで、状態には失敗の理由「GitHub の値と合わない」が示される" }

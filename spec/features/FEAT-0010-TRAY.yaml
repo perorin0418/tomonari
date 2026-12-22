@@ -1,0 +1,80 @@
+format: sdh/feature@1
+id: FEAT-0010-TRAY
+title: トレイと画面から操作する
+purpose: コマンドを覚えていなくても、Windows のタスクトレイから、同期の設定・参加・状態の確認などができ、困ったことにすぐ気づけるようにする（ストーリー STORY-0002-GUI-TRAY の「何をしたい」）
+stories: [STORY-0002-GUI-TRAY]
+requirements:
+  - id: REQ-0010-01-TRAY
+    ears: Windows で常駐が動いている間、システムはタスクトレイにアイコンを出し、加わっていない・外されたときもアイコンを出して（同期は始めずに）画面から設定と参加へ進めるようにしなければならない
+    rationale: 人から聞いた：Windows のトレイから操作する。AI が決めた：加わる前の人も画面から始められるようにする（INV-0303）
+    touches: { context: desktop, elements: [Tray, INV-0303-START-BY-OUTCOME], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-02-ONE
+    ears: 常駐がもう動いているときに、エクスプローラー・端末・ログイン時の登録のどれから常駐を動かしても、システムは 2 つ目を動かさず、すでに動いていてトレイから操作できることをデスクトップの知らせと端末に示して終わらなければならない
+    rationale: 人から聞いた：トレイに置き換え、1 台で常駐は 1 つ（E2E-0014）
+    touches: { context: desktop, elements: [Tray, INV-0303-START-BY-OUTCOME], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-03-ICON
+    ears: 同期の様子が変わったことに常駐が気づいたとき、システムは 5 秒以内に、外された・選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・記載の形の誤り・加わっていない・動いている、の順で最初に当たるアイコンを示し、当たるものすべてと理由をメニューに出さなければならない
+    rationale: 人から聞いた：様子はトレイで分かるようにし、気づいてから 5 秒以内に出す。直しにくい順に示し、示さなかったものはメニューに出す（E2E-0013・QLT-0005）
+    touches: { context: desktop, elements: [Tray, INV-0304-ICON-FOLLOWS-HEALTH, POL-0301-ICON-PRIORITY], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-04-NOTICED
+    ears: つながっている PC で、ほかの PC から外されたこと・記載の形の誤り・別の端末のコマンドでの参加とやめたことが起きたとき、システムは 1 分以内に気づいて様子に入れなければならない
+    rationale: AI が決めた：トレイに出すもとの変化に、いつまでも気づかないことが無いようにする（E2E-0027）
+    touches: { context: replication, elements: [DeviceMembership, POL-0106-HEALTH-NOTICE, INV-0121-REMOVED-STOPS], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-05-QUIT
+    ears: 利用者がトレイを終了したとき、システムはその PC の同期と自動アップデートを止めてからアイコンを消して終わらなければならない。実行ファイルを入れ替えている途中なら、それが済むのを待たなければならない
+    rationale: 人から聞いた：トレイを終了するとその PC の同期も止まる。一時停止は作らない（E2E-0015）
+    touches: { context: desktop, elements: [Tray, INV-0305-QUIT-STOPS-SYNC], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-06-SAME-RULES
+    ears: 利用者が画面から、保管庫の設定・合言葉・参加・やめる・別の PC を外す・PC の一覧・項目の足し外し・置き場所の指定と取り消し・選び待ちを選ぶ・版の一覧と戻す・状態・ログの操作をしたとき、システムは端末のコマンドと同じ規則で受け付け、断るときは同じ理由を示さなければならない
+    rationale: 人から聞いた：全部の操作を画面からできるようにする。AI が決めた：規則は端末と同じ口を通す（E2E-0017）
+    touches: { context: desktop, elements: [Tray, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0010-07-JOIN-SCREEN
+    ears: 画面から参加か置き場所の指定をしたとき、システムは 30 秒まで比べ終わるのを待って、違うファイルを一覧で見せて選ばせ、30 秒で済まなければ、理由と、済んだらトレイから選べることを示さなければならない。選ばずに閉じたら選び待ちのまま残し、後でトレイから選べなければならない
+    rationale: 人から聞いた：参加のときに違うファイルがあれば一覧で見せて選ばせる。AI が決めた：つながらないときに画面を待たせ続けない（INV-0307）
+    touches: { context: desktop, elements: [Tray, INV-0307-JOIN-LEAVE-DAEMON], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0010-08-PASSPHRASE
+    ears: 利用者が画面で合言葉を入れたとき、システムはそれを鍵を作ることだけに使い、PC の中のファイル・ログ・保管庫・画面の側の保存に残してはならない
+    rationale: 人から聞いた：合言葉は保管庫に置かない。AI が決めた：画面から入れても残らないようにする（E2E-0018）
+    touches: { context: desktop, elements: [Tray, INV-0302-PASSPHRASE-PASS-THROUGH], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0010-09-NO-WEBVIEW
+    ears: 画面の部品（WebView2 の実行環境）が無い PC で画面を開こうとしたとき、システムは入れ方の案内と、端末のコマンドで操作できることを示し、アイコンと同期を続けなければならない
+    rationale: AI が決めた：Windows 10 には実行環境が入っていない PC がある（INV-0306）
+    touches: { context: desktop, elements: [Tray, INV-0306-NO-WEBVIEW-FALLBACK], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0010-10-UPDATE-VIEW
+    ears: 利用者が画面で状態を見たとき、システムは今の版・求める版・入れ替えの進み具合・失敗や待ちの理由・自動アップデートを止めていることを、端末の状態のコマンドと同じ中身で示さなければならない
+    rationale: ストーリー STORY-0002-GUI-TRAY から：状態の確認を画面から行える（REL-0007）
+    touches: { context: desktop, elements: [Tray, INV-0308-UPDATE-VIEW], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0010-11-LEAVE-STAYS
+    ears: 参加をやめた・外されたとき、システムは同期を止めてトレイを「加わっていない」か「外された」で残し、自動アップデートも止めなければならない。実行ファイルの入れ替えの途中なら、それが済むか元に戻すまで待ってから自動アップデートを止めなければならない
+    rationale: AI が決めた：また加われるようにする。入れ替えの途中で止めると、実行ファイルが無くなりうる（INV-0307・POL-0108）
+    touches: { context: replication, elements: [DeviceMembership, POL-0108-ONE-DAEMON], flows: [FLOW-0004-SYNC-HEALTH, FLOW-0005-UPDATE-ROLLOUT] }
+acceptance:
+  - { id: AC-0010-01-START, requirement: REQ-0010-01-TRAY, given: "加わっている Windows の PC で、トレイが動いていない", when: "常駐を動かす", then: "アイコンが 1 つ出て、同期が始まる" }
+  - { id: AC-0010-02-START-NOT-JOINED, requirement: REQ-0010-01-TRAY, given: "まだ設定していない Windows の PC", when: "常駐を動かし、画面から設定と参加を済ませる", then: "初めは「加わっていない」のアイコンが出て同期は始まらず、参加が済むと、常駐を起動し直さずに同期が始まる" }
+  - { id: AC-0010-03-JOIN-TERMINAL, requirement: REQ-0010-01-TRAY, given: "加わっていない PC でトレイが出ている", when: "端末のコマンドで参加を済ませる", then: "常駐は 1 つのままで、1 分以内にその常駐が同期を始め、アイコンが「動いている」になる" }
+  - { id: AC-0010-04-SECOND, requirement: REQ-0010-02-ONE, given: "常駐が動いている", when: "もう一度、常駐を動かす", then: "2 つ目は同期もアイコンも始めずに終わり、「すでに動いている」という知らせが 1 回頼まれ、1 つ目は動き続ける" }
+  - { id: AC-0010-05-EXPLORER, requirement: REQ-0010-02-ONE, given: "端末の窓を持たずに引数なしで tomonari.exe が開かれた（エクスプローラーから開いた）", when: "常駐が動いていないときと動いているときに、それぞれ開く", then: "動いていなければ常駐とトレイが始まり、動いていれば「すでに動いている」という知らせが頼まれて終わる" }
+  - { id: AC-0010-06-NO-ARG-TERMINAL, requirement: REQ-0010-02-ONE, given: "端末から引数なしで tomonari を打つ", when: "使い方を見る", then: "常駐は始まらず、コマンドの使い方が示される" }
+  - { id: AC-0010-07-PRIORITY, requirement: REQ-0010-03-ICON, given: "同期の様子の印の、すべての組み合わせ（256 通り）", when: "それぞれでアイコンとメニューの文を決める", then: "どの組でも、決まった順で最初に当たるアイコンになり、メニューには立っている印がすべて出る" }
+  - { id: AC-0010-08-FOLLOW, requirement: REQ-0010-03-ICON, given: "つながっていて同期している PC で、トレイが出ている", when: "保管庫とのやり取りを失敗させ、その後に成功させる", then: "印が変わってから 5 秒以内に「つながっていない」になり、戻ってから 5 秒以内に「動いている」になる" }
+  - { id: AC-0010-09-AUTH, requirement: REQ-0010-03-ICON, given: "AWS の認証情報が期限切れになった", when: "保管庫とのやり取りが失敗する", then: "アイコンはネットが切れたときと同じで、メニューの文には認証の失敗と出る" }
+  - { id: AC-0010-10-HELD, requirement: REQ-0010-03-ICON, given: "入れ替え待ちの停止をしていて、選び待ちの項目もある", when: "メニューを開く", then: "停止の理由と、停止が解けたら選べることが、どちらも出る" }
+  - { id: AC-0010-11-HELD-CONFIRMING, requirement: REQ-0010-03-ICON, given: "常駐が動き出して求める版の印を確かめている途中の停止と、入れ替えに失敗した停止", when: "それぞれでメニューを開く", then: "確かめている途中と、失敗したことが、別の文で出る" }
+  - { id: AC-0010-12-START-STATE, requirement: REQ-0010-03-ICON, given: "選び待ちの項目が残ったまま常駐が止まっている", when: "常駐を動かす", then: "アイコンが出てから 5 秒以内に選び待ちになる" }
+  - { id: AC-0010-13-REMOVED, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、トレイが出ている", when: "PC A から PC B を外す", then: "外した記録が置かれてから 1 分以内に、PC B の様子に「外された」が入り、同期が止まる" }
+  - { id: AC-0010-14-BAD-ENTRY, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、項目 a の置き場所は PC B に無い", when: "a の記載が誤った形になって PC B に届く", then: "届いてから 1 分以内に、PC B の様子に「記載の形の誤り」が入り、直ると外れる" }
+  - { id: AC-0010-15-LEAVE-TERMINAL, requirement: REQ-0010-04-NOTICED, given: "トレイが出ている", when: "別の端末のコマンドで参加をやめる", then: "1 分以内に様子が「加わっていない」になり、同期と自動アップデートが止まり、トレイは残る" }
+  - { id: AC-0010-16-QUIT, requirement: REQ-0010-05-QUIT, given: "PC B で同期している", when: "トレイを終了し、その後 PC A で a を書き換える", then: "常駐のプロセスが終わり、アイコンが消え、PC B の a は変わらない" }
+  - { id: AC-0010-17-QUIT-REPLACING, requirement: REQ-0010-05-QUIT, given: "実行ファイルを入れ替えている途中である", when: "トレイを終了する", then: "置き換えて起動し直すか元に戻し終えてから終わり、決まった場所に実行ファイルがある" }
+  - { id: AC-0010-18-ALL-OPS, requirement: REQ-0010-06-SAME-RULES, given: "端末のコマンドの操作の一覧（画面を開くこと自体と、常駐・版の表示・自動アップデートを止める指定を除く）", when: "画面が呼べる操作の一覧と照らす", then: "どの操作も画面から呼べる" }
+  - { id: AC-0010-19-SAME-REFUSAL, requirement: REQ-0010-06-SAME-RULES, given: "名前の決まりに合わない項目、使用中の PC の名前、同じファイルの置き場所、30 日を過ぎた版、入れ替え待ちの停止中のやめる操作", when: "それぞれを画面の口と端末のコマンドで行う", then: "どちらも断られ、理由の文が同じである" }
+  - { id: AC-0010-20-LEAVE-CONFIRM, requirement: REQ-0010-06-SAME-RULES, given: "ネットが切れていて、送り待ちが 2 件ある", when: "画面から参加をやめ、確かめに「続けない」と答える", then: "送り待ちが 2 件あることが示され、参加はそのまま残る" }
+  - { id: AC-0010-21-ONLY-OWN-PAGE, requirement: REQ-0010-06-SAME-RULES, given: "画面が開いている", when: "画面の中身以外（別のサイトのページ）から画面の口を呼ぶ・画面を別のサイトへ移そうとする", then: "どちらも受け付けられない" }
+  - { id: AC-0010-22-JOIN-CHOOSE, requirement: REQ-0010-07-JOIN-SCREEN, given: "共有と違うファイルが 2 つある PC で、画面が開いている", when: "画面から参加し、置き場所を指定する", then: "30 秒以内に 2 つの項目が、手元と共有の中身と時刻と一緒に示され、選んだとおりにそろう" }
+  - { id: AC-0010-23-JOIN-TIMEOUT, requirement: REQ-0010-07-JOIN-SCREEN, given: "保管庫と比べ終わらない PC", when: "画面から置き場所を指定する", then: "30 秒で、比べられていない理由と、済んだらトレイから選べることが示される" }
+  - { id: AC-0010-24-JOIN-LATER, requirement: REQ-0010-07-JOIN-SCREEN, given: "選び待ちの一覧を選ばずに閉じた", when: "トレイのメニューから選び待ちを開いて選ぶ", then: "同じ項目が示され、選んだとおりにそろう" }
+  - { id: AC-0010-25-PASSPHRASE, requirement: REQ-0010-08-PASSPHRASE, given: "画面から合言葉 himitsu-no-kotoba を入れて参加した", when: "tomonari が書いたすべてのファイル（ログ・状態・画面の部品の保存場所を含む）と保管庫の中身を調べる", then: "合言葉はどこにも見つからず、画面の部品の合言葉の保存と自動入力は切ってある" }
+  - { id: AC-0010-26-NO-WEBVIEW, requirement: REQ-0010-09-NO-WEBVIEW, given: "実行環境が見つからない PC で、トレイが出ている", when: "メニューから画面を開く", then: "案内が示され、アイコンと同期は動き続ける" }
+  - { id: AC-0010-27-UPDATE-VIEW, requirement: REQ-0010-10-UPDATE-VIEW, given: "v1.2.0 への入れ替えに失敗して止まっている PC", when: "画面の状態と端末の状態を見る", then: "どちらにも今の版・v1.2.0・失敗の理由が同じ中身で出る" }
+  - { id: AC-0010-28-REMOVED-REPLACING, requirement: REQ-0010-11-LEAVE-STAYS, given: "実行ファイルを入れ替えている途中である", when: "ほかの PC から外されたことに気づく", then: "同期はすぐに止まり、決まった場所に実行ファイルがある状態になってから自動アップデートが止まる" }
+  - { id: AC-0010-29-REJOIN, requirement: REQ-0010-11-LEAVE-STAYS, given: "画面から参加をやめ、トレイが残っている", when: "画面から加え直す", then: "常駐を起動し直さずに同期と自動アップデートが始まり、印を確かめ終えるまでは書かない" }

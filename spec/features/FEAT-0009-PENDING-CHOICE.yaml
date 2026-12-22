@@ -1,0 +1,82 @@
+format: sdh/feature@1
+id: FEAT-0009-PENDING-CHOICE
+title: 違うファイルがあれば先に選ばせる
+purpose: 新しい PC や置き場所を加えたときに、そこにあった設定や共有の設定を、知らないうちに失わないようにする（ストーリー STORY-0002-GUI-TRAY の答え「join・置き場所の指定で違うファイルがあれば先に選ばせる」）
+stories: [STORY-0002-GUI-TRAY, STORY-0001-CONFIG-SYNC]
+requirements:
+  - id: REQ-0009-01-ASK-FIRST
+    ears: まだ保管庫とそろったことの無い置き場所（新しく加えた PC・加え直した PC・新しく指定した置き場所）に、共有の今の中身と違うファイルがあるとき、システムは時刻で比べずにその項目を選び待ちにし、利用者が選ぶまで、その PC のどの置き場所も保管庫も書き換えてはならない（ほかの項目は続ける）
+    rationale: 人から聞いた：join・置き場所の指定で手元に共有の中身と違うファイルがあれば、先に知らせて選ばせる（E2E-0003）
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0115-BASE-DROPPED-WHEN-UNTRACKED], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-02-NEW-LOCATION
+    ears: 新しく指定した置き場所にファイルが無いとき、システムは保管庫に中身の版があれば取ってきて置き、無ければ何も置いてはならない。ファイルがあり、その項目が一度も配られたことが無ければ、選ばせずに保管庫へ送らなければならない
+    rationale: ストーリー STORY-0001-CONFIG-SYNC から：どの場所でも同じ設定で使える。比べる相手が無いので選ばせる必要が無い（INV-0127）
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0129-SHARED-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-03-LONG-DELETED
+    ears: すべての PC で消してから 30 日を過ぎた設定ファイルが、ある PC に残っていたとき、システムは配り直さずに選び待ちにしなければならない。消えたことを確かめた置き場所で作り直したファイルは、選ばせずに新しい変更として届けなければならない
+    rationale: 人から聞いた：全 PC で消して 30 日たったファイルが残っていたら、配るかこの PC からも消すかを先に選ばせる（E2E-0003）
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0129-SHARED-MARK, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, POL-0101-ENTRIES-FIRST], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-04-REJOIN
+    ears: 参加をやめた PC（自分でやめたときも、外されたときも）を加え直したとき、システムは新しい PC と同じに判定し、やめている間に手元で消したファイルが保管庫に残っていれば選び待ちにし、保管庫でも消えていれば選ばせずに消えた状態でそろえなければならない
+    rationale: 人から聞いた（STORY-0001 の verify）：やめている間に消したファイルを黙って戻さない。STORY-0002：加え直しも先に選ばせる
+    touches: { context: replication, elements: [ReplicaFile, DeviceMembership, INV-0127-PENDING-CHOICE, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-05-CHOOSE
+    ears: 利用者が選び待ちの項目を選ぶとき、システムは、手元のどれかの置き場所の状態（中身か、やめている間に消したこと）か、共有の中身のどちらかだけを受け付けなければならない。手元を選べば新しい変更として選んだ時刻で全 PC へ届け、共有を選べば保管庫を変えずにこの PC だけをそろえる。選ばれなかった中身は 30 日戻せるように残し、同期を再開する
+    rationale: 人から聞いた：置き場所の指定で違うときは先に選ばせ、その後は時刻で決める。AI が決めた：共有を受け取るだけの選択で、ほかの PC のまだ送っていない書き換えを負けさせない
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0105-DELETE-KEEPS-BACKUP, INV-0125-COMPARE-TIME], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-06-CHOOSE-REFUSED
+    ears: 選んだときに、保管庫の今の版が見せたときから変わっていれば、システムは届けずに見せ直さなければならない。保管庫につながっていない・入れ替え待ちの停止をしているときは、理由を示して断り、選び待ちのまま残さなければならない
+    rationale: AI が決めた：見ていない中身を上書きしないため。今の版と比べられない間は選べない（INV-0127）
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-07-TELL
+    ears: 項目が選び待ちになったとき、システムは一覧で見せるまで状態に出し続け、60 秒たっても画面か端末で見せていなければ、その PC でデスクトップ通知を 1 回だけ頼まなければならない。常駐を起動し直しても、選び待ちの理由と知らせたことを覚えていなければならない
+    rationale: 人から聞いた：先に知らせて選ばせる。AI が決めた：操作の中で見せられたときは、通知を重ねない（POL-0110）
+    touches: { context: replication, elements: [ReplicaFile, POL-0110-OVERWRITE-NOTICE, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-08-CLEAR
+    ears: 選ばないうちに、手元のファイルが共有と同じになったか無くなったとき、または違うファイルのある置き場所の指定を外したとき、システムは選び待ちをやめて共有の中身にそろえなければならない。手元のファイルを消したことを、全 PC から消す変更として扱ってはならない
+    rationale: AI が決めた：選ぶ必要が無くなったのに止めたままにしない。古いファイルを片付けただけで、ほかの PC から消さない（INV-0127）
+    touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-09-MIGRATE
+    ears: 前の tomonari の版から入れ替わった PC で、システムは、保管庫とそろっていた項目を選び待ちにせずに、ふだんどおり時刻で決めなければならない
+    rationale: AI が決めた：入れ替えただけで、ふだんの更新が選び待ちにならないようにする（INV-0115）
+    touches: { context: replication, elements: [ReplicaFile, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0009-10-ALL-LISTED
+    ears: 読めないファイルがある項目や、記載の形が誤っている項目があっても、システムはほかの項目の選び待ちを示して選ばせ、まだ比べられていない項目はその理由と一緒に示さなければならない
+    rationale: AI が決めた：1 つの読めないファイルのために、ほかの選択ができなくならないようにする（POL-0110）
+    touches: { context: replication, elements: [ReplicaFile, POL-0110-OVERWRITE-NOTICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+acceptance:
+  - { id: AC-0009-01-JOIN-DIFF, requirement: REQ-0009-01-ASK-FIRST, given: "保管庫に項目 a の版と項目 b の版があり、PC A が両方を同期している。新しい PC C の a の置き場所に、更新時刻がより新しい違う中身のファイルがある", when: "PC C を加えて a と b の置き場所を指定し、1 分待つ", then: "a は選び待ちになり、PC C のファイルも保管庫も PC A の a も変わらず、b は PC C に写る" }
+  - { id: AC-0009-02-JOIN-SAME, requirement: REQ-0009-01-ASK-FIRST, given: "保管庫に項目 a の版があり、新しい PC C の a の置き場所に同じ中身のファイルがある", when: "PC C を加えて a の置き場所を指定する", then: "選び待ちにならず、通知も頼まれない" }
+  - { id: AC-0009-03-JOIN-DELETED, requirement: REQ-0009-01-ASK-FIRST, given: "PC A で a を消し、保管庫に a の消した印がある。新しい PC C の a の置き場所にファイルが残っている", when: "PC C を加えて a の置き場所を指定し、1 分待つ", then: "a は選び待ちになり、PC C のファイルは残り、PC A に a は作られない" }
+  - { id: AC-0009-04-ADD-LOCATION, requirement: REQ-0009-01-ASK-FIRST, given: "PC A の a に置き場所 L1 があり、そろっている。L2 に違う中身のファイルがある", when: "L2 を a の置き場所に指定する", then: "a は選び待ちになり、L1 も L2 も変わらない" }
+  - { id: AC-0009-05-OFFLINE-WAIT, requirement: REQ-0009-01-ASK-FIRST, given: "PC A がネットから切れていて、a の置き場所 L1 と違う中身のファイルが L2 にある", when: "L2 を a の置き場所に指定し、その後につなぐ", then: "つながるまで L1 と L2 のどちらも変わらず、つながった後に a が選び待ちになる" }
+  - { id: AC-0009-06-OFFLINE-DEFAULT, requirement: REQ-0009-01-ASK-FIRST, given: "新しい PC C がネットから切れていて、a の置き場所 L1 に既定のファイルがあり、L2 は空である。保管庫には違う中身の a がある", when: "L1 が L2 へ写った後に、L1 を書き換えてからつなぐ", then: "a は選び待ちになり、PC A の a は変わらない" }
+  - { id: AC-0009-33-INHERIT, requirement: REQ-0009-01-ASK-FIRST, given: "PC A がネットから切れていて、保管庫とそろった a の置き場所 L1 がある", when: "空の L2 を a の置き場所に足し、写った後に L2 を書き換えてからつなぐ", then: "L1 にも L2 の中身が写り、選び待ちにならず、1 分以内に PC B に届く" }
+  - { id: AC-0009-34-INHERIT-TABLE, requirement: REQ-0009-01-ASK-FIRST, given: "写し元の置き場所が保管庫とそろったことが「有る・無い・消えたことを確かめた」、写した先が保管庫とそろったことが「有る・無い」の、すべての組み合わせ（6 通り）", when: "つながらない間に写し元を書き換えて写した先へ写し、保管庫に違う中身がある状態でつなぐ", then: "写し元が保管庫とそろったことが無い 2 通りだけが選び待ちになり（写した先がそろっていたことは残る）、ほかの 4 通りは時刻で決まる" }
+  - { id: AC-0009-07-FETCH, requirement: REQ-0009-02-NEW-LOCATION, given: "保管庫に項目 a の版があり、PC C の a の置き場所にファイルが無い", when: "PC C で a の置き場所を指定する", then: "1 分以内に、置き場所に保管庫の版とバイト単位で同じファイルが置かれ、選び待ちにならない" }
+  - { id: AC-0009-08-FIRST-PUSH, requirement: REQ-0009-02-NEW-LOCATION, given: "足したばかりでまだだれも送っていない項目 a があり、PC C の a の置き場所にファイルがある", when: "PC C で a の置き場所を指定する", then: "選び待ちにならず、1 分以内に保管庫に a の版が置かれ、ほかの PC の a の置き場所にも同じ中身が届く" }
+  - { id: AC-0009-09-NOTHING, requirement: REQ-0009-02-NEW-LOCATION, given: "PC A で a を消し、保管庫に a の消した印がある。新しい PC C の a の置き場所にファイルが無い", when: "PC C で a の置き場所を指定し、その後そこに a を作る", then: "指定しただけではファイルは作られず選び待ちにもならず、作ると 1 分以内に PC A にも届く" }
+  - { id: AC-0009-10-LONG-OFFLINE, requirement: REQ-0009-03-LONG-DELETED, given: "PC B が 31 日止まっている間に、PC A で a を消して 30 日を過ぎ、保管庫から消した印が消えた。PC B には a が残っている", when: "PC B の常駐を動かす", then: "a は PC B で選び待ちになり、PC A に a は作られない" }
+  - { id: AC-0009-11-LONG-NEW-PC, requirement: REQ-0009-03-LONG-DELETED, given: "PC A で a を消して 32 日たった。新しい PC C の a の置き場所に古いファイルが残っている", when: "PC C を加えて a の置き場所を指定する", then: "a は PC C で選び待ちになり、PC A に a は作られない" }
+  - { id: AC-0009-12-RECREATED, requirement: REQ-0009-03-LONG-DELETED, given: "PC A と PC B で a が消えたことを確かめてから 32 日たった。PC A の a の置き場所は 2 つある", when: "PC A の片方の置き場所に a を作り直す", then: "選び待ちにならず、5 秒以内に PC A のもう片方へ、1 分以内に PC B へ届く" }
+  - { id: AC-0009-13-RECREATED-OFFLINE, requirement: REQ-0009-03-LONG-DELETED, given: "全 PC で a を消して 32 日たった。PC A はネットから切れている", when: "PC A で a を作り直し、その後に空の PC D を加え、最後に PC A をつなぐ", then: "a は消えずに PC D にも届く" }
+  - { id: AC-0009-14-REJOIN-EDITED, requirement: REQ-0009-04-REJOIN, given: "PC B が外されている間に、PC B の a を書き換え、PC A でも a を別の中身に書き換えた", when: "PC B を加え直す", then: "a は PC B で選び待ちになり、PC A と PC B のどちらの a も変わらない" }
+  - { id: AC-0009-15-REJOIN-DELETED, requirement: REQ-0009-04-REJOIN, given: "PC B が外されている間に PC B の a を消した。別の PC E は自分で参加をやめた後に E の a を消した。保管庫には a の版がある", when: "PC B と PC E を加え直し、1 分待つ", then: "a は PC B でも PC E でも選び待ちになり、どちらにも a は戻らず、PC A の a も消えない" }
+  - { id: AC-0009-16-REJOIN-BOTH-DELETED, requirement: REQ-0009-04-REJOIN, given: "PC B が外されている間に、PC B の a を消し、PC A でも a を消した", when: "PC B を加え直す", then: "選び待ちにならず、どの PC にも a は作られない" }
+  - { id: AC-0009-17-REJOIN-DELETED-ELSEWHERE, requirement: REQ-0009-04-REJOIN, given: "PC B が外されている間に PC A で a を消した。PC B の a は変えていない", when: "PC B を加え直す", then: "a は PC B で選び待ちになり、PC A に a は作られない" }
+  - { id: AC-0009-35-RELIST-PENDING, requirement: REQ-0009-01-ASK-FIRST, given: "a が PC C で選び待ちになっている", when: "PC A で a を外して足し直す", then: "PC C の a は、外れている間は写されず、足し直した後も選び待ちになり、PC A の a は変わらない" }
+  - { id: AC-0009-18-CHOOSE-LOCAL, requirement: REQ-0009-05-CHOOSE, given: "AC-0009-01 と同じく a が PC C で選び待ちになっている", when: "PC C の中身を選ぶ", then: "1 分以内に PC A の a が PC C の中身になり、PC A の前の中身は上書きされた版として戻せ、PC A でも PC C でも通知は頼まれず、a は選び待ちでなくなる" }
+  - { id: AC-0009-19-CHOOSE-SHARED, requirement: REQ-0009-05-CHOOSE, given: "AC-0009-01 と同じく a が PC C で選び待ちになっている。PC A はネットから切れていて、選ぶ前の時刻に a を書き換えている", when: "PC C で共有の中身を選び、その後に PC A をつなぐ", then: "PC C の a はまず共有の中身になり、前の中身は戻せ、つないだ後は両方が PC A の書き換えた中身になる" }
+  - { id: AC-0009-20-CHOOSE-DELETE-LONG, requirement: REQ-0009-05-CHOOSE, given: "AC-0009-10 と同じく a が PC B で選び待ちになっている", when: "この PC からも消す（共有）を選ぶ", then: "PC B の a が無くなり、前の中身は 30 日戻せ、PC A に a は作られない" }
+  - { id: AC-0009-21-CHOOSE-ABSENT, requirement: REQ-0009-05-CHOOSE, given: "AC-0009-15 と同じく a が PC B で選び待ちになっている", when: "消したことを選ぶ", then: "1 分以内に PC A の a も無くなり、消す前の版は選んだ時刻から 30 日戻せる" }
+  - { id: AC-0009-22-CHOOSE-UNKNOWN, requirement: REQ-0009-05-CHOOSE, given: "a が選び待ちになっている", when: "示していない版を選ぶ", then: "受け付けられず、どの置き場所も保管庫も変わらない" }
+  - { id: AC-0009-23-STALE, requirement: REQ-0009-06-CHOOSE-REFUSED, given: "a が PC C で選び待ちで、利用者が版を見ている", when: "PC A で a を書き換えて届いた後に、見ていた PC C の中身を選ぶ", then: "届けられず、PC A の新しい中身を含めて見せ直される" }
+  - { id: AC-0009-24-REFUSE-OFFLINE, requirement: REQ-0009-06-CHOOSE-REFUSED, given: "a が PC C で選び待ちになっている", when: "ネットが切れている間と、入れ替え待ちの停止の間に、それぞれ選ぶ", then: "どちらも理由が示されて断られ、a は選び待ちのまま残る" }
+  - { id: AC-0009-25-NOTIFY-ONCE, requirement: REQ-0009-07-TELL, given: "長く止まっていた PC B で a が選び待ちになり、画面も端末も開いていない", when: "60 秒待ち、常駐を起動し直し、3 回突き合わせる", then: "PC B で a の名前を添えた通知が 1 回だけ頼まれ、状態には a が選び待ちと出続ける" }
+  - { id: AC-0009-26-SHOWN-NO-NOTIFY, requirement: REQ-0009-07-TELL, given: "端末で置き場所を指定し、a が選び待ちになって、その場で一覧が示された", when: "選ばずに 2 分待つ", then: "通知は頼まれず、状態には a が選び待ちと出る" }
+  - { id: AC-0009-27-BAD-ENTRY, requirement: REQ-0009-07-TELL, given: "a が選び待ちになっている", when: "a の記載の形が誤り、その後に直る", then: "直った後も a は選び待ちのままで、2 回目の通知は頼まれない" }
+  - { id: AC-0009-28-CLEAR-SAME, requirement: REQ-0009-08-CLEAR, given: "a が PC C で選び待ちになっている", when: "PC C の a を共有と同じ中身に書き換える", then: "選び待ちでなくなり、保管庫の a の版は変わらない" }
+  - { id: AC-0009-29-CLEAR-DELETED, requirement: REQ-0009-08-CLEAR, given: "全 PC で消して 30 日を過ぎた a が PC B と PC C に残り、どちらも選び待ちである。PC C で配ることを選んだ", when: "PC B の a のファイルを手で消す", then: "PC B の a は PC C の中身になり、PC C の a は消えない" }
+  - { id: AC-0009-30-CLEAR-LOCATION, requirement: REQ-0009-08-CLEAR, given: "AC-0009-04 と同じく、違うファイルのある L2 を足して a が選び待ちになっている", when: "L2 の指定を外す", then: "選び待ちでなくなり、L1 の同期が続き、L2 のファイルは変わらない" }
+  - { id: AC-0009-31-MIGRATE, requirement: REQ-0009-09-MIGRATE, given: "前の tomonari の版で a がそろっていた PC B の電源が切れている間に、PC A で a を書き換えた", when: "PC B を新しい版の常駐で動かす", then: "選び待ちにならず、PC B の a が PC A の中身になる" }
+  - { id: AC-0009-32-UNREADABLE, requirement: REQ-0009-10-ALL-LISTED, given: "項目 a が選び待ちで、項目 b のファイルは権限が無くて読めない", when: "選び待ちの一覧を見て、a を選ぶ", then: "一覧に a が、まだ比べられていない項目に b と理由が示され、a は選べる" }
