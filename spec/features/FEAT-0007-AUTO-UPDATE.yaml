@@ -41,7 +41,7 @@ requirements:
     rationale: 人から聞いた：引数付きで自動アップデートを止めて起動すれば止まる。AI が決めた：止まるのは自動アップデートで、同期は続けると読んだ（INV-0506）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0506-DISABLED-DOES-NOTHING, INV-0510-HOLD-FOLLOWS-ROLLOUT], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-10-UNREADABLE
-    ears: 求める版の印が読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、印より古いことや入れ替えの失敗で止めていない、今の版が、覚えている読めた印以上の、資格のある PC だけが自分の版で置き直さなければならない
+    ears: 求める版の印は保管庫から読み出せたのに、版として読めないとき、システムは同期を止め、印の形が知らない新しいものなら上書きせずに今の版より新しいいちばん大きいリリースへ入れ替え、形は知っているのに中身が壊れているなら、印より古いことや入れ替えの失敗で止めていない、今の版が、覚えている読めた印以上の、資格のある PC だけが自分の版で置き直さなければならない
     rationale: AI が決めた：知らない形の印を上書きすると印を下げうる。壊れた印をだれも置き直さないと全 PC が止まり続ける（E2E-0022・INV-0509）
     touches: { context: update, elements: [Rollout, RequiredVersion, INV-0509-UNREADABLE-MARK], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-11-RECHECK
@@ -50,8 +50,8 @@ requirements:
     touches: { context: replication, elements: [POL-0140-MARK-RECHECK, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-12-MARK-PLACE
     ears: 求める版の印を保管庫に置くとき、システムは設定ファイルと項目の記載とは別の場所に暗号化して置き、読んだときから変わっていなければだけ書き、写すファイル・ぶつかり・消す前の版の対象にしてはならない
-    rationale: AI が決めた：自動アップデートを持たない今の版が読み飛ばせる場所に置く。2 台が同時に上げても古い版で上書きしない（POL-0143・POL-0144）
-    touches: { context: replication, elements: [POL-0143-MARK-NOT-INTERPRETED, POL-0144-UPDATE-OUTSIDE-SYNC, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+    rationale: AI が決めた：自動アップデートを持たない今の版が読み飛ばせる場所に置く。2 台が同時に上げても古い版で上書きしない（INV-0145・INV-0146・POL-0144）
+    touches: { context: replication, elements: [VersionMark, INV-0145-MARK-NOT-INTERPRETED, INV-0146-MARK-PLACE, POL-0144-UPDATE-OUTSIDE-SYNC, POL-0104-VAULT-WRITE-GATE], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-13-STATUS
     ears: 利用者が状態を見るコマンドを打ったとき、システムは今の版・求める版の印・自動アップデートの進み具合と、止めているならその理由を示さなければならない
     rationale: 人から聞いた：入れ替えに失敗したら、通知と状態で知らせる（E2E-0025）。AI が決めた：止めている理由・資格の無い版で動いていること・自動アップデートを止めていることも、利用者が気づけるよう同じ所に出す
@@ -60,6 +60,14 @@ requirements:
     ears: リリースの見回りで GitHub が問い合わせの上限で断ったとき、システムはそれを入れ替えの失敗にせず、新しいリリースがあると分かっていないなら同期を止めてはならない（REQ-0007-05 で資格を確かめている間は、止めたまま待つ）
     rationale: AI が決めた：見に行けないだけで止めると、同じ回線の PC が多いだけで同期が止まるため（INV-0508・POL-0501）
     touches: { context: update, elements: [Rollout, INV-0508-FAILED-HOLDS, POL-0501-CHECK-EVERY-THIRTY], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0007-15-READ-FAIL
+    ears: 保管庫にはつながるのに、権限などの誤りで求める版の印を読み出せない状態が 20 秒続いたとき、システムは直近に読めた時刻から 1 分以内に、同じ PC の中の写しも含めて同期をすべて止め、待っている理由を示し、10 秒ごとに読み直し、読めた印と比べ終えるまで同期を再開してはならない。自動アップデートを止める引数を付けて起動した PC では、同期を続けなければならない
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印を読めない間は、ほかの PC が新しい版になったことに気づけず、1 分を超えて版が混ざりうる（E2E-0022 の「印が読めないときは (1) と同じく止める」）。AI が決めた：保管庫の一時的な誤り 1 回では止めない（POL-0140・POL-0142）
+    touches: { context: replication, elements: [SyncGate, INV-0147-STALE-RELEASE-IGNORED, POL-0140-MARK-RECHECK, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0007-16-STALE-COMMAND
+    ears: 利用者が、保管庫へ直接書くコマンド（ぶつかりの選んだ結果、消す前の版を戻す、別の PC を外す、参加をやめる）を打ったとき、求める版の印が、この PC が直近に読んだものから変わっていれば、システムは停止していなくても理由と、常駐が確かめ終えれば使えることを示して断らなければならない
+    rationale: AI が決めた：常駐がつながり直しに気づく前や、常駐が動いていない間に、古い版のまま保管庫へ書かないため（E2E-0022・POL-0141）
+    touches: { context: replication, elements: [VersionMark, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0005-UPDATE-ROLLOUT] }
 acceptance:
   - { id: AC-0007-01-NEWER, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、求める版の印は v1.0.0。リリースに v1.0.0・v1.1.0・v1.2.0-rc.1（プレリリース）・v1.3.0（下書き）がある", when: "30 分ごとのリリースの見回りが来る", then: "v1.1.0 の自分向けの実行ファイルに入れ替えて常駐が起動し直し、v1.2.0-rc.1 と v1.3.0 は取ってこない" }
   - { id: AC-0007-02-NOT-LATEST-API, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、リリースは v2.0.0 の後に v1.9.1 が出ている（GitHub の「いちばん新しいリリース」は v1.9.1）", when: "リリースの見回りが来る", then: "v2.0.0 に入れ替える" }
@@ -122,3 +130,11 @@ acceptance:
   - { id: AC-0007-43-STATUS-FAIL-REASON, requirement: REQ-0007-13-STATUS, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "ネットがつながり直し、状態を見るコマンドを打つ", then: "利用者のコマンドを断る理由は「新しい版への入れ替えを待っている」のままで、状態には失敗の理由「GitHub の値と合わない」が示される" }
   - { id: AC-0007-44-RATE-LIMIT, requirement: REQ-0007-14-RATE-LIMIT, given: "v1.0.0 で同期していて、印は v1.0.0", when: "リリースの見回りで GitHub が問い合わせの上限で断る", then: "同期を止めず、通知も出さず、次の 30 分のリリースの見回りでまた見に行く" }
   - { id: AC-0007-59-RATE-LIMIT-CONFIRMING, requirement: REQ-0007-14-RATE-LIMIT, given: "リリースの v1.1.0 を手で入れ、印は v1.0.0", when: "常駐が動き出し、資格の確かめで GitHub が問い合わせの上限で断る", then: "同じ PC の中の写しも含めて止めたまま、状態に「求める版の印を確かめている（GitHub が問い合わせを断っている）」と示し、10 分後にやり直す" }
+  - { id: AC-0007-62-READ-FAIL-HOLD, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0。保管庫にはつながるが、印だけが権限の誤りで読み出せなくなる", when: "1 分たち、置き場所 L1 を書き換える", then: "L2 には写らず、状態に「求める版の印を確かめている（求める版の印を保管庫から読み出せない）」と示し、印は書かない" }
+  - { id: AC-0007-63-READ-FAIL-ONCE, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0", when: "印の読み直しが 1 回だけ誤りになり、次の読み直しで読める", then: "同期を止めずに続ける" }
+  - { id: AC-0007-64-READ-FAIL-RECOVER, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めている", when: "印が v1.1.0 のまま読めるようになる", then: "30 秒以内に同期を再開し、止めている間の L1 の書き換えが L2 に届く" }
+  - { id: AC-0007-65-READ-FAIL-RAISED, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めていて、その間にほかの PC が印を v1.2.0 に上げた", when: "印が読めるようになる", then: "同期を再開せずに止めたまま、v1.2.0 への入れ替えに進む" }
+  - { id: AC-0007-66-READ-FAIL-DISABLED, requirement: REQ-0007-15-READ-FAIL, given: "自動アップデートを止める引数を付けて起動した PC が同期していて、印だけが権限の誤りで読み出せなくなる", when: "5 分たつ", then: "停止に入るのは 1 回だけで、すぐに解け、その後は同期を続ける" }
+  - { id: AC-0007-67-READ-FAIL-WHILE-HELD, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "印だけが権限の誤りで読み出せない状態が 1 分続く", then: "止めたまま、状態の失敗の理由は「GitHub の値と合わない」のままで、利用者のコマンドを断る理由も「新しい版への入れ替えを待っている」のまま変わらない" }
+  - { id: AC-0007-68-READ-FAIL-WHILE-CONFIRMING, requirement: REQ-0007-15-READ-FAIL, given: "リリースに無い v9.0.0 で動いていて、GitHub につながらないので資格を確かめられずに止めている。そのうえ、印も権限の誤りで読み出せなくなって 1 分たつ", when: "GitHub にだけつながる", then: "印を読めるまで同期を始めない" }
+  - { id: AC-0007-69-STALE-COMMAND, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で常駐が動いておらず、その間にほかの PC が印を変えた", when: "消す前の版を戻すコマンドを打つ", then: "「求める版の印を確かめている」と、常駐が確かめ終えれば使えることを示して断り、保管庫と置き場所を変えない。常駐が動いて印を比べ終えると、同じコマンドを受け付ける" }
