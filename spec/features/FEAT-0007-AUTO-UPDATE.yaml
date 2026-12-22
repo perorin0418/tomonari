@@ -69,7 +69,7 @@ requirements:
     rationale: AI が決めた：常駐がつながり直しに気づく前や、常駐が動いていない間に、古い版のまま保管庫へ書かないため（E2E-0022・POL-0141）。つながらなければ保管庫へは書けないので、印で断る必要が無い。応答が無いだけのときは、書くほうだけが通ることがあるので断る。項目の足し外しは PC の中だけを書き換え、送るのは印を確かめた後の常駐なので断らない
     touches: { context: replication, elements: [VersionMark, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-17-INTERRUPT
-    ears: 保管庫とのやり取りが長引いている途中で、求める版の印が変わるか、印を読み出せないか読み取りの応答が無い状態が 20 秒続いたとき、システムはやり取りを打ち切って印を確かめ、REQ-0007-04・REQ-0007-10・REQ-0007-15 で止めるときは 1 分以内に止めなければならない。印を確かめて止めなくてよければ同期を続ける。打ち切った変更は失わず、送り直して届けなければならない
+    ears: 保管庫とのやり取りが長引いている途中で、求める版の印が変わるか、印を読み出せないか読み取りの応答が無い状態が 20 秒続いたとき、システムはやり取りを打ち切って印を確かめ、REQ-0007-04・REQ-0007-10・REQ-0007-15 で止めるときは 1 分以内に止めなければならない。印を確かめて止めなくてよければ同期を続ける。打ち切った変更は失わず、送り直して届けなければならない（自動アップデートを止めた PC は REQ-0007-09 のとおりで、停止を解いた後は、次に印を読み出せるまで、読み出せないことを理由に打ち切らない）
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：混ざるのは 1 分以内まで（E2E-0022）。AI が決めた：大きなファイルや遅い回線で送りが 1 分を超えても、約束に例外を作らない。打ち切った分は、停止を解いた後の突き合わせで拾える（POL-0141・POL-0103）
     touches: { context: replication, elements: [ReplicaFile, SyncGate, POL-0102-LOCAL-FIRST, POL-0103-RECONCILE, POL-0140-MARK-RECHECK, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0005-UPDATE-ROLLOUT] }
 acceptance:
@@ -156,3 +156,4 @@ acceptance:
   - { id: AC-0007-81-COMMAND-NO-ANSWER, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で、印の読み取りだけが応答しない", when: "消す前の版を戻すコマンドを打つ", then: "印の読み取りの応答が無いことを示して断り、保管庫と置き場所を変えない" }
   - { id: AC-0007-82-ITEM-COMMAND, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で常駐が動いておらず、その間にほかの PC が印を上げた", when: "項目を足すコマンドと外すコマンドを打つ", then: "どちらも受け付ける" }
   - { id: AC-0007-83-DISABLED-START-READ-FAIL, requirement: REQ-0007-09-DISABLED, given: "v1.0.0 で、保管庫にはつながるが、印だけが権限の誤りで読み出せない", when: "自動アップデートを止める引数を付けて常駐を起動する", then: "停止を解いて同期を始める" }
+  - { id: AC-0007-84-DISABLED-LONG-SEND, requirement: REQ-0007-17-INTERRUPT, given: "AC-0007-66 のとおり、自動アップデートを止めた PC が停止を解いて同期を続けていて、印は権限の誤りで読み出せないまま", when: "送り終えるのに 40 秒かかるファイルを書き換える", then: "打ち切らずに送り終え、保管庫に届く" }
