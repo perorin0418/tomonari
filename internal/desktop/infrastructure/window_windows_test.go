@@ -189,6 +189,7 @@ func joined(t *testing.T) (w *rinfra.World, desk, laptop *rinfra.Device) {
 	w.Settle()
 	laptop = w.AddDevice("laptop", "my-passphrase")
 	laptop.Engine.Events = rapp.NoticeSender{Notify: laptop.BadNotes.Notify, OnError: func(err error) { t.Error(err) }, Tray: true}
+	w.Settle() // 一覧が届いてから、置き場所を指定する
 	if err := laptop.SetLocation("gitconfig", git); err != nil {
 		t.Fatal(err)
 	}

@@ -85,7 +85,12 @@ func main() {
 
 func start(args []string) error {
 	if dapp.LaunchOf(args, ownConsole(), trayAvailable) == dapp.LaunchDaemon && len(args) == 0 {
-		args = []string{"daemon"} // エクスプローラーから開いた
+		a, err := build() // エクスプローラーから開いた
+		if err != nil {
+			return err
+		}
+		_ = a.vault.Attach() // できない理由は、常駐が「つながっていない」に出す
+		return a.daemon(false, openWait)
 	}
 	return run(args)
 }
@@ -200,7 +205,7 @@ func run(args []string) error {
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
-		return a.daemon(*noUpdate)
+		return a.daemon(*noUpdate, claimWait)
 	case cmd == "item":
 		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: a.replCLI().Compare}).Run(rest)
 	case cmd == "status":
@@ -234,6 +239,7 @@ type service struct {
 
 // openLog は、常駐のログを開きます。端末の窓が無くても書けるように、ファイルを先に書きます。
 func (a *app) openLog() (*log.Logger, func()) {
+	_ = os.MkdirAll(filepath.Dir(a.paths.Log()), 0o700)
 	f, err := os.OpenFile(a.paths.Log(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return log.New(os.Stderr, "tomonari: ", log.LstdFlags), func() {}
@@ -281,7 +287,7 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 }
 
 // headless は、トレイの無い常駐（Linux の systemd のユーザーサービス）です。
-func (a *app) headless(noUpdate bool) error {
+func (a *app) headless(noUpdate bool, wait time.Duration) error {
 	if a.engine.Cipher == nil {
 		return rdomain.ErrNotVerified
 	}
@@ -289,7 +295,7 @@ func (a *app) headless(noUpdate bool) error {
 	defer closeLog()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	release, err := a.lock.Hold(claimWait)
+	release, err := a.lock.Hold(wait)
 	if err != nil {
 		return err
 	}
@@ -303,3 +309,6 @@ func (a *app) headless(noUpdate bool) error {
 
 // claimWait は、入れ替えの起動し直しで、前の常駐が終わるのを待つ長さです（POL-0108）。
 const claimWait = 10 * time.Second
+
+// openWait は、エクスプローラーから開いたときに待つ長さです。もう動いていれば、すぐに知らせます。
+const openWait = time.Second

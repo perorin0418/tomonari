@@ -21,7 +21,7 @@ const trayAvailable = true
 func ownConsole() bool { return dinfra.OwnConsole() }
 
 // daemon は、タスクトレイのアイコンと画面を付けた常駐です。
-func (a *app) daemon(noUpdate bool) error {
+func (a *app) daemon(noUpdate bool, wait time.Duration) error {
 	if dinfra.OwnConsole() {
 		dinfra.FreeConsole() // エクスプローラーかログイン時のタスクから開いた：黒い端末の窓を残さない
 	}
@@ -43,7 +43,7 @@ func (a *app) daemon(noUpdate bool) error {
 		}
 		return err
 	}
-	release, ok := tray.Claim(func() (func(), error) { return a.lock.Hold(claimWait) }, func(s string) { fmt.Fprintln(os.Stderr, "tomonari:", s) })
+	release, ok := tray.Claim(func() (func(), error) { return a.lock.Hold(wait) }, func(s string) { fmt.Fprintln(os.Stderr, "tomonari:", s) })
 	if !ok {
 		return nil
 	}
