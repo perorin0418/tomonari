@@ -41,3 +41,36 @@ func TestTaskAutostartOnWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// README の「起動し直せない」の手順：仮の登録ができ、その後の加え直しで、ログイン時に始まる登録に戻る
+func TestTemporaryTaskOnWindows(t *testing.T) {
+	if os.Getenv("GITHUB_ACTIONS") != "true" {
+		t.Skip("本物のログイン時のタスクを書き換えるので、GitHub Actions の中だけで動かす")
+	}
+	out, err := exec.Command("schtasks", "/Create", "/F", "/SC", "ONCE", "/ST", "00:00", "/TN", infrastructure.WindowsTaskName, "/TR", `C:\tomonari-test\tomonari.exe daemon`).CombinedOutput()
+	xml, qerr := exec.Command("schtasks", "/Query", "/TN", infrastructure.WindowsTaskName, "/XML").CombinedOutput()
+	t.Logf("実際: 仮の登録=%s（%v）、登録された設定=%s（%v）", out, err, xml, qerr)
+	if err != nil || qerr != nil || !strings.Contains(string(xml), "<Arguments>daemon</Arguments>") {
+		t.Fatal("仮の登録ができません")
+	}
+	u, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	auto := infrastructure.TaskAutostart{Exe: `C:\tomonari-test\tomonari.exe`, User: u.Username, Run: func(n string, a ...string) error {
+		if a[0] == "/Run" {
+			return nil
+		}
+		return infrastructure.ExecRunner(n, a...)
+	}}
+	if err := auto.Register(); err != nil {
+		t.Fatal(err)
+	}
+	xml, _ = exec.Command("schtasks", "/Query", "/TN", infrastructure.WindowsTaskName, "/XML").CombinedOutput()
+	if !strings.Contains(string(xml), "<LogonTrigger>") {
+		t.Fatal("ログイン時に始まる登録に戻りません")
+	}
+	if err := auto.Unregister(); err != nil {
+		t.Fatal(err)
+	}
+}

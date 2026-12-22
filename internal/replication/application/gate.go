@@ -229,6 +229,7 @@ func (e *Engine) WriteMark(data []byte, base domain.VersionMark) (now domain.Ver
 		}
 		// 返した印が、行き違いのイベントで捨てられても気づけるよう、次の見回りでもう一度イベントを出す。
 		e.st.Mark, e.markAgain = m, true
+		e.st.MarkUnsettled = e.OnMark != nil // 比べ終えるまでのコマンドは断る。次の見回りのイベントの後に下ろす
 		return m, false, nil
 	}
 	if err != nil {
@@ -310,10 +311,16 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 
 // markWait は、前の読み取りから次に印を読むまでの間隔です。
 func (e *Engine) markWait() time.Duration {
-	if !e.markFailSince.IsZero() {
-		return markRetryInterval
+	if e.markFailSince.IsZero() {
+		return MarkRecheckInterval
 	}
-	return MarkRecheckInterval
+	if !e.lastMarkOK.IsZero() {
+		// 直近に読み出せてから markStaleLimit になる時刻には、10 秒を待たずに読み直して、止めるかを決める。
+		if left := e.lastMarkOK.Add(markStaleLimit).Sub(e.lastMarkRead); left > 0 && left < markRetryInterval {
+			return left
+		}
+	}
+	return markRetryInterval
 }
 
 // holdUnreadable は、印を読み出せない誤りが続いたときに、自分で停止に入ります（POL-0142）。

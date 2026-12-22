@@ -392,3 +392,54 @@ func TestAC_0001_02_NameEdgesRemote(t *testing.T) {
 		}
 	}
 }
+
+// E2E-0012（1 つの記載・1 つの設定ファイルを読めなくても、ほかの項目は写し続ける）
+func TestUnreadableKeepsOthers(t *testing.T) {
+	for name, unreadable := range map[string]string{"記載": rinfra.EntryPath("a"), "設定ファイル": L1} {
+		w, a, b := twoPCs(t)
+		a.AddItem("z", "/home/u/z.txt")
+		w.Settle()
+		if err := b.SetLocation("z", "/home/u/z.txt"); err != nil {
+			t.Fatal(err)
+		}
+		w.Settle()
+		a.Write(unreadable, "changed")
+		a.FS.FailRead = map[string]bool{unreadable: true}
+		a.Write("/home/u/z.txt", "z1")
+		var last error
+		for i := 0; i < 40; i++ {
+			w.Clock.Advance(500 * time.Millisecond)
+			last = a.Engine.Tick(true)
+			_ = b.Engine.Tick(true)
+		}
+		t.Logf("実際: PC A の%sを読めない → 見回りの誤り=%v、z が B に届いた=%v", name, last, b.Has("/home/u/z.txt", "z1"))
+		if !b.Has("/home/u/z.txt", "z1") {
+			t.Fatal("ほかの項目まで止まりました")
+		}
+	}
+}
+
+// INV-0122（キューの作り直しが途中で切れても、使わないキューと購読を残さず、続きから購読する）
+func TestRecreateQueueCut(t *testing.T) {
+	w, a, b := twoPCs(t)
+	queues, subs := len(w.Cloud.QueueNames()), w.Cloud.SubscriptionCount()
+	fails := 3
+	b.Trouble.NoticeErr = func(string) error {
+		if fails--; fails >= 0 {
+			return domain.ErrOffline
+		}
+		return nil
+	}
+	w.Cloud.DeleteQueueOutside(b.Engine.QueueRef())
+	for i := 0; i < 40; i++ {
+		w.Clock.Advance(500 * time.Millisecond)
+		_ = a.Engine.Tick(true)
+		_ = b.Engine.Tick(true)
+	}
+	a.Write(L1, "after-recreate")
+	_, ok := w.Until(time.Minute, func() bool { return b.Has(L1, "after-recreate") })
+	t.Logf("実際: 購読の失敗の残り=%d、キュー=%d→%d、購読=%d→%d、変更が届いた=%v", fails, queues, len(w.Cloud.QueueNames()), subs, w.Cloud.SubscriptionCount(), ok)
+	if fails >= 0 || len(w.Cloud.QueueNames()) != queues || w.Cloud.SubscriptionCount() != subs || !ok {
+		t.Fatal("使わないキューか購読が残ったか、変更が届きません")
+	}
+}

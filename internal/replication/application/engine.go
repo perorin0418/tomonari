@@ -396,11 +396,11 @@ func (e *Engine) tickSync(r Received) error {
 		return nil
 	}
 	e.guard(true)
-	if e.needQueue && e.online && !errors.Is(r.Err, domain.ErrQueueMissing) {
-		if err := e.recreateQueue(); err != nil {
+	if (e.needQueue || m.SubRef == "") && e.online && !errors.Is(r.Err, domain.ErrQueueMissing) {
+		if err := e.recreateQueue(e.needQueue); err != nil {
 			return err
 		}
-		e.needQueue = false
+		e.needQueue, e.needFull, e.lastFullTry = false, true, time.Time{} // 購読が無かった間の変更を拾う
 	}
 	now := e.Clock.Now()
 	var keys []string
@@ -413,7 +413,7 @@ func (e *Engine) tickSync(r Received) error {
 			if removed, rerr := e.checkRemoved(); rerr != nil || removed {
 				return rerr
 			}
-			if err := e.recreateQueue(); err != nil {
+			if err := e.recreateQueue(true); err != nil {
 				return err
 			}
 			full, e.needQueue = true, false
@@ -506,6 +506,7 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		}
 	}
 	// 3. 設定ファイルを写す。
+	var unread error
 	for _, it := range items {
 		name := domain.ItemName(it.Name)
 		t := target{kind: domain.ConfigFile, name: name}
@@ -513,7 +514,9 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 			t.locs = append(t.locs, string(l))
 		}
 		key := e.objectKey(domain.ConfigFile, name)
-		if err := e.handleConfig(t, string(it.State), noticed[key], full, localDue); err != nil {
+		if err := e.handleConfig(t, string(it.State), noticed[key], full, localDue); isLocalRead(err) {
+			unread = errors.Join(unread, fmt.Errorf("%s を読めません：%w", name, err))
+		} else if err != nil {
 			return err
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
@@ -534,7 +537,7 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 			return err
 		}
 	}
-	return nil
+	return unread
 }
 
 func (e *Engine) removedNoticed(items []domain.SyncItem, noticed map[string]bool) bool {
@@ -616,7 +619,7 @@ func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error
 	}
 	sort.Strings(names)
 	for _, f := range names {
-		if err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); err != nil {
+		if err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); err != nil && !isLocalRead(err) { // 読めない記載は、同期の一覧が利用者に知らせる
 			return err
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
@@ -759,13 +762,23 @@ func (l localState) versionID() string { return domain.VersionID(l.exists, l.has
 // observe は、置き場所を見ます。書きかけ（更新から 1 秒たっていない）のものがあれば stable=false。
 // 項目の記載は、同期の一覧が別名で書いてから置き換えるので書きかけが無く、待たずに見る
 // （設定ファイルより先に記載を送り、ほかの PC が足し直しを先に知るため）。
+// localReadError は、この PC のファイルを 1 つ読めないことを表します。そのファイルだけを飛ばし、ほかは写し続けます（E2E-0012）。
+type localReadError struct{ error }
+
+func (l localReadError) Unwrap() error { return l.error }
+
+func isLocalRead(err error) bool {
+	var l localReadError
+	return errors.As(err, &l)
+}
+
 func (e *Engine) observe(locs []string, waitStable bool) (out []localState, stable bool, err error) {
 	now := e.Clock.Now()
 	stable = true
 	for _, loc := range locs {
 		fi, err := e.FS.Stat(loc)
 		if err != nil {
-			return nil, false, err
+			return nil, false, localReadError{err}
 		}
 		ls := localState{loc: loc, exists: fi.Exists}
 		if fi.Exists {
@@ -778,7 +791,7 @@ func (e *Engine) observe(locs []string, waitStable bool) (out []localState, stab
 				}
 				b, err := e.FS.Read(loc)
 				if err != nil {
-					return nil, false, err
+					return nil, false, localReadError{err}
 				}
 				ls.content = b
 				ls.hash = hashOf(b)
@@ -1029,20 +1042,36 @@ func (e *Engine) enqueueBackup(t target, at time.Time, content []byte) {
 	q.Backups = append(q.Backups, BackupToSend{DeletedAt: at, Content: append([]byte(nil), content...)})
 }
 
-// dropChoiceBackups は、「消す」を選んだときに覚えた消す前の版を、送り待ちから外します。
-func (e *Engine) dropChoiceBackups(t target) {
-	q := e.st.Queue[replicaKey(t.kind, t.name)]
+// settleTentative は、「消す」を選んだときに覚えた消す前の版を、消した印が届いたかで決めます。届いていれば、ふつうの送り待ちにします。
+// 保管庫が書く前の版のままなら届いていないので捨てます。別の版に変わっていれば、届いた後に作り直されたのかもしれないので、残します
+// （余分に残っても 30 日で消えるが、失うと戻せない）。
+func (e *Engine) settleTentative(t target, vs vaultSide) {
+	e.dropTentative(t, func(b BackupToSend) bool { return !isTombstoneOf(vs, b.DeletedAt) && vs.side.Version == b.Over })
+}
+
+func isTombstoneOf(vs vaultSide, at time.Time) bool {
+	return vs.side.Known && !vs.env.Exists && vs.env.DeletedAt.Equal(at)
+}
+
+func (e *Engine) dropTentative(t target, drop func(BackupToSend) bool) {
+	k := replicaKey(t.kind, t.name)
+	q := e.st.Queue[k]
 	if q == nil {
 		return
 	}
 	var rest []BackupToSend
+	alone := false
 	for _, b := range q.Backups {
-		if !b.Choice {
-			rest = append(rest, b)
+		if b.Tentative && drop(b) {
+			alone = alone || b.Alone
+			continue
 		}
+		b.Tentative, b.Over, b.Alone = false, "", false
+		rest = append(rest, b)
 	}
-	if len(rest) < len(q.Backups) {
-		q.Backups = rest
+	q.Backups = rest
+	if alone && len(rest) == 0 {
+		delete(e.st.Queue, k)
 	}
 }
 
@@ -1393,9 +1422,7 @@ func (e *Engine) refreshStopped(t target, rf *domain.ReplicaFile, locals []local
 		return err
 	}
 	c := rf.Conflict
-	if vs.env.Exists || !vs.side.Known {
-		e.dropChoiceBackups(t) // 前に選んだ「消す」は、保管庫に届いていない
-	}
+	e.settleTentative(t, vs) // 前に「消す」を選んで、途中で終わっていた
 	// ほかの PC で解けた：保管庫の版が選んだ結果で、手元の版がすべて見ていた版に含まれる。
 	if len(vs.env.Seen) > 0 && vs.side.Version != c.VaultVersion {
 		var localIDs []string
@@ -1612,23 +1639,37 @@ func (e *Engine) Resolve(r domain.Resolution) error {
 			}
 		}
 		if found {
+			alone := e.st.Queue[replicaKey(t.kind, t.name)] == nil
 			e.enqueueBackup(t, now, before)
 			q := e.st.Queue[replicaKey(t.kind, t.name)]
-			q.Backups[len(q.Backups)-1].Choice = true
+			b := &q.Backups[len(q.Backups)-1]
+			b.Tentative, b.Over, b.Alone = true, vs.side.Version, alone
 			if err := e.save(); err != nil {
 				return err
 			}
 		}
 	}
 	ver, err := e.putEnvelope(t, env, vs)
+	if errors.Is(err, domain.ErrPrecondition) && !exists {
+		// 応答だけが途切れると、AWS の部品が自動で送り直し、書けているのに条件に外れる。自分の消した印なら、書けている。
+		now2, gerr := e.getVault(t.kind, t.name)
+		if gerr != nil {
+			return gerr // 届いたか分からない：覚えた消す前の版は、次の見直しで決める
+		}
+		if isTombstoneOf(now2, now) {
+			ver, err = now2.side.Version, nil
+		} else {
+			e.dropTentative(t, func(BackupToSend) bool { return true })
+		}
+	}
 	if errors.Is(err, domain.ErrPrecondition) {
-		e.dropChoiceBackups(t)
 		e.events().ResolutionRejected(c)
 		return fmt.Errorf("%w：選んでいる間に保管庫の版が変わりました", domain.ErrResolutionRejected)
 	}
 	if err != nil {
 		return err
 	}
+	e.dropTentative(t, func(BackupToSend) bool { return false }) // 届いた
 	rf.Conflict = nil
 	rf.State = domain.Syncing
 	e.setBase(rf, ver, exists, content)

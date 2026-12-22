@@ -66,3 +66,29 @@ func TestRolloutTransitions(t *testing.T) {
 		t.Error("held からの置き換えが進みません")
 	}
 }
+
+// REQ-0007-10・INV-0508・INV-0509（前に知らない形の印を読んで止まった版の、ほかの様子との優先順）
+func TestJudgeSawUnknownFormat(t *testing.T) {
+	v := domain.ParseVersion
+	mark := func(s string) *domain.RequiredVersion { return &domain.RequiredVersion{Version: v(s)} }
+	base := domain.Situation{Version: v("v1.1.0"), MarkKnown: true, SawUnknownFormat: true, Qualification: domain.Qualified}
+	for name, c := range map[string]struct {
+		edit func(*domain.Situation)
+		want domain.Verdict
+	}{
+		"印と同じ":       {func(s *domain.Situation) { s.Required = mark("v1.1.0") }, domain.VerdictUnknownFormat},
+		"印より新しい":     {func(s *domain.Situation) { s.Required = mark("v1.0.0") }, domain.VerdictUnknownFormat},
+		"印が壊れている":    {func(s *domain.Situation) { s.MarkErr = domain.ErrCorruptMark }, domain.VerdictUnknownFormat},
+		"印より古い":      {func(s *domain.Situation) { s.Required = mark("v1.2.0") }, domain.VerdictOlder},
+		"印を読めていない":   {func(s *domain.Situation) { s.MarkKnown = false }, domain.VerdictNoMark},
+		"入れ替えに失敗した版": {func(s *domain.Situation) { s.Failed = &domain.FailedVersion{Version: v("v1.2.0")} }, domain.VerdictFailed},
+	} {
+		s := base
+		c.edit(&s)
+		got := s.Judge()
+		t.Logf("実際: %s → %s", name, got)
+		if got != c.want {
+			t.Errorf("%s：%s ではなく %s になりました", name, c.want, got)
+		}
+	}
+}

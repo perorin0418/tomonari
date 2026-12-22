@@ -5,6 +5,7 @@ package application
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
@@ -52,6 +53,15 @@ type Problem struct {
 	Item     domain.ItemName // ファイル名から名前に戻せたときだけ
 	Kind     ProblemKind
 	Reason   string
+	NoFile   bool // 記載の中身を読めない（権限が無いか、ファイルでない）
+}
+
+// Title は、誤りの見出しです。
+func (p Problem) Title() string {
+	if p.Kind == NotRewritten {
+		return "同期の一覧の記載を書き直せません"
+	}
+	return "同期の一覧の記載に誤りがあります"
 }
 
 // ItemView は、一覧の 1 行です。
@@ -71,6 +81,8 @@ type Service struct {
 	RealPath func(string) string
 	// Platform は、この PC の OS です（置き場所の絶対パスの形。空なら WSL として両方の形を受け付ける）。
 	Platform domain.Platform
+
+	unsaved map[string]string // 通知の覚えを書けないときの、動いている間だけの覚え
 }
 
 func (s *Service) platform() domain.Platform {
@@ -222,7 +234,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		case domain.NameMismatch:
 			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Reason: "記載の中の名前がファイル名と違う"})
 		case domain.Unreadable:
-			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Reason: "記載が読めない（" + r.Err.Error() + "）"})
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, NoFile: data == nil, Reason: "記載が読めない（" + r.Err.Error() + "）"})
 		default:
 			if !r.Canonical {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
@@ -250,6 +262,9 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	if err != nil {
 		return err
 	}
+	if s.unsaved != nil {
+		seen = s.unsaved
+	}
 	prev := map[string]domain.ProblemKind{}
 	for f, k := range seen {
 		prev[f] = domain.ProblemKind(k)
@@ -265,7 +280,7 @@ func (s *Service) notifyOnce(problems []Problem) error {
 		p := byFile[f]
 		ev := domain.BadEntryNotificationRequested{FileName: p.FileName, Reason: p.Reason}
 		if s.Notifier != nil {
-			if err := s.Notifier.Notify("tomonari：同期の一覧の記載に誤りがあります", fmt.Sprintf("%s：%s。%s", ev.FileName, ev.Reason, Remedy(p))); err != nil {
+			if err := s.Notifier.Notify("tomonari："+p.Title(), fmt.Sprintf("%s：%s。%s", ev.FileName, ev.Reason, Remedy(p))); err != nil {
 				return err
 			}
 		}
@@ -275,7 +290,14 @@ func (s *Service) notifyOnce(problems []Problem) error {
 		next[f] = string(k)
 	}
 	// 直った記載の覚えは消す（また誤ればもう一度知らせる）。
-	return s.Memory.SetNotified(next)
+	if s.unsaved == nil && maps.Equal(next, seen) {
+		return nil
+	}
+	s.unsaved = nil
+	if err := s.Memory.SetNotified(next); err != nil {
+		s.unsaved = next // 空き容量が無いなど：ほかの項目は写し続け、同じ誤りを何度も知らせない（INV-0007）
+	}
+	return nil
 }
 
 // List は、一覧を返します（置き場所の無い項目も含みます）。
@@ -298,6 +320,9 @@ var ErrNotListed = domain.ErrNotInList
 func Remedy(p Problem) string {
 	if p.Kind == domain.BadFileName {
 		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
+	}
+	if p.NoFile {
+		return "tomonari の記載のフォルダーにある「" + p.FileName + "」を読めるようにしてください（ファイルでなければ、別の場所へ移してから tomonari item add " + string(p.Item) + "）"
 	}
 	if p.Kind == domain.NotRewritten {
 		return "記載の中身は正しいので、tomonari の記載のフォルダーに書き込めるようにしてください（空き容量と権限）。書ければ自分で直ります"

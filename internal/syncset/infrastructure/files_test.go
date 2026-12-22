@@ -3,7 +3,10 @@ package infrastructure
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // AC-0001-06-SAME-FILE（親フォルダーがリンクで、ファイルがまだ届いていなくても、同じ実ファイルだと分かる）
@@ -38,5 +41,19 @@ func TestAC_0001_15_EntryIsDirectory(t *testing.T) {
 	t.Logf("実際: 記載=%v、誤り=%v", got, err)
 	if err != nil || !ok || data != nil {
 		t.Fatal("ファイルでない記載が、一覧から黙って消えました")
+	}
+}
+
+// AC-0001-06-SAME-FILE（WSL から見た Windows のパスでも、まだ無いファイル・無いドライブを同じ場所として扱う）
+func TestAC_0001_06_RealPathWSL(t *testing.T) {
+	f := RealPath(true)
+	for _, drive := range []string{"c", "q"} {
+		win := strings.ToUpper(drive) + `:\Users\no-such-user\new.md`
+		a := domain.Location(f(win)).CanonicalOn(domain.WSL)
+		b := domain.Location(f("/mnt/" + drive + "/Users/no-such-user/new.md")).CanonicalOn(domain.WSL)
+		t.Logf("実際: %s → %s、WSL の書き方 → %s", win, a, b)
+		if a != b {
+			t.Fatal("同じファイルを、別の置き場所として扱いました")
+		}
 	}
 }

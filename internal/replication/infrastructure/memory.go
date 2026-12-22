@@ -132,7 +132,8 @@ type VaultTrouble struct {
 	NoticeTime time.Duration               // 知らせの設定（SNS）の応答までの長さ
 	OnMarkRead func()                      // 印を読み出せたときに呼ぶ
 	GetErr     func(key string) error      // 読み取りの誤り
-	LostReply  func(key string) bool       // 書けたのに、応答だけが失われる
+	ReplyErr   func(key string) error      // 書けたのに、応答だけが誤りになる（途切れる・自動で送り直して条件に外れる）
+	NoticeErr  func(op string) error       // 知らせの呼び出しの誤り（"subscribe" など）
 	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
 
 	tick chan time.Time
@@ -261,8 +262,10 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	c.Writes++
 	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
-	if v.Trouble != nil && v.Trouble.LostReply != nil && v.Trouble.LostReply(key) {
-		return "", domain.ErrOffline
+	if v.Trouble != nil && v.Trouble.ReplyErr != nil {
+		if err := v.Trouble.ReplyErr(key); err != nil {
+			return "", err
+		}
 	}
 	return ver, nil
 }
@@ -386,6 +389,11 @@ func (n MemoryNotices) Subscribe(q string) (string, error) {
 	if n.off() {
 		return "", domain.ErrOffline
 	}
+	if n.Trouble != nil && n.Trouble.NoticeErr != nil {
+		if err := n.Trouble.NoticeErr("subscribe"); err != nil {
+			return "", err
+		}
+	}
 	c := n.Cloud
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -441,6 +449,8 @@ type MemoryFS struct {
 	files map[string]memFile
 	// FailWrite は、書けない置き場所です（試験で、書き込みの失敗を表す）。
 	FailWrite map[string]bool
+	// FailRead は、読めないファイルです（権限が無い、ファイルでない）。
+	FailRead map[string]bool
 }
 
 type memFile struct {
@@ -468,6 +478,9 @@ func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
 func (f *MemoryFS) Read(p string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.FailRead[p] {
+		return nil, fmt.Errorf("%s を読めません（権限がありません）", p)
+	}
 	m, ok := f.files[p]
 	if !ok {
 		return nil, fmt.Errorf("%s がありません", p)

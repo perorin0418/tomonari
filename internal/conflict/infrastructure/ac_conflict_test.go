@@ -340,6 +340,66 @@ func TestAC_0003_09_ChooseDelete(t *testing.T) {
 	}
 }
 
+func onFile(key string, err error) error {
+	if strings.HasPrefix(key, "f/") {
+		return err
+	}
+	return nil
+}
+
+// AC-0003-09-CHOOSE-DELETE（消した印が届いた後に作り直されていても、覚えた消す前の版を捨てない）
+func TestAC_0003_09_ChooseDeleteRecreated(t *testing.T) {
+	w, a, b, c := stopped(t)
+	b.Trouble.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	b.Trouble.ReplyErr = nil
+	b.Offline()
+	_, gone := w.Until(time.Minute, func() bool { return a.Missing(La) })
+	a.Write(La, "recreated\n")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	c2, ferr := b.svc.Find("a")
+	if !gone || ferr != nil {
+		t.Fatalf("前提：消えないか、止まっていません：%v・%v", gone, ferr)
+	}
+	mine, _ := rinfra.VersionAt(c2, "vault")
+	err2 := b.svc.Choose(c2, application.Choice{Kind: domain.ChooseVersion, VersionID: mine.ID, Seen: ids(c2)})
+	w.Settle()
+	n := backups(w)
+	t.Logf("実際: 消すを選んだときの誤り=%v、選び直した誤り=%v、保管庫の消す前の版=%d、A=%q", err, err2, n, mustRead(a.Device, La))
+	if err == nil || err2 != nil || n != 1 || !a.Has(La, "recreated\n") {
+		t.Fatal("消す前の版が失われました")
+	}
+}
+
+func backups(w *rinfra.World) int {
+	n := 0
+	for k := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "b/") {
+			n++
+		}
+	}
+	return n
+}
+
+// INV-0105（「消す」が届かなかったら、覚えた消す前の版は送らない。消していないファイルの版が戻せるように見えてしまうため）
+func TestChooseDeleteNotSent(t *testing.T) {
+	w, a, b, c := stopped(t)
+	b.Trouble.PutErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	b.Trouble.PutErr = nil
+	w.Settle()
+	c, _ = b.svc.Find("a")
+	v, _ := rinfra.VersionAt(c, La)
+	err2 := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(c)})
+	w.Settle()
+	t.Logf("実際: 消すを選んだときの誤り=%v、版を選んだときの誤り=%v、保管庫の消す前の版=%d、送り待ち=%d", err, err2, backups(w), b.Engine.QueueLength())
+	if err == nil || err2 != nil || backups(w) != 0 || b.Engine.QueueLength() != 0 || !a.Has(La, "a3\nshared\n") {
+		t.Fatal("消していないファイルの消す前の版を送ったか、選んだ版が届きません")
+	}
+}
+
 // AC-0003-09-CHOOSE-DELETE（消した印は届いたのに、消す前の版の送り・消した印の応答が途切れても、戻せる）
 func TestAC_0003_09_ChooseDeleteCut(t *testing.T) {
 	for name, trouble := range map[string]func(*rinfra.VaultTrouble){
@@ -352,13 +412,16 @@ func TestAC_0003_09_ChooseDeleteCut(t *testing.T) {
 			}
 		},
 		"消した印の応答が途切れる": func(v *rinfra.VaultTrouble) {
-			v.LostReply = func(key string) bool { return strings.HasPrefix(key, "f/") }
+			v.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+		},
+		"消した印の応答が途切れ、自動の送り直しが条件に外れる": func(v *rinfra.VaultTrouble) {
+			v.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrPrecondition) }
 		},
 	} {
 		w, a, b, c := stopped(t)
 		trouble(b.Trouble)
 		err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
-		b.Trouble.PutErr, b.Trouble.LostReply = nil, nil
+		b.Trouble.PutErr, b.Trouble.ReplyErr = nil, nil
 		_, ok := w.Until(time.Minute, func() bool { return a.Missing(La) && b.Missing(La) })
 		w.Settle()
 		rerr := a.Engine.Restore("a")

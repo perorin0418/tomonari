@@ -694,3 +694,69 @@ func TestReconfirmWhileDownloading(t *testing.T) {
 	t.Logf("実際: 取り始めた=%v、確かめ直してから入れ替わるまで=%s（%v）", started, took, ok)
 	w.want(started && ok, "次の見回りまで入れ替わりません")
 }
+
+// REQ-0007-16（印の書き込みに外れて新しい印を読んだ後も、比べ終えるまでのコマンドを断る）
+func TestCommandAfterLostWrite(t *testing.T) {
+	w := newWorld(t)
+	w.publish("v1.1.0")
+	w.setMark("v1.1.0")
+	a := w.joined("A", "v9.0.0").boot()
+	w.run(5 * time.Second)
+	stale := a.Engine.Mark()
+	w.setMark("v1.2.0")
+	_, written, werr := a.Engine.WriteMark([]byte("x"), stale)
+	during := a.Engine.Restore("a")
+	w.run(time.Second)
+	after := a.Engine.Restore("a")
+	t.Logf("実際: 書けた=%v（%v）、比べ終える前の戻す=%q、比べ終えた後の戻す=%v", written, werr, during, after)
+	w.want(!written && werr == nil && strings.HasPrefix(errString(during), "求める版の印を確かめている\n") && errors.Is(after, rapp.ErrNoBackup), "比べ終える前に受け付けたか、後も断りました")
+}
+
+// REQ-0007-17（長いコマンドを待っていた後に長い送りが続いても、直近に読み出せてから 1 分以内に打ち切る）
+func TestStaleThenLongSend(t *testing.T) {
+	w, a := synced(t, "v1.1.0")
+	a.Trouble.MarkErr = errDenied
+	a.Write(L1, "long")
+	a.Trouble.SendTime = 100 * time.Hour
+	a.Trouble.OnSend = func(d time.Duration) {
+		if d > 10*time.Minute {
+			a.Trouble.SendTime = 0
+		}
+	}
+	w.w.Clock.Advance(a.Trouble.MarkOKAt.Add(46 * time.Second).Sub(w.now()))
+	_, held := w.until(time.Minute, func() bool { return a.Engine.Gate().Held })
+	took := w.now().Sub(a.Trouble.MarkOKAt)
+	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）、打ち切り=%d", took, held, a.Trouble.Cuts)
+	w.want(held && took <= time.Minute && a.Trouble.Cuts == 1, "1 分以内に止まっていません")
+}
+
+// REQ-0007-10（ほかの理由で止まっている間に読んだ、知らない新しい形の印も、起動し直しても忘れない）
+func TestFormatSeenWhileHeld(t *testing.T) {
+	w, a := synced(t, "v1.1.0")
+	a.gh.Offline = true
+	w.setMark("v1.2.0")
+	w.run(35 * time.Second)
+	w.putMark(unknownMark)
+	w.run(35 * time.Second)
+	w.setMark("v1.1.0")
+	a.boot()
+	w.run(35 * time.Second)
+	t.Logf("実際: 起動し直した後の状態=%s、理由=%q", a.u.State(), a.status().Reason)
+	w.want(a.stopped() && a.status().Reason == "求める版の印が読めない", "起動し直して再開しました")
+}
+
+// INV-0501（取り下げた版が同じ中身でまた公開されたら、資格を確かめ直す）
+func TestRepublished(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	keep := w.releases
+	w.releases = nil
+	w.run(31 * time.Minute)
+	gone := a.status().Note
+	w.releases = keep
+	if len(w.releases) == 0 {
+		w.publish("v1.0.0")
+	}
+	w.run(31 * time.Minute)
+	t.Logf("実際: 取り下げの間の注意=%q、公開し直した後の注意=%q", gone, a.status().Note)
+	w.want(gone != "" && a.status().Note == "", "公開し直しても、リリースに無い版のままです")
+}

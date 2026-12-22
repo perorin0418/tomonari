@@ -96,17 +96,25 @@ func (e *Engine) ensureNotRemovedForWrite() error {
 	return nil
 }
 
-func (e *Engine) recreateQueue() error {
+// recreateQueue は、無くなったキューを作り直して購読させます。create が false なら、作ったのに購読できていないキューの続きから行います。
+func (e *Engine) recreateQueue(create bool) error {
 	m := &e.st.Membership
-	q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
+	if create {
+		q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
+		if err != nil {
+			return err
+		}
+		if m.SubRef != "" {
+			_ = e.notices().Unsubscribe(m.SubRef) // 無くなったキューの購読を残さない
+		}
+		m.QueueRef, m.SubRef = q, "" // 途中で打ち切られても、作ったキューを使い回せるよう先に覚える
+		_ = e.save()
+	}
+	sub, err := e.notices().Subscribe(m.QueueRef)
 	if err != nil {
 		return err
 	}
-	sub, err := e.notices().Subscribe(q)
-	if err != nil {
-		return err
-	}
-	m.QueueRef, m.SubRef = q, sub
+	m.SubRef = sub
 	_ = e.save()
 	return e.writeDeviceRecord(false)
 }
@@ -367,7 +375,11 @@ func (e *Engine) Leave(force bool) error {
 		// 購読を消せなかった：ほかの PC が片付けられるよう、やめた記録を残す（INV-0122）。
 		_ = e.putQueueRecord(e.leftKey(m.DeviceID), queueRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef})
 	}
-	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil {
+	err = e.deleteDeviceRecord(m.Name, m.DeviceID)
+	if e.interrupted() && err != nil {
+		return cutShort()
+	}
+	if err != nil {
 		return err
 	}
 	e.st.Membership.State = domain.Left

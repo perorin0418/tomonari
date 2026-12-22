@@ -82,13 +82,13 @@ type Status struct {
 
 // Memory は、PC の中に覚えておくものです。起動し直しても失いません。
 type Memory struct {
-	Qualified    Checked  // 今の実行ファイルの資格の確かめの結果
-	Replaced     Checked  // 入れ替える前に確かめた結果（起動し直した後に引き継ぐ）
-	Failed       *Failure // 入れ替えに失敗した版
-	Notified     []string // 通知した版
-	NewFormat    string   // 知らない新しい形の印を読んで止まった実行ファイルの SHA-256（入れ替わるまで再開しない）
-	LastReadable string   // 最後に読めた印の版（壊れた印を置き直せるかを決める）
-	Status       Status
+	Qualified     Checked  // 今の実行ファイルの資格の確かめの結果
+	Replaced      Checked  // 入れ替える前に確かめた結果（起動し直した後に引き継ぐ）
+	Failed        *Failure // 入れ替えに失敗した版
+	Notified      []string // 通知した版
+	UnknownFormat string   // 知らない新しい形の印を読んで止まった版（それより新しい版に入れ替わるまで再開しない）
+	LastReadable  string   // 最後に読めた印の版（壊れた印を置き直せるかを決める）
+	Status        Status
 }
 
 func (m Memory) clone() Memory {

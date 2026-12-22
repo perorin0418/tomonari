@@ -386,3 +386,30 @@ func TestRewriteFails(t *testing.T) {
 		t.Fatal("外した項目を足し直す案内を出しました")
 	}
 }
+
+type brokenMemory struct{}
+
+func (brokenMemory) Notified() (map[string]string, error) { return map[string]string{}, nil }
+func (brokenMemory) SetNotified(map[string]string) error {
+	return errors.New("no space left on device")
+}
+
+// INV-0007・E2E-0012（通知の覚えを書けなくても、通知は 1 回だけで、ほかの項目は使い続ける）
+func TestNotifyOnceWithoutMemory(t *testing.T) {
+	s, fs, nt := newService()
+	s.Memory = brokenMemory{}
+	_, _ = s.Add("b")
+	fs.files[path.Join(dir, "a")] = []byte(strings.ReplaceAll(string(domain.ItemEntry{Name: "a"}.Encode()), "\n", "\r\n"))
+	fs.full = true
+	var items []domain.SyncItem
+	var err error
+	for i := 0; i < 3; i++ {
+		if items, _, err = s.Reload(); err != nil {
+			break
+		}
+	}
+	t.Logf("実際: 誤り=%v、項目=%+v、通知=%q", err, items, nt.n)
+	if err != nil || len(items) != 2 || items[1].State != domain.Listed || len(nt.n) != 1 {
+		t.Fatal("ほかの項目が止まったか、何度も通知しました")
+	}
+}

@@ -13,19 +13,19 @@ func (f FailedVersion) Blocks(v AppVersion) bool { return v.OlderThan(f.Version)
 
 // Situation は、求める版の印と比べるときの、この PC の様子です。
 type Situation struct {
-	Version       AppVersion
-	MarkKnown     bool             // 印を一度でも読めた
-	Required      *RequiredVersion // 読めた印。無い・読めないときは nil
-	MarkErr       error            // 印が読めない理由
-	SawNewFormat  bool             // この実行ファイルは、知らない新しい形の印を読んで止まった（REQ-0007-10）
-	Qualification Qualification    // 分かっている資格
-	Failed        *FailedVersion
+	Version          AppVersion
+	MarkKnown        bool             // 印を一度でも読めた
+	Required         *RequiredVersion // 読めた印。無い・読めないときは nil
+	MarkErr          error            // 印が読めない理由
+	SawUnknownFormat bool             // この実行ファイルは、知らない新しい形の印を読んで止まった（REQ-0007-10）
+	Qualification    Qualification    // 分かっている資格
+	Failed           *FailedVersion
 }
 
 // Verdict は、比べた結果です。
 type Verdict string
 
-// 比べた結果。先に書いたものほど優先します。
+// 比べた結果。先に書いたものほど優先します（前に知らない形の印を読んで止まった版の unknown-format だけは、older の次）。
 const (
 	VerdictFailed        Verdict = "failed"         // 失敗した版より古い：止める（INV-0508）
 	VerdictNoMark        Verdict = "no-mark"        // 印を一度も読めていない：確かめを続ける
@@ -49,7 +49,7 @@ func (s Situation) Judge() Verdict {
 		return VerdictUnknownFormat
 	case s.Required != nil && s.Version.OlderThan(s.Required.Version):
 		return VerdictOlder
-	case s.SawNewFormat:
+	case s.SawUnknownFormat:
 		return VerdictUnknownFormat // 印が読める形に戻っても、新しい版に入れ替えるまで再開しない
 	case s.MarkErr != nil:
 		return VerdictCorrupt

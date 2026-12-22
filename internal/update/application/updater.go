@@ -83,8 +83,8 @@ func New(c Config) (*Updater, error) {
 	if f := mem.Failed.version(); f != nil && !f.Blocks(c.Version) {
 		u.mem.Failed = nil // 失敗した版以上に入れ替わった（INV-0508）
 	}
-	if mem.NewFormat != u.running.String() {
-		u.mem.NewFormat = "" // 入れ替わった（REQ-0007-10）
+	if saw := mem.UnknownFormat; saw != "" && domain.ParseVersion(saw).OlderThan(c.Version) {
+		u.mem.UnknownFormat = "" // 新しい版に入れ替わった（REQ-0007-10）
 	}
 	if c.Disabled {
 		u.move(u.rollout.StartDisabled())
@@ -159,6 +159,9 @@ func (u *Updater) follow() {
 	case domain.Running:
 		u.compareRunning()
 	case domain.Held:
+		if errors.Is(u.markErr, domain.ErrUnknownMarkFormat) {
+			u.mem.UnknownFormat = u.Version.String() // 理由は変えずに、読んだことだけを覚える
+		}
 		if u.olderThanMark() && u.rollout.Cause() == domain.CauseUnknownFormat {
 			u.move(u.rollout.ChangeCause(domain.CauseOlder))
 			u.reason = u.olderReason()
@@ -177,7 +180,7 @@ func (u *Updater) olderReason() string {
 // judge は、今の様子を印と比べます。
 func (u *Updater) judge() domain.Verdict {
 	return domain.Situation{
-		Version: u.Version, MarkKnown: u.mark.Known, Required: u.required, MarkErr: u.markErr, SawNewFormat: u.mem.NewFormat != "",
+		Version: u.Version, MarkKnown: u.mark.Known, Required: u.required, MarkErr: u.markErr, SawUnknownFormat: u.mem.UnknownFormat != "",
 		Qualification: u.qualification(), Failed: u.mem.Failed.version(),
 	}.Judge()
 }
@@ -203,7 +206,7 @@ func (u *Updater) settle() {
 		u.move(u.rollout.KeepConfirming(why.Error()))
 	case domain.VerdictUnknownFormat:
 		u.move(u.rollout.StartHeld(domain.CauseUnknownFormat))
-		u.holdNewFormat()
+		u.holdUnknownFormat()
 	case domain.VerdictCorrupt:
 		u.move(u.rollout.KeepConfirming(u.markErr.Error()))
 	case domain.VerdictOlder:
@@ -214,10 +217,10 @@ func (u *Updater) settle() {
 	}
 }
 
-// holdNewFormat は、知らない新しい形の印を読んで止まったことを、起動し直しても失わないよう覚えます。
-func (u *Updater) holdNewFormat() {
+// holdUnknownFormat は、知らない新しい形の印を読んで止まったことを、起動し直しても失わないよう覚えます。
+func (u *Updater) holdUnknownFormat() {
 	u.reason = domain.ErrUnknownMarkFormat.Error()
-	u.mem.NewFormat = u.running.String()
+	u.mem.UnknownFormat = u.Version.String()
 }
 
 // version は、失敗した版の覚えを、比べる形にします。
@@ -241,7 +244,7 @@ func (u *Updater) compareRunning() {
 	switch u.judge() {
 	case domain.VerdictUnknownFormat:
 		u.move(u.rollout.HoldForMark(domain.CauseUnknownFormat))
-		u.holdNewFormat()
+		u.holdUnknownFormat()
 		u.nextCheck = time.Time{}
 	case domain.VerdictOlder:
 		u.move(u.rollout.HoldForMark(domain.CauseOlder))
@@ -504,9 +507,11 @@ func (u *Updater) fetch() ([]domain.Release, error) {
 		if u.mem.Qualified.Result == domain.Qualified {
 			u.mem.Qualified = Checked{}
 		}
-		if u.mem.Replaced.Version == u.Version.String() {
-			u.mem.Replaced = Checked{} // 起動し直したときに、捨てた資格を引き継がない
-		}
+	} else if u.mem.Qualified.Result == domain.NotInRelease {
+		u.mem.Qualified = Checked{} // 取り下げた版が、また公開された：確かめ直す
+	}
+	if _, ok := domain.FindRelease(rs, domain.ParseVersion(u.mem.Replaced.Version)); !ok {
+		u.mem.Replaced = Checked{} // 取り下げられた版で起動し直したときに、資格を引き継がない
 	}
 	if u.qualification() == domain.Unknown {
 		// 印と同じ版なら確かめずに同期を始めるので、一覧を得たついでに確かめて、状態に示せるようにする（REQ-0007-08）。

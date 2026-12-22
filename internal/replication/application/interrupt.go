@@ -55,12 +55,13 @@ func (e *Engine) guard(daemon bool) {
 	watch, stop := context.WithCancel(context.Background())
 	g := &markGuard{
 		now: e.Clock.Now, last: e.st.Mark, daemon: daemon, cut: cut, stop: stop, done: make(chan struct{}),
-		passed: daemon && e.markPending != "", lastTry: e.lastMarkRead, since: e.markFailSince,
+		passed: daemon && e.markPending != "", lastTry: e.lastMarkRead, since: e.markFailSince, okAt: e.lastMarkOK,
 	}
 	key, cipher := e.markKey(), e.Cipher
 	g.read = func(ctx context.Context) (domain.VersionMark, error) { return readMark(ctx, iv, cipher, key) }
 	if !daemon {
 		g.lastTry = g.now() // コマンドは、いま印を読んだところ
+		g.okAt = g.lastTry
 	}
 	every := e.Every
 	if every == nil {
@@ -166,7 +167,7 @@ func (g *markGuard) watch(ctx context.Context, tick <-chan time.Time) {
 		case <-tick:
 		}
 		now := g.now()
-		if !g.passed && !g.since.IsZero() && now.Sub(g.since) >= MarkFailLimit {
+		if !g.passed && !g.since.IsZero() && (now.Sub(g.since) >= MarkFailLimit || !g.okAt.IsZero() && now.Sub(g.okAt) >= markStaleLimit) {
 			g.cause = failed
 			g.cut()
 			return

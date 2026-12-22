@@ -99,7 +99,11 @@ func (c *CLI) printProblems(problems []application.Problem) error {
 		if p.Item != "" {
 			name = string(p.Item)
 		}
-		fmt.Fprintf(c.Out, "記載の誤り: %s：%s（この項目は写していません。%s）\n", name, p.Reason, application.Remedy(p))
+		head := "記載の誤り"
+		if p.Kind == application.NotRewritten {
+			head = "記載を書き直せません"
+		}
+		fmt.Fprintf(c.Out, "%s: %s：%s（この項目は写していません。%s）\n", head, name, p.Reason, application.Remedy(p))
 	}
 	return nil
 }
@@ -111,7 +115,7 @@ func label(state string) string {
 	case "removed":
 		return "外した"
 	case "invalid":
-		return "記載の形の誤りで止めている"
+		return "記載の困りごとで止めている"
 	}
 	return state
 }
