@@ -1,5 +1,5 @@
 format: sdh/field@1
-contexts: [syncset, replication, conflict, update]
+contexts: [syncset, replication, desktop, update]
 laws: [builtin/*, project/*]
 flows: [FLOW-*]
 code:
@@ -16,10 +16,10 @@ code:
     - { match: "internal/replication/application/**",    context: replication, layer: application }
     - { match: "internal/replication/infrastructure/**", context: replication, layer: infrastructure }
     - { match: "internal/replication/presentation/**",   context: replication, layer: presentation }
-    - { match: "internal/conflict/domain/**",            context: conflict,    layer: domain }
-    - { match: "internal/conflict/application/**",       context: conflict,    layer: application }
-    - { match: "internal/conflict/infrastructure/**",    context: conflict,    layer: infrastructure }
-    - { match: "internal/conflict/presentation/**",      context: conflict,    layer: presentation }
+    - { match: "internal/desktop/domain/**",             context: desktop,     layer: domain }
+    - { match: "internal/desktop/application/**",        context: desktop,     layer: application }
+    - { match: "internal/desktop/infrastructure/**",     context: desktop,     layer: infrastructure }
+    - { match: "internal/desktop/presentation/**",       context: desktop,     layer: presentation }
     - { match: "internal/update/domain/**",              context: update,      layer: domain }
     - { match: "internal/update/application/**",         context: update,      layer: application }
     - { match: "internal/update/infrastructure/**",      context: update,      layer: infrastructure }
@@ -35,7 +35,7 @@ out_of_field:
     reason: 外部のサービスの時計で、観測できない。人から聞いた（STORY-0002）：OS の時計より信頼できる時計として、S3 の返事に添えられた時刻で PC の時計のずれを直す。ずれの計り方と差し引き方は、時計を差し替えられる作りにして手元のテストで確かめる
   - item: デスクトップ通知が実際に画面に出ること（Linux の通知デーモン、Windows のトースト）
     reason: OS とデスクトップ環境の振る舞いで、観測できない。代わりに、各 OS での手動の確かめで確認する
-  - item: 利用者が書く同期の一覧の中身、AWS の接続先・認証情報、暗号化の合言葉
+  - item: 利用者が書く同期の一覧の中身、AWS の接続先・認証情報、同期の暗号化の合言葉
     reason: 運用で利用者が登録するデータで、リポジトリに無い
   - item: GitHub の Releases と API の内部の振る舞い（リリースの一覧の返し方、実行ファイルごとの SHA-256 の値（digest）の求め方、問い合わせの回数の上限、ファイルの配り方）
     reason: 外部のサービスでソースが無く、観測できない。代わりに、リリースを取ってくる部品を差し替えられる作りにして手元のテストで確かめ、実際の GitHub を相手にした結合テストで、使う操作の振る舞いを確かめる
@@ -43,9 +43,11 @@ out_of_field:
     reason: GitHub Actions の上で動く設定で、sdh コマンドの読み方に無い。代わりに、Actions は、すべての OS と CPU 向けの実行ファイルを下書きのリリースに置き、GitHub の API が出す値（SHA-256 の digest）が手元で求めた SHA-256 とすべて合ったときだけ公開し（値が無い・合わない実行ファイルがあれば公開しない）、最初のリリースは手でも確かめる。確かめる側（tomonari）は手元のテストで確かめる
   - item: 動いている実行ファイルを OS の上で置き換えて起動し直すこと（Windows で動いている実行ファイルの名前の付け替え、systemd・ログイン時のタスクからの起動し直し）
     reason: OS の振る舞いで、sdh コマンドは観測できない。代わりに、置き換えの手順（どの順に名前を付け替え、失敗したら元に戻すか）は差し替えられる作りにして手元のテストで確かめ、実際の置き換えと起動し直しは各 OS での手動の確かめで確認する
-  - item: cmd/tomonari（起動の入口。各コンテキストの部品を組み立てるだけ）
-    reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。振る舞いは、各コンテキストのテストと、入口から通す結合テストで確かめる
-  - item: cmd/tomonari-tray（Windows のトレイの起動の入口。各コンテキストの部品を組み立てるだけ）
-    reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。組み立てた後の操作は desktop の application 層のテストで確かめ、起動とログイン時に立ち上がることは Windows の PC での手動の確かめで確認する（画面を持つ Windows の実行ファイルなので、Linux の結合テストでは通せない）
+  - item: Windows のタスクトレイのアイコン・メニューと、画面の窓（WebView2）が実際に表示され、押せること。WebView2 の実行環境の内部の振る舞い
+    reason: OS と外部の部品（トレイの部品、WebView2 の実行環境）の振る舞いで、sdh コマンドは観測できない。代わりに、画面で行う操作の中身（何を表示し、押したら何をするか、入力の確かめ）は desktop の application 層に置いて手元のテストで確かめ、表示と押せることは Windows の PC での手動の確かめで確認する
+  - item: 画面の窓に埋め込む HTML・JS（internal/desktop/presentation の中。表示と、Go の口の呼び出しだけを置く）
+    reason: sdh コマンドの読み方（telescope の go）が読まない。入力の確かめや表示する中身の組み立ては Go の desktop の application 層に置いてテストで確かめ、HTML・JS には業務の規則を置かない。表示は Windows の PC での手動の確かめで確認する
+  - item: cmd/tomonari（起動の入口。端末のコマンドと、Windows ではトレイを付けた常駐。各コンテキストの部品を組み立てるだけ）
+    reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない。振る舞いは、各コンテキストのテストと、入口から通す結合テストで確かめる。Windows でトレイを付けて起動することと、ログイン時に立ち上がることは、GitHub Actions の windows-latest で組み立てられることを確かめたうえで、Windows の PC での手動の確かめで確認する
   - item: internal/conflict/（ぶつかりの解決の旧コード。移行中）
     reason: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方を使うので、ぶつかりの解決の区切りをなくした。旧コードは実装の工程で消すか replication へ移すまで残り、cmd/tomonari から組み立てられて動き続ける。それまでは既存のテストで確かめ、実装の工程で視野から消す
