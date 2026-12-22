@@ -1,22 +1,22 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: ReplicaFile, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: DeletedBackup, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: DeviceMembership, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0102-LOCAL-FIRST, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0103-RECONCILE, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0106-HEALTH-NOTICE, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0108-ONE-DAEMON, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0109-CLOCK-SKEW, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: VersionMark, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: SyncGate, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0140-MARK-RECHECK, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0142-START-HELD, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 7da4f42abcce1f8a419f64f971e9407e602c3a21 }
+  - { id: VaultKey, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: ReplicaFile, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: DeletedBackup, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: DeviceMembership, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0102-LOCAL-FIRST, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0103-RECONCILE, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0106-HEALTH-NOTICE, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0108-ONE-DAEMON, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0109-CLOCK-SKEW, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: VersionMark, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: SyncGate, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0140-MARK-RECHECK, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0142-START-HELD, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: e68b565c0df859e34a72a7b409bdab0d54fa7363 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -37,10 +37,10 @@ derives_from:
 - 最後にあると確かめた時刻（INV-0126）：常駐のメモリでは 2 秒ごとに更新し、state.json への書き出しだけを 10 秒に 1 回まで間引く。止まっている間に消したときだけ、書き出した値を使うので、最大 10 秒ほど古くなりうる（人から聞いた「数秒以内の前後は保証しない」に近い範囲として受け入れる）。書いた直後に消したときは、そろった版の比べる時刻より前にしない（INV-0125）ので、消したことが負けない。
 - 時計のずれ（POL-0109）：AWS の部品の返事の Date ヘッダー（秒単位）と、返事を受けた PC の時刻の差を、state.json に書く。
 - 選び待ちのきっかけ (3)：いまのコードの、加え直したときに前に写していたファイルが無くなっていないかを見る処理（reconcileRejoinDeleted）を、止める代わりに選び待ちにする。
-- 選び待ち（INV-0127）：同期の一覧から SyncItem を受け取って置き場所が増えたとき、join・rejoin のときに判定する。選ぶ口は application 層に置き、端末のコマンド（cmd/tomonari の組み立て）とトレイの画面の両方から呼ぶ。選び待ちの理由・見せたか・知らせたかは state.json に残す（端末のコマンドは別のプロセスなので、「見せた」もここを通して常駐に伝える）。60 秒は、画面と端末が待つ 30 秒に、見せるまでの余裕を足したもの。
+- 選び待ち（INV-0127）：保管庫と比べるたびに判定する（置き場所を変えずに長く止まっていた PC がつながったときも含む）。選ぶ口は application 層に置き、端末のコマンド（cmd/tomonari の組み立て）とトレイの画面の両方から呼ぶ。選び待ちの理由・見せたか・知らせたかは state.json に残す（端末のコマンドは別のプロセスなので、「見せた」もここを通して常駐に伝える）。60 秒は、画面と端末が待つ 30 秒に、見せるまでの余裕を足したもの。
 - 項目の記載の比べる時刻（INV-0128）：設定ファイルの変更を送るたびに記載も送るので、S3 への書き込みと SQS の知らせは増える（1 回の変更で 2 つ）。項目ごとに記載は 1 つで小さいので、料金と QLT-0002 の 1 分には響かない。
-- 上書きの通知（POL-0110・INV-0132）：負けた知らせは、保管庫の n/ の下に、あて先の PC の識別と乱数から鍵で作った名前で置き、中身は暗号化する。知らせの設定に n/ を足し、受けた PC は自分あての名前の場所だけを見る。前の tomonari の版は n/ を読み飛ばす。通知を頼んでから保管庫から消すまでに落ちても 2 回知らせないよう、知らせた識別を先に state.json に書く。
-- 外す・書き換え・消すの判定の順（POL-0101・INV-0128・POL-0105）：(1) 手元の変更を見つけて、記載の比べる時刻に映す。(2) 記載どうしを比べる。(3) 外した印が残ったら、設定ファイルは判定せず、届いていない変更があれば「同期をやめた」と知らせ、保管庫の中身を消す。(4) 使う記載が残ったら、設定ファイルを INV-0127・INV-0101 で判定する。テストは「A が外す × B が書き換える・消す × どちらが新しい × どちらが先に保管庫へ届く × B の常駐が動いている・止まっている・停止中」の表で通す。
+- 上書きの通知（POL-0110・INV-0132）：負けた知らせは、保管庫の n/ の下に、あて先の PC の名前から鍵で作った場所を作り、その下に乱数の名前で置き（版の付随情報から分かるのは PC の名前で、全 PC で重ならない。INV-0120）、中身は暗号化する。知らせの設定に n/ を足し、受けた PC は自分あての場所だけを見る。前の tomonari の版は n/ を読み飛ばす。通知を頼んでから保管庫から消すまでに落ちても 2 回知らせないよう、知らせた識別を先に state.json に書く。
+- 外す・書き換え・消すの判定の順（POL-0101・INV-0128・POL-0105）：(1) 手元の変更を見つけて、記載の比べる時刻に映す。(2) 記載どうしを比べる。(3) 外した印が残ったら、設定ファイルは判定せず、届いていない変更があれば「同期をやめた」と知らせ、保管庫の中身を消す。(4) 使う記載が残ったら、設定ファイルを INV-0127・INV-0101 で判定する。テストは「A が外す × B が書き換える・消す × どちらが新しい × どちらが先に保管庫へ届く × B の常駐が動いている・止まっている・停止中」の表と、「足し直したときに PC ごとに覚えているそろった版が違う（古い中身・新しい中身・無い）× どの PC が先につながる」の表で通す。
 - 前の版から残るデータ：前の版で止めたぶつかりの記録（state.json の止めた状態）は、新しい版の常駐が動き出したときに、新しい方を使って解き、記録を消し、負けた変更があった PC に通知する。前の版の版の比べる時刻は S3 がその版を置いた時刻（INV-0125）。
 - 配ったことのある印（INV-0129）：保管庫の h/ の下に、名前を鍵から作った、中身が空の印だけの小さなもの（暗号化した決まった 1 語）を置く。知らせの設定には足さない（変わっても見に行く必要が無いため）。24 時間ごとの突き合わせと、設定ファイルを送る・取り込むときに、無ければ置く。前の版の PC は h/ を読み飛ばす。
 - 常駐のロック（POL-0108）：いまある daemon.lock をそのまま使い、新しいロックは足さない。見回りのたびに取る state.lock は、コマンドと常駐が状態を同時に書き換えないための別のもの。
