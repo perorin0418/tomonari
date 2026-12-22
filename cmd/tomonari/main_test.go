@@ -80,9 +80,13 @@ func TestAC_0007_82_ItemCommandsAccepted(t *testing.T) {
 	if err := os.WriteFile(file, []byte("a1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	add, remove := run([]string{"item", "add", "a", file}), run([]string{"item", "remove", "a"})
-	t.Logf("実際: item add=%v、item remove=%v", add, remove)
-	if add != nil || remove != nil {
+	entry := func() string { b, _ := os.ReadFile(filepath.Join(paths.Entries(), "a")); return string(b) }
+	add := run([]string{"item", "add", "a", file})
+	added := entry()
+	remove := run([]string{"item", "remove", "a"})
+	removed := entry()
+	t.Logf("実際: item add=%v（記載=%q）、item remove=%v（記載=%q）", add, added, remove, removed)
+	if add != nil || remove != nil || !strings.Contains(added, "removed false") || !strings.Contains(removed, "removed true") {
 		t.Fatal("停止していないのに断りました")
 	}
 }

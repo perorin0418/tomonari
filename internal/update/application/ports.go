@@ -86,6 +86,7 @@ type Memory struct {
 	Replaced     Checked  // 入れ替える前に確かめた結果（起動し直した後に引き継ぐ）
 	Failed       *Failure // 入れ替えに失敗した版
 	Notified     []string // 通知した版
+	NewFormat    string   // 知らない新しい形の印を読んで止まった実行ファイルの SHA-256（入れ替わるまで再開しない）
 	LastReadable string   // 最後に読めた印の版（壊れた印を置き直せるかを決める）
 	Status       Status
 }

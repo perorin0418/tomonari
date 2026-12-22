@@ -147,13 +147,14 @@ func (s *memStore) Load() (application.Memory, error) { return s.m, nil }
 func (s *memStore) Save(m application.Memory) error   { s.m = m; return nil }
 
 type github struct {
-	w         *world
-	Offline   bool
-	Limited   bool
-	Cut       bool // 取ってくる途中で切れる
-	Lists     int
-	Downloads []string
-	OnList    func()
+	w          *world
+	Offline    bool
+	Limited    bool
+	Cut        bool // 取ってくる途中で切れる
+	Lists      int
+	Downloads  []string
+	OnList     func()
+	OnDownload func()
 }
 
 func (g *github) List() ([]domain.Release, error) {
@@ -172,6 +173,9 @@ func (g *github) List() ([]domain.Release, error) {
 
 func (g *github) Download(a domain.Asset) ([]byte, error) {
 	g.Downloads = append(g.Downloads, a.URL)
+	if g.OnDownload != nil {
+		g.OnDownload()
+	}
 	if g.Offline || g.Cut {
 		return nil, errors.New("つながりが切れました")
 	}

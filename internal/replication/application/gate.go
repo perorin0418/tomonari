@@ -16,6 +16,10 @@ const MarkRecheckInterval = 30 * time.Second
 // MarkFailLimit は、印を読み出せない誤りがこれだけ続いたら、停止に入る長さです（POL-0140・REQ-0007-15）。
 const MarkFailLimit = 20 * time.Second
 
+// markStaleLimit は、読み出せない誤りが出ているとき、最後に読み出せてからこれだけたっていたら停止に入る長さです。
+// 長いコマンドを待っていた間の失敗は見回りから見えないので、誤りの続いた長さだけでは 1 分に収まりません。
+const markStaleLimit = MarkRecheckInterval + MarkFailLimit
+
 const (
 	markRetryInterval = 10 * time.Second // 読み出せないあいだに読み直す間隔
 	markReadTimeout   = 5 * time.Second  // 印の 1 回の読み取りを打ち切る長さ
@@ -78,19 +82,29 @@ func (e *Engine) refuse() error {
 	if !e.HoldForUpdate || e.Cipher == nil {
 		return nil
 	}
+	const hint = "常駐（tomonari daemon）が確かめ終えて同期を始めると使えます。常駐の様子は tomonari status で見られます"
+	if e.st.MarkUnsettled {
+		return heldError{domain.DefaultHoldReason, hint} // 常駐が新しい印を読んで、まだ比べ終えていない
+	}
 	m, err := e.fetchMark()
 	switch {
 	case errors.Is(err, domain.ErrNoAnswer):
 		return errors.New("求める版の印の読み取りに、保管庫の応答が無いので、何も変えずにやめました。少し待ってから、もう一度打ってください")
 	case errors.Is(err, domain.ErrOffline):
+		e.goOffline()
 		return nil
 	case err != nil:
 		return fmt.Errorf("求める版の印を保管庫から読み出せないので、何も変えずにやめました：%w", err)
 	case !m.SameAs(e.st.Mark):
-		return heldError{domain.DefaultHoldReason, "常駐（tomonari daemon）が確かめ終えて同期を始めると使えます。常駐の様子は tomonari status で見られます"}
+		return heldError{domain.DefaultHoldReason, hint}
 	}
 	e.guard(false) // 書き終えるまでの間に印が変わったら、打ち切る（REQ-0007-17）
 	return nil
+}
+
+// cutShort は、コマンドの途中で、版の確かめのためにやり取りを打ち切ったときに断る誤りです。
+func cutShort() error {
+	return heldError{domain.DefaultHoldReason, "途中で保管庫とのやり取りをやめました。送っていない変更は残っています。常駐（tomonari daemon）が確かめ終えてから、もう一度打ってください"}
 }
 
 // Gate は、今の停止の様子です（試験で見る）。
@@ -237,25 +251,39 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	if pending != "" && reason == "" && now.Before(e.markRetryAt) {
 		return nil, nil // 読み出せない誤り（権限が無いなど）が続くときは、少し待って読み直す
 	}
-	if pending == "" && (!e.online || !noticed && !e.markAgain && now.Sub(e.lastMarkRead) < e.markWait()) {
+	if pending == "" && e.markFound == nil && (!e.online || !noticed && !e.markAgain && now.Sub(e.lastMarkRead) < e.markWait()) {
 		return nil, nil
 	}
 	m, err := e.fetchMark()
+	last, found := e.st.Mark, e.markFound
+	if found != nil {
+		last = *found
+	}
+	if err != nil && found != nil && pending == "" {
+		// 見張りが見つけた、変わった印を読み直せない：見つけた印で比べさせる。
+		if errors.Is(err, domain.ErrOffline) {
+			e.online = false
+		}
+		m, err = last, nil
+	} else if err == nil {
+		e.lastMarkOK = now
+	}
 	switch {
-	case errors.Is(err, domain.ErrOffline):
+	case errors.Is(err, domain.ErrOffline) && !(pending != "" && errors.Is(err, domain.ErrNoAnswer)):
 		e.online = false
 		e.markFailSince = time.Time{}
 		if pending == "" {
 			return nil, nil
 		}
-		m = e.st.Mark // つながっていなければ、最後に読んだ印と比べる
+		m = last // つながっていなければ、最後に読んだ印と比べる
 	case err != nil:
 		err = fmt.Errorf("求める版の印を保管庫から読み出せません：%w", err)
 		if pending == "" {
 			if e.markFailSince.IsZero() {
 				e.markFailSince = now
 			}
-			if e.Clock.Now().Sub(e.markFailSince) < MarkFailLimit {
+			at := e.Clock.Now()
+			if at.Sub(e.markFailSince) < MarkFailLimit && (e.lastMarkOK.IsZero() || at.Sub(e.lastMarkOK) < markStaleLimit) {
 				e.lastMarkRead = now
 				return nil, err // 一時的な誤りでは止めない
 			}
@@ -268,7 +296,7 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	}
 	e.lastMarkRead, e.markFailSince = now, time.Time{}
 	same := m.SameAs(e.st.Mark)
-	e.st.Mark = m
+	e.st.Mark, e.markFound = m, nil
 	e.markPending = ""
 	if pending == "" {
 		if same && !e.markAgain {

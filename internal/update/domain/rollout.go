@@ -20,9 +20,9 @@ type HoldCause string
 
 // held にしている理由の区分。
 const (
-	CauseOlder      HoldCause = "older"      // 求める版の印より古い（INV-0502）
-	CauseFailed     HoldCause = "failed"     // 入れ替えに失敗した（INV-0508）
-	CauseUnreadable HoldCause = "unreadable" // 印の形が知らない新しいもの（INV-0509）
+	CauseOlder         HoldCause = "older"          // 求める版の印より古い（INV-0502）
+	CauseFailed        HoldCause = "failed"         // 入れ替えに失敗した（INV-0508）
+	CauseUnknownFormat HoldCause = "unknown-format" // 印の形が知らない新しいもの（INV-0509）
 )
 
 // ReplacementFailed は、入れ替えに失敗したイベントです。
@@ -46,9 +46,6 @@ func (r *Rollout) State() RolloutState { return r.state }
 
 // Cause は、held にしている理由の区分です。
 func (r *Rollout) Cause() HoldCause { return r.cause }
-
-// Waiting は、confirming で待っている理由です。
-func (r *Rollout) Waiting() string { return r.waiting }
 
 func (r *Rollout) move(command string, to RolloutState, from ...RolloutState) error {
 	for _, f := range from {
@@ -145,7 +142,7 @@ func (r *Rollout) RefuseReason() string {
 		}
 		return "求める版の印を確かめている"
 	}
-	if r.state == Held && r.cause == CauseUnreadable {
+	if r.state == Held && r.cause == CauseUnknownFormat {
 		return ErrUnknownMarkFormat.Error()
 	}
 	return "新しい版への入れ替えを待っている"
@@ -168,9 +165,6 @@ type UpdateHold struct {
 
 // NewUpdateHold は、停止で始めます。
 func NewUpdateHold() *UpdateHold { return &UpdateHold{state: HoldHeld} }
-
-// State は今の状態です。
-func (h *UpdateHold) State() HoldState { return h.state }
 
 // MarkUnsent は、頼みを写しに伝えられなかったときに、もう一度頼めるようにします。
 func (h *UpdateHold) MarkUnsent() {

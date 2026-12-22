@@ -98,11 +98,11 @@ func (e *Engine) ensureNotRemovedForWrite() error {
 
 func (e *Engine) recreateQueue() error {
 	m := &e.st.Membership
-	q, err := e.Notices.CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
+	q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
 	if err != nil {
 		return err
 	}
-	sub, err := e.Notices.Subscribe(q)
+	sub, err := e.notices().Subscribe(q)
 	if err != nil {
 		return err
 	}
@@ -208,8 +208,8 @@ func (e *Engine) Join(name string) error {
 		// 加え直す（INV-0124）：残したやめたことの書き込みを捨て、古いキューと購読・記録を片付ける。
 		e.st.PendingLeave = false
 		if old.QueueRef != "" {
-			qerr := e.Notices.DeleteQueue(old.QueueRef)
-			serr := e.Notices.Unsubscribe(old.SubRef)
+			qerr := e.notices().DeleteQueue(old.QueueRef)
+			serr := e.notices().Unsubscribe(old.SubRef)
 			if qerr != nil || serr != nil {
 				_ = e.putQueueRecord(e.leftKey(newID()), queueRecord{DeviceID: "cleanup", QueueRef: old.QueueRef, SubRef: old.SubRef})
 			}
@@ -238,17 +238,17 @@ func (e *Engine) Join(name string) error {
 		}
 		return err
 	}
-	if err := e.Notices.EnsureTopicAndBucketNotification(); err != nil {
+	if err := e.notices().EnsureTopicAndBucketNotification(); err != nil {
 		return err
 	}
 	if err := e.Vault.EnsureExpiryRules(ExpiryRules()); err != nil {
 		return err
 	}
-	q, err := e.Notices.CreateQueue(domain.QueueName(m.DeviceID))
+	q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID))
 	if err != nil {
 		return err
 	}
-	sub, err := e.Notices.Subscribe(q)
+	sub, err := e.notices().Subscribe(q)
 	if err != nil {
 		return err
 	}
@@ -331,7 +331,11 @@ func (e *Engine) Leave(force bool) error {
 	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
-		if err := e.run(nil, false, true); err != nil && !errors.Is(err, domain.ErrOffline) {
+		err := e.run(nil, false, true)
+		if e.interrupted() {
+			return cutShort() // つながらないのではない：送り待ちを捨てず、参加もやめない（REQ-0007-16・17）
+		}
+		if err != nil && !errors.Is(err, domain.ErrOffline) {
 			return err
 		}
 	}
@@ -345,7 +349,10 @@ func (e *Engine) Leave(force bool) error {
 		return e.finishPendingLeave()
 	}
 	// つながっている：自分でキューと購読を消し、一覧から取り下げる。
-	if err := e.Notices.DeleteQueue(m.QueueRef); err != nil && !errors.Is(err, domain.ErrQueueMissing) {
+	if err := e.notices().DeleteQueue(m.QueueRef); err != nil && !errors.Is(err, domain.ErrQueueMissing) {
+		if e.interrupted() {
+			return cutShort()
+		}
 		if errors.Is(err, domain.ErrOffline) {
 			if !force {
 				return ErrPendingQueue{Count: 0}
@@ -356,7 +363,7 @@ func (e *Engine) Leave(force bool) error {
 		}
 		return err
 	}
-	if err := e.Notices.Unsubscribe(m.SubRef); err != nil {
+	if err := e.notices().Unsubscribe(m.SubRef); err != nil {
 		// 購読を消せなかった：ほかの PC が片付けられるよう、やめた記録を残す（INV-0122）。
 		_ = e.putQueueRecord(e.leftKey(m.DeviceID), queueRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef})
 	}
@@ -416,8 +423,8 @@ func (e *Engine) RemoveOther(name string) error {
 	if err := e.putQueueRecord(e.removedKey(rec.DeviceID), queueRecord{DeviceID: rec.DeviceID, Name: rec.Name, QueueRef: rec.QueueRef, SubRef: rec.SubRef}); err != nil {
 		return err
 	}
-	_ = e.Notices.DeleteQueue(rec.QueueRef)
-	_ = e.Notices.Unsubscribe(rec.SubRef)
+	_ = e.notices().DeleteQueue(rec.QueueRef)
+	_ = e.notices().Unsubscribe(rec.SubRef)
 	return e.deleteDeviceRecord(name, rec.DeviceID)
 }
 
@@ -440,8 +447,8 @@ func (e *Engine) cleanupQueues() error {
 			if r.QueueRef == e.st.Membership.QueueRef {
 				continue
 			}
-			_ = e.Notices.DeleteQueue(r.QueueRef)
-			_ = e.Notices.Unsubscribe(r.SubRef)
+			_ = e.notices().DeleteQueue(r.QueueRef)
+			_ = e.notices().Unsubscribe(r.SubRef)
 			if prefix == prefixLeft {
 				_ = e.Vault.Delete(k) // 外された記録は、相手が加え直すまで残す
 			}

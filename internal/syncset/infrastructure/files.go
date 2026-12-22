@@ -28,10 +28,10 @@ func (e EntryDir) List() (map[string][]byte, error) {
 		return nil, err
 	}
 	for _, de := range ents {
-		if de.IsDir() || strings.Contains(de.Name(), "~") { // ~ は書きかけの一時ファイルの印（記載のファイル名には出ない）
+		if strings.Contains(de.Name(), "~") { // ~ は書きかけの一時ファイルの印（記載のファイル名には出ない）
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(e.Dir, de.Name()))
+		b, err := os.ReadFile(filepath.Join(e.Dir, de.Name())) // フォルダーなど、ファイルでないものも読めない
 		if err != nil {
 			out[de.Name()] = nil // 読めない記載は、その記載だけを誤りとして扱い、ほかの項目は続ける（E2E-0012）
 			continue
@@ -136,7 +136,8 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	return os.Rename(tmp, path)
 }
 
-// RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る。無いファイルはそのまま）。
+// RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る）。
+// まだ無いファイルは、あるところまでの親フォルダーを辿ります。届いた後に同じファイルになる置き場所を見つけるためです（INV-0006）。
 // WSL で動くときは、Windows 側のパス（C:\...）を /mnt/c/... に直してから辿ります。
 func RealPath(wsl bool) func(string) string {
 	return func(p string) string {
@@ -144,9 +145,16 @@ func RealPath(wsl bool) func(string) string {
 		if wsl && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
 			native = "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
 		}
-		if r, err := filepath.EvalSymlinks(native); err == nil {
-			return filepath.ToSlash(r)
+		rest := ""
+		for dir := native; ; {
+			if r, err := filepath.EvalSymlinks(dir); err == nil {
+				return filepath.ToSlash(filepath.Join(r, rest))
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				return p
+			}
+			rest, dir = filepath.Join(filepath.Base(dir), rest), parent
 		}
-		return p
 	}
 }

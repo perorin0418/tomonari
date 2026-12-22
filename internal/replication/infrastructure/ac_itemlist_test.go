@@ -246,7 +246,7 @@ func TestAC_0001_11_BadEntry(t *testing.T) {
 	_, pa, _ := a.List.List()
 	_, pb, _ := b.List.List()
 	t.Logf("実際: 通知 A=%d・B=%d、A の状態の表示=%+v、B の状態の表示=%+v", a.BadNotes.Count(), b.BadNotes.Count(), pa, pb)
-	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pa) != 1 || pa[0].Item != "a" || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
+	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pa) != 1 || pa[0].Item != "a" || !strings.Contains(pa[0].Reason, "記載の中の名前がファイル名と違う") || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
 		t.Fatal("各 PC で 1 回だけ通知されません")
 	}
 }

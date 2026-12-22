@@ -120,13 +120,20 @@ type MemoryVault struct {
 // VaultTrouble は、保管庫につながるのに起きる困りごとです（印だけ読み出せない・送りが長引く）。
 // 時計を進めるのは長引く送りの側で、1 秒ごとにやり取りの見張りを 1 回ずつ動かすので、結果は PC の速さによりません。
 type VaultTrouble struct {
-	Clock    *FakeClock
-	MarkErr  error                       // 印の読み取りの誤り（権限が無いなど）
-	MarkHang bool                        // 印の読み取りだけが応答しない（5 秒で打ち切られる）
-	SendTime time.Duration               // 設定ファイルを送り終えるまでの長さ
-	OnSend   func(elapsed time.Duration) // 送っている間、1 秒ごとに呼ぶ
-	Cuts     int                         // 打ち切られた送りの数
-	MarkGets int                         // 印を読もうとした回数
+	Clock      *FakeClock
+	MarkErr    error                       // 印の読み取りの誤り（権限が無いなど）
+	MarkHang   bool                        // 印の読み取りだけが応答しない（5 秒で打ち切られる）
+	SendTime   time.Duration               // 設定ファイルを送り終えるまでの長さ
+	OnSend     func(elapsed time.Duration) // 送っている間、1 秒ごとに呼ぶ
+	Cuts       int                         // 打ち切られた送りの数
+	MarkGets   int                         // 印を読もうとした回数
+	MarkOKAt   time.Time                   // 最後に印を読み出せた時刻
+	SendOnly   string                      // 長引かせる送りの名前の頭（空なら設定ファイルの f/）
+	NoticeTime time.Duration               // 知らせの設定（SNS）の応答までの長さ
+	OnMarkRead func()                      // 印を読み出せたときに呼ぶ
+	GetErr     func(key string) error      // 読み取りの誤り
+	LostReply  func(key string) bool       // 書けたのに、応答だけが失われる
+	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
 
 	tick chan time.Time
 }
@@ -143,15 +150,25 @@ func (t *VaultTrouble) getMark() error {
 		t.Clock.Advance(5 * time.Second)
 		return fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
 	}
+	if t.MarkErr == nil {
+		t.MarkOKAt = t.Clock.Now()
+		if t.OnMarkRead != nil {
+			defer t.OnMarkRead()
+		}
+	}
 	return t.MarkErr
 }
 
 // send は、送り終えるまで時計を進めます。途中で打ち切られたら、その誤りを返します。
 func (t *VaultTrouble) send(ctx context.Context) error {
+	return t.wait(ctx, func() time.Duration { return t.SendTime })
+}
+
+func (t *VaultTrouble) wait(ctx context.Context, length func() time.Duration) error {
 	if ctx == nil {
 		return nil
 	}
-	for start := t.Clock.Now(); t.Clock.Now().Sub(start) < t.SendTime; {
+	for start := t.Clock.Now(); t.Clock.Now().Sub(start) < length(); {
 		t.Clock.Advance(time.Second)
 		if t.OnSend != nil {
 			t.OnSend(t.Clock.Now().Sub(start))
@@ -166,6 +183,13 @@ func (t *VaultTrouble) send(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (t *VaultTrouble) sendPrefix() string {
+	if t.SendOnly != "" {
+		return t.SendOnly
+	}
+	return "f/"
 }
 
 // WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
@@ -186,6 +210,11 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 			return domain.VaultObject{}, err
 		}
 	}
+	if v.Trouble != nil && v.Trouble.GetErr != nil {
+		if err := v.Trouble.GetErr(key); err != nil {
+			return domain.VaultObject{}, err
+		}
+	}
 	c := v.Cloud
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -202,7 +231,12 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	if v.off() {
 		return "", domain.ErrOffline
 	}
-	if v.Trouble != nil && strings.HasPrefix(key, "f/") {
+	if v.Trouble != nil && v.Trouble.PutErr != nil {
+		if err := v.Trouble.PutErr(key); err != nil {
+			return "", err
+		}
+	}
+	if v.Trouble != nil && strings.HasPrefix(key, v.Trouble.sendPrefix()) {
 		if err := v.Trouble.send(v.ctx); err != nil {
 			return "", err
 		}
@@ -227,6 +261,9 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	c.Writes++
 	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
+	if v.Trouble != nil && v.Trouble.LostReply != nil && v.Trouble.LostReply(key) {
+		return "", domain.ErrOffline
+	}
 	return ver, nil
 }
 
@@ -280,8 +317,17 @@ func (v MemoryVault) EnsureExpiryRules(rules map[string]int) error {
 
 // MemoryNotices は、PC ごとのネットのつながりを通して MemoryCloud の SNS・SQS を使います。
 type MemoryNotices struct {
-	Cloud *MemoryCloud
-	Gate  *NetGate
+	Cloud   *MemoryCloud
+	Gate    *NetGate
+	Trouble *VaultTrouble
+
+	ctx context.Context
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+func (n MemoryNotices) WithContext(ctx context.Context) domain.Notices {
+	n.ctx = ctx
+	return n
 }
 
 func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
@@ -290,6 +336,11 @@ func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
 func (n MemoryNotices) EnsureTopicAndBucketNotification() error {
 	if n.off() {
 		return domain.ErrOffline
+	}
+	if n.Trouble != nil {
+		if err := n.Trouble.wait(n.ctx, func() time.Duration { return n.Trouble.NoticeTime }); err != nil {
+			return err
+		}
 	}
 	c := n.Cloud
 	c.mu.Lock()

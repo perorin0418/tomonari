@@ -53,6 +53,13 @@ type Notices interface {
 	QueueExists(queueRef string) (bool, error)
 }
 
+// InterruptibleNotices は、呼び出しを途中でやめられる知らせです。
+type InterruptibleNotices interface {
+	Notices
+	// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+	WithContext(ctx context.Context) Notices
+}
+
 // Cipher は、合言葉から作った鍵による暗号化と、保管庫での名前の作り方です。
 type Cipher interface {
 	Seal(plain []byte) ([]byte, error)

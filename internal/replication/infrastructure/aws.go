@@ -53,8 +53,8 @@ const (
 const sqsMaxWait = 20
 
 var (
-	_ domain.InterruptibleVault = (*S3Vault)(nil)
-	_ domain.Notices            = (*AWSNotices)(nil)
+	_ domain.InterruptibleVault   = (*S3Vault)(nil)
+	_ domain.InterruptibleNotices = (*AWSNotices)(nil)
 )
 
 // NewAWS は、既定の資格情報の探し方（環境変数・共有の設定ファイル・SSO など）で、保管庫と知らせを作ります。
@@ -118,17 +118,15 @@ func httpStatus(err error) int {
 	return 0
 }
 
-func callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), callTimeout)
+// callCtx は、ctx（無ければ合図なし）が終わるか、60 秒たつとやめる ctx です。
+func callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithTimeout(ctx, callTimeout)
 }
 
-// callCtx は、WithContext で渡された ctx が終わるか、60 秒たつとやめる ctx です。
-func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) {
-	if v.ctx == nil {
-		return callCtx()
-	}
-	return context.WithTimeout(v.ctx, callTimeout)
-}
+func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) { return callCtx(v.ctx) }
 
 func trimETag(s *string) string { return strings.Trim(aws.ToString(s), `"`) }
 
@@ -361,7 +359,16 @@ type AWSNotices struct {
 
 	mu       sync.Mutex
 	topicArn string
+
+	ctx context.Context // 呼び出しをやめる合図（WithContext）
 }
+
+// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+func (n *AWSNotices) WithContext(ctx context.Context) domain.Notices {
+	return &AWSNotices{S3: n.S3, SNS: n.SNS, SQS: n.SQS, Bucket: n.Bucket, TopicName: n.TopicName, ctx: ctx}
+}
+
+func (n *AWSNotices) callCtx() (context.Context, context.CancelFunc) { return callCtx(n.ctx) }
 
 // topicName は、トピックの名前です。SNS の名前に使えない「.」は「-」に置き換えます。
 func (n *AWSNotices) topicName() string {
@@ -378,7 +385,7 @@ func (n *AWSNotices) TopicARN() (string, error) {
 	if n.topicArn != "" {
 		return n.topicArn, nil
 	}
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	out, err := n.SNS.CreateTopic(ctx, &sns.CreateTopicInput{Name: aws.String(n.topicName())})
 	if err != nil {
@@ -472,7 +479,7 @@ func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
 			"StringEquals": {"aws:SourceAccount": account},
 		},
 	}}}
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	if _, err := n.SNS.SetTopicAttributes(ctx, &sns.SetTopicAttributesInput{
 		TopicArn: aws.String(topicArn), AttributeName: aws.String("Policy"), AttributeValue: aws.String(pol.String()),
@@ -543,7 +550,7 @@ func (n *AWSNotices) topicArnFor(queueArn string) (string, error) {
 // CreateQueue は、長いポーリング（20 秒）のキューを作り、トピックからの知らせだけを受け付ける許可を付けます。
 // 返すのはキューの URL です。
 func (n *AWSNotices) CreateQueue(name string) (string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	out, err := n.SQS.CreateQueue(ctx, &sqs.CreateQueueInput{
 		QueueName: aws.String(name),
@@ -585,7 +592,7 @@ func (n *AWSNotices) CreateQueue(name string) (string, error) {
 
 // DeleteQueue はキューを消します。無くてもエラーにしません。
 func (n *AWSNotices) DeleteQueue(queueRef string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.SQS.DeleteQueue(ctx, &sqs.DeleteQueueInput{QueueUrl: aws.String(queueRef)})
 	if err != nil && !isQueueMissing(err) {
@@ -596,7 +603,7 @@ func (n *AWSNotices) DeleteQueue(queueRef string) error {
 
 // Subscribe は、キューをトピックに購読させます（S3 の知らせをそのまま届ける RawMessageDelivery）。返すのは購読の ARN です。
 func (n *AWSNotices) Subscribe(queueRef string) (string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	qArn, err := n.queueArn(ctx, queueRef)
 	if err != nil {
@@ -621,7 +628,7 @@ func (n *AWSNotices) Subscribe(queueRef string) (string, error) {
 
 // Unsubscribe は購読をやめます。無くてもエラーにしません。
 func (n *AWSNotices) Unsubscribe(subRef string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.SNS.Unsubscribe(ctx, &sns.UnsubscribeInput{SubscriptionArn: aws.String(subRef)})
 	if err != nil {
@@ -719,7 +726,7 @@ func (n *AWSNotices) Receive(queueRef string, wait time.Duration) ([]string, err
 
 // QueueExists は、キューがあるかを返します。
 func (n *AWSNotices) QueueExists(queueRef string) (bool, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.queueArn(ctx, queueRef)
 	if errors.Is(err, domain.ErrQueueMissing) {

@@ -22,11 +22,10 @@ func (w *world) now() time.Time { return w.w.Clock.Now() }
 func heldUnread(t *testing.T) (*world, *pc) {
 	t.Helper()
 	w, a := synced(t, "v1.1.0")
-	from := w.now()
 	a.Trouble.MarkErr = errDenied
 	_, ok := w.until(2*time.Minute, func() bool { return a.Engine.Gate().Held })
-	took := w.now().Sub(from)
-	t.Logf("実際: 読み出せなくなってから止まるまで=%s（%v）", took, ok)
+	took := w.now().Sub(a.Trouble.MarkOKAt)
+	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）", took, ok)
 	w.want(ok && took <= time.Minute, "1 分以内に止まっていません")
 	return w, a
 }
@@ -36,17 +35,19 @@ func TestAC_0007_62_ReadFailHold(t *testing.T) {
 	w, a := heldUnread(t)
 	b := w.joined("B", "v1.1.0").boot() // ほかの PC は読み出せる
 	w.run(5 * time.Second)
-	b.AddItem("b", "/home/u/b.txt")
-	b.Write("/home/u/b.txt", "from-b")
+	before, _ := a.Read(L1)
+	sent := w.configWrites()
+	b.Write(L1, "from-b")
 	w.run(10 * time.Second)
+	w.want(w.configWrites() > sent, "前提：PC B の変更が保管庫に届いていません")
 	writes := w.markWrites()
 	b.off = true
+	now, _ := a.Read(L1)
 	stopped := a.stopped()
-	pulled, _ := a.FS.List("/home/u")
 	err := a.Engine.Restore("a")
 	out := show(t, a)
-	t.Logf("実際: PC A の /home/u=%v、戻すコマンド=%q、印を書いた回数=%d", pulled, err, w.markWrites()-writes)
-	w.want(stopped && len(pulled) == 0 && w.markWrites() == writes, "同期を続けたか、印を書きました")
+	t.Logf("実際: PC A の L1=%q→%q、戻すコマンド=%q、印を書いた回数=%d", before, now, err, w.markWrites()-writes)
+	w.want(stopped && now == before && !a.Has(L1, "from-b") && w.markWrites() == writes, "同期を続けたか、印を書きました")
 	w.want(strings.HasPrefix(errString(err), "求める版の印を確かめている（"+unread+"）\n"), "コマンドを断っていません")
 	w.want(strings.Contains(out, "求める版の印を確かめている（"+unread+"）"), "状態に理由がありません")
 }
@@ -251,11 +252,10 @@ func TestAC_0007_72_InterruptRaised(t *testing.T) {
 func TestAC_0007_78_InterruptReadFail(t *testing.T) {
 	w, a := synced(t, "v1.1.0")
 	w.run(31 * time.Second)
-	var at time.Time
-	a.longSend("long", func() { at, a.Trouble.MarkErr = w.now(), errDenied })
+	a.longSend("long", func() { a.Trouble.MarkErr = errDenied })
 	_, held := w.until(time.Minute, func() bool { return a.Engine.Gate().Held })
-	took := w.now().Sub(at)
-	t.Logf("実際: 読み出せなくなってから止まるまで=%s（%v）、理由=%q", took, held, a.status().Reason)
+	took := w.now().Sub(a.Trouble.MarkOKAt)
+	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）、理由=%q", took, held, a.status().Reason)
 	w.want(held && took <= time.Minute && a.stopped() && strings.Contains(a.status().Reason, unread), "1 分以内に止まっていません")
 }
 
@@ -283,7 +283,6 @@ func TestAC_0007_79_InterruptSame(t *testing.T) {
 // AC-0007-80-INTERRUPT-NO-ANSWER
 func TestAC_0007_80_InterruptNoAnswer(t *testing.T) {
 	w, a := synced(t, "v1.0.0")
-	from := w.now()
 	a.longSend("long", func() {
 		a.Trouble.MarkHang = true
 		w.publish("v1.1.0")
@@ -291,13 +290,14 @@ func TestAC_0007_80_InterruptNoAnswer(t *testing.T) {
 		a.gh.Offline = true
 	})
 	a.Trouble.SendTime = 0
-	took := w.now().Sub(from)
+	took := w.now().Sub(a.Trouble.MarkOKAt)
 	sent := w.configWrites()
 	w.run(30 * time.Second)
 	resent := w.configWrites() - sent
 	a.Trouble.MarkHang = false
 	w.run(30 * time.Second)
-	t.Logf("実際: 送る前から打ち切りまで=%s、印を読めない 30 秒と読めた後 30 秒に送った回数=%d・%d、理由=%q", took, resent, w.configWrites()-sent-resent, a.status().Reason)
+	t.Logf("実際: 直近に読み出せてから打ち切りまで=%s、印を読めない 30 秒と読めた後 30 秒に送った回数=%d・%d、理由=%q", took, resent, w.configWrites()-sent-resent, a.status().Reason)
+	w.want(took <= time.Minute, "1 分以内に打ち切っていません")
 	w.want(resent == 0 && w.configWrites() == sent && a.Engine.Gate().Held, "印と比べる前に送り直しました")
 }
 
@@ -487,4 +487,210 @@ func TestAC_0007_82_ItemCommand(t *testing.T) {
 	_, remove := a.List.Remove("b")
 	t.Logf("実際: 受け付けるか=%v、足す=%v、外す=%v、印を読んだ回数=%d", accept, add, remove, a.Trouble.MarkGets-gets)
 	w.want(accept == nil && add == nil && remove == nil && a.Trouble.MarkGets == gets, "停止していないのに断りました")
+}
+
+// REQ-0007-16・REQ-0007-17（参加をやめるコマンドの送りを打ち切っても、送り待ちを捨てず、参加もやめない）
+func TestLeaveInterrupted(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	w.publish("v1.1.0")
+	a.Offline()
+	a.Write(L1, "queued")
+	w.run(5 * time.Second)
+	a.off = true
+	a.Online()
+	a.Trouble.SendTime = 100 * time.Hour
+	raised := false
+	a.Trouble.OnSend = func(d time.Duration) {
+		if !raised {
+			raised = true
+			w.setMark("v1.1.0")
+		}
+		if d > 10*time.Minute {
+			a.Trouble.SendTime = 0
+		}
+	}
+	err := a.Engine.Leave(true)
+	state, queued := a.Engine.Membership().State, a.Engine.QueueLength()
+	t.Logf("実際: 誤り=%q、参加の状態=%s、送り待ち=%d、打ち切り=%d", err, state, queued, a.Trouble.Cuts)
+	w.want(a.Trouble.Cuts == 1 && strings.HasPrefix(errString(err), "求める版の印を確かめている\n") && state == "joined" && queued == 1, "送り待ちを捨てたか、参加をやめました")
+	a.Trouble.SendTime = 0
+	a.boot()
+	w.run(11 * time.Minute)
+	w.want(a.version() == "v1.1.0" && w.arrives("v1.1.0", "queued"), "打ち切った変更が届きません")
+}
+
+// REQ-0007-16（印の読み取りのときだけつながらず、すぐにつながっても、印を確かめないまま保管庫へ書かない）
+func TestCommandOfflineThenOnline(t *testing.T) {
+	w, a := deleted(t)
+	w.setMark("v1.1.0")
+	a.Trouble.MarkErr = rapp.ErrOffline
+	writes := w.w.Cloud.Writes
+	err := a.Engine.Restore("a")
+	_, exists := a.Read(L1)
+	t.Logf("実際: 戻す=%q、保管庫へ書いた回数=%d、L1 が戻った=%v", err, w.w.Cloud.Writes-writes, exists)
+	w.want(errors.Is(err, rapp.ErrOffline) && w.w.Cloud.Writes == writes && !exists, "確かめないまま書きました")
+	a.Trouble.MarkErr = nil
+	w.setMark("v1.0.0")
+	a.boot()
+	w.run(5 * time.Second)
+	err = a.Engine.Restore("a")
+	t.Logf("実際: 確かめられた後の戻す=%v", err)
+	w.want(err == nil, "後のコマンドまで、つながらないままです")
+}
+
+// REQ-0007-17（見張りが見つけた変わった印を、読み直せなくても、変わったことを忘れずに止める）
+func TestFoundMarkKept(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	a.gh.Offline = true // 入れ替わる前の様子を見る
+	raised := false
+	a.Trouble.OnMarkRead = func() {
+		if raised {
+			a.Trouble.MarkErr = errDenied // 見つけた次の読み取りから、読み出せない
+		}
+	}
+	a.longSend("long", func() {
+		raised = true
+		w.setMark("v1.1.0")
+	})
+	a.Trouble.SendTime = 0
+	sent := w.configWrites()
+	w.run(time.Second)
+	t.Logf("実際: 打ち切りの後の停止=%v、送り直した回数=%d、理由=%q", a.Engine.Gate().Held, w.configWrites()-sent, a.status().Reason)
+	w.want(a.Engine.Gate().Held && w.configWrites() == sent && strings.Contains(a.status().Reason, "求める版の印（v1.1.0）より古い"), "変わったと知りながら同期を続けました")
+}
+
+// REQ-0007-17・POL-0141（知らせの設定（SNS）の応答が長引いている間に印が変わっても、1 分以内に止める）
+func TestNoticeInterrupted(t *testing.T) {
+	w := newWorld(t)
+	w.setMark("v1.0.0")
+	a := w.joined("A", "v1.0.0")
+	a.gh.Offline = true
+	a.Trouble.NoticeTime = 100 * time.Hour
+	var at time.Time
+	a.Trouble.OnSend = func(d time.Duration) {
+		if at.IsZero() {
+			at = w.now()
+			w.setMark("v1.1.0")
+		}
+		if d > 10*time.Minute {
+			a.Trouble.NoticeTime = 0
+		}
+	}
+	a.boot()
+	_, held := w.until(time.Minute, func() bool { return !at.IsZero() && a.Engine.Gate().Held })
+	took := w.now().Sub(at)
+	t.Logf("実際: 印が変わってから止まるまで=%s（%v）、打ち切り=%d", took, held, a.Trouble.Cuts)
+	w.want(held && took <= time.Minute && a.Trouble.Cuts == 1 && a.stopped(), "1 分以内に止まっていません")
+}
+
+// REQ-0007-15（読み出せずに止めている間に、読み取りの応答が無くなっても、印と比べ終えるまで再開しない）
+func TestNoAnswerWhileHeld(t *testing.T) {
+	w, a := heldUnread(t)
+	a.Trouble.MarkErr, a.Trouble.MarkHang = nil, true
+	a.Write(L1, "while-held")
+	released := false
+	w.until(time.Minute, func() bool { released = released || !a.Engine.Gate().Held || a.Has(L2, "while-held"); return false })
+	a.Trouble.MarkHang = false
+	_, resumed := w.until(time.Minute, func() bool { return a.Has(L2, "while-held") })
+	t.Logf("実際: 応答の無い 1 分に再開した=%v、読み出せた後に再開した=%v", released, resumed)
+	w.want(!released && resumed, "印と比べる前に再開したか、再開しません")
+}
+
+// REQ-0007-15（長いコマンドを待っていた間に読み出せなくなっていても、直近に読み出せてから 1 分以内に止める）
+func TestStaleAfterLongWait(t *testing.T) {
+	w, a := synced(t, "v1.1.0")
+	a.Trouble.MarkErr = errDenied
+	w.w.Clock.Advance(a.Trouble.MarkOKAt.Add(52 * time.Second).Sub(w.now())) // この間、見回りはロックを待っている
+	_, held := w.until(time.Minute, func() bool { return a.Engine.Gate().Held })
+	took := w.now().Sub(a.Trouble.MarkOKAt)
+	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）", took, held)
+	w.want(held && took <= time.Minute, "1 分以内に止まっていません")
+}
+
+// REQ-0007-16（常駐が新しい印を読んでから比べ終えるまでの間に打ったコマンドも断る）
+func TestCommandWhileUnsettled(t *testing.T) {
+	w := newWorld(t)
+	w.publish("v1.1.0")
+	w.setMark("v1.1.0")
+	a := w.joined("A", "v9.0.0").boot()
+	w.run(5 * time.Second)
+	compare := a.Engine.OnMark
+	var during error
+	a.Engine.OnMark = func(ev rapp.RequiredVersionChanged) {
+		during = a.Engine.Restore("a")
+		compare(ev)
+	}
+	w.setMark("v1.2.0")
+	w.run(35 * time.Second)
+	after := a.Engine.Restore("a")
+	t.Logf("実際: 比べ終える前の戻す=%q、比べ終えた後の戻す=%v", during, after)
+	w.want(strings.HasPrefix(errString(during), "求める版の印を確かめている\n") && errors.Is(after, rapp.ErrNoBackup), "比べ終える前に受け付けたか、後も断りました")
+}
+
+// REQ-0004（戻す途中でつながりが切れたときに、「戻せる版が無い」と示さない）
+func TestRestoreReadCut(t *testing.T) {
+	w, a := deleted(t)
+	a.Trouble.GetErr = func(key string) error {
+		if strings.HasPrefix(key, "b/") {
+			return rapp.ErrOffline
+		}
+		return nil
+	}
+	err := a.Engine.Restore("a")
+	t.Logf("実際: 戻す=%v", err)
+	w.want(errors.Is(err, rapp.ErrOffline) && !errors.Is(err, rapp.ErrNoBackup), "読めていないだけなのに、版が無いと示しました")
+}
+
+// REQ-0007-10（知らない新しい形の印で止まった PC は、起動し直しても、入れ替わるまで再開しない）
+func TestFormatBackAfterRestart(t *testing.T) {
+	w, a := synced(t, "v1.1.0")
+	w.putMark(unknownMark)
+	w.run(35 * time.Second)
+	w.setMark("v1.1.0")
+	a.boot()
+	w.run(35 * time.Second)
+	stopped, reason := a.stopped(), a.status().Reason
+	w.publish("v1.2.0")
+	w.run(31 * time.Minute)
+	t.Logf("実際: 起動し直した後も止まっている=%v、理由=%q、v1.2.0 が出た後の版=%s", stopped, reason, a.version())
+	w.want(stopped && reason == "求める版の印が読めない" && a.version() == "v1.2.0" && a.syncs(), "起動し直して再開したか、入れ替わりません")
+}
+
+// INV-0501（入れ替えた版が取り下げられた後は、起動し直しても、その版で印を上げない）
+func TestWithdrawnAfterRestart(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	w.publish("v1.2.0")
+	w.run(31 * time.Minute)
+	w.want(a.version() == "v1.2.0" && w.mark() == "v1.2.0", "準備：入れ替わっていません")
+	w.releases = []domain.Release{release("v1.1.0"), release("v1.0.0")}
+	w.run(31 * time.Minute) // 見回りで、一覧から消えたことを知る
+	a.off = true
+	w.setMark("v1.1.0") // 壊れた印を、ほかの PC が置き直した
+	a.boot()
+	w.run(time.Minute)
+	t.Logf("実際: 起動し直した後の印=%s、注意=%q、同期=%v", w.mark(), a.status().Note, a.syncs())
+	w.want(w.mark() == "v1.1.0" && a.syncs(), "取り下げられた版で印を上げました")
+}
+
+// E2E-0021（取ってきている間に印を確かめ直しても、比べ終えたらすぐに見に行く）
+func TestReconfirmWhileDownloading(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	w.publish("v1.1.0")
+	once := false
+	a.gh.OnDownload = func() {
+		if once {
+			return
+		}
+		once = true
+		a.Trouble.MarkErr = errDenied
+		for i := 0; i < 120 && !a.Engine.Gate().Held; i++ {
+			w.w.Clock.Advance(500 * time.Millisecond)
+			_ = a.Engine.Tick(true)
+		}
+		a.Trouble.MarkErr = nil
+	}
+	_, started := w.until(31*time.Minute, func() bool { return once })
+	took, ok := w.until(time.Minute, func() bool { return a.version() == "v1.1.0" })
+	t.Logf("実際: 取り始めた=%v、確かめ直してから入れ替わるまで=%s（%v）", started, took, ok)
+	w.want(started && ok, "次の見回りまで入れ替わりません")
 }

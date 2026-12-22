@@ -28,15 +28,16 @@ const (
 // markGuard は、保管庫とのやり取りをしている間、別の流れで求める版の印を見張り、要るときにやり取りを打ち切ります（POL-0140・POL-0141）。
 // 見回りとコマンドはロックを取ったまま送り終わるのを待つので、見張りが無いと、長い送りの間は印の変化に気づけません。
 type markGuard struct {
-	vault   domain.InterruptibleVault // 見張りの読み取りと、終わった後に戻す元の保管庫
 	read    func(context.Context) (domain.VersionMark, error)
 	now     func() time.Time
 	last    domain.VersionMark
 	daemon  bool
-	passed  bool      // 読み出せないことでの停止を解かれた後：次に読み出せるまで、失敗では打ち切らない
-	lastTry time.Time // 前の読み取りを始めた時刻
-	since   time.Time // 続いている失敗の、はじめの読み取りを始めた時刻
-	gotMark bool      // 見張りの間に 1 回は読み出せた
+	passed  bool                // 読み出せないことでの停止を解かれた後：次に読み出せるまで、失敗では打ち切らない
+	lastTry time.Time           // 前の読み取りを始めた時刻
+	since   time.Time           // 続いている失敗の、はじめの読み取りを始めた時刻
+	gotMark bool                // 見張りの間に 1 回は読み出せた
+	okAt    time.Time           // 最後に読み出せた時刻
+	found   *domain.VersionMark // 見つけた、変わった印
 	cause   cutCause
 
 	cut  context.CancelFunc // やり取りを打ち切る
@@ -53,7 +54,7 @@ func (e *Engine) guard(daemon bool) {
 	call, cut := context.WithCancel(context.Background())
 	watch, stop := context.WithCancel(context.Background())
 	g := &markGuard{
-		vault: iv, now: e.Clock.Now, last: e.st.Mark, daemon: daemon, cut: cut, stop: stop, done: make(chan struct{}),
+		now: e.Clock.Now, last: e.st.Mark, daemon: daemon, cut: cut, stop: stop, done: make(chan struct{}),
 		passed: daemon && e.markPending != "", lastTry: e.lastMarkRead, since: e.markFailSince,
 	}
 	key, cipher := e.markKey(), e.Cipher
@@ -67,12 +68,48 @@ func (e *Engine) guard(daemon bool) {
 	}
 	tick, stopTick := every(guardInterval)
 	e.watching = g
-	e.Vault = interruptedVault{Vault: iv.WithContext(call), ctx: call}
+	e.wrapCalls(call, fmt.Errorf("%w：%w", domain.ErrOffline, errInterrupted))
 	go func() {
 		defer close(g.done)
 		defer stopTick()
 		g.watch(watch, tick)
 	}()
+}
+
+// wrapCalls は、保管庫と知らせの呼び出しを、ctx が終わったら why で断るものに替えます。unwrapCalls で戻します。
+func (e *Engine) wrapCalls(ctx context.Context, why error) {
+	e.wrapped = e.Vault
+	v, n := e.Vault, e.Notices
+	if iv, ok := v.(domain.InterruptibleVault); ok {
+		v = iv.WithContext(ctx)
+	}
+	if in, ok := n.(domain.InterruptibleNotices); ok {
+		n = in.WithContext(ctx)
+	}
+	e.Vault = interruptedVault{Vault: v, cutter: cutter{ctx, why}}
+	e.callNotices = interruptedNotices{Notices: n, cutter: cutter{ctx, why}}
+}
+
+func (e *Engine) unwrapCalls() {
+	if e.wrapped != nil {
+		e.Vault, e.wrapped, e.callNotices = e.wrapped, nil, nil
+	}
+}
+
+// notices は、ロックを取っている間に使う知らせです。e.Notices は、受け取りの部品が別の流れで読むので替えません。
+func (e *Engine) notices() domain.Notices {
+	if e.callNotices != nil {
+		return e.callNotices
+	}
+	return e.Notices
+}
+
+// goOffline は、コマンドの残りを、つながらないものとして進めます。印を確かめられなかったので、
+// 途中でつながっても、確かめないまま保管庫へ書かないためです（REQ-0007-16）。
+func (e *Engine) goOffline() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	e.wrapCalls(ctx, domain.ErrOffline)
 }
 
 // unguard は、見張りを終え、分かったことを次の見回りに引き継ぎます。
@@ -84,18 +121,20 @@ func (e *Engine) unguard() {
 	g.stop()
 	<-g.done
 	g.cut()
-	e.watching, e.Vault = nil, g.vault
+	e.watching = nil
+	e.unwrapCalls()
 	if !g.daemon {
 		return // コマンドは停止に入らない（解くのは常駐なので）。常駐が自分で気づく
 	}
 	e.lastMarkRead, e.markFailSince = g.lastTry, g.since
 	if g.gotMark {
 		e.markRetryAt = time.Time{} // 読み出せた：次の見回りですぐに読み、イベントを出す
+		e.lastMarkOK = g.okAt
 	}
 	switch g.cause {
 	case cutChanged:
 		e.resumeAfterCut()
-		e.lastMarkRead = time.Time{}
+		e.markFound = g.found // 読み直せなくても、変わったことを忘れない
 	case cutUnread:
 		e.resumeAfterCut()
 		e.holdUnreadable()
@@ -115,7 +154,7 @@ func (e *Engine) resumeAfterCut() {
 // interrupted は、この回のやり取りが打ち切られたかを返します。残りの写し（同じ PC の中を含む）をやめるために見ます。
 func (e *Engine) interrupted() bool {
 	v, ok := e.Vault.(interruptedVault)
-	return ok && v.ctx.Err() != nil
+	return ok && e.watching != nil && v.ctx.Err() != nil
 }
 
 func (g *markGuard) watch(ctx context.Context, tick <-chan time.Time) {
@@ -150,11 +189,11 @@ func (g *markGuard) watch(ctx context.Context, tick <-chan time.Time) {
 		case err != nil:
 			failed = cutUnread
 		case !m.SameAs(g.last):
-			g.cause = cutChanged
+			g.cause, g.found, g.gotMark, g.okAt = cutChanged, &m, true, now
 			g.cut()
 			return
 		default:
-			g.since, g.passed, g.gotMark = time.Time{}, false, true
+			g.since, g.passed, g.gotMark, g.okAt = time.Time{}, false, true, now
 			continue
 		}
 		if g.since.IsZero() {
@@ -166,14 +205,19 @@ func (g *markGuard) watch(ctx context.Context, tick <-chan time.Time) {
 // interruptedVault は、打ち切った後の呼び出しを、つながらないときと同じ誤りにします（送り待ちを残し、突き合わせで送り直すため）。
 type interruptedVault struct {
 	domain.Vault
-	ctx context.Context
+	cutter
 }
 
-func (v interruptedVault) check(err error) error {
-	if err == nil || v.ctx.Err() == nil || errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrPrecondition) {
+type cutter struct {
+	ctx context.Context
+	why error
+}
+
+func (c cutter) check(err error) error {
+	if err == nil || c.ctx.Err() == nil || errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrPrecondition) || errors.Is(err, domain.ErrQueueMissing) {
 		return err
 	}
-	return fmt.Errorf("%w：%w", domain.ErrOffline, errInterrupted)
+	return c.why
 }
 
 func (v interruptedVault) Get(key string) (domain.VaultObject, error) {
@@ -212,4 +256,47 @@ func (v interruptedVault) EnsureExpiryRules(rules map[string]int) error {
 		return err
 	}
 	return v.check(v.Vault.EnsureExpiryRules(rules))
+}
+
+// interruptedNotices は、知らせ（SNS・SQS）の呼び出しを、保管庫と同じように打ち切ります。
+type interruptedNotices struct {
+	domain.Notices
+	cutter
+}
+
+func (n interruptedNotices) EnsureTopicAndBucketNotification() error {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return err
+	}
+	return n.check(n.Notices.EnsureTopicAndBucketNotification())
+}
+
+func (n interruptedNotices) CreateQueue(name string) (string, error) {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return "", err
+	}
+	q, err := n.Notices.CreateQueue(name)
+	return q, n.check(err)
+}
+
+func (n interruptedNotices) DeleteQueue(q string) error {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return err
+	}
+	return n.check(n.Notices.DeleteQueue(q))
+}
+
+func (n interruptedNotices) Subscribe(q string) (string, error) {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return "", err
+	}
+	sub, err := n.Notices.Subscribe(q)
+	return sub, n.check(err)
+}
+
+func (n interruptedNotices) Unsubscribe(sub string) error {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return err
+	}
+	return n.check(n.Notices.Unsubscribe(sub))
 }

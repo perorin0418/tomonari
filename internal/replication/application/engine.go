@@ -81,8 +81,12 @@ type Engine struct {
 	markPending   domain.MarkReason
 	lastMarkRead  time.Time
 	markRetryAt   time.Time
-	markFailSince time.Time  // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
-	watching      *markGuard // 保管庫とのやり取りの見張り
+	markFailSince time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
+	lastMarkOK    time.Time           // 最後に印を読み出せた時刻
+	markFound     *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
+	watching      *markGuard          // 保管庫とのやり取りの見張り
+	wrapped       domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
+	callNotices   domain.Notices      // 替えている間の、打ち切れる知らせ
 }
 
 // ErrNotJoined は、この PC が同期に加わっていないことを表します（参加をやめた PC は保管庫へ書かない）。
@@ -152,6 +156,7 @@ func (e *Engine) begin() (done func(), err error) {
 	}
 	return func() {
 		e.unguard()
+		e.unwrapCalls()
 		_ = e.save()
 		unlock()
 		e.mu.Unlock()
@@ -312,6 +317,10 @@ func (e *Engine) TickWith(r Received) error {
 		ev, err := e.tickMark(r)
 		if ev != nil && e.OnMark != nil {
 			e.OnMark(*ev)
+			if done, derr := e.begin(); derr == nil {
+				e.st.MarkUnsettled = false
+				done()
+			}
 		}
 		if err != nil {
 			// 印を読めなくても、受け取った知らせは消えているので、同期は続ける（停止していれば tickSync が何もしない）。
@@ -356,6 +365,7 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 		}
 	}
 	ev, err := e.watchMark(reason, markNoticed(r.Keys))
+	e.st.MarkUnsettled = ev != nil && e.OnMark != nil
 	e.seenHold = e.st.Gate.Number
 	return ev, err
 }
@@ -1019,6 +1029,23 @@ func (e *Engine) enqueueBackup(t target, at time.Time, content []byte) {
 	q.Backups = append(q.Backups, BackupToSend{DeletedAt: at, Content: append([]byte(nil), content...)})
 }
 
+// dropChoiceBackups は、「消す」を選んだときに覚えた消す前の版を、送り待ちから外します。
+func (e *Engine) dropChoiceBackups(t target) {
+	q := e.st.Queue[replicaKey(t.kind, t.name)]
+	if q == nil {
+		return
+	}
+	var rest []BackupToSend
+	for _, b := range q.Backups {
+		if !b.Choice {
+			rest = append(rest, b)
+		}
+	}
+	if len(rest) < len(q.Backups) {
+		q.Backups = rest
+	}
+}
+
 // dropQueueIfSent は、送り待ちの消す前の版をすべて送れたときだけ、送り待ちから外します（INV-0105）。
 func (e *Engine) dropQueueIfSent(t target) {
 	k := replicaKey(t.kind, t.name)
@@ -1366,6 +1393,9 @@ func (e *Engine) refreshStopped(t target, rf *domain.ReplicaFile, locals []local
 		return err
 	}
 	c := rf.Conflict
+	if vs.env.Exists || !vs.side.Known {
+		e.dropChoiceBackups(t) // 前に選んだ「消す」は、保管庫に届いていない
+	}
 	// ほかの PC で解けた：保管庫の版が選んだ結果で、手元の版がすべて見ていた版に含まれる。
 	if len(vs.env.Seen) > 0 && vs.side.Version != c.VaultVersion {
 		var localIDs []string
@@ -1568,16 +1598,9 @@ func (e *Engine) Resolve(r domain.Resolution) error {
 	if !exists {
 		env.DeletedAt = now
 	}
-	ver, err := e.putEnvelope(t, env, vs)
-	if errors.Is(err, domain.ErrPrecondition) {
-		e.events().ResolutionRejected(c)
-		return fmt.Errorf("%w：選んでいる間に保管庫の版が変わりました", domain.ErrResolutionRejected)
-	}
-	if err != nil {
-		return err
-	}
 	if !exists && t.kind == domain.ConfigFile {
-		// 消すを選んだ：選んだ時刻を消した時刻とし、消す前の版を残す（INV-0105）。
+		// 消すを選んだ：選んだ時刻を消した時刻とし、消す前の版を残す（INV-0105）。消した印を書くと保管庫の版が上書きされるので、
+		// 途中で切れても失わないよう、書く前に送り待ちに覚える。書けたか分からない誤りのときも残し、次の見直しで決める。
 		var before []byte
 		found := false
 		if vs.env.Exists {
@@ -1589,10 +1612,22 @@ func (e *Engine) Resolve(r domain.Resolution) error {
 			}
 		}
 		if found {
-			if err := e.putBackup(t.name, now, before); err != nil {
+			e.enqueueBackup(t, now, before)
+			q := e.st.Queue[replicaKey(t.kind, t.name)]
+			q.Backups[len(q.Backups)-1].Choice = true
+			if err := e.save(); err != nil {
 				return err
 			}
 		}
+	}
+	ver, err := e.putEnvelope(t, env, vs)
+	if errors.Is(err, domain.ErrPrecondition) {
+		e.dropChoiceBackups(t)
+		e.events().ResolutionRejected(c)
+		return fmt.Errorf("%w：選んでいる間に保管庫の版が変わりました", domain.ErrResolutionRejected)
+	}
+	if err != nil {
+		return err
 	}
 	rf.Conflict = nil
 	rf.State = domain.Syncing
@@ -1602,8 +1637,14 @@ func (e *Engine) Resolve(r domain.Resolution) error {
 	e.dropQueueIfSent(t)
 	_ = e.save()
 	e.events().ConflictResolved(c.ID) // 保管庫に書いた時点で、選んだ結果は受け付けた
-	if err := e.writeLocals(rf, locals, exists, content); err != nil {
-		return fmt.Errorf("%w：%v", domain.ErrResolvedLocalWrite, err)
+	werr := e.writeLocals(rf, locals, exists, content)
+	// 消す前の版を送る。送れなければ送り待ちに残り、常駐が送り直す。
+	if err := e.sendBackups(t); err != nil {
+		e.warn(err)
+	}
+	e.dropQueueIfSent(t)
+	if werr != nil {
+		return fmt.Errorf("%w：%v", domain.ErrResolvedLocalWrite, werr)
 	}
 	return nil
 }
@@ -1641,7 +1682,7 @@ func (e *Engine) fullHousekeeping(items []domain.SyncItem) error {
 	if e.HoldForUpdate && !e.noticeEnsured {
 		// 自動アップデートを持たない版で加わった PC の保管庫にも、印の場所の変更の知らせを足す（POL-0144）。
 		// 足せなくても、30 秒ごとの読み直しで 1 分以内を守る（POL-0140）。
-		if err := e.Notices.EnsureTopicAndBucketNotification(); err != nil {
+		if err := e.notices().EnsureTopicAndBucketNotification(); err != nil {
 			e.warn(fmt.Errorf("求める版の印の変更の知らせを足せません（30 秒ごとに読み直します）：%w", err))
 		} else {
 			e.noticeEnsured = true
@@ -1747,6 +1788,9 @@ func (e *Engine) Restore(rawName string) error {
 	var backups []domain.DeletedBackup
 	for _, k := range keys {
 		obj, err := e.Vault.Get(k)
+		if errors.Is(err, domain.ErrOffline) {
+			return err // 読めていないだけなので、「戻せる版が無い」とは言わない
+		}
 		if err != nil {
 			continue
 		}

@@ -80,8 +80,11 @@ func New(c Config) (*Updater, error) {
 	if r := mem.Replaced; r.Digest == u.running.String() && r.Version == c.Version.String() {
 		u.mem.Qualified = r // 入れ替える前に確かめた結果を引き継ぐ（INV-0501）
 	}
-	if f := mem.Failed; f != nil && !c.Version.OlderThan(domain.ParseVersion(f.Version)) {
+	if f := mem.Failed.version(); f != nil && !f.Blocks(c.Version) {
 		u.mem.Failed = nil // 失敗した版以上に入れ替わった（INV-0508）
+	}
+	if mem.NewFormat != u.running.String() {
+		u.mem.NewFormat = "" // 入れ替わった（REQ-0007-10）
 	}
 	if c.Disabled {
 		u.move(u.rollout.StartDisabled())
@@ -156,7 +159,7 @@ func (u *Updater) follow() {
 	case domain.Running:
 		u.compareRunning()
 	case domain.Held:
-		if u.olderThanMark() && u.rollout.Cause() == domain.CauseUnreadable {
+		if u.olderThanMark() && u.rollout.Cause() == domain.CauseUnknownFormat {
 			u.move(u.rollout.ChangeCause(domain.CauseOlder))
 			u.reason = u.olderReason()
 		}
@@ -174,7 +177,7 @@ func (u *Updater) olderReason() string {
 // judge は、今の様子を印と比べます。
 func (u *Updater) judge() domain.Verdict {
 	return domain.Situation{
-		Version: u.Version, MarkKnown: u.mark.Known, Required: u.required, MarkErr: u.markErr,
+		Version: u.Version, MarkKnown: u.mark.Known, Required: u.required, MarkErr: u.markErr, SawNewFormat: u.mem.NewFormat != "",
 		Qualification: u.qualification(), Failed: u.mem.Failed.version(),
 	}.Judge()
 }
@@ -198,9 +201,9 @@ func (u *Updater) settle() {
 			why = domain.ErrMarkRead
 		}
 		u.move(u.rollout.KeepConfirming(why.Error()))
-	case domain.VerdictUnreadable:
-		u.move(u.rollout.StartHeld(domain.CauseUnreadable))
-		u.reason = u.markErr.Error()
+	case domain.VerdictUnknownFormat:
+		u.move(u.rollout.StartHeld(domain.CauseUnknownFormat))
+		u.holdNewFormat()
 	case domain.VerdictCorrupt:
 		u.move(u.rollout.KeepConfirming(u.markErr.Error()))
 	case domain.VerdictOlder:
@@ -209,6 +212,12 @@ func (u *Updater) settle() {
 	case domain.VerdictSame, domain.VerdictUnqualified:
 		u.move(u.rollout.StartRunning())
 	}
+}
+
+// holdNewFormat は、知らない新しい形の印を読んで止まったことを、起動し直しても失わないよう覚えます。
+func (u *Updater) holdNewFormat() {
+	u.reason = domain.ErrUnknownMarkFormat.Error()
+	u.mem.NewFormat = u.running.String()
 }
 
 // version は、失敗した版の覚えを、比べる形にします。
@@ -230,9 +239,9 @@ func (f *Failure) text() string {
 func (u *Updater) compareRunning() {
 	u.raise = false
 	switch u.judge() {
-	case domain.VerdictUnreadable:
-		u.move(u.rollout.HoldForMark(domain.CauseUnreadable))
-		u.reason = u.markErr.Error()
+	case domain.VerdictUnknownFormat:
+		u.move(u.rollout.HoldForMark(domain.CauseUnknownFormat))
+		u.holdNewFormat()
 		u.nextCheck = time.Time{}
 	case domain.VerdictOlder:
 		u.move(u.rollout.HoldForMark(domain.CauseOlder))
@@ -375,8 +384,9 @@ func (u *Updater) stepOnce() bool {
 		return true
 	case st == domain.Running && u.raise && !now.Before(u.nextRaise):
 		u.nextRaise = now.Add(10 * time.Second)
+		base, seq := u.mark, u.markSeq
 		u.mu.Unlock()
-		u.report(u.writeOwnMark())
+		u.report(u.writeOwnMark(base, seq))
 		return true
 	case (st == domain.Running || st == domain.Held) && !now.Before(u.nextCheck):
 		u.nextCheck = now.Add(CheckInterval)
@@ -436,8 +446,9 @@ func (u *Updater) confirm() {
 			u.move(u.rollout.StartRunning())
 		}
 	default:
+		base := u.mark
 		u.mu.Unlock()
-		if err := u.writeOwnMark(); err != nil {
+		if err := u.writeOwnMark(base, seq); err != nil {
 			u.mu.Lock()
 			if u.rollout.State() == domain.Confirming && !corrupt {
 				u.move(u.rollout.KeepConfirming(waitingFor(err)))
@@ -463,11 +474,9 @@ func waitingFor(err error) string {
 	return domain.ErrVaultWrite.Error()
 }
 
-// writeOwnMark は、読んだ印から変わっていなければ、求める版の印を自分の版にします。外れたら、読み直した印と比べ直します。
-func (u *Updater) writeOwnMark() error {
-	u.mu.Lock()
-	base, seq := u.mark, u.markSeq
-	u.mu.Unlock()
+// writeOwnMark は、上げてよいと決めたときに見ていた印（base・seq）から変わっていなければ、求める版の印を自分の版にします。
+// 外れたら、読み直した印と比べ直します。base をここで取り直すと、決めた後に届いた新しい印を下げてしまいます（INV-0501）。
+func (u *Updater) writeOwnMark(base Mark, seq int) error {
 	now, _, err := u.Host.WriteMark(domain.RequiredVersion{Version: u.Version}.Bytes(), base)
 	if err != nil {
 		return err
@@ -491,9 +500,12 @@ func (u *Updater) fetch() ([]domain.Release, error) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.releases, u.listed, u.needList = rs, true, false
-	if u.mem.Qualified.Result == domain.Qualified {
-		if _, ok := domain.FindRelease(rs, u.Version); !ok {
+	if _, ok := domain.FindRelease(rs, u.Version); !ok {
+		if u.mem.Qualified.Result == domain.Qualified {
 			u.mem.Qualified = Checked{}
+		}
+		if u.mem.Replaced.Version == u.Version.String() {
+			u.mem.Replaced = Checked{} // 起動し直したときに、捨てた資格を引き継がない
 		}
 	}
 	if u.qualification() == domain.Unknown {
@@ -579,8 +591,8 @@ func (u *Updater) replace() {
 	if st != domain.Running && st != domain.Held || !ok || again.Version.Compare(rel.Version) != 0 {
 		// 取ってきている間に、つながり直した・印が上がった：今の様子で選び直す。
 		u.nextRetry = time.Time{}
-		if st == domain.Running {
-			u.nextCheck = time.Time{}
+		if st == domain.Running || st == domain.Confirming {
+			u.nextCheck = time.Time{} // confirming なら、比べ終えてすぐに見に行く
 		}
 		u.mu.Unlock()
 		u.Install.Discard()
@@ -681,6 +693,7 @@ func (u *Updater) failLocked(v domain.AppVersion, reason error) {
 		u.report(err)
 		return
 	}
+	v = ev.Version
 	u.reason = ev.Reason.Error()
 	u.nextRetry = u.Now().Add(RetryInterval)
 	if reason != domain.ErrNoRelease {

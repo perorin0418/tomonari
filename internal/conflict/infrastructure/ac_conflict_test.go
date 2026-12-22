@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
 	cpres "github.com/perorin0418/tomonari/internal/conflict/presentation"
+	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -335,6 +337,71 @@ func TestAC_0003_09_ChooseDelete(t *testing.T) {
 	t.Logf("実際: 誤り=%v、すべての置き場所で無い=%v、選んでから %s で戻す→誤り=%v", err, ok, w.Clock.Now().Sub(chosenAt), rerr)
 	if err != nil || !ok || rerr != nil {
 		t.Fatal("消すを選んでも消えないか、30 日以内に戻せません")
+	}
+}
+
+// AC-0003-09-CHOOSE-DELETE（消した印は届いたのに、消す前の版の送り・消した印の応答が途切れても、戻せる）
+func TestAC_0003_09_ChooseDeleteCut(t *testing.T) {
+	for name, trouble := range map[string]func(*rinfra.VaultTrouble){
+		"消す前の版の送りが途切れる": func(v *rinfra.VaultTrouble) {
+			v.PutErr = func(key string) error {
+				if strings.HasPrefix(key, "b/") {
+					return rdomain.ErrOffline
+				}
+				return nil
+			}
+		},
+		"消した印の応答が途切れる": func(v *rinfra.VaultTrouble) {
+			v.LostReply = func(key string) bool { return strings.HasPrefix(key, "f/") }
+		},
+	} {
+		w, a, b, c := stopped(t)
+		trouble(b.Trouble)
+		err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+		b.Trouble.PutErr, b.Trouble.LostReply = nil, nil
+		_, ok := w.Until(time.Minute, func() bool { return a.Missing(La) && b.Missing(La) })
+		w.Settle()
+		rerr := a.Engine.Restore("a")
+		got := mustRead(a.Device, La)
+		t.Logf("実際: %s → 選んだときの誤り=%v、すべての置き場所で無い=%v、戻す→誤り=%v、中身=%q", name, err, ok, rerr, got)
+		if !ok || rerr != nil || got != "a2\nshared\n" {
+			t.Fatal("消す前の版が失われました")
+		}
+	}
+}
+
+// AC-0003-10-STALE-CHOICE（変わった側の版を選んでも、コマンドが新しい版と見た版の印を見せ直す）
+func TestAC_0003_10_StaleChoiceShown(t *testing.T) {
+	for _, place := range []string{La, "vault"} {
+		w, a, b, c := stopped(t)
+		a.Write(La, "a-newer\n")
+		w.Settle()
+		w.Settle()
+		pick := ""
+		for i, v := range c.Versions {
+			if v.Place == place {
+				pick = strconv.Itoa(i + 1)
+			}
+		}
+		var buf bytes.Buffer
+		err := (&cpres.CLI{Service: b.svc, Out: &buf}).Resolve("a", application.SeenToken(c), pick, "", false)
+		again, _ := b.svc.Find("a")
+		out := buf.String()
+		t.Logf("実際: %s の版を選ぶ→誤り=%v、表示=\n%s", place, err, out)
+		if !errors.Is(err, rdomain.ErrResolutionRejected) || !strings.Contains(out, "a-newer") || !strings.Contains(out, "見た版の印: "+application.SeenToken(again)) || !a.Has(La, "a-newer\n") {
+			t.Fatal("新しい版が見せ直されません")
+		}
+	}
+}
+
+// AC-0003-06-SHOW（末尾の改行だけが違う版・片方が消した版でも、違いが分かる）
+func TestAC_0003_06_ShowEdges(t *testing.T) {
+	v := func(s string) domain.FileVersion { return domain.FileVersion{Exists: true, Content: []byte(s)} }
+	newline := cinfra.UnifiedDiff("x", "y", v("k\nz\n"), v("k\nz"))
+	gone := cinfra.UnifiedDiff("x", "y", v("k\nz\n"), domain.FileVersion{})
+	t.Logf("実際: 末尾の改行だけが違う=\n%s\n片方が消した=\n%s", newline, gone)
+	if !strings.Contains(newline, "-z\n+z\n\\ ") || !strings.Contains(gone, "- k\n- z\n+ （消した）\n") {
+		t.Fatal("違いが示されません")
 	}
 }
 

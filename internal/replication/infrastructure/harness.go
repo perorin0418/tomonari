@@ -117,7 +117,7 @@ type Device struct {
 func (w *World) NewDevice(name string) *Device {
 	d := &Device{Name: name, FS: NewMemoryFS(w.Clock), Gate: &NetGate{}, Trouble: &VaultTrouble{Clock: w.Clock}, BadNotes: &CountingNotifier{}, Events: &EventLog{}, Autostart: &FakeAutostart{}, KeyStore: &MemoryKeyStore{}, world: w}
 	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
-	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate}
+	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
 	d.List = &ssapp.Service{
 		Entries:   ssinfra.DirStore{FS: d.FS, Dir: EntryDir},
 		Locations: &ssinfra.MemoryLocations{},

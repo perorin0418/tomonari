@@ -43,6 +43,7 @@ const (
 	BadFileName  = domain.BadFileName
 	Unreadable   = domain.Unreadable
 	NameMismatch = domain.NameMismatch
+	NotRewritten = domain.NotRewritten
 )
 
 // Problem は、状態を見るコマンドに示す記載の誤りです。
@@ -226,7 +227,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 			if !r.Canonical {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
 				if werr := s.Entries.Write(file, r.Entry.Encode()); werr != nil {
-					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.Unreadable, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
+					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
 					r = domain.EntryRead{Exists: true, Err: werr}
 				}
 			}
@@ -297,6 +298,9 @@ var ErrNotListed = domain.ErrNotInList
 func Remedy(p Problem) string {
 	if p.Kind == domain.BadFileName {
 		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
+	}
+	if p.Kind == domain.NotRewritten {
+		return "記載の中身は正しいので、tomonari の記載のフォルダーに書き込めるようにしてください（空き容量と権限）。書ければ自分で直ります"
 	}
 	return "tomonari item add " + string(p.Item) + " で正しい記載に直せます（外すなら tomonari item remove " + string(p.Item) + "）"
 }
