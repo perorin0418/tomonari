@@ -1,154 +1,151 @@
-# 2 台の PC の場面は、試験の場（差し替えた S3・SNS・SQS・GitHub と進められる時計）の上で製品のコードを動かした出力（demo/scenes）。
+# 画面は、GitHub Actions の Windows で本物の窓を動かして撮った写し（TestScreenShots・TestScreenJoinAndChoose）。
+# 2 台の PC の場面は、試験の場の上で製品のコードを動かした出力（go run ./demo/scenes）。
 {
  "format": "sdh/demo@1",
  "kind": "full",
- "story": "STORY-0001-CONFIG-SYNC",
- "title": "tomonari のお披露目",
- "summary": "Claude Code などの設定ファイルが、どの PC でも自動で同じ中身にそろいます。tomonari 自身も、新しい版をリリースに置くだけで、全 PC で自動で入れ替わるようになりました。",
- "say": "トモナリのおひろめ",
+ "story": "STORY-0002-GUI-TRAY",
+ "title": "tomonari の画面のお披露目",
+ "summary": "Windows のタスクトレイの tomonari から、参加・項目の追加・違いの選択・復元まで、すべて画面でできるようになりました。",
+ "say": "トモナリのがめんのおひろめ。ウィンドウズのタスクトレイのトモナリから、さんか、こうもくのついか、ちがいのせんたく、ふくげんまで、すべてがめんでできるようになりました",
  "scenes": [
   {
-   "title": "一覧に足す",
-   "narration": "同期したい設定ファイルに名前を付けて一覧に足し、この PC での置き場所を指定します。名前や置き場所が決まりに合わなければ、直し方が示されます。",
-   "say": "どうきしたいせっていファイルになまえをつけていちらんにたし、このピーシーでのおきばしょをしていします。なまえやおきばしょがきまりにあわなければ、なおしかたがしめされます。",
+   "title": "初めて開く",
+   "narration": "tomonari.exe を開くと、タスクトレイにアイコンが出ます。画面を開くと、何ができるかと、始めるまでの 3 つの手順が出ます。",
+   "say": "トモナリのじっこうファイルをひらくと、タスクトレイにアイコンがでます。がめんをひらくと、なにができるかと、はじめるまでのみっつのてじゅんがでます。",
    "points": [
-    "名前と置き場所で指定する",
-    "誤りは直し方を添えて示す"
+    "コマンドを覚えなくてよい",
+    "用意するものも先に分かる"
    ],
    "screen": {
-    "kind": "terminal",
-    "body": "$ tomonari item add claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n$ tomonari item add \"設定 ファイル\"\ntomonari: 項目の名前は、英数字・-・_・. だけの 1〜100 文字で指定してください（使えない文字 '設'）\n$ tomonari item set-location claude-md .claude/CLAUDE.md\ntomonari: 置き場所は絶対パスで指定してください（例：/home/u/.claude/CLAUDE.md、C:\\Users\\u\\.claude\\CLAUDE.md）：\".claude/CLAUDE.md\"\n$ tomonari item list\nclaude-md  [同期する]\n    /home/u/.claude/CLAUDE.md",
-    "caption": "実際に tomonari を打った出力"
+    "kind": "image",
+    "src": "assets/first.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   },
   {
-   "title": "別の PC にも届く",
-   "narration": "デスクの PC で CLAUDE.md を書き換えると、ノート PC の同じ設定ファイルが数秒で同じ中身になります。",
-   "say": "デスクのピーシーでクロードエムディーをかきかえると、ノートピーシーのおなじせっていファイルがすうびょうでおなじなかみになります。",
+   "title": "保管庫につなぐ",
+   "narration": "バケットとリージョンと合言葉を入れると、保管庫につながります。続けて、この PC に名前を付けて同期に加えます。",
+   "say": "バケットとリージョンとあいことばをいれると、ほかんこにつながります。つづけて、このピーシーになまえをつけてどうきにくわえます。",
    "points": [
-    "1 分以内に届く（試験の場では 2 秒）",
-    "中身はバイト単位で同じ"
+    "合言葉は画面にも PC にも残らない",
+    "次の手順は、つながると開く"
    ],
    "screen": {
-    "kind": "terminal",
-    "body": "[desk] $ tomonari item add claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n[laptop] $ tomonari item set-location claude-md /home/u/.claude/CLAUDE.md\n項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n（500ms 後）laptop の /home/u/.claude/CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n[desk] CLAUDE.md に「- 3 行で要約する」を書き足して保存\n（2s 後）laptop の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する",
-    "caption": "2 台の PC を試験の場で動かした出力"
+    "kind": "image",
+    "src": "assets/join.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   },
   {
-   "title": "同じ PC の中でも写す",
-   "narration": "同じ PC の WSL 側と Windows 側の設定ファイルも、ネットが切れていても数秒でそろいます。つながったら、ほかの PC へも送ります。",
-   "say": "おなじピーシーのダブリューエスエルがわとウィンドウズがわのせっていファイルも、ネットがきれていてもすうびょうでそろいます。つながったら、ほかのピーシーへもおくります。",
+   "title": "置き場所を決める",
+   "narration": "加わると、ほかの PC で足した項目が一覧に出ます。項目ごとに、この PC での置き場所を指定します。",
+   "say": "くわわると、ほかのピーシーでたしたこうもくがいちらんにでます。こうもくごとに、このピーシーでのおきばしょをしていします。",
    "points": [
-    "同じ PC の中は 5 秒以内",
-    "切れている間は送り待ちにためる"
+    "ファイルを選ぶ窓でも指定できる",
+    "項目を足すのも外すのも、このページ"
    ],
    "screen": {
-    "kind": "terminal",
-    "body": "[desk] $ tomonari item set-location claude-md /mnt/c/Users/u/.claude/CLAUDE.md\n項目 claude-md の、この PC での置き場所に /mnt/c/Users/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。\n[desk]（ネットが切れている）Windows 側の CLAUDE.md に「- 図は HTML で作る」を書き足して保存\n（2s 後）WSL 側 /home/u/.claude/CLAUDE.md にも同じ中身が写った。送り待ち 1 件\nネットがつながってから 2s 後、laptop にも届いた",
-    "caption": "WSL 側と Windows 側の置き場所"
+    "kind": "image",
+    "src": "assets/joined.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   },
   {
-   "title": "ぶつかったら止めて選ぶ",
-   "narration": "2 台で同じファイルを別々に変えると、上書きせずに止めて知らせます。差分を見て、どちらかの版か、手で合わせた中身を選びます。",
-   "say": "にだいでおなじファイルをべつべつにかえると、うわがきせずにとめてしらせます。さぶんをみて、どちらかのはんか、てであわせたなかみをえらびます。",
+   "title": "違うファイルがあったら、選ぶ",
+   "narration": "この PC に違う中身のファイルがあれば、勝手に置き換えず、違いを並べて尋ねます。選ばなかった方も、30 日間戻せます。",
+   "say": "このピーシーにちがうなかみのファイルがあれば、かってにおきかえず、ちがいをならべてたずねます。えらばなかったほうも、さんじゅうにちかんもどせます。",
    "points": [
-    "勝手に上書きしない",
-    "通知は 1 回",
-    "選んだ結果が全 PC に届く"
+    "違う行が色で分かる",
+    "選ぶと何が置き換わるかが書いてある"
    ],
    "screen": {
-    "kind": "terminal",
-    "body": "desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した\nlaptop で頼まれたデスクトップ通知：tomonari：ぶつかりで止めました：claude-md（設定ファイル）は、置き場所と保管庫で中身が食い違うので、上書きせずに止めました。tomonari conflicts で差分を見て選んでください\n[laptop] $ tomonari conflicts\n■ claude-md（設定ファイル）\n  識別: claude-md|config-file|base:v13:h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2\n  止めた時刻: 2026-01-05 09:00:47\n  [1] /home/u/.claude/CLAUDE.md（110 バイト）  版 h:50e2d9656355\n  [2] 保管庫の版（104 バイト）  版 h:e92f0a0423da\n\n--- [1] /home/u/.claude/CLAUDE.md\n+++ [2] 保管庫の版\n@@ -2,4 +2,4 @@\n - 回答は日本語\n - 3 行で要約する\n - 図は HTML で作る\n-- 箇条書きを使う\n+- 敬語で書く\n\n  見た版の印: h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2,h:e92f0a0423da72f59372c7f003212d42e4ada4b1e07cddf49af739ea3004fc5a\n  選ぶには: tomonari resolve claude-md --seen <見た版の印> と、--pick <番号>・--merged <手で合わせたファイル>・--delete のどれか\n[laptop] $ tomonari resolve claude-md --seen <見た版の印> --merged merged.md\nclaude-md のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。\n（500ms 後）desk の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n- 箇条書きを使う",
-    "caption": "ぶつかりの一覧と差分、選ぶ"
+    "kind": "image",
+    "src": "assets/pending.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   },
   {
-   "title": "消しても 30 日は戻せる",
-   "narration": "設定ファイルを消すと、ほかの PC からも消えますが、消す前の版が 30 日残り、コマンド 1 つで戻せます。",
-   "say": "せっていファイルをけすと、ほかのピーシーからもきえますが、けすまえのはんがさんじゅうにちのこり、コマンドひとつでもどせます。",
+   "title": "ふだんの様子",
+   "narration": "同期できているか、どのファイルを同期しているか、いつ確かめたかが、1 つの画面で分かります。",
+   "say": "どうきできているか、どのファイルをどうきしているか、いつたしかめたかが、ひとつのがめんでわかります。",
    "points": [
-    "消したことも届く",
-    "30 日以内なら戻せる"
+    "何件を同じに保っているか",
+    "送り待ちの数と、tomonari の版"
    ],
    "screen": {
-    "kind": "terminal",
-    "body": "[desk] CLAUDE.md を消した\nlaptop の CLAUDE.md も無くなった\n（10 日後）\n[laptop] $ tomonari restore claude-md\nclaude-md を消す前の版に戻しました。ほかの PC にも 1 分以内に届きます。\n（500ms 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った",
-    "caption": "消して、10 日後に戻す"
+    "kind": "image",
+    "src": "assets/ok.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   },
   {
-   "title": "保管庫の中身は読めない",
-   "narration": "S3 に置く中身・名前・置き場所は、合言葉から作った鍵で暗号化します。保管庫を見ても、設定の中身も項目の名前も分かりません。",
-   "say": "エススリーにおくなかみ、なまえ、おきばしょは、あいことばからつくったかぎであんごうかします。ほかんこをみても、せっていのなかみもこうもくのなまえもわかりません。",
+   "title": "アイコンで分かる",
+   "narration": "画面を開かなくても、タスクトレイのアイコンの色と形で、同期の様子が分かります。直しにくいことほど優先して出します。",
+   "say": "がめんをひらかなくても、タスクトレイのアイコンのいろとかたちで、どうきのようすがわかります。なおしにくいことほどゆうせんしてだします。",
    "points": [
-    "合言葉は保管庫にも置かない",
-    "名前も暗号化した値"
-   ],
-   "screen": {
-    "kind": "terminal",
-    "body": "e/b0a1dcd55711767610cd1295a5125793ca20cfd257935d1719b06e575cef8a6e  （181 バイト、先頭 faa0e3f10cab729ed2c43892…）\nf/2bff66a63f610017c4bc193c6675df7dde0848f2da7d3cdb2deeee5eb7804553  （290 バイト、先頭 871ae6db7eea3b4973dc473a…）\n保管庫を平文で探す「claude-md」→ 見つかった=false\n保管庫を平文で探す「回答は日本語」→ 見つかった=false\n保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false",
-    "caption": "保管庫に置かれた中身"
-   }
-  },
-  {
-   "title": "無くした PC を外す",
-   "narration": "無くした PC は、別の PC から同期を外せます。外された PC は、電源を入れても加え直すまで何も書きません。",
-   "say": "なくしたピーシーは、べつのピーシーからどうきをはずせます。はずされたピーシーは、でんげんをいれてもくわえなおすまでなにもかきません。",
-   "points": [
-    "別の PC から外せる",
-    "外された PC は止まる"
-   ],
-   "screen": {
-    "kind": "terminal",
-    "body": "[desk] $ tomonari remove-device laptop\nPC「laptop」の参加をやめさせました。その PC が動き出しても、加え直すまで同期しません。\n[desk] $ tomonari devices\nPC の名前                   保管庫の全体といちばん新しく突き合わせた時刻\ndesk                     2026-01-15 09:00  ← この PC\n[laptop] $ tomonari status\n参加: ほかの PC から外されました。同期を止めています。もう一度使うには tomonari join を打ってください。\n保管庫の全体と突き合わせた時刻: 2026-01-15 09:00:58",
-    "caption": "PC を外し、外された PC の状態を見る"
-   }
-  },
-  {
-   "title": "新しい版に自動で入れ替わる",
-   "narration": "GitHub のリリースに新しい版を置くと、最初に気づいた PC が入れ替わってほかの PC に知らせ、全部の PC が新しい版になります。PC ごとに打つコマンドはありません。",
-   "say": "ギットハブのリリースにあたらしいはんをおくと、さいしょにきづいたピーシーがいれかわってほかのピーシーにしらせ、ぜんぶのピーシーがあたらしいはんになります。ピーシーごとにうつコマンドはありません。",
-   "points": [
-    "各 PC が 30 分ごとに見に行く",
-    "取ってきた中身は GitHub の値（SHA-256）と試し動かしで確かめる",
-    "古い版は、知らせから 1 分以内に同期を止める"
-   ],
-   "screen": {
-    "kind": "terminal",
-    "caption": "2 台の PC と GitHub を試験の場で動かした出力",
-    "body": "[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.0.0\n  求める版の印: v1.0.0\n  進み具合: 同期している\n（GitHub のリリースに v1.1.0 を置いた。PC では何も打たない）\n（17m10.5s 後）desk が v1.1.0 に入れ替わり、ほかの PC に知らせた\n（その 0s 後。0.5 秒刻みで計測）laptop も v1.1.0 に入れ替わり、同期を再開した\n[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.1.0\n  求める版の印: v1.1.0\n  進み具合: 同期している"
-   }
-  },
-  {
-   "title": "入れ替えられない PC は止めて知らせる",
-   "narration": "新しい版に入れ替えられない PC は、古い版のまま同期しないように止まり、理由を知らせます。自分でやり直し続け、入れ替わったら同期を再開します。",
-   "say": "あたらしいはんにいれかえられないピーシーは、ふるいはんのままどうきしないようにとまり、りゆうをしらせます。じぶんでやりなおしつづけ、いれかわったらどうきをさいかいします。",
-   "points": [
-    "同じ PC の中の写しも止まる",
-    "理由は通知と tomonari status に出る",
-    "やり直しは自動"
-   ],
-   "screen": {
-    "kind": "terminal",
-    "caption": "2 台の PC と GitHub を試験の場で動かした出力",
-    "body": "（v1.2.0 を置いたが、laptop では新しい実行ファイルが動かない）\nlaptop で頼まれたデスクトップ通知：tomonari を新しい版に入れ替えられません：v1.2.0：試しに動かせない。同期を止めています。tomonari status で確かめてください\nlaptop で設定ファイルを書き換えても、どこにも写らない\n[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.1.0\n  求める版の印: v1.2.0\n  進み具合: 入れ替え待ちで止めている\n  止めている理由: 試しに動かせない\n（原因が無くなって 9m49.5s 後）laptop も自分でやり直して v1.2.0 になり、同期を再開した"
-   }
-  },
-  {
-   "title": "これで困りごとが解けたか",
-   "narration": "どの PC のどの場所でも設定ファイルが自動でそろい、tomonari を PC ごとに入れ替える手間もなくなりました。ただし、本物の AWS と、本物のリリースからの入れ替えは、まだ確かめていません。",
-   "say": "どのピーシーのどのばしょでもせっていファイルがじどうでそろい、トモナリをピーシーごとにいれかえるてまもなくなりました。ただし、ほんもののエーダブリューエスと、ほんもののリリースからのいれかえは、まだたしかめていません。",
-   "points": [
-    "手で写す手間と、手で入れ替える手間が無くなる",
-    "この版を入れる最初の 1 回だけは、各 PC で手で入れ替える",
-    "まだ：本物の AWS と本物のリリースでの確かめ"
+    "様子は 8 種類",
+    "理由はメニューの文で分かる"
    ],
    "screen": {
     "kind": "html",
-    "body": "<style>ul{font-size:1.05em;line-height:1.7}li.ng{color:#b45309}</style><ul><li>受入基準 190 件がすべて自動テストで合格（Linux。Windows でしか確かめられない 1 件は Windows）</li><li>同じ PC の中は 5 秒以内、別の PC へは 1 分以内。新しい版は 1 時間以内に全 PC へ（試験の場で計測）</li><li class=ng>自動アップデートの無い今の版からは、最初の 1 回だけ各 PC で手で入れ替える</li><li class=ng>まだ：本物の AWS（S3・SNS・SQS）と、本物の GitHub のリリースを相手にした確かめ</li><li class=ng>まだ：Windows での実行ファイルの入れ替え、OS の再起動やスリープからの復帰を実機で確かめる</li></ul>",
-    "caption": "できたことと、まだのこと"
+    "body": "<style>.tr{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px}.tr div{display:flex;gap:12px;align-items:center}</style><div class=\"tr\"><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#0b7a5b\"/><path d=\"M22 36h38M78 68H40\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 17l27 19-27 19zM42 49L15 68l27 19z\" fill=\"#fff\"/></svg><span>同期しています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#c62828\"/><path d=\"M32 32l36 36M68 32L32 68\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>ほかの PC から外されています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#d85a00\"/><path d=\"M50 82V56L26 30M50 56l24-26\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13 17l29 3-25 26zM87 17l-29 3 25 26z\" fill=\"#fff\"/></svg><span>選ぶのを待っている項目があります</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"40\" stroke-width=\"14\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/><path d=\"M23 77l54-54\" stroke-width=\"14\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/></svg><span>つながっていません</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#1e62c9\"/><path d=\"M28 25h15v50H28zM57 25h15v50H57z\" fill=\"#fff\"/></svg><span>同期を止めています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#7b3fb5\"/><circle cx=\"25\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/><circle cx=\"50\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/><circle cx=\"75\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/></svg><span>やめたことを書くのを待っています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><path d=\"M50 2l49 93H1z\" fill=\"#b98200\"/><path d=\"M44 36h12v32H44zM44 75h12v12H44z\" fill=\"#fff\"/></svg><span>同期する項目に、直しが要るものがあります</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"42\" stroke-width=\"11\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/><path d=\"M50 30v40M30 50h40\" stroke-width=\"12\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/></svg><span>同期に加わっていません</span></div></div>",
+    "caption": "アイコンの絵と、その意味"
+   }
+  },
+  {
+   "title": "両方の PC で書き換えたら",
+   "narration": "ネットが切れている間に 2 台で別々に書き換えても、止まりません。新しい方にそろえ、上書きされた PC にだけ知らせます。",
+   "say": "ネットがきれているあいだににだいでべつべつにかきかえても、とまりません。あたらしいほうにそろえ、うわがきされたピーシーにだけしらせます。",
+   "points": [
+    "新しい方を使う",
+    "古い方は 30 日間残る"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "body": "laptop が、ネットの切れた間に「- 箇条書きを使う」を書き足した\n10 分後、desk も、ネットの切れた間に「- 敬語で書く」を書き足した\nつながって 500ms 後：新しい方（desk の中身）に両方がそろった\ndesk に出たデスクトップの知らせ：0 件\nlaptop に出たデスクトップの知らせ：1 件\n  tomonari：新しい方で上書きしました：claude-md は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます\n[laptop] $ tomonari versions claude-md\n版         種類               時刻              戻せる期限        大きさ    作った PC\nb1789f2bb1 上書きされた版     2026-01-05 09:10  2026-02-04 09:10  110       laptop\n戻すには: tomonari restore claude-md --version <版>",
+    "caption": "試験の場（差し替えた S3 と時計）で、製品のコードを動かした出力"
+   }
+  },
+  {
+   "title": "前の版に戻す",
+   "narration": "上書きされた中身も、消した中身も、30 日間戻せます。戻す前に、いまの中身との違いを見られます。",
+   "say": "うわがきされたなかみも、けしたなかみも、さんじゅうにちかんもどせます。もどすまえに、いまのなかみとのちがいをみられます。",
+   "points": [
+    "中身は、押したときだけ見せる",
+    "戻すと、全 PC に届く"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/restore-content.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
+   }
+  },
+  {
+   "title": "つながらないとき",
+   "narration": "保管庫につながらなくても、ファイルはそのまま使えます。変更が何件待っているかを示し、つながりしだい送ります。",
+   "say": "ほかんこにつながらなくても、ファイルはそのままつかえます。へんこうがなんけんまっているかをしめし、つながりしだいおくります。",
+   "points": [
+    "同じ PC の中の写しは続く",
+    "何を確かめればよいかへ進める"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/offline.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
+   }
+  },
+  {
+   "title": "できたこと、これから確かめること",
+   "narration": "コマンドを覚えなくても、画面からすべての操作ができ、様子はアイコンで分かります。実際の PC での自動起動と、トレイのアイコンの見え方は、まだ人の目で確かめていません。",
+   "say": "コマンドをおぼえなくても、がめんからすべてのそうさができ、ようすはアイコンでわかります。じっさいのピーシーでのじどうきどうと、トレイのアイコンのみえかたは、まだひとのめでたしかめていません。",
+   "points": [
+    "困りごとだった「コマンドを覚える」が要らなくなった",
+    "確かめていないこと：ログイン時の自動起動、エクスプローラーから開いたとき、本物の AWS での認証の失敗"
+   ],
+   "screen": {
+    "kind": "image",
+    "src": "assets/devices.png",
+    "caption": "本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"
    }
   }
  ]
