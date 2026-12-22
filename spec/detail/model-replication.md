@@ -1,17 +1,17 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: ReplicaFile, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: DeletedBackup, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0102-LOCAL-FIRST, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0103-RECONCILE, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: VersionMark, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: SyncGate, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0142-START-HELD, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
-  - { id: POL-0140-MARK-RECHECK, blob: 93f4d8ac36a8592e454a2e4c96e370b633a1f63d }
+  - { id: VaultKey, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: ReplicaFile, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: DeletedBackup, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0103-RECONCILE, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: VersionMark, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: SyncGate, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0142-START-HELD, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
+  - { id: POL-0140-MARK-RECHECK, blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988 }
 ---
 # 写し（replication）の戦術設計の詳細
 
