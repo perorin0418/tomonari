@@ -475,3 +475,16 @@ func TestCommandInterrupted(t *testing.T) {
 	t.Logf("実際: 印が変わってから %s で戻った。誤り=%v、停止=%v", w.now().Sub(at), err, a.Engine.Gate().Held)
 	w.want(a.Trouble.Cuts == 1 && w.now().Sub(at) <= time.Minute && !a.Engine.Gate().Held, "1 分以内に打ち切っていません")
 }
+
+// AC-0007-82-ITEM-COMMAND（端末で打つのと同じ入口からは、cmd/tomonari の TestAC_0007_82 で確かめる）
+func TestAC_0007_82_ItemCommand(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	a.off = true
+	w.setMark("v1.1.0")
+	gets := a.Trouble.MarkGets
+	accept := rapp.RefuseIfHeld(a.Engine.Store) // 項目のコマンドが、受け付けるかを決める口
+	_, add := a.List.Add("b")
+	_, remove := a.List.Remove("b")
+	t.Logf("実際: 受け付けるか=%v、足す=%v、外す=%v、印を読んだ回数=%d", accept, add, remove, a.Trouble.MarkGets-gets)
+	w.want(accept == nil && add == nil && remove == nil && a.Trouble.MarkGets == gets, "停止していないのに断りました")
+}
