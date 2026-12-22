@@ -1,10 +1,10 @@
-# 2 台の PC の場面は、試験の場（差し替えた S3・SNS・SQS と進められる時計）の上で製品のコードを動かした出力（demo/scenes）。
+# 2 台の PC の場面は、試験の場（差し替えた S3・SNS・SQS・GitHub と進められる時計）の上で製品のコードを動かした出力（demo/scenes）。
 {
  "format": "sdh/demo@1",
  "kind": "full",
  "story": "STORY-0001-CONFIG-SYNC",
  "title": "tomonari のお披露目",
- "summary": "Claude Code などの設定ファイルが、同じ PC の中でも別の PC の間でも、自動で同じ中身にそろうようになりました。",
+ "summary": "Claude Code などの設定ファイルが、どの PC でも自動で同じ中身にそろいます。tomonari 自身も、新しい版をリリースに置くだけで、全 PC で自動で入れ替わるようになりました。",
  "say": "トモナリのおひろめ",
  "scenes": [
   {
@@ -60,7 +60,7 @@
    ],
    "screen": {
     "kind": "terminal",
-    "body": "desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した\nlaptop で頼まれたデスクトップ通知：tomonari：ぶつかりで止めました：claude-md（設定ファイル）は、置き場所と保管庫で中身が食い違うので、上書きせずに止めました。tomonari conflicts で差分を見て選んでください\n[laptop] $ tomonari conflicts\n■ claude-md（設定ファイル）\n  識別: claude-md|config-file|base:v13:h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2\n  止めた時刻: 2026-01-05 09:00:47\n  [1] /home/u/.claude/CLAUDE.md（110 バイト）  版 h:50e2d9656355\n  [2] 保管庫（ほかの PC が送った版）（104 バイト）  版 h:e92f0a0423da\n\n--- [1] /home/u/.claude/CLAUDE.md\n+++ [2] 保管庫（ほかの PC が送った版）\n@@ -2,4 +2,4 @@\n - 回答は日本語\n - 3 行で要約する\n - 図は HTML で作る\n-- 箇条書きを使う\n+- 敬語で書く\n\n  見た版の印: h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2,h:e92f0a0423da72f59372c7f003212d42e4ada4b1e07cddf49af739ea3004fc5a\n  選ぶには: tomonari resolve claude-md --seen <見た版の印> と、--pick <番号>・--merged <手で合わせたファイル>・--delete のどれか\n[laptop] $ tomonari resolve claude-md --seen <見た版の印> --merged merged.md\nclaude-md のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。\n（500ms 後）desk の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n- 箇条書きを使う",
+    "body": "desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した\nlaptop で頼まれたデスクトップ通知：tomonari：ぶつかりで止めました：claude-md（設定ファイル）は、置き場所と保管庫で中身が食い違うので、上書きせずに止めました。tomonari conflicts で差分を見て選んでください\n[laptop] $ tomonari conflicts\n■ claude-md（設定ファイル）\n  識別: claude-md|config-file|base:v13:h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2\n  止めた時刻: 2026-01-05 09:00:47\n  [1] /home/u/.claude/CLAUDE.md（110 バイト）  版 h:50e2d9656355\n  [2] 保管庫の版（104 バイト）  版 h:e92f0a0423da\n\n--- [1] /home/u/.claude/CLAUDE.md\n+++ [2] 保管庫の版\n@@ -2,4 +2,4 @@\n - 回答は日本語\n - 3 行で要約する\n - 図は HTML で作る\n-- 箇条書きを使う\n+- 敬語で書く\n\n  見た版の印: h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2,h:e92f0a0423da72f59372c7f003212d42e4ada4b1e07cddf49af739ea3004fc5a\n  選ぶには: tomonari resolve claude-md --seen <見た版の印> と、--pick <番号>・--merged <手で合わせたファイル>・--delete のどれか\n[laptop] $ tomonari resolve claude-md --seen <見た版の印> --merged merged.md\nclaude-md のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。\n（500ms 後）desk の CLAUDE.md：\n# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n- 箇条書きを使う",
     "caption": "ぶつかりの一覧と差分、選ぶ"
    }
   },
@@ -88,7 +88,7 @@
    ],
    "screen": {
     "kind": "terminal",
-    "body": "e/14182becc059096b84ae88fd5314c00981cbc574de50eaa4e435aeca519cdf8b  （181 バイト、先頭 0448392fab0075a11216e9ba…）\nf/1bf80ef0732e3b538491e3a7dd1d272a1d5b5acc84f5fb5dc6e58374d93e53cd  （290 バイト、先頭 3b71983f5fa8b828919a1897…）\n保管庫を平文で探す「claude-md」→ 見つかった=false\n保管庫を平文で探す「回答は日本語」→ 見つかった=false\n保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false",
+    "body": "e/b0a1dcd55711767610cd1295a5125793ca20cfd257935d1719b06e575cef8a6e  （181 バイト、先頭 faa0e3f10cab729ed2c43892…）\nf/2bff66a63f610017c4bc193c6675df7dde0848f2da7d3cdb2deeee5eb7804553  （290 バイト、先頭 871ae6db7eea3b4973dc473a…）\n保管庫を平文で探す「claude-md」→ 見つかった=false\n保管庫を平文で探す「回答は日本語」→ 見つかった=false\n保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false",
     "caption": "保管庫に置かれた中身"
    }
   },
@@ -107,17 +107,47 @@
    }
   },
   {
-   "title": "これで困りごとが解けたか",
-   "narration": "どの PC のどの場所でも、設定ファイルが自動で同じ中身にそろい、写し漏れや上書きの心配がなくなりました。ただし、本物の AWS での動作は、まだ確かめていません。",
-   "say": "どのピーシーのどのばしょでも、せっていファイルがじどうでおなじなかみにそろい、うつしもれやうわがきのしんぱいがなくなりました。ただし、ほんもののエーダブリューエスでのどうさは、まだたしかめていません。",
+   "title": "新しい版に自動で入れ替わる",
+   "narration": "GitHub のリリースに新しい版を置くと、最初に気づいた PC が入れ替わってほかの PC に知らせ、全部の PC が新しい版になります。PC ごとに打つコマンドはありません。",
+   "say": "ギットハブのリリースにあたらしいはんをおくと、さいしょにきづいたピーシーがいれかわってほかのピーシーにしらせ、ぜんぶのピーシーがあたらしいはんになります。ピーシーごとにうつコマンドはありません。",
    "points": [
-    "手で写す手間と写し漏れが無くなる",
-    "まだ：本物の S3・SNS・SQS での確かめ",
-    "まだ：デスクトップ通知と自動起動を実機で確かめる"
+    "各 PC が 30 分ごとに見に行く",
+    "取ってきた中身は GitHub の値（SHA-256）と試し動かしで確かめる",
+    "古い版は、知らせから 1 分以内に同期を止める"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "caption": "2 台の PC と GitHub を試験の場で動かした出力",
+    "body": "[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.0.0\n  求める版の印: v1.0.0\n  進み具合: 同期している\n（GitHub のリリースに v1.1.0 を置いた。PC では何も打たない）\n（17m10.5s 後）desk が v1.1.0 に入れ替わり、ほかの PC に知らせた\n（その 0s 後。0.5 秒刻みで計測）laptop も v1.1.0 に入れ替わり、同期を再開した\n[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.1.0\n  求める版の印: v1.1.0\n  進み具合: 同期している"
+   }
+  },
+  {
+   "title": "入れ替えられない PC は止めて知らせる",
+   "narration": "新しい版に入れ替えられない PC は、古い版のまま同期しないように止まり、理由を知らせます。自分でやり直し続け、入れ替わったら同期を再開します。",
+   "say": "あたらしいはんにいれかえられないピーシーは、ふるいはんのままどうきしないようにとまり、りゆうをしらせます。じぶんでやりなおしつづけ、いれかわったらどうきをさいかいします。",
+   "points": [
+    "同じ PC の中の写しも止まる",
+    "理由は通知と tomonari status に出る",
+    "やり直しは自動"
+   ],
+   "screen": {
+    "kind": "terminal",
+    "caption": "2 台の PC と GitHub を試験の場で動かした出力",
+    "body": "（v1.2.0 を置いたが、laptop では新しい実行ファイルが動かない）\nlaptop で頼まれたデスクトップ通知：tomonari を新しい版に入れ替えられません：v1.2.0：試しに動かせない。同期を止めています。tomonari status で確かめてください\nlaptop で設定ファイルを書き換えても、どこにも写らない\n[laptop] $ tomonari status\n自動アップデート:\n  今の版: v1.1.0\n  求める版の印: v1.2.0\n  進み具合: 入れ替え待ちで止めている\n  止めている理由: 試しに動かせない\n（原因が無くなって 9m49.5s 後）laptop も自分でやり直して v1.2.0 になり、同期を再開した"
+   }
+  },
+  {
+   "title": "これで困りごとが解けたか",
+   "narration": "どの PC のどの場所でも設定ファイルが自動でそろい、tomonari を PC ごとに入れ替える手間もなくなりました。ただし、本物の AWS と、本物のリリースからの入れ替えは、まだ確かめていません。",
+   "say": "どのピーシーのどのばしょでもせっていファイルがじどうでそろい、トモナリをピーシーごとにいれかえるてまもなくなりました。ただし、ほんもののエーダブリューエスと、ほんもののリリースからのいれかえは、まだたしかめていません。",
+   "points": [
+    "手で写す手間と、手で入れ替える手間が無くなる",
+    "この版を入れる最初の 1 回だけは、各 PC で手で入れ替える",
+    "まだ：本物の AWS と本物のリリースでの確かめ"
    ],
    "screen": {
     "kind": "html",
-    "body": "<style>ul{font-size:1.1em;line-height:1.8}li.ng{color:#b45309}</style><ul><li>受入基準 106 件がすべて自動テストで合格（Linux と Windows）</li><li>同じ PC の中は 5 秒以内、別の PC へは 1 分以内（試験の場で計測）</li><li class=ng>まだ：本物の AWS（S3・SNS・SQS）を相手にした動作の確かめ（利用者のバケットで行う）</li><li class=ng>まだ：デスクトップ通知・ログイン時の自動起動を、実際の Linux・Windows で確かめる</li></ul>",
+    "body": "<style>ul{font-size:1.05em;line-height:1.7}li.ng{color:#b45309}</style><ul><li>受入基準 190 件がすべて自動テストで合格（Linux。Windows でしか確かめられない 1 件は Windows）</li><li>同じ PC の中は 5 秒以内、別の PC へは 1 分以内。新しい版は 1 時間以内に全 PC へ（試験の場で計測）</li><li class=ng>自動アップデートの無い今の版からは、最初の 1 回だけ各 PC で手で入れ替える</li><li class=ng>まだ：本物の AWS（S3・SNS・SQS）と、本物の GitHub のリリースを相手にした確かめ</li><li class=ng>まだ：Windows での実行ファイルの入れ替え、OS の再起動やスリープからの復帰を実機で確かめる</li></ul>",
     "caption": "できたことと、まだのこと"
    }
   }
