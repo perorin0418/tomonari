@@ -49,6 +49,8 @@ type ReplicaFile struct {
 	VaultVersion string `json:",omitempty"`
 	// Unsent は、この PC の中でそろえて、まだ保管庫へ送っていない版です（送り待ち。POL-0102）。
 	Unsent *Version `json:",omitempty"`
+	// Unseen は、Unsent が、届いた中身を書けていない置き場所の変更から来ていて、保管庫の版を見ていないことです。
+	Unseen bool `json:",omitempty"`
 	// Contents は、そろった版と送り待ちの版の中身です（指紋ごと）。
 	Contents map[string][]byte `json:",omitempty"`
 	Pending  *PendingChoice    `json:",omitempty"`
@@ -74,6 +76,26 @@ func (r *ReplicaFile) Place(loc string) *Place {
 		r.Places[loc] = p
 	}
 	return p
+}
+
+// HasBase は、そろった版が v と同じ置き場所があるかを返します。
+func (r *ReplicaFile) HasBase(v Version) bool {
+	for _, p := range r.Places {
+		if p.Base != nil && p.Base.Same(v) {
+			return true
+		}
+	}
+	return false
+}
+
+// Compared は、保管庫とそろったことのある置き場所があるかを返します。
+func (r *ReplicaFile) Compared() bool {
+	for _, p := range r.Places {
+		if p.Vault != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // StartPending は、選び待ちにします。すでに選び待ちなら、理由だけを新しくします（知らせたかどうかは残す）。

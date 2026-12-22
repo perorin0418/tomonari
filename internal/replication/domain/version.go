@@ -83,8 +83,9 @@ const (
 type PendingChoice struct {
 	Reason  PendingReason
 	Since   time.Time
-	Shown   bool // 画面か端末で一覧を見せた
-	Noticed bool // 通知を頼んだ
+	Shown   bool   // 画面か端末で一覧を見せた
+	Token   string `json:",omitempty"` // 最後に見せた版の識別（共有の中身を見せられなかったときは空）
+	Noticed bool   // 通知を頼んだ
 }
 
 // LocalSide は、判定に使う、1 つの置き場所の今の様子です。
@@ -131,6 +132,7 @@ type Candidate struct {
 	Loc    string   // 置き場所（送り待ちの版なら空）
 	Since  *Version // もとにしたそろった版
 	Change bool     // 利用者の変更（false なら、変わっていない、覚えていた中身）
+	Unseen bool     // 届いた中身を書けていない置き場所の変更：保管庫の版を見ていない
 }
 
 func (c Candidate) old() bool { return c.Change && c.Since != nil && c.At.Before(c.Since.At) }
@@ -142,6 +144,7 @@ type Conflict struct {
 	Loc       string      // 勝った版のある置き場所（送り待ち・そろった版・保管庫なら空）
 	Local     bool        // この PC の側の版（送り待ちを含む）が勝った
 	Put       bool        // 保管庫へ送る
+	Unseen    bool        // 勝った版が、保管庫の版を見ていない変更
 	Lost      []Candidate // 選ばれなかった、この PC の変更
 	VaultLost bool        // もとにしていない保管庫の版が、時刻で負けた
 }
@@ -155,6 +158,7 @@ func Decide(cands []Candidate, floor *Version, v VaultSide) Conflict {
 			best = c
 		}
 	}
+	v.Based = v.Based && (best == nil || !best.Unseen)
 	var d Conflict
 	switch {
 	case v.Known && (best == nil || best.Same(v.Version)):
@@ -162,10 +166,10 @@ func Decide(cands []Candidate, floor *Version, v VaultSide) Conflict {
 	case v.Known && !v.Based && !laterThanVault(*best, v):
 		d = Conflict{Found: true, Winner: v.Version}
 	case v.Known:
-		d = Conflict{Found: true, Winner: best.Version, Loc: best.Loc, Local: true, Put: true, VaultLost: !v.Based}
+		d = Conflict{Found: true, Winner: best.Version, Loc: best.Loc, Local: true, Put: true, VaultLost: !v.Based, Unseen: best.Unseen}
 	case best != nil:
 		// 保管庫に何も無い：全 PC で消した後（配ったことのある印だけが残る）なら、消したことは送らない（INV-0107）。
-		d = Conflict{Found: true, Winner: best.Version, Loc: best.Loc, Local: true, Put: best.Exists || !v.Shared}
+		d = Conflict{Found: true, Winner: best.Version, Loc: best.Loc, Local: true, Put: best.Exists || !v.Shared, Unseen: best.Unseen}
 	case floor != nil:
 		d = Conflict{Found: true, Winner: *floor}
 	default:

@@ -168,8 +168,16 @@ func (e *Engine) sendQueue(t target) error {
 func (e *Engine) resendQueues() error {
 	for k, q := range e.st.Queue {
 		rf := e.st.Replicas[k]
-		if q.Kind != domain.ConfigFile || rf != nil && rf.State != domain.Syncing {
+		if q.Kind != domain.ConfigFile || rf != nil && rf.State != domain.Syncing && rf.State != domain.Untracked {
 			continue
+		}
+		if rf != nil && rf.State == domain.Untracked && e.hasTentative(k) {
+			// 置き場所がもう無く、比べることも無い：書けたかを、ここで確かめる。
+			v, err := e.getVault(q.Kind, q.Name)
+			if err != nil {
+				return err
+			}
+			e.settleTentative(target{kind: q.Kind, name: q.Name}, v)
 		}
 		if err := e.sendQueue(target{kind: q.Kind, name: q.Name}); err != nil {
 			return err
@@ -267,6 +275,10 @@ func (e *Engine) readNotes(noticed map[string]bool, full bool) error {
 func (e *Engine) pendingCount() int {
 	n := 0
 	for k, rf := range e.st.Replicas {
+		if rf.State == domain.Untracked && e.st.Queue[k] != nil {
+			n++ // 置き場所を外した項目の、残すと決めた負けた中身
+			continue
+		}
 		if rf.State != domain.Syncing {
 			continue
 		}

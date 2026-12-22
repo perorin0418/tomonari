@@ -13,6 +13,9 @@ import (
 // MarkRecheckInterval は、知らせが届かなくても求める版の印を読み直す間隔です（POL-0140）。
 const MarkRecheckInterval = 30 * time.Second
 
+// RemovedCheckInterval は、知らせが届かなくても、ほかの PC から外されていないかを確かめる間隔です（INV-0121）。
+const RemovedCheckInterval = 30 * time.Second
+
 // MarkFailLimit は、印を読み出せない誤りがこれだけ続いたら、停止に入る長さです（POL-0140・REQ-0007-15）。
 const MarkFailLimit = 20 * time.Second
 

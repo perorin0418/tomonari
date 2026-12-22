@@ -77,44 +77,45 @@ type Engine struct {
 	// Every は、やり取りの見張りの間隔を刻みます（試験で差し替える。無ければ本物の時計）。
 	Every func(time.Duration) (tick <-chan time.Time, stop func())
 
-	mu            sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
-	st            *State
-	online        bool
-	lastFullTry   time.Time
-	entryFiles    map[domain.ItemName]string // 項目の名前 → 記載のファイル名
-	joining       bool                       // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
-	lastLocalPoll time.Time
-	removedCheck  bool   // この見回りで、外された記録をもう確かめた
-	seenHold      uint64 // 最後に印を見たときの停止の番号
-	started       bool   // 動き出したときの停止に、もう入った
-	needFull      bool   // 停止を解いた後の突き合わせがまだ
-	needQueue     bool   // 無くなったキューの作り直しがまだ
-	lastQueueTry  time.Time
-	unread        map[string]bool      // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
-	again         bool                 // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
-	asked         map[string]string    // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
-	wrote         bool                 // 置き場所に書いた
-	seen          map[string]time.Time // 置き場所にファイルがあると確かめた時刻（書き出しは 10 秒に 1 回まで。INV-0126）
-	lastSeenSave  time.Time
-	markTry       map[string]time.Time // 配ったことのある印を置こうとした時刻
-	linkTried     bool                 // 一度は保管庫とやり取りを試みた
-	linkErr       error                // つながらなかった、いちばん新しい誤り
-	lastHealth    *domain.SyncHealth
-	member        atomic.Bool // 加わっているか（ロックを取らずに読む）
-	connID        string      // 今の部品を作った、保管庫の設定
-	connJoined    bool        // 加わった後に、設定を確かめ終えた
-	lastConn      time.Time
-	markAgain     bool // 印が同じでも、次の見回りでもう一度イベントを出す
-	noticeEnsured bool // 印の場所の変更の知らせを、この常駐で確かめた
-	markPending   domain.MarkReason
-	lastMarkRead  time.Time
-	markRetryAt   time.Time
-	markFailSince time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
-	lastMarkOK    time.Time           // 最後に印を読み出せた時刻
-	markFound     *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
-	watching      *markGuard          // 保管庫とのやり取りの見張り
-	wrapped       domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
-	callNotices   domain.Notices      // 替えている間の、打ち切れる知らせ
+	mu               sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
+	st               *State
+	online           bool
+	lastFullTry      time.Time
+	lastRemovedCheck time.Time
+	entryFiles       map[domain.ItemName]string // 項目の名前 → 記載のファイル名
+	joining          bool                       // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
+	lastLocalPoll    time.Time
+	removedCheck     bool   // この見回りで、外された記録をもう確かめた
+	seenHold         uint64 // 最後に印を見たときの停止の番号
+	started          bool   // 動き出したときの停止に、もう入った
+	needFull         bool   // 停止を解いた後の突き合わせがまだ
+	needQueue        bool   // 無くなったキューの作り直しがまだ
+	lastQueueTry     time.Time
+	unread           map[string]bool      // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
+	again            bool                 // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
+	asked            map[string]string    // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
+	wrote            bool                 // 置き場所に書いた
+	seen             map[string]time.Time // 置き場所にファイルがあると確かめた時刻（書き出しは 10 秒に 1 回まで。INV-0126）
+	lastSeenSave     time.Time
+	markTry          map[string]time.Time // 配ったことのある印を置こうとした時刻
+	linkTried        bool                 // 一度は保管庫とやり取りを試みた
+	linkErr          error                // つながらなかった、いちばん新しい誤り
+	lastHealth       *domain.SyncHealth
+	member           atomic.Bool // 加わっているか（ロックを取らずに読む）
+	connID           string      // 今の部品を作った、保管庫の設定
+	connJoined       bool        // 加わった後に、設定を確かめ終えた
+	lastConn         time.Time
+	markAgain        bool // 印が同じでも、次の見回りでもう一度イベントを出す
+	noticeEnsured    bool // 印の場所の変更の知らせを、この常駐で確かめた
+	markPending      domain.MarkReason
+	lastMarkRead     time.Time
+	markRetryAt      time.Time
+	markFailSince    time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
+	lastMarkOK       time.Time           // 最後に印を読み出せた時刻
+	markFound        *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
+	watching         *markGuard          // 保管庫とのやり取りの見張り
+	wrapped          domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
+	callNotices      domain.Notices      // 替えている間の、打ち切れる知らせ
 }
 
 // ErrNotJoined は、この PC が同期に加わっていないことを表します（参加をやめた PC は保管庫へ書かない）。
@@ -435,14 +436,27 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 	}
 	if reason != "" && connected {
 		// 停止して始めるので、外されたことは、突き合わせを待たずにここで確かめる（INV-0121）。
-		if removed, err := e.checkRemoved(); err == nil && removed {
-			return nil, nil
-		}
+		e.lastRemovedCheck = time.Time{}
+	}
+	if e.removedNow() {
+		return nil, nil
 	}
 	ev, err := e.watchMark(reason, markNoticed(r.Keys))
 	e.st.MarkUnsettled = ev != nil && e.OnMark != nil
 	e.seenHold = e.st.Gate.Number
 	return ev, err
+}
+
+// removedNow は、30 秒に 1 回、ほかの PC から外されていないかを確かめます。外した PC がキューを消せなくても、
+// 停止している間も、外されたことに気づくためです（INV-0121）。
+func (e *Engine) removedNow() bool {
+	now := e.Clock.Now()
+	if !e.online || now.Sub(e.lastRemovedCheck) < RemovedCheckInterval {
+		return false
+	}
+	e.lastRemovedCheck = now
+	removed, err := e.checkRemoved()
+	return err == nil && removed
 }
 
 func (e *Engine) tickSync(r Received) error {
@@ -458,6 +472,9 @@ func (e *Engine) tickSync(r Received) error {
 			return e.finishPendingLeave()
 		}
 		return nil // 加わっていない・やめた PC は、同じ PC の中も写さない（AC-0006-22）
+	}
+	if e.removedNow() {
+		return nil
 	}
 	if e.st.Gate.Held {
 		// 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）。
@@ -790,7 +807,7 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 	e.backOnList(rf, t.locs)
 	if len(t.locs) == 0 {
 		// 置き場所が 0 になった（INV-0117）。
-		delete(e.st.Queue, k)
+		// 残すと決めた負けた中身と知らせは、置き場所が無くなっても送る（INV-0105）。
 		delete(e.st.Unreadable, string(t.name))
 		if rf.State != domain.Untracked || rf.Unsent != nil {
 			rf.Forget()
@@ -805,6 +822,34 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 		return nil
 	}
 	return e.reconcile(t, noticed || full)
+}
+
+// PlacesChanged は、項目の置き場所の指定が変わったことを受け取ります。常駐が動いていない間に、外してからまた指定した
+// 置き場所を、続けて写していた置き場所と取り違えないためです（INV-0117）。
+func (e *Engine) PlacesChanged(name domain.ItemName) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]
+	if rf == nil {
+		return nil
+	}
+	items, err := e.items()
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if domain.ItemName(it.Name) != name {
+			continue
+		}
+		e.syncPlaces(rf, configTarget(it).locs)
+		if len(rf.Places) == 0 && !rf.Removed {
+			rf.Forget()
+		}
+	}
+	return nil
 }
 
 // syncPlaces は、指定を外した置き場所の分を捨て（forget_location）、足した置き場所を覚えます。

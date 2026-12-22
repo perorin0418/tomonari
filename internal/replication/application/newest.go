@@ -68,6 +68,9 @@ func (e *Engine) noteChange(it domain.SyncItem) {
 	if rf.Pending != nil {
 		return
 	}
+	if !rf.Compared() {
+		return // 保管庫と一度もそろっていない：選ばせることになるかもしれない変更で、記載を先に進めない
+	}
 	var at time.Time
 	if rf.Unsent != nil && !rf.Unsent.Resent {
 		at = rf.Unsent.At
@@ -77,7 +80,7 @@ func (e *Engine) noteChange(it domain.SyncItem) {
 		return
 	}
 	for _, ls := range locals {
-		if e.classify(rf, ls) != changed {
+		if e.classify(rf, ls) != changed || rf.Place(ls.loc).Vault == nil {
 			continue
 		}
 		if v := e.changeOf(rf, ls); !v.At.Before(rf.Place(ls.loc).Base.At) && v.At.After(at) {
@@ -251,7 +254,7 @@ func floorOf(rf *domain.ReplicaFile) (floor, origin *domain.Version) {
 // candidates は、この PC の側の変わった版を集めます。
 func (e *Engine) candidates(rf *domain.ReplicaFile, locals []localState) []domain.Candidate {
 	var out []domain.Candidate
-	usable := false
+	newer := false // 届いていない変更を見た後の、もっと新しい変更がある
 	for _, ls := range locals {
 		switch e.classify(rf, ls) {
 		case fresh:
@@ -260,17 +263,18 @@ func (e *Engine) candidates(rf *domain.ReplicaFile, locals []localState) []domai
 				continue // ほかの置き場所と同じ中身：そろった版に結び付けるだけ
 			}
 			out = append(out, domain.Candidate{Version: v, Loc: ls.loc, Change: true})
-			usable = true
 		case changed:
-			base := rf.Place(ls.loc).Base
+			p := rf.Place(ls.loc)
 			v := e.changeOf(rf, ls)
-			out = append(out, domain.Candidate{Version: v, Loc: ls.loc, Since: base, Change: true})
-			usable = usable || !v.At.Before(base.At)
+			after := p.Stale == nil && rf.Unsent != nil && p.Base.Same(*rf.Unsent)
+			unseen := p.Stale != nil || after && rf.Unseen
+			out = append(out, domain.Candidate{Version: v, Loc: ls.loc, Since: p.Base, Change: true, Unseen: unseen})
+			newer = newer || after && !v.At.Before(p.Base.At)
 		}
 	}
-	if rf.Unsent != nil && !usable {
+	if rf.Unsent != nil && !newer {
 		// 同じ置き場所を続けて書き換えたときは、後の変更だけを使う（途中の中身は、上書きに負けたものではない）。
-		out = append(out, domain.Candidate{Version: *rf.Unsent, Change: !rf.Unsent.Resent})
+		out = append(out, domain.Candidate{Version: *rf.Unsent, Change: !rf.Unsent.Resent, Unseen: rf.Unseen})
 	}
 	return out
 }
@@ -315,9 +319,10 @@ func (e *Engine) alignInPC(rf *domain.ReplicaFile, locals []localState) error {
 		return err
 	}
 	if d.Local && d.Loc != "" {
-		rf.Unsent = copyOf(d.Winner)
-		origin = rf.Place(d.Loc).Vault
-		e.touchEntry(rf.Name, d.Winner.At)
+		rf.Unsent, rf.Unseen = copyOf(d.Winner), d.Unseen
+		if origin = rf.Place(d.Loc).Vault; origin != nil {
+			e.touchEntry(rf.Name, d.Winner.At)
+		}
 	}
 	e.writeLocals(rf, locals, d.Winner, content, origin)
 	e.announceLost(rf.Name, d)
@@ -402,7 +407,11 @@ func (e *Engine) vaultState(t target, rf *domain.ReplicaFile) (vaultSide, error)
 	v.Based = v.tag == rf.VaultVersion
 	for _, p := range rf.Places {
 		if p.Vault != nil && p.Vault.Same(v.Version) {
-			v.Based = true
+			if p.Vault.At.IsZero() {
+				p.Vault.At = v.At // 前の版から移した、時刻の分からない版（INV-0125）
+			}
+			// 中身が同じでも、時刻が違えば、ほかの PC が元に戻した別の変更：見た版ではない。
+			v.Based = v.Based || p.Vault.At.Equal(v.At)
 		}
 		// 前の版から移したそろった版の比べる時刻は、保管庫の同じ中身の版の比べる時刻とする（INV-0125）。
 		if p.Base != nil && p.Base.At.IsZero() && p.Base.Same(v.Version) {
@@ -419,6 +428,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	}
 	e.settleTentative(t, v)
 	var sides []domain.LocalSide
+	vanished := false
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
 		switch {
@@ -426,9 +436,13 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 			p.Missing = false
 		case rf.Pending != nil && !p.Missing:
 			p.Base, p.Vault, p.Stale, p.Ask = nil, nil, nil, false // 選び待ちの間に無くなった：消したとはみなさない（INV-0127）
+			vanished = true
 		}
 		p.Compared = true
 		sides = append(sides, domain.LocalSide{Loc: ls.loc, Place: p, Now: ls.version()})
+	}
+	if vanished && rf.Unsent != nil && rf.Unsent.Exists && !rf.HasBase(*rf.Unsent) {
+		rf.Unsent = nil // 届いていない変更の中身が、どの置き場所にも無くなった：手で消した中身を配らない
 	}
 	pending := domain.PendingReason("")
 	if rf.Pending != nil {
@@ -451,7 +465,12 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	if rf.Pending != nil {
 		rf.ClearPending()
 	}
-	cands := e.candidates(rf, locals)
+	var cands []domain.Candidate
+	for _, c := range e.candidates(rf, locals) {
+		if c.Since != nil || c.Loc == "" || !v.Known || !c.Same(v.Version) {
+			cands = append(cands, c) // 足した置き場所の、共有の中身と同じファイルは、変更ではない
+		}
+	}
 	if rf.Unsent == nil {
 		cands = append(cands, e.remembered(rf, locals, v)...)
 	}
@@ -487,6 +506,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	if !d.Put {
 		return e.accept(t, rf, locals, v, d, content, late)
 	}
+	rf.Unseen = d.Unseen
 	err = e.deliver(t, rf, locals, v, delivery{win: d.Winner, content: content, over: d.VaultLost, tell: d.VaultLost && !v.Resent, late: late})
 	if err == nil || rf.Unsent != nil {
 		e.announceLost(t.name, d)

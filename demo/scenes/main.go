@@ -39,7 +39,7 @@ func (d *pc) run(keys string, args ...string) {
 	b := &bytes.Buffer{}
 	cli := &rpres.CLI{Engine: d.Engine, Vault: d.Vault, Sleep: d.w.Step, Out: b, In: bufio.NewReader(strings.NewReader(keys)), NoInput: keys == "",
 		Hostname: func() (string, error) { return d.Name, nil },
-		Describe: func(h rapp.Health) []string { return dapp.Describe(h, true) }}
+		Describe: func(h rapp.SyncHealth) []string { return dapp.Describe(h, true) }}
 	var err error
 	if args[0] == "item" {
 		err = (&sspres.CLI{Service: d.List, Out: b, Compare: cli.Compare}).Run(args[1:])

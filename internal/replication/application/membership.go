@@ -337,6 +337,9 @@ func (e *Engine) Leave(force bool) error {
 	if err := e.refuse(); err != nil {
 		return err
 	}
+	if removed, err := e.checkRemoved(); err == nil && removed {
+		return domain.ErrRemoved
+	}
 	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
@@ -406,7 +409,9 @@ func (e *Engine) finishPendingLeave() error {
 	if err != nil {
 		return err
 	}
-	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); err != nil && !errors.Is(err, domain.ErrOffline) {
+	if err := e.deleteDeviceRecord(m.Name, m.DeviceID); errors.Is(err, domain.ErrOffline) {
+		return nil // 一覧からまだ取り下げていない：つながってから、もう一度書く
+	} else if err != nil {
 		return err
 	}
 	e.st.PendingLeave = false
@@ -427,6 +432,10 @@ func (e *Engine) RemoveOther(name string) error {
 		return ErrNotJoined
 	}
 	if err := e.refuse(); err != nil {
+		return err
+	}
+	e.removedCheck = false
+	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
 	}
 	if name == e.st.Membership.Name {
@@ -466,9 +475,9 @@ func (e *Engine) cleanupQueues() error {
 			if r.QueueRef == e.st.Membership.QueueRef {
 				continue
 			}
-			_ = e.notices().DeleteQueue(r.QueueRef)
-			_ = e.notices().Unsubscribe(r.SubRef)
-			if prefix == prefixLeft {
+			qerr, serr := e.notices().DeleteQueue(r.QueueRef), e.notices().Unsubscribe(r.SubRef)
+			gone := (qerr == nil || errors.Is(qerr, domain.ErrQueueMissing)) && serr == nil
+			if prefix == prefixLeft && gone { // 片付けられなければ、次の突き合わせでまた試す
 				_ = e.Vault.Delete(k) // 外された記録は、相手が加え直すまで残す
 			}
 		}

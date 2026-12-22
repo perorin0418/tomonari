@@ -42,6 +42,7 @@ type params struct {
 	Passphrase domain.Passphrase `json:"passphrase"`
 	Again      domain.Passphrase `json:"again"`
 	Names      []string          `json:"names"`
+	Tokens     map[string]string `json:"tokens"` // 見せた項目ごとの、見せた版の識別
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
@@ -185,10 +186,17 @@ func itemNames(names []string) []rapp.ItemName {
 
 // shown は、選び待ちの一覧を見せたことを写しに返します。
 func (d *Desk) shown(p params) (any, error) {
-	return nil, d.Engine.MarkPendingShown(itemNames(p.Names)...)
+	var seen []rapp.Seen
+	for _, n := range itemNames(p.Names) {
+		seen = append(seen, rapp.Seen{Name: n, Token: p.Tokens[string(n)]})
+	}
+	return nil, d.Engine.MarkPendingShown(seen...)
 }
 
 func (d *Desk) choose(p params) (any, error) {
+	if p.Token == "" {
+		p.Token = rapp.NotSeen // 画面が共有の中身を見せられなかったときは、見せ直させる
+	}
 	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite})
 }
 

@@ -589,7 +589,7 @@ func TestAC_0009_25_27_NotifyOnce(t *testing.T) {
 // AC-0009-26-SHOWN-NO-NOTIFY
 func TestAC_0009_26_ShownNoNotify(t *testing.T) {
 	w, _, c := joinWithDiff(t)
-	err := c.Engine.MarkPendingShown("a")
+	err := c.Engine.MarkPendingShown(application.Seen{Name: "a"})
 	w.Step(2 * time.Minute)
 	t.Logf("実際: 誤り=%v、通知=%d、選び待ちの印=%v", err, c.PendingNotices(), c.Engine.Health().PendingChoice)
 	check(t, err == nil && c.PendingNotices() == 0 && c.Engine.Health().PendingChoice && c.IsPending("a"), "見せたのに通知されたか、状態に出ません")

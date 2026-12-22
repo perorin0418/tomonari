@@ -88,6 +88,8 @@ type Service struct {
 	Lock func() (unlock func(), err error)
 	// Refuse は、いま記載と置き場所を変えてよいかを尋ねます。誤りを返せば、その理由で断り、何も変えません（REQ-0001-18）。
 	Refuse func() error
+	// OnUnset は、置き場所の指定を外したことを伝えます（入口が写しにつなぐ。無ければ伝えない）。
+	OnUnset func(name string) error
 
 	unsaved map[string]string // 通知の覚えを書けないときの、動いている間だけの覚え
 }
@@ -218,7 +220,11 @@ func (s *Service) setLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 
 // UnsetLocation は、この PC での置き場所の指定を外します（REQ-0001-12）。
 func (s *Service) UnsetLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {
-	return s.edit(func() (domain.SyncItemChanged, error) { return s.unsetLocation(rawName, rawPath) })
+	ev, err := s.edit(func() (domain.SyncItemChanged, error) { return s.unsetLocation(rawName, rawPath) })
+	if err == nil && s.OnUnset != nil {
+		err = s.OnUnset(rawName) // ロックを放してから呼ぶ（写しも同じロックを取る）
+	}
+	return ev, err
 }
 
 func (s *Service) unsetLocation(rawName, rawPath string) (domain.SyncItemChanged, error) {

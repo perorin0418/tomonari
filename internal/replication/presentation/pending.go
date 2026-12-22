@@ -81,7 +81,7 @@ func (c *CLI) chosen(item string, choice application.Choice) {
 }
 
 func (c *CLI) show(rep application.PendingReport) {
-	var shown []domain.ItemName
+	var shown []application.Seen
 	for _, it := range rep.Items {
 		fmt.Fprintf(c.Out, "\n■ %s：%s\n", it.Name, it.Why())
 		for i, l := range it.Locals {
@@ -93,7 +93,7 @@ func (c *CLI) show(rep application.PendingReport) {
 				fmt.Fprint(c.Out, application.UnifiedDiff(l.Location, "共有の中身", l, it.Shared))
 			}
 		}
-		shown = append(shown, it.Name)
+		shown = append(shown, it.Seen())
 	}
 	for _, w := range rep.Waiting {
 		fmt.Fprintf(c.Out, "\n□ %s：まだ比べられていません（%s）\n", w.Name, w.Reason)

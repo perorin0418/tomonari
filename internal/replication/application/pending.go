@@ -49,21 +49,33 @@ type PendingReport struct {
 type Choice struct {
 	Shared   bool   // 共有の中身を使う
 	Location string // 手元のこの置き場所の中身を使う
-	Token    string // 見ていた PendingItem の Token（空なら確かめない）
+	Token    string // 見ていた PendingItem の Token（空なら、最後に見せた版と比べる。一度も見せていなければ確かめない）
 	// Overwrite は、共有の中身がまだ届いていないときに、ほかの PC に残っている中身を置き換えて戻せなくなることを、
 	// 利用者が承知したことです（AC-0009-42）。
 	Overwrite bool
 }
 
+// NotSeen は、共有の中身を見ていないことを表す Choice の Token です。
+const NotSeen = "-"
+
 // 選ぶ操作を断る誤り（INV-0127・REQ-0009-06）。
 var (
 	ErrNotPending   = errors.New("選び待ちではありません。もう選んだか、同じ中身になっています")
 	ErrNotShown     = errors.New("示していない版です。tomonari pending で、選べるものを確かめてください")
-	ErrPendingStale = errors.New("見ている間に中身が変わりました。もう一度見てから選んでください")
+	ErrPendingStale = errors.New("見た後に中身が変わったか、共有の中身をまだ見ていません。もう一度見てから選んでください")
 	ErrNotArrived   = errors.New("共有の中身がまだ届いていないので、選べません。中身を持っている PC がつながるまで待つか、この PC の中身を選んでください")
 	ErrNeedsConfirm = errors.New("共有の中身がまだ届いていません。この PC の中身を使うと、ほかの PC に残っている中身を置き換え、置き換えた中身は戻せません")
 	ErrChoiceOnline = errors.New("保管庫につながっていないので、共有の中身と比べられません。つながってから選んでください（選び待ちのまま残っています）")
 )
+
+// Seen は、見せた選び待ちの項目と、そのとき見せた版の識別です。
+type Seen struct {
+	Name  domain.ItemName
+	Token string // 共有の中身を見せられなかったときは空
+}
+
+// Seen は、この項目を見せたことを覚えさせる値です。
+func (p PendingItem) Seen() Seen { return Seen{Name: p.Name, Token: p.Token} }
 
 func (e *Engine) sharedSide(v vaultSide) PendingSide {
 	s := PendingSide{Exists: v.Exists, Content: v.env.Content, Maker: v.Maker}
@@ -180,15 +192,15 @@ func (e *Engine) waitReason() string {
 }
 
 // MarkPendingShown は、選び待ちの一覧を画面か端末で見せたことを覚えます。見せた項目は、通知を頼みません（POL-0110）。
-func (e *Engine) MarkPendingShown(names ...domain.ItemName) error {
+func (e *Engine) MarkPendingShown(seen ...Seen) error {
 	done, err := e.begin()
 	if err != nil {
 		return err
 	}
 	defer done()
-	for _, n := range names {
-		if rf := e.st.Replicas[replicaKey(domain.ConfigFile, n)]; rf != nil && rf.Pending != nil {
-			rf.Pending.Shown = true
+	for _, s := range seen {
+		if rf := e.st.Replicas[replicaKey(domain.ConfigFile, s.Name)]; rf != nil && rf.Pending != nil {
+			rf.Pending.Shown, rf.Pending.Token = true, s.Token
 		}
 	}
 	return nil
@@ -240,6 +252,11 @@ func (e *Engine) Choose(name domain.ItemName, c Choice) error {
 	}
 	if err != nil {
 		return err
+	}
+	if c.Token == "" && rf.Pending.Shown {
+		if c.Token = rf.Pending.Token; c.Token == "" {
+			return ErrPendingStale // 見せたときは、共有の中身を見せられなかった
+		}
 	}
 	if c.Token != "" && c.Token != pendingToken(v, locals) {
 		return ErrPendingStale
