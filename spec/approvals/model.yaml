@@ -2,17 +2,17 @@ format: sdh/signoff@1
 kind: approval
 bundle: model
 by: ai-panel
-at: "2026-12-21T16:17:23Z"
-tool_version: 0.9.3
+at: "2026-12-22T01:05:25Z"
+tool_version: 0.9.4
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: ce5472d486e190580eb246503b04c182951eee5f
+      blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
     - path: spec/contexts/update/model.yaml
-      blob: 9e597fc6bc7cd37879abd8098bdcaa6170322d6a
+      blob: aa3df6f5c7efbd4cd1f04c19d53c101d446b5355
     - path: spec/field.yaml
       blob: 7efcfcb3e14bb50f83cef0ae6b95006b1f13d6a3
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
@@ -31,5 +31,5 @@ files:
       blob: 26a85c8a08e1601d48be267948505e5ef197b8d8
     - path: spec/strategic/quality.yaml
       blob: 189e69e79d181383865d78ec4d955a074c3cfae1
-round: 1
+round: 2
 epoch: 0
