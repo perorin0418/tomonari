@@ -5,8 +5,8 @@ purpose: 複数の PC で tomonari を使う開発者が、新しい版を出し
 stories: [STORY-0003-AUTO-UPDATE]
 requirements:
   - id: REQ-0007-01-CHECK
-    ears: 常駐が動き出して求める版の印と比べたとき、および 30 分ごとに、システムは perorin0418/tomonari の GitHub のリリースの一覧を見に行き、今の版より新しく、求める版の印の版以上のリリース（プレリリース・下書きを除く）があれば、そのうち版がいちばん大きいものへ入れ替えなければならない
-    rationale: 人から聞いた：GitHub のリリースから取ってくる。見に行く間隔は 30 分ごと。リリースを置いてから 1 時間以内に全 PC が入れ替わる（E2E-0021）。取ってくるリポジトリは作者のものに固定
+    ears: 常駐が動き出して求める版の印と比べたとき、および 30 分ごとに、システムは perorin0418/tomonari の GitHub のリリースの一覧を見に行き、今の版より新しく、求める版の印の版以上のリリース（プレリリース・下書きを除く）があれば、そのうち版がいちばん大きいものへ入れ替えなければならない。求める版の印を確かめている間は見に行かず、比べ終えたときに前の見回りから 30 分たっていれば、すぐに見に行かなければならない
+    rationale: AI が決めた：印と比べられないまま、入れ替える先を選べないため（POL-0501）。人から聞いた：GitHub のリリースから取ってくる。見に行く間隔は 30 分ごと。リリースを置いてから 1 時間以内に全 PC が入れ替わる（E2E-0021）。取ってくるリポジトリは作者のものに固定
     touches: { context: update, elements: [Rollout, Release, AppVersion, POL-0501-CHECK-EVERY-THIRTY], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-02-VERIFY
     ears: 実行ファイルを取ってきたとき、システムはその SHA-256 が GitHub のリリースの API がその実行ファイルに出す値と合い、試しに動かして同じ版を答えたときだけ置き換え、値が無い・形が違う・合わない・答えないときは置き換えてはならない
@@ -37,7 +37,7 @@ requirements:
     rationale: 人から聞いた：タグを付けずに作った版は、引数を付けなければリリースの版に置き換える。AI が決めた：確かめて資格が無いと分かった版で同期を始めるのは、止めると手で作った版で同期を試せなくなるため（E2E-0022 の rationale・INV-0501）
     touches: { context: update, elements: [Rollout, AppVersion, INV-0501-RAISE-ONLY-QUALIFIED], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-09-DISABLED
-    ears: 自動アップデートを止める引数を付けて常駐を起動したとき、システムはリリースを見に行かず、入れ替えず、印を上げず、同期は続け、状態を見るコマンドに自動アップデートを止めて動いていることを示さなければならない
+    ears: 自動アップデートを止める引数を付けて常駐を起動したとき、システムはリリースを見に行かず、入れ替えず、印を上げず、同期は続け（印を読み出せない誤りが続いても、停止に入るのは 1 回だけで、すぐに解く）、状態を見るコマンドに自動アップデートを止めて動いていることを示さなければならない
     rationale: 人から聞いた：引数付きで自動アップデートを止めて起動すれば止まる。AI が決めた：止まるのは自動アップデートで、同期は続けると読んだ（INV-0506）
     touches: { context: update, elements: [Rollout, UpdateHold, INV-0506-DISABLED-DOES-NOTHING, INV-0510-HOLD-FOLLOWS-ROLLOUT], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-10-UNREADABLE
@@ -61,13 +61,17 @@ requirements:
     rationale: AI が決めた：見に行けないだけで止めると、同じ回線の PC が多いだけで同期が止まるため（INV-0508・POL-0501）
     touches: { context: update, elements: [Rollout, INV-0508-FAILED-HOLDS, POL-0501-CHECK-EVERY-THIRTY], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-15-READ-FAIL
-    ears: 保管庫にはつながるのに、権限などの誤りで求める版の印を読み出せない状態が 20 秒続いたとき、システムは直近に読めた時刻から 1 分以内に、同じ PC の中の写しも含めて同期をすべて止め、待っている理由を示し、10 秒ごとに読み直し、読めた印と比べ終えるまで同期を再開してはならない。自動アップデートを止める引数を付けて起動した PC では、同期を続けなければならない
-    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印を読めない間は、ほかの PC が新しい版になったことに気づけず、1 分を超えて版が混ざりうる（E2E-0022 の「印が読めないときは (1) と同じく止める」）。AI が決めた：保管庫の一時的な誤り 1 回では止めない（POL-0140・POL-0142）
-    touches: { context: replication, elements: [SyncGate, INV-0147-STALE-RELEASE-IGNORED, POL-0140-MARK-RECHECK, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+    ears: 保管庫にはつながるのに、権限などの誤りで求める版の印を読み出せない状態が 20 秒続いたとき（動き出したとき・つながり直したとき・加わったときは 20 秒を待たない）、システムは直近に読み出せた時刻から 1 分以内に、同じ PC の中の写しも含めて同期をすべて止め、10 秒ごとに読み直し、読み出せた印と比べ終えるまで同期を再開してはならない。ほかの理由で止めていなければ、待っている理由を示さなければならない（自動アップデートを止めた PC は REQ-0007-09 のとおり）
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：印を読み出せない間は、ほかの PC が新しい版になったことに気づけず、1 分を超えて版が混ざりうる（E2E-0022 の「印が読めないときは (1) と同じく止める」）。AI が決めた：保管庫の一時的な誤り 1 回では止めない（POL-0140・POL-0142）。比べ終えるまで解かないことと、止めている理由を保つことは update が決める（INV-0503・INV-0508・POL-0502）
+    touches: { context: replication, elements: [SyncGate, INV-0147-STALE-RELEASE-IGNORED, POL-0140-MARK-RECHECK, POL-0141-HOLD-STOPS-ALL, POL-0142-START-HELD], flows: [FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0007-16-STALE-COMMAND
-    ears: 利用者が、保管庫へ直接書くコマンド（ぶつかりの選んだ結果、消す前の版を戻す、別の PC を外す、参加をやめる）を打ったとき、求める版の印が、この PC が直近に読んだものから変わっていれば、システムは停止していなくても理由と、常駐が確かめ終えれば使えることを示して断らなければならない
-    rationale: AI が決めた：常駐がつながり直しに気づく前や、常駐が動いていない間に、古い版のまま保管庫へ書かないため（E2E-0022・POL-0141）
+    ears: 利用者が、保管庫へ直接書くコマンド（ぶつかりの選んだ結果、消す前の版を戻す、別の PC を外す、参加をやめる）を打ったとき、求める版の印が、この PC が直近に読んだもの（自分で書いたものを含む）から変わっていれば、システムは停止していなくても（自動アップデートを止めた PC でも）、理由と、常駐が確かめ終えて同期を始めれば使えることを示して断らなければならない。印を読み出せない誤りならその誤りを示して断り、保管庫につながらないときは印を理由に断ってはならない
+    rationale: AI が決めた：常駐がつながり直しに気づく前や、常駐が動いていない間に、古い版のまま保管庫へ書かないため（E2E-0022・POL-0141）。つながらなければ保管庫へは書けないので、印で断る必要が無い
     touches: { context: replication, elements: [VersionMark, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0007-17-INTERRUPT
+    ears: 保管庫とのやり取りが長引いている途中で、求める版の印が変わるか、印を読み出せない状態が 20 秒続いたとき、システムはやり取りを打ち切って停止に入り、REQ-0007-04・REQ-0007-15 の 1 分以内を守らなければならない。打ち切った変更は失わず、同期を再開したときに届けなければならない
+    rationale: ストーリー STORY-0003-AUTO-UPDATE から：混ざるのは 1 分以内まで（E2E-0022）。AI が決めた：大きなファイルや遅い回線で送りが 1 分を超えても、約束に例外を作らない。打ち切った分は、停止を解いた後の突き合わせで拾える（POL-0141・POL-0103）
+    touches: { context: replication, elements: [ReplicaFile, POL-0140-MARK-RECHECK, POL-0141-HOLD-STOPS-ALL, POL-0103-RECONCILE], flows: [FLOW-0005-UPDATE-ROLLOUT] }
 acceptance:
   - { id: AC-0007-01-NEWER, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、求める版の印は v1.0.0。リリースに v1.0.0・v1.1.0・v1.2.0-rc.1（プレリリース）・v1.3.0（下書き）がある", when: "30 分ごとのリリースの見回りが来る", then: "v1.1.0 の自分向けの実行ファイルに入れ替えて常駐が起動し直し、v1.2.0-rc.1 と v1.3.0 は取ってこない" }
   - { id: AC-0007-02-NOT-LATEST-API, requirement: REQ-0007-01-CHECK, given: "v1.0.0 で動いていて、リリースは v2.0.0 の後に v1.9.1 が出ている（GitHub の「いちばん新しいリリース」は v1.9.1）", when: "リリースの見回りが来る", then: "v2.0.0 に入れ替える" }
@@ -130,11 +134,20 @@ acceptance:
   - { id: AC-0007-43-STATUS-FAIL-REASON, requirement: REQ-0007-13-STATUS, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "ネットがつながり直し、状態を見るコマンドを打つ", then: "利用者のコマンドを断る理由は「新しい版への入れ替えを待っている」のままで、状態には失敗の理由「GitHub の値と合わない」が示される" }
   - { id: AC-0007-44-RATE-LIMIT, requirement: REQ-0007-14-RATE-LIMIT, given: "v1.0.0 で同期していて、印は v1.0.0", when: "リリースの見回りで GitHub が問い合わせの上限で断る", then: "同期を止めず、通知も出さず、次の 30 分のリリースの見回りでまた見に行く" }
   - { id: AC-0007-59-RATE-LIMIT-CONFIRMING, requirement: REQ-0007-14-RATE-LIMIT, given: "リリースの v1.1.0 を手で入れ、印は v1.0.0", when: "常駐が動き出し、資格の確かめで GitHub が問い合わせの上限で断る", then: "同じ PC の中の写しも含めて止めたまま、状態に「求める版の印を確かめている（GitHub が問い合わせを断っている）」と示し、10 分後にやり直す" }
-  - { id: AC-0007-62-READ-FAIL-HOLD, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0。保管庫にはつながるが、印だけが権限の誤りで読み出せなくなる", when: "1 分たち、置き場所 L1 を書き換える", then: "L2 には写らず、状態に「求める版の印を確かめている（求める版の印を保管庫から読み出せない）」と示し、印は書かない" }
-  - { id: AC-0007-63-READ-FAIL-ONCE, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0", when: "印の読み直しが 1 回だけ誤りになり、次の読み直しで読める", then: "同期を止めずに続ける" }
-  - { id: AC-0007-64-READ-FAIL-RECOVER, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めている", when: "印が v1.1.0 のまま読めるようになる", then: "30 秒以内に同期を再開し、止めている間の L1 の書き換えが L2 に届く" }
-  - { id: AC-0007-65-READ-FAIL-RAISED, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めていて、その間にほかの PC が印を v1.2.0 に上げた", when: "印が読めるようになる", then: "同期を再開せずに止めたまま、v1.2.0 への入れ替えに進む" }
-  - { id: AC-0007-66-READ-FAIL-DISABLED, requirement: REQ-0007-15-READ-FAIL, given: "自動アップデートを止める引数を付けて起動した PC が同期していて、印だけが権限の誤りで読み出せなくなる", when: "5 分たつ", then: "停止に入るのは 1 回だけで、すぐに解け、その後は同期を続ける" }
+  - { id: AC-0007-62-READ-FAIL-HOLD, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0。保管庫にはつながるが、印だけが権限の誤りで読み出せなくなる", when: "1 分たち、置き場所 L1 を書き換え、ほかの PC も別の項目を書き換え、消す前の版を戻すコマンドを打つ", then: "L1 の変更は L2 にも保管庫にも届かず、ほかの PC の変更も取り込まず、コマンドは断られ、状態に「求める版の印を確かめている（求める版の印を保管庫から読み出せない）」と示し、印は書かない" }
+  - { id: AC-0007-63-READ-FAIL-ONCE, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で同期していて、印は v1.1.0", when: "印の読み直しが 1 回だけ誤りになり、次の読み直しで読み出せる", then: "同期を止めずに続ける" }
+  - { id: AC-0007-64-READ-FAIL-RECOVER, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めている", when: "印が v1.1.0 のまま読み出せるようになる", then: "15 秒以内に同期を再開し、止めている間の L1 の書き換えが、再開から 5 秒以内に L2 に届く" }
+  - { id: AC-0007-65-READ-FAIL-RAISED, requirement: REQ-0007-15-READ-FAIL, given: "AC-0007-62 のとおり止めていて、その間にほかの PC が印を v1.2.0 に上げた。リリースに v1.2.0 がある", when: "印が読み出せるようになる", then: "同期を再開せずに止めたまま、v1.2.0 に入れ替える" }
+  - { id: AC-0007-66-READ-FAIL-DISABLED, requirement: REQ-0007-09-DISABLED, given: "v1.0.0 で、自動アップデートを止める引数を付けて起動し、同期している。印は v1.1.0 で、印だけが権限の誤りで読み出せなくなる", when: "5 分たつ", then: "停止に入るのは 1 回だけで 1 秒以内に解け、その後は停止に入らずに同期を続ける" }
   - { id: AC-0007-67-READ-FAIL-WHILE-HELD, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 への入れ替えに「GitHub の値と合わない」で失敗して止めている", when: "印だけが権限の誤りで読み出せない状態が 1 分続く", then: "止めたまま、状態の失敗の理由は「GitHub の値と合わない」のままで、利用者のコマンドを断る理由も「新しい版への入れ替えを待っている」のまま変わらない" }
-  - { id: AC-0007-68-READ-FAIL-WHILE-CONFIRMING, requirement: REQ-0007-15-READ-FAIL, given: "リリースに無い v9.0.0 で動いていて、GitHub につながらないので資格を確かめられずに止めている。そのうえ、印も権限の誤りで読み出せなくなって 1 分たつ", when: "GitHub にだけつながる", then: "印を読めるまで同期を始めない" }
-  - { id: AC-0007-69-STALE-COMMAND, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で常駐が動いておらず、その間にほかの PC が印を変えた", when: "消す前の版を戻すコマンドを打つ", then: "「求める版の印を確かめている」と、常駐が確かめ終えれば使えることを示して断り、保管庫と置き場所を変えない。常駐が動いて印を比べ終えると、同じコマンドを受け付ける" }
+  - { id: AC-0007-68-READ-FAIL-WHILE-CONFIRMING, requirement: REQ-0007-15-READ-FAIL, given: "リリースに無い v9.0.0 で動いていて、印は v1.1.0。GitHub につながらないので資格を確かめられずに止めている。そのうえ、印も権限の誤りで読み出せなくなって 1 分たつ", when: "GitHub につながり、その 10 分後に印も読み出せるようになる", then: "印を読み出せるまで同期を始めず、読み出せたら、印を上げずに同期を始める" }
+  - { id: AC-0007-70-START-READ-FAIL, requirement: REQ-0007-15-READ-FAIL, given: "v1.1.0 で、印は v1.1.0。保管庫にはつながるが、印だけが権限の誤りで読み出せない", when: "常駐が動き出し、置き場所 L1 を書き換える", then: "20 秒を待たず、一度も同期せずに止めたまま、状態に「求める版の印を保管庫から読み出せない」を示し、印は書かない。読み出せるようになったら同期を始める" }
+  - { id: AC-0007-71-NO-CHECK-WHILE-CONFIRMING, requirement: REQ-0007-01-CHECK, given: "AC-0007-62 のとおり止めていて、前のリリースの見回りから 30 分たつ", when: "時計を 40 分進め、そのあとで印が読み出せるようになる", then: "印を読み出せない間はリリースの一覧を見に行かず、読み出せて比べ終えると、すぐに 1 回見に行く" }
+  - { id: AC-0007-72-INTERRUPT-RAISED, requirement: REQ-0007-17-INTERRUPT, given: "v1.0.0 で同期していて、保管庫への 1 つのファイルの送りが 1 分を超えて終わらない", when: "その途中で、ほかの PC が印を v1.1.0 に上げる", then: "印が置かれてから 1 分以内に送りを打ち切って止まり、v1.1.0 に入れ替えて同期を再開すると、打ち切ったファイルが保管庫に届く" }
+  - { id: AC-0007-78-INTERRUPT-READ-FAIL, requirement: REQ-0007-17-INTERRUPT, given: "v1.1.0 で同期していて、保管庫への 1 つのファイルの送りが 1 分を超えて終わらない", when: "その途中で、印だけが権限の誤りで読み出せなくなる", then: "直近に読み出せた時刻から 1 分以内に送りを打ち切って止まる" }
+  - { id: AC-0007-69-STALE-COMMAND, requirement: REQ-0007-16-STALE-COMMAND, given: "v1.1.0 で、直近に読んだ印は v1.0.0。停止しておらず、常駐が動いていない間に、ほかの PC が印を v1.1.0 に上げた", when: "保管庫へ直接書く 4 つのコマンドをそれぞれ打つ", then: "どれも「求める版の印を確かめている」と、常駐が確かめ終えて同期を始めれば使えることを示して断り、保管庫と置き場所を変えない。常駐が動いて比べ終えると、消す前の版を戻すコマンドを受け付ける" }
+  - { id: AC-0007-73-STALE-COMMAND-OLDER, requirement: REQ-0007-16-STALE-COMMAND, given: "v1.0.0 で、直近に読んだ印は v1.0.0。停止しておらず、常駐が動いていない間に、ほかの PC が印を v1.1.0 に上げた", when: "常駐が動いて印を比べ終え、消す前の版を戻すコマンドを打つ", then: "「新しい版への入れ替えを待っている」と断り、v1.1.0 に入れ替わって同期を始めると受け付ける" }
+  - { id: AC-0007-74-COMMAND-OFFLINE, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で、保管庫につながらない", when: "参加をやめるコマンドを打つ", then: "求める版の印を理由には断らない" }
+  - { id: AC-0007-75-COMMAND-READ-FAIL, requirement: REQ-0007-16-STALE-COMMAND, given: "停止していない PC で、印だけが権限の誤りで読み出せない", when: "消す前の版を戻すコマンドを打つ", then: "その誤りを示して断り、保管庫と置き場所を変えない" }
+  - { id: AC-0007-76-COMMAND-DISABLED, requirement: REQ-0007-16-STALE-COMMAND, given: "v1.0.0 で、自動アップデートを止める引数を付けて使っていて、常駐が動いていない間に、ほかの PC が印を v1.1.0 に上げた", when: "消す前の版を戻すコマンドを打つ", then: "「求める版の印を確かめている」と断り、常駐を同じ引数で動かして印を読み終えると受け付ける" }
+  - { id: AC-0007-77-FORMAT-BACK, requirement: REQ-0007-10-UNREADABLE, given: "AC-0007-36 のとおり、知らない新しい形の印で止めている（今の版は v1.1.0）", when: "印が、読める形の v1.1.0 に置き直される", then: "同期を再開せずに止めたまま、今の版より新しい v1.2.0 がリリースに出たら入れ替える" }
