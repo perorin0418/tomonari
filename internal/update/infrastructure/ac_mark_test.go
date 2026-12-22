@@ -448,7 +448,7 @@ func TestAC_0007_55_MarkNotSynced(t *testing.T) {
 	w.run(10 * time.Second)
 	a.Online()
 	w.run(30 * time.Second)
-	conflicts := a.Engine.Conflicts()
+	newest := a.Has(L1, "from-b") && b.Has(L1, "from-b") // 同じ秒なので、名前の並びで後の PC B
 	w.run(25 * time.Hour)
 	files := map[string]bool{}
 	for _, d := range []string{"/home/u/.claude", "/mnt/c/Users/u/.claude", "/tomonari/entries"} {
@@ -458,8 +458,8 @@ func TestAC_0007_55_MarkNotSynced(t *testing.T) {
 		}
 	}
 	replicas := len(a.Engine.State().Replicas)
-	t.Logf("実際: ぶつかり=%d 件（%s）、24 時間の突き合わせの後の印=%s、PC A のファイル=%v、写すファイル=%d", len(conflicts), conflicts[0].Item, w.mark(), files, replicas)
-	w.want(len(conflicts) == 1 && conflicts[0].Item == "a", "ぶつかりが a の 1 件ではありません")
+	t.Logf("実際: 新しい方にそろった=%v、24 時間の突き合わせの後の印=%s、PC A のファイル=%v、写すファイル=%d", newest, w.mark(), files, replicas)
+	w.want(newest, "a が新しい方の中身にそろいません")
 	w.want(w.mark() == "v1.1.0" && w.markWrites() == writes && len(files) == 2 && replicas == 2, "印を写すファイルとして扱いました")
 }
 

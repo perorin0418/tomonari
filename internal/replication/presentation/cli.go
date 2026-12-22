@@ -17,37 +17,47 @@ import (
 // CLI は、写しのコマンドです。
 type CLI struct {
 	Engine   *application.Engine
-	Keys     *application.KeyService
+	Vault    *application.VaultSetup
 	Out      io.Writer
 	In       *bufio.Reader
 	Hostname func() (string, error)
 	// ReadSecret は、合言葉を、画面に出さずに読みます。
 	ReadSecret func(prompt string) (string, error)
+	// NoInput は、答えを読めない端末（スクリプトなど）かです。選ばせずに、一覧とコマンドだけを示します（REQ-0009-11）。
+	NoInput bool
+	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
+	Sleep func(time.Duration)
+	// Describe は、同期の様子の印を、トレイのメニューと同じ文にします（無ければ出さない）。
+	Describe func(application.Health) []string
 }
 
-// Setup は、合言葉を入れて、保管庫を初期化するか確かめます（REQ-0005）。
-func (c *CLI) Setup() error {
+func (c *CLI) describe() []string {
+	if c.Describe == nil {
+		return nil
+	}
+	return c.Describe(c.Engine.Health())
+}
+
+// Setup は、合言葉を入れて、保管庫を初期化するか確かめます（REQ-0005）。set を空にすると、前の設定を使います。
+func (c *CLI) Setup(set application.Settings) error {
 	pass, err := c.ReadSecret("合言葉: ")
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(pass) == "" {
-		return errors.New("合言葉が空です。ほかの PC でも同じ合言葉を入れるので、覚えられるものにしてください")
-	}
-	if _, err := c.Keys.Vault.Get(application.CheckKey); errors.Is(err, domain.ErrNotFound) {
-		again, err := c.ReadSecret("確かめのため、もう一度: ")
-		if err != nil {
-			return err
+	err = c.Vault.Setup(set, domain.Passphrase(pass), "")
+	if errors.Is(err, application.ErrConfirmPassphrase) {
+		again, rerr := c.ReadSecret("確かめのため、もう一度: ")
+		if rerr != nil {
+			return rerr
 		}
-		if again != pass {
-			return errors.New("2 回の合言葉が違います。もう一度 tomonari setup を打ってください")
+		if again == "" {
+			return application.ErrPassphraseDiffers
 		}
+		err = c.Vault.Setup(set, domain.Passphrase(pass), domain.Passphrase(again))
 	}
-	cipher, err := c.Keys.Setup(domain.Passphrase(pass))
 	if err != nil {
 		return err
 	}
-	c.Engine.Cipher = cipher
 	fmt.Fprintln(c.Out, "合言葉を確かめ、この PC に鍵を保管しました（合言葉は保管庫にも PC にも置いていません）。")
 	fmt.Fprintln(c.Out, "続けて tomonari join で、この PC を同期に加えてください。")
 	return nil
@@ -55,24 +65,15 @@ func (c *CLI) Setup() error {
 
 // Join は、この PC を同期に加えます。名前を指定しなければホスト名を使います（AC-0006-16）。
 func (c *CLI) Join(name string) error {
-	if name == "" {
-		name = c.Engine.Membership().Name // 加え直すときは前と同じ名前（AC-0006-19）
-	}
-	if name == "" {
-		h, err := c.Hostname()
-		if err != nil {
-			return fmt.Errorf("ホスト名を読めません。--name で PC の名前を指定してください：%w", err)
-		}
-		name = h
+	name, err := c.Engine.DeviceName(name, c.Hostname)
+	if err != nil {
+		return err
 	}
 	if err := c.Engine.Join(name); err != nil {
-		if errors.Is(err, domain.ErrNotVerified) {
-			return errors.New("合言葉がまだ確かめられていません。先に tomonari setup を打ってください")
-		}
 		return err
 	}
 	fmt.Fprintf(c.Out, "この PC を「%s」として同期に加えました。常駐を起動しました（次からは、ログイン時に自動で起動します）。\n", name)
-	return nil
+	return c.Compare()
 }
 
 // Leave は、この PC の参加をやめます。送れない送り待ちがあれば、続けるかを確かめます（AC-0006-10）。
@@ -110,7 +111,7 @@ func (c *CLI) Devices() error {
 		fmt.Fprintln(c.Out, "加わっている PC はありません。")
 		return nil
 	}
-	fmt.Fprintf(c.Out, "%-24s %s\n", "PC の名前", "保管庫の全体といちばん新しく突き合わせた時刻")
+	fmt.Fprintln(c.Out, column("PC の名前", 24), "保管庫の全体といちばん新しく突き合わせた時刻")
 	for _, d := range devs {
 		at := "（まだ）"
 		if !d.LastFull.IsZero() {
@@ -120,7 +121,7 @@ func (c *CLI) Devices() error {
 		if d.Self {
 			self = "  ← この PC"
 		}
-		fmt.Fprintf(c.Out, "%-24s %s%s\n", d.Name, at, self)
+		fmt.Fprintf(c.Out, "%s %s%s\n", column(d.Name, 24), at, self)
 	}
 	return nil
 }
@@ -134,12 +135,46 @@ func (c *CLI) RemoveDevice(name string) error {
 	return nil
 }
 
-// Restore は、消したファイルを戻します（REQ-0004）。
-func (c *CLI) Restore(item string) error {
-	if err := c.Engine.Restore(item); err != nil {
+// Versions は、戻せる版の一覧を示します（REQ-0004-05）。
+func (c *CLI) Versions(item string) error {
+	vs, err := c.Engine.Versions(item)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "%s を消す前の版に戻しました。ほかの PC にも 1 分以内に届きます。\n", item)
+	if len(vs) == 0 {
+		fmt.Fprintf(c.Out, "%s に、戻せる版はありません（残すのは、消したか上書きされてから 30 日です）。\n", item)
+		return nil
+	}
+	c.printVersions(vs)
+	fmt.Fprintf(c.Out, "戻すには: tomonari restore %s --version <版>\n", item)
+	return nil
+}
+
+func (c *CLI) printVersions(vs []application.BackupView) {
+	fmt.Fprintln(c.Out, column("版", 10), column("種類", 18), column("時刻", 17), column("戻せる期限", 17), column("大きさ", 9), "作った PC")
+	for _, v := range vs {
+		fmt.Fprintln(c.Out, column(v.ID, 10), column(v.KindText(), 18), column(when(v.At), 17), column(when(v.Expires), 17), column(fmt.Sprint(v.Size), 9), v.Maker)
+	}
+}
+
+func when(t time.Time) string {
+	if t.IsZero() {
+		return "時刻は分からない"
+	}
+	return t.Local().Format("2006-01-02 15:04")
+}
+
+// Restore は、消したか上書きされた版を戻します（REQ-0004-01）。version を選ばずに戻せないときは、一覧を示します。
+func (c *CLI) Restore(item, version string) error {
+	err := c.Engine.Restore(item, version)
+	var choose application.ErrChooseVersion
+	if errors.As(err, &choose) {
+		c.printVersions(choose.Versions)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(c.Out, "%s を前の版に戻しました。ほかの PC にも 1 分以内に届きます。\n", item)
 	return nil
 }
 
@@ -156,14 +191,26 @@ func (c *CLI) Status() error {
 	default:
 		fmt.Fprintln(c.Out, "参加: まだ加わっていません。tomonari setup と tomonari join を打ってください。")
 	}
+	for _, line := range c.describe() {
+		fmt.Fprintf(c.Out, "様子: %s\n", line)
+	}
 	if n := c.Engine.QueueLength(); n > 0 {
 		fmt.Fprintf(c.Out, "送り待ち: %d 件（保管庫につながると送ります）\n", n)
-	}
-	if n := len(c.Engine.Conflicts()); n > 0 {
-		fmt.Fprintf(c.Out, "ぶつかり: %d 件で止めています（tomonari conflicts で差分を見て選んでください）\n", n)
 	}
 	if t := c.Engine.State().LastFull; !t.IsZero() {
 		fmt.Fprintf(c.Out, "保管庫の全体と突き合わせた時刻: %s\n", t.Local().Format(time.DateTime))
 	}
 	return nil
+}
+
+// column は、全角の文字を 2 桁と数えて、width 桁に右を空白で埋めます。
+func column(s string, width int) string {
+	n := 0
+	for _, r := range s {
+		n++
+		if r >= 0x1100 {
+			n++
+		}
+	}
+	return s + strings.Repeat(" ", max(0, width-n))
 }

@@ -26,6 +26,8 @@ type MarkEvent struct {
 
 // Host は、写しの公開の口です（REL-0006）。
 type Host interface {
+	// Joined は、この PC が同期に加わっているかです。加わっていない間は、自動アップデートを進めません（POL-0108）。
+	Joined() bool
 	RequestHold(reason string) error
 	RequestRelease(number uint64) error
 	// WriteMark は、印が base のままなら書きます。変わっていたら written=false で、読み直した印を返します。
@@ -76,6 +78,7 @@ type Status struct {
 	Mark     string    // 求める版の印
 	Progress string    // 進み具合
 	Reason   string    // 止めている理由
+	Failed   string    // 入れ替えに失敗して止めているなら、失敗した版
 	Note     string    // 資格の無い版で動いていること・自動アップデートを止めていること
 	At       time.Time // この様子になった時刻
 }

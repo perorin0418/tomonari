@@ -77,6 +77,7 @@ func (i *Installer) Trial() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, i.staged(), "version")
+	hideWindow(cmd)
 	cmd.WaitDelay = time.Second // 子が出力をつかんだままでも、待ち続けない
 	out, err := cmd.Output()
 	if ctx.Err() != nil {
@@ -180,7 +181,9 @@ func psQuote(s string) string { return strings.ReplaceAll(s, "'", "''") }
 
 // ExecRun は、本物のコマンドを動かします。
 func ExecRun(name string, args ...string) error {
-	out, err := exec.Command(name, args...).CombinedOutput()
+	cmd := exec.Command(name, args...)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s %s：%v：%s", name, strings.Join(args, " "), err, strings.TrimSpace(string(out)))
 	}
@@ -190,6 +193,7 @@ func ExecRun(name string, args ...string) error {
 // ExecSpawn は、本物のコマンドを動かして、終わりを待ちません。
 func ExecSpawn(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
+	hideWindow(cmd)
 	if err := cmd.Start(); err != nil {
 		return err
 	}

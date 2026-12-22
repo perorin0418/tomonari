@@ -190,6 +190,7 @@ type installer struct {
 	RenameErr        error
 	RestartErr       error
 	Restarts         int
+	OnRestart        func() error // 起動し直しを頼んでいる途中で呼ぶ
 }
 
 func (i *installer) Running() (domain.ReleaseDigest, error) { return domain.DigestOf(i.started), nil }
@@ -207,6 +208,13 @@ func (i *installer) Rollback() error { i.exe, i.old = i.old, nil; return nil }
 func (i *installer) Restart() error {
 	if i.RestartErr != nil {
 		return i.RestartErr
+	}
+	if i.OnRestart != nil {
+		f := i.OnRestart
+		i.OnRestart = nil
+		if err := f(); err != nil {
+			return err
+		}
 	}
 	i.Restarts++
 	return nil

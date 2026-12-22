@@ -18,14 +18,17 @@ type Daemon struct {
 	OnError func(error)
 	// Done は、入れ替えて起動し直すために常駐を終える合図です（無ければ使わない）。
 	Done <-chan struct{}
+	// Stay は、加わっていない・やめた・外された後も残って、加わるのを待つかです（トレイを兼ねる Windows の常駐。POL-0108）。
+	Stay bool
 }
 
 // Run は、ctx が終わるまで常駐します。
 func (d *Daemon) Run(ctx context.Context) error {
 	got := make(chan Received, 16)
 	go func() {
+		poll := LongPollWait
 		for ctx.Err() == nil {
-			q := d.Engine.QueueRef()
+			n, q := d.Engine.receiver()
 			if q == "" {
 				select {
 				case <-ctx.Done():
@@ -34,7 +37,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 				}
 				continue
 			}
-			keys, err := d.Engine.Notices.Receive(q, LongPollWait)
+			keys, err := n.Receive(q, poll)
+			poll = LongPollWait
+			if err != nil {
+				poll = 0 // つながり直したことに早く気づくよう、次は待たずに受け取る（POL-0106 の 1 分以内）
+			}
 			select {
 			case got <- Received{Done: true, Keys: keys, Err: err}:
 			case <-ctx.Done():
@@ -84,7 +91,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil {
 			d.OnError(err)
 		}
-		if d.Engine.finished() {
+		if !d.Stay && d.Engine.finished() {
 			return nil // やめた PC の常駐は、やめたことを書き終えたら終わる（INV-0122）
 		}
 	}

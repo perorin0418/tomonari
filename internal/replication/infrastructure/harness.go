@@ -10,6 +10,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/replication/application"
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 	ssinfra "github.com/perorin0418/tomonari/internal/syncset/infrastructure"
 )
 
@@ -39,47 +40,25 @@ func (n *CountingNotifier) Notify(title, body string) error {
 // Count は通知の回数です。
 func (n *CountingNotifier) Count() int { n.mu.Lock(); defer n.mu.Unlock(); return len(n.Bodies) }
 
-// EventLog は、写しの公開のイベントを覚え、ほかの受け口にも渡します。
+// EventLog は、写しが頼んだ通知を覚えます。
 type EventLog struct {
-	mu       sync.Mutex
-	Detected []domain.Conflict
-	Resolved []domain.ConflictId
-	Withdrew []domain.ConflictId
-	Rejected []domain.Conflict
-	Forward  domain.Events
+	mu         sync.Mutex
+	Overwrites []domain.OverwriteNoticeRequested
+	Pendings   []domain.PendingChoiceNoticeRequested
 }
 
-func (l *EventLog) ConflictDetected(c domain.Conflict) {
+// OverwriteNoticeRequested は、上書きの通知の頼みを覚えます。
+func (l *EventLog) OverwriteNoticeRequested(e domain.OverwriteNoticeRequested) {
 	l.mu.Lock()
-	l.Detected = append(l.Detected, c)
-	l.mu.Unlock()
-	if l.Forward != nil {
-		l.Forward.ConflictDetected(c)
-	}
+	defer l.mu.Unlock()
+	l.Overwrites = append(l.Overwrites, e)
 }
-func (l *EventLog) ConflictResolved(id domain.ConflictId) {
+
+// PendingChoiceNoticeRequested は、選び待ちの通知の頼みを覚えます。
+func (l *EventLog) PendingChoiceNoticeRequested(e domain.PendingChoiceNoticeRequested) {
 	l.mu.Lock()
-	l.Resolved = append(l.Resolved, id)
-	l.mu.Unlock()
-	if l.Forward != nil {
-		l.Forward.ConflictResolved(id)
-	}
-}
-func (l *EventLog) ConflictWithdrawn(id domain.ConflictId) {
-	l.mu.Lock()
-	l.Withdrew = append(l.Withdrew, id)
-	l.mu.Unlock()
-	if l.Forward != nil {
-		l.Forward.ConflictWithdrawn(id)
-	}
-}
-func (l *EventLog) ResolutionRejected(c domain.Conflict) {
-	l.mu.Lock()
-	l.Rejected = append(l.Rejected, c)
-	l.mu.Unlock()
-	if l.Forward != nil {
-		l.Forward.ResolutionRejected(c)
-	}
+	defer l.mu.Unlock()
+	l.Pendings = append(l.Pendings, e)
 }
 
 // World は試験の場です。
@@ -93,48 +72,132 @@ type World struct {
 
 // NewWorld は試験の場を作ります。
 func NewWorld() *World {
-	return &World{Cloud: NewMemoryCloud(), Clock: NewFakeClock(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)), Factory: TestArgon2()}
+	w := &World{Cloud: NewMemoryCloud(), Clock: NewFakeClock(time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC)), Factory: TestArgon2()}
+	w.Cloud.Clock = w.Clock
+	return w
 }
 
 // Device は試験の場の 1 台の PC です。
 type Device struct {
 	Name      string
+	Clock     *DeviceClock // この PC の時計（Ahead で進み・遅れを表す）
 	FS        *MemoryFS
 	Gate      *NetGate
 	Trouble   *VaultTrouble
 	Engine    *application.Engine
 	Keys      *application.KeyService
+	Vault     *application.VaultSetup // 保管庫の設定（画面と端末の設定の口）
+	Settings  *MemorySettings
 	List      *ssapp.Service
 	BadNotes  *CountingNotifier
 	Events    *EventLog
 	Autostart *FakeAutostart
 	KeyStore  *MemoryKeyStore
 	Stopped   bool // 常駐が止まっている
+	Tolerant  bool // 見回りの誤り（読めないファイルなど）があっても続ける。本物の常駐と同じ
 	world     *World
 }
 
 // NewDevice は、まだ設定していない PC を作ります。
 func (w *World) NewDevice(name string) *Device {
-	d := &Device{Name: name, FS: NewMemoryFS(w.Clock), Gate: &NetGate{}, Trouble: &VaultTrouble{Clock: w.Clock}, BadNotes: &CountingNotifier{}, Events: &EventLog{}, Autostart: &FakeAutostart{}, KeyStore: &MemoryKeyStore{}, world: w}
-	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
+	clock := &DeviceClock{Base: w.Clock}
+	d := &Device{Name: name, Clock: clock, FS: NewMemoryFS(clock), Gate: &NetGate{}, Trouble: &VaultTrouble{Clock: w.Clock}, BadNotes: &CountingNotifier{}, Events: &EventLog{}, Autostart: &FakeAutostart{}, KeyStore: &MemoryKeyStore{}, world: w}
+	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble, Clock: clock}
 	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
 	d.List = &ssapp.Service{
 		Entries:   ssinfra.DirStore{FS: d.FS, Dir: EntryDir},
 		Locations: &ssinfra.MemoryLocations{},
 		Notifier:  d.BadNotes,
 		Memory:    &ssinfra.MemoryNotified{},
+		Platform:  ssdomain.Linux, // 試験の置き場所は、どの OS で動かしても / で始まるパス
 	}
 	d.Keys = &application.KeyService{Vault: vault, Notices: notices, Factory: w.Factory, Store: d.KeyStore}
 	d.Engine = &application.Engine{
-		Vault: vault, Notices: notices, FS: d.FS, Clock: w.Clock, Store: &application.MemoryStateStore{},
+		Vault: vault, Notices: notices, FS: d.FS, Clock: clock, Store: &application.MemoryStateStore{},
 		Events: d.Events, EntryDir: EntryDir, Autostart: d.Autostart, Every: d.Trouble.Every,
 		Items: func() ([]domain.SyncItem, error) {
 			items, _, err := d.List.Reload()
 			return items, err
 		},
+		BadEntries: d.List.HasBadEntry,
 	}
+	d.Settings = &MemorySettings{Keys: d.Keys}
+	d.Vault = &application.VaultSetup{Engine: d.Engine, Opener: d.Settings}
 	w.Devices = append(w.Devices, d)
 	return d
+}
+
+// NewBlankDevice は、まだ設定していない PC で、保管庫の部品を持たずに常駐を動かした様子を作ります（トレイだけが出ている PC）。
+func (w *World) NewBlankDevice(name string) *Device {
+	d := w.NewDevice(name)
+	d.Engine.Vault, d.Engine.Notices, d.Engine.Cipher = nil, nil, nil
+	d.Engine.Reconnect = d.Vault.Connect
+	return d
+}
+
+// Terminal は、d と同じ PC で打つ端末のコマンド（別のプロセス）を表します。PC の中の状態・設定・鍵・ファイルを共にします。
+func (w *World) Terminal(d *Device) *Device {
+	c := *d
+	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble, Clock: d.Clock}
+	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
+	c.Engine = &application.Engine{
+		Vault: vault, Notices: notices, FS: d.FS, Clock: d.Clock, Store: sharedStore{d.Engine}, Events: d.Events, EntryDir: EntryDir,
+		Autostart: d.Autostart, Items: d.Engine.Items, DaemonRunning: d.Engine.DaemonRunning, HoldForUpdate: d.Engine.HoldForUpdate,
+	}
+	if k, err := d.Keys.Load(); err == nil {
+		c.Engine.Cipher = k
+	}
+	c.Vault = &application.VaultSetup{Engine: c.Engine, Opener: d.Settings}
+	return &c
+}
+
+// sharedStore は、常駐とコマンドが同じ状態のファイルを使うことを表します。
+type sharedStore struct{ daemon *application.Engine }
+
+func (s sharedStore) Load() (*application.State, error) { return s.daemon.Store.Load() }
+
+func (s sharedStore) Save(st *application.State) error {
+	if err := s.daemon.Store.Save(st); err != nil {
+		return err
+	}
+	return s.daemon.Load() // 常駐は、次に始めるときにファイルが変わったことに気づいて読み直す
+}
+
+// Restart は、d の常駐を、PC の中に残したものだけを引き継いで動かし直した PC を返します。
+func (w *World) Restart(d *Device) *Device {
+	old := d.Engine
+	d.Engine = &application.Engine{
+		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock, Store: old.Store, Events: old.Events,
+		Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart, Every: old.Every, Reconnect: old.Reconnect,
+	}
+	d.Vault.Engine = d.Engine
+	return d
+}
+
+// AuthFail は、AWS の認証の失敗を始める・終えます。
+func (d *Device) AuthFail(on bool) { d.Gate.Auth = on }
+
+// TestSettings は、試験の場の保管庫の設定です。
+func TestSettings() application.Settings {
+	return application.Settings{Bucket: "tomonari-test", Region: "ap-northeast-1"}
+}
+
+// MemorySettings は、試験のための、保管庫の設定の置き場所です。
+type MemorySettings struct {
+	Keys  *application.KeyService
+	Saved application.Settings
+	Set   bool
+}
+
+// Settings は、残した設定を返します。
+func (m *MemorySettings) Settings() (application.Settings, bool, error) { return m.Saved, m.Set, nil }
+
+// Save は、設定を残します。
+func (m *MemorySettings) Save(s application.Settings) error { m.Saved, m.Set = s, true; return nil }
+
+// Open は、試験の場の保管庫の部品を返します。
+func (m *MemorySettings) Open(application.Settings) (*application.KeyService, error) {
+	return m.Keys, nil
 }
 
 // Setup は合言葉を入れます。
@@ -180,7 +243,7 @@ func (w *World) Step(d time.Duration) {
 			if dev.Stopped {
 				continue
 			}
-			if err := dev.Engine.Tick(true); err != nil {
+			if err := dev.Engine.Tick(true); err != nil && !dev.Tolerant {
 				panic(fmt.Sprintf("%s の見回り：%v", dev.Name, err))
 			}
 		}
@@ -278,43 +341,64 @@ func (d *Device) ItemState(name string) string {
 	return ""
 }
 
-// Stopped は、項目のぶつかりで止まっているかを返します。
-func (d *Device) IsStopped(name string) bool {
-	for _, c := range d.Engine.Conflicts() {
-		if string(c.Item) == name {
-			return true
+// Pending は、項目の選び待ちを返します。
+func (d *Device) Pending(name string) (application.PendingItem, bool) {
+	rep, err := d.Engine.PendingChoices()
+	if err != nil {
+		panic(err)
+	}
+	for _, it := range rep.Items {
+		if string(it.Name) == name {
+			return it, true
 		}
 	}
-	return false
+	return application.PendingItem{}, false
 }
 
-// Conflict は、項目のぶつかりを返します。
-func (d *Device) Conflict(name string, kind domain.Kind) (domain.Conflict, bool) {
-	for _, c := range d.Engine.Conflicts() {
-		if string(c.Item) == name && c.Kind == kind {
-			return c, true
+// IsPending は、項目が選び待ちかを返します。
+func (d *Device) IsPending(name string) bool { _, ok := d.Pending(name); return ok }
+
+// ChooseLocal は、選び待ちで、手元の置き場所 loc の中身を選びます。
+func (d *Device) ChooseLocal(name, loc string) error {
+	return d.Engine.Choose(domain.ItemName(name), application.Choice{Location: loc})
+}
+
+// ChooseShared は、選び待ちで、共有の中身を選びます。
+func (d *Device) ChooseShared(name string) error {
+	return d.Engine.Choose(domain.ItemName(name), application.Choice{Shared: true})
+}
+
+// WriteAt は、更新時刻を決めてファイルを書いたことを表します（古い更新時刻のファイルで置き換えるなど）。
+func (d *Device) WriteAt(p, content string, mod time.Time) { _ = d.FS.WriteAt(p, []byte(content), mod) }
+
+// ModTime は、ファイルの更新時刻です。
+func (d *Device) ModTime(p string) time.Time { fi, _ := d.FS.Stat(p); return fi.ModTime }
+
+// Overwritten は、この PC で頼んだ上書きの通知のうち、項目 name・種類 kind のものの数です。
+func (d *Device) Overwritten(name string, kind domain.OverwriteKind) int {
+	d.Events.mu.Lock()
+	defer d.Events.mu.Unlock()
+	n := 0
+	for _, e := range d.Events.Overwrites {
+		if string(e.Item) == name && e.Kind == kind {
+			n++
 		}
 	}
-	return domain.Conflict{}, false
+	return n
 }
 
-// SeenOf は、ぶつかりの版の識別を並べます（選んだ結果に添える）。
-func SeenOf(c domain.Conflict) []string {
-	var ids []string
-	for _, v := range c.Versions {
-		ids = append(ids, v.ID)
-	}
-	return ids
+// OverwriteNotices は、この PC で頼んだ上書きの通知の総数です。
+func (d *Device) OverwriteNotices() int {
+	d.Events.mu.Lock()
+	defer d.Events.mu.Unlock()
+	return len(d.Events.Overwrites)
 }
 
-// VersionAt は、ぶつかりの中の、置き場所 place の版を返します。
-func VersionAt(c domain.Conflict, place string) (domain.FileVersion, bool) {
-	for _, v := range c.Versions {
-		if v.Place == place {
-			return v, true
-		}
-	}
-	return domain.FileVersion{}, false
+// PendingNotices は、この PC で頼んだ選び待ちの通知の総数です。
+func (d *Device) PendingNotices() int {
+	d.Events.mu.Lock()
+	defer d.Events.mu.Unlock()
+	return len(d.Events.Pendings)
 }
 
 // Offline・Online はネットを切る・つなぐ。
@@ -337,9 +421,6 @@ func (w *World) VaultHasPlain(s string) bool {
 	}
 	return false
 }
-
-// ResolveEmpty は、中身の無い選んだ結果を渡します（停止のあいだ断られることを確かめる）。
-func (d *Device) ResolveEmpty() error { return d.Engine.Resolve(domain.Resolution{}) }
 
 // PutSealed は、d の鍵で暗号化した中身を、保管庫の名前 key に条件なしで置きます（ほかの PC が書いた中身・壊れた中身を表す）。
 func (w *World) PutSealed(d *Device, key string, plain []byte) error {

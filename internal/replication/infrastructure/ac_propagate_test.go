@@ -49,24 +49,6 @@ func TestAC_0002_01_Local(t *testing.T) {
 	}
 }
 
-// AC-0002-12-LOCAL-WSL
-func TestAC_0002_12_LocalWSL(t *testing.T) {
-	w := rinfra.NewWorld()
-	a := w.AddDevice("desk", "P1")
-	wsl, win := "/home/u/.claude/CLAUDE.md", "/mnt/c/Users/u/.claude/CLAUDE.md"
-	a.Write(wsl, "x")
-	a.AddItem("a", wsl, win)
-	w.Settle()
-	a.Write(wsl, "from-wsl")
-	took1, ok1 := w.Until(5*time.Second, func() bool { return a.Has(win, "from-wsl") })
-	a.Write(win, "from-win")
-	took2, ok2 := w.Until(5*time.Second, func() bool { return a.Has(wsl, "from-win") })
-	t.Logf("実際: WSL→Windows=%s（%v）、Windows→WSL=%s（%v）", took1, ok1, took2, ok2)
-	if !ok1 || !ok2 {
-		t.Fatalf("5 秒以内に写りません")
-	}
-}
-
 // AC-0002-02-LOCAL-OFFLINE
 func TestAC_0002_02_LocalOffline(t *testing.T) {
 	w := rinfra.NewWorld()
@@ -215,12 +197,12 @@ func TestAC_0002_09_BothDeleted(t *testing.T) {
 	w.Step(2 * 24 * time.Hour)
 	a.Online()
 	w.Settle()
-	stopped := a.IsStopped("a") || b.IsStopped("a")
-	notes := len(a.Events.Detected) + len(b.Events.Detected)
+	stopped := a.IsPending("a") || b.IsPending("a")
+	notes := a.OverwriteNotices() + b.OverwriteNotices() + a.PendingNotices() + b.PendingNotices()
 	backups := countPrefix(w, "b/")
 	bothMissing := a.Missing(L1) && b.Missing(L1)
 	elapsedFromA := w.Clock.Now().Sub(deletedAtA)
-	err := b.Engine.Restore("a")
+	err := b.Engine.Restore("a", "")
 	t.Logf("実際: ぶつかり=%v、ぶつかりの知らせ=%d、両方の PC で無い=%v、消す前の版=%d 件、A で消してから %s で戻す→誤り=%v",
 		stopped, notes, bothMissing, backups, elapsedFromA, err)
 	if stopped || notes != 0 || !bothMissing || backups < 1 || err != nil {
@@ -239,7 +221,7 @@ func TestAC_0002_11_BothDeletedLate(t *testing.T) {
 	w.Step(31 * 24 * time.Hour)
 	a.Online()
 	w.Settle()
-	stopped := a.IsStopped("a") || b.IsStopped("a")
+	stopped := a.IsPending("a") || b.IsPending("a")
 	f, bk := countPrefix(w, "f/"), countPrefix(w, "b/")
 	t.Logf("実際: ぶつかり=%v、A に無い=%v、B に無い=%v、保管庫の版と消した印=%d、消す前の版=%d", stopped, a.Missing(L1), b.Missing(L1), f, bk)
 	if stopped || !a.Missing(L1) || !b.Missing(L1) || f != 0 || bk != 0 {
@@ -287,27 +269,6 @@ func TestAC_0002_07_OfflineDeleteRecreate(t *testing.T) {
 	t.Logf("実際: 消す前の版=%q、消した時刻=%v（2 回目に消したのは %v ごろ）", contents, at, second)
 	if len(contents) != 1 || contents[0] != "Z" || at[0].Before(second.Add(-5*time.Second)) {
 		t.Fatal("最後の中身と時刻の消す前の版だけが残りません")
-	}
-}
-
-// AC-0003-15-FETCH（同期している項目に、この PC で置き場所を後から足す）
-func TestAC_0003_15_AddLocationLater(t *testing.T) {
-	w, a, b := twoPCs(t)
-	if err := a.SetLocation("a", L2); err != nil {
-		t.Fatal(err)
-	}
-	w.Settle()
-	t.Logf("実際: 足した置き場所=%q、A の元の置き場所=%q、B=%q、保管庫=%q、止まった=%v", mustRead(a, L2), mustRead(a, L1), mustRead(b, L1), vaultContent(w, a, "a"), a.IsStopped("a"))
-	if !a.Has(L2, "v1") || !a.Has(L1, "v1") || !b.Has(L1, "v1") || vaultContent(w, a, "a") != "v1" || a.IsStopped("a") {
-		t.Fatal("後から足した置き場所に版が置かれないか、ほかが変わりました")
-	}
-	// 違う中身があるところを後から足すと、止まる。
-	a.Write("/home/u/other.md", "different")
-	_ = a.SetLocation("a", "/home/u/other.md")
-	w.Settle()
-	t.Logf("実際: 違う中身の置き場所を足したとき止まった=%v、B=%q", a.IsStopped("a"), mustRead(b, L1))
-	if !a.IsStopped("a") || !b.Has(L1, "v1") {
-		t.Fatal("違う中身の置き場所を足したのに止まりません")
 	}
 }
 

@@ -13,6 +13,15 @@ import (
 type CLI struct {
 	Service *application.Service
 	Out     io.Writer
+	// Compare は、置き場所を指定した後に、共有の中身と比べて違えば選ばせる部品です（写しが受け持つ。無ければ何もしない）。
+	Compare func(items ...string) error
+}
+
+func (c *CLI) compare(name string) error {
+	if c.Compare == nil {
+		return nil
+	}
+	return c.Compare(name)
 }
 
 // Add は項目を足します。
@@ -23,13 +32,14 @@ func (c *CLI) Add(name string, locations []string) error {
 	}
 	fmt.Fprintf(c.Out, "項目 %s を一覧に足しました（状態: %s）。ほかの PC にも 1 分以内に届きます。\n", ev.ItemName, label(string(ev.State)))
 	for _, l := range locations {
-		if err := c.SetLocation(name, l); err != nil {
+		if err := c.setLocation(name, l); err != nil {
 			return err
 		}
 	}
-	if len(locations) == 0 {
-		fmt.Fprintf(c.Out, "この PC で写すには、tomonari item set-location %s <絶対パス> で置き場所を指定してください。\n", name)
+	if len(locations) > 0 {
+		return c.compare(name)
 	}
+	fmt.Fprintf(c.Out, "この PC で写すには、tomonari item set-location %s <絶対パス> で置き場所を指定してください。\n", name)
 	return nil
 }
 
@@ -42,8 +52,15 @@ func (c *CLI) Remove(name string) error {
 	return nil
 }
 
-// SetLocation は、この PC での置き場所を指定します。
+// SetLocation は、この PC での置き場所を指定し、共有の中身と違えば選ばせます。
 func (c *CLI) SetLocation(name, path string) error {
+	if err := c.setLocation(name, path); err != nil {
+		return err
+	}
+	return c.compare(name)
+}
+
+func (c *CLI) setLocation(name, path string) error {
 	if _, err := c.Service.SetLocation(name, path); err != nil {
 		return err
 	}

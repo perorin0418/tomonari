@@ -141,7 +141,7 @@ func (e *Engine) unguard() {
 		e.holdUnreadable()
 		e.warn(fmt.Errorf("%w（印を読み出せません）", errInterrupted))
 	case cutNoAnswer:
-		e.online = false // つながり直したときに停止に入り、印と比べ終えるまで送らない
+		e.wentOffline(domain.ErrOffline) // つながり直したときに停止に入り、印と比べ終えるまで送らない
 		e.warn(fmt.Errorf("%w（印の読み取りに応答がありません。回線が遅いと、大きなファイルが届かないことがあります）", errInterrupted))
 	}
 }

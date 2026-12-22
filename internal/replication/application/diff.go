@@ -1,30 +1,26 @@
-// Package infrastructure は、ぶつかりの解決（conflict）の外の部品です。
-// 差分の作り方・デスクトップ通知・覚えのファイル・写しの公開の口へのつなぎを受け持ちます。
-package infrastructure
+package application
 
 import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/perorin0418/tomonari/internal/conflict/domain"
-	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 )
 
-// Describe は、版の中身を、行ごとの差分に使える文字列にするか、UTF-8 として読めなければ大きさと SHA-256 を返します（AC-0003-18）。
-// SHA-256 は、写しが版の識別に入れたもの（h:<SHA-256>）を使います（ぶつかりの解決は暗号の部品を使わない。LAW-0006・LAW-0014）。
-func Describe(v domain.FileVersion) (text string, isText bool) {
+// この中は、選び待ちで見せる差分の作り方です（端末と画面が同じものを使う。REQ-0009-01・REQ-0009-11）。
+
+// Describe は、中身を、行ごとの差分に使える文字列にするか、UTF-8 として読めなければ大きさと SHA-256 を返します。
+func Describe(v PendingSide) (text string, isText bool) {
 	if !v.Exists {
-		return "（消した）", false
+		return "（無い）", false
 	}
 	if utf8.Valid(v.Content) {
 		return string(v.Content), true
 	}
-	return fmt.Sprintf("（UTF-8 として読めない中身：%d バイト、SHA-256 %s）", len(v.Content), strings.TrimPrefix(v.ID, "h:")), false
+	return fmt.Sprintf("（UTF-8 として読めない中身：%d バイト、SHA-256 %s）", len(v.Content), hashOf(v.Content)), false
 }
 
 // UnifiedDiff は、2 つの版の行ごとの差分（unified 形式）を作ります。
-func UnifiedDiff(aName, bName string, a, b domain.FileVersion) string {
+func UnifiedDiff(aName, bName string, a, b PendingSide) string {
 	at, aok := Describe(a)
 	bt, bok := Describe(b)
 	if !aok || !bok {
@@ -153,49 +149,4 @@ func lcsOps(a, b []string) []op {
 		out = append(out, op{'+', b[j]})
 	}
 	return out
-}
-
-// Show は、ぶつかり 1 つを、置き場所ごとの版と、最初の版との行ごとの差分にして返します（AC-0003-06）。
-func Show(c domain.Conflict) string {
-	var sb strings.Builder
-	kind := "設定ファイル"
-	if domain.IsEntry(c) {
-		kind = "項目の記載"
-	}
-	fmt.Fprintf(&sb, "■ %s（%s）\n  識別: %s\n  止めた時刻: %s\n", c.Item, kind, c.ID, c.At.Local().Format("2006-01-02 15:04:05"))
-	for i, v := range c.Versions {
-		_, isText := Describe(v)
-		state := fmt.Sprintf("%d バイト", len(v.Content))
-		if !v.Exists {
-			state = "消した"
-		} else if !isText {
-			state += "・UTF-8 として読めない"
-		}
-		fmt.Fprintf(&sb, "  [%d] %s（%s）  版 %s\n", i+1, placeLabel(v.Place), state, shortID(v.ID))
-	}
-	if len(c.Versions) > 0 {
-		base := c.Versions[0]
-		for i, v := range c.Versions[1:] {
-			if v.ID == base.ID {
-				continue
-			}
-			sb.WriteString("\n")
-			sb.WriteString(UnifiedDiff(fmt.Sprintf("[1] %s", placeLabel(base.Place)), fmt.Sprintf("[%d] %s", i+2, placeLabel(v.Place)), base, v))
-		}
-	}
-	return sb.String()
-}
-
-func placeLabel(p string) string {
-	if p == rdomain.PlaceVault {
-		return "保管庫の版"
-	}
-	return p
-}
-
-func shortID(id string) string {
-	if len(id) > 14 {
-		return id[:14]
-	}
-	return id
 }

@@ -1,0 +1,101 @@
+package application
+
+import (
+	"errors"
+
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+)
+
+// healthOf は、覚えている状態から、同期の様子の印の組を作ります（POL-0106）。
+func (e *Engine) healthOf(bad bool) domain.Health {
+	m := e.st.Membership
+	h := domain.Health{
+		NotJoined:    m.State != domain.Joined,
+		Removed:      m.State == domain.Left && m.RemovedBy,
+		LeavePending: e.st.PendingLeave,
+	}
+	if h.Removed {
+		h.NotJoined = false
+	}
+	if m.State != domain.Joined {
+		if e.st.PendingLeave && e.st.Link.Offline {
+			h.OfflineText = e.st.Link.Text // 印は立てず、書き残しの文に理由を添える
+		}
+		return h
+	}
+	h.Offline, h.Auth, h.OfflineText = e.st.Link.Offline, e.st.Link.Auth, e.st.Link.Text
+	h.Held = e.st.Gate.Held
+	if h.Held {
+		h.HeldReason = e.st.Gate.Why()
+	}
+	h.BadEntry = bad
+	for _, rf := range e.st.Replicas {
+		h.PendingChoice = h.PendingChoice || rf.Pending != nil
+	}
+	return h
+}
+
+func (e *Engine) badEntries() bool {
+	if e.st.Membership.State != domain.Joined {
+		return false
+	}
+	if e.BadEntries != nil {
+		return e.BadEntries()
+	}
+	items, err := e.Items()
+	if err != nil {
+		return false
+	}
+	for _, it := range items {
+		if string(it.State) == "invalid" {
+			return true
+		}
+	}
+	return false
+}
+
+// Health は、今の同期の様子です（REL-0005 の公開の口）。
+func (e *Engine) Health() domain.Health {
+	done, err := e.begin()
+	if err != nil {
+		if e.st == nil {
+			return domain.Health{NotJoined: true}
+		}
+	} else {
+		defer done()
+	}
+	h := e.healthOf(e.badEntries())
+	h.Running = e.lastHealth != nil
+	return h
+}
+
+// publishHealth は、つながりの様子を覚え、同期の様子の印のどれかが変わっていれば知らせます。
+func (e *Engine) publishHealth() {
+	done, err := e.begin()
+	if err != nil {
+		return
+	}
+	switch {
+	case e.online:
+		e.st.Link, e.linkErr = Link{}, nil
+	case e.linkErr != nil:
+		auth := errors.Is(e.linkErr, domain.ErrAuth)
+		text := "保管庫につながっていない"
+		if auth {
+			text = "AWS の認証に失敗している（認証情報の期限や設定を確かめてください）"
+		}
+		var why notReady
+		if errors.As(e.linkErr, &why) {
+			text = "保管庫を使う準備ができない（" + why.Error() + "）"
+		}
+		e.st.Link = Link{Offline: true, Auth: auth, Text: text}
+	}
+	h := e.healthOf(e.badEntries())
+	h.Running = true
+	same := e.lastHealth != nil && *e.lastHealth == h
+	e.lastHealth = &h
+	done()
+	if !same && e.OnHealth != nil {
+		e.OnHealth(domain.SyncHealthChanged{Health: h})
+	}
+}

@@ -107,11 +107,11 @@ func TestCommandSeesChangedMark(t *testing.T) {
 	d.AddItem("a", L1)
 	holding(t, w, d)
 	key := "u/" + d.Engine.Cipher.ObjectName("update", "required-version")
-	before := d.Engine.Restore("a")
+	before := d.Engine.Restore("a", "")
 	if err := w.PutSealed(d, key, []byte("newer")); err != nil {
 		t.Fatal(err)
 	}
-	restore, leave := d.Engine.Restore("a"), d.Engine.Leave(true)
+	restore, leave := d.Engine.Restore("a", ""), d.Engine.Leave(true)
 	t.Logf("実際: 印が変わる前=%v、変わった後の戻す=%q、やめる=%q", before, restore, leave)
 	if errors.Is(before, domain.ErrHeld) || !errors.Is(restore, domain.ErrHeld) || !errors.Is(leave, domain.ErrHeld) {
 		t.Fatal("変わった印を見ずに書くか、変わっていないのに断りました")

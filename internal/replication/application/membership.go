@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -271,7 +272,12 @@ func (e *Engine) Join(name string) error {
 		}
 	}
 	e.st.Membership.State = domain.Joined
-	e.online = false // 次の見回りで、保管庫の全体と突き合わせる
+	if e.Autostart != nil && (e.DaemonRunning == nil || !e.DaemonRunning()) {
+		if err := e.Autostart.Start(); err != nil {
+			e.warn(fmt.Errorf("加わりましたが、常駐を起動できません（次のログインで起動します）：%w", err))
+		}
+	}
+	e.online, e.linkErr, e.st.Link = false, nil, Link{} // 次の見回りで、保管庫の全体と突き合わせる
 	e.st.LastFull = time.Time{}
 	e.st.Gate = domain.SyncGate{Number: e.st.Gate.Number}
 	if e.HoldForUpdate {
@@ -281,43 +287,37 @@ func (e *Engine) Join(name string) error {
 }
 
 // resetForRejoin は、加え直すときに、送り待ちとそろった版を捨てます（INV-0121）。
-// 送り待ちの消した印と、外されていた間に手元で消したファイルは、保管庫に版があれば止めて選ばせます。
+// 写していた置き場所からファイルが無くなっていれば、保管庫に版があるときに選ばせるよう覚えます（INV-0127 の (3)）。
 func (e *Engine) resetForRejoin() error {
 	items, err := e.Items()
 	if err != nil {
 		return err
 	}
-	locsOf := map[string][]string{}
+	missing := map[string][]string{}
 	for _, it := range items {
-		var ls []string
-		for _, l := range it.Locations {
-			ls = append(ls, string(l))
-		}
-		locsOf[replicaKey(domain.ConfigFile, domain.ItemName(it.Name))] = ls
-	}
-	for k, rf := range e.st.Replicas {
-		deletedHere := false
-		if rf.Base != nil {
-			if rf.Base.Deleted && rf.LocalChanged {
-				deletedHere = true
-			} else if !rf.Base.Deleted {
-				locs := locsOf[k]
-				if rf.Kind == domain.ItemEntry {
-					locs = e.entryTarget(string(rf.Name)).locs
-				}
-				missing := len(locs) > 0
-				for _, l := range locs {
-					if fi, err := e.FS.Stat(l); err == nil && fi.Exists {
-						missing = false
-					}
-				}
-				deletedHere = missing
+		t := configTarget(it)
+		e.migrate(t)
+		rf := e.replica(t.kind, t.name)
+		undelivered := rf.Unsent != nil && !rf.Unsent.Exists
+		for _, l := range t.locs {
+			p := rf.Places[l]
+			if p == nil || rf.Removed || !(p.Missing || undelivered || p.Base != nil && p.Base.Exists) {
+				continue
+			}
+			if fi, err := e.FS.Stat(l); err == nil && !fi.Exists {
+				missing[replicaKey(t.kind, t.name)] = append(missing[replicaKey(t.kind, t.name)], l)
 			}
 		}
-		e.withdraw(rf) // 止めていたぶつかりは取り下げる（ぶつかりの解決に知らせる）
-		rf.DropBase()
-		rf.RejoinDeleted = deletedHere
 	}
+	e.st.Legacy = nil
+	for k, rf := range e.st.Replicas {
+		rf.Forget()
+		for _, l := range missing[k] {
+			rf.Place(l).Missing = true
+		}
+	}
+	e.st.Unreadable = map[string]string{}
+	e.asked = nil
 	e.st.Queue = map[string]*QueueEntry{}
 	e.st.Observed = map[string]Observation{}
 	return nil
@@ -353,6 +353,11 @@ func (e *Engine) Leave(force bool) error {
 			return ErrPendingQueue{Count: e.pendingCount()}
 		}
 		e.st.Queue = map[string]*QueueEntry{}
+		for _, rf := range e.st.Replicas {
+			if rf.Unsent != nil && rf.Unsent.Exists {
+				rf.Unsent = nil // 捨てた消したことは、加え直したときに選ばせるために残す
+			}
+		}
 		e.st.Membership.State = domain.Left
 		e.st.PendingLeave = true
 		return e.finishPendingLeave()
@@ -368,6 +373,7 @@ func (e *Engine) Leave(force bool) error {
 			}
 			e.st.Membership.State = domain.Left
 			e.st.PendingLeave = true
+			e.wentOffline(err)
 			return nil
 		}
 		return err
@@ -477,6 +483,9 @@ func (e *Engine) Devices() ([]DeviceInfo, error) {
 		return nil, err
 	}
 	defer done()
+	if e.Cipher == nil {
+		return nil, domain.ErrNotVerified
+	}
 	keys, err := e.Vault.List(prefixDevice)
 	if err != nil {
 		return nil, err
@@ -510,4 +519,20 @@ func ExpiryRules() map[string]int {
 		rules[fmt.Sprintf("expire-in-%d", n)] = n
 	}
 	return rules
+}
+
+// DeviceName は、加えるときの PC の名前です。指定が無ければ、前に加わっていた名前、それも無ければホスト名を使います
+// （AC-0006-16・AC-0006-19）。
+func (e *Engine) DeviceName(name string, hostname func() (string, error)) (string, error) {
+	if name = strings.TrimSpace(name); name != "" {
+		return name, nil
+	}
+	if name = e.Membership().Name; name != "" {
+		return name, nil
+	}
+	h, err := hostname()
+	if err != nil {
+		return "", fmt.Errorf("ホスト名を読めないので、PC の名前を指定してください：%w", err)
+	}
+	return h, nil
 }

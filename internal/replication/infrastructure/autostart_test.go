@@ -8,11 +8,16 @@ import (
 	"github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
-// AC-0006-01-JOIN（加わった直後の停止は常駐が解くので、登録と一緒に常駐をすぐ起動する）
+// AC-0006-01-JOIN（登録と、すぐに起動することは、別々に頼める。INV-0131）
 func TestAutostartStartsNow(t *testing.T) {
 	var ran []string
 	run := func(n string, a ...string) error { ran = append(ran, n+" "+strings.Join(a, " ")); return nil }
-	if err := (infrastructure.TaskAutostart{Exe: `C:\t.exe`, Run: run}).Register(); err != nil {
+	task := infrastructure.TaskAutostart{Exe: `C:\t.exe`, Run: run}
+	if err := task.Register(); err != nil {
+		t.Fatal(err)
+	}
+	registered := len(ran)
+	if err := task.Start(); err != nil {
 		t.Fatal(err)
 	}
 	win := len(ran)
@@ -25,14 +30,15 @@ func TestAutostartStartsNow(t *testing.T) {
 		}
 		return nil
 	}
-	if err := (infrastructure.TaskAutostart{Exe: `C:\t.exe`, User: `PC\me`, Run: refuse}).Register(); err != nil || len(tried) != 3 || !strings.Contains(tried[1], "ONLOGON") {
+	if err := (infrastructure.TaskAutostart{Exe: `C:\t.exe`, User: `PC\me`, Run: refuse}).Register(); err != nil || len(tried) != 2 || !strings.Contains(tried[1], "ONLOGON") {
 		t.Fatal("既定の設定で登録し直していません：", err, tried)
 	}
-	if err := (infrastructure.SystemdAutostart{UnitDir: t.TempDir(), Exe: "/t", Run: run}).Register(); err != nil {
+	unit := infrastructure.SystemdAutostart{UnitDir: t.TempDir(), Exe: "/t", Run: run}
+	if err := errors.Join(unit.Register(), unit.Start()); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("実際: 頼んだ命令=%q", ran)
-	if win != 2 || !strings.Contains(ran[1], "/Run /TN tomonari") || !strings.Contains(ran[len(ran)-1], "enable --now") {
-		t.Fatal("登録したときに常駐を起動していません")
+	if registered != 1 || win != 2 || !strings.Contains(ran[1], "/Run /TN tomonari") || !strings.Contains(ran[len(ran)-1], "start tomonari.service") || !strings.Contains(ran[len(ran)-2], "enable tomonari.service") {
+		t.Fatal("登録か起動の命令が違います")
 	}
 }

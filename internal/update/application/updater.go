@@ -60,8 +60,10 @@ type Updater struct {
 	raise       bool // 動いている途中で、下がった印を上げ直す
 	nextRaise   time.Time
 	reason      string    // held の理由の文
+	failed      string    // 入れ替えに失敗した版
 	notices     []string  // まだ頼んでいない通知
 	closing     bool      // 常駐を終えるところ
+	paused      bool      // 同期に加わっていないので、止めている
 	saveFailed  time.Time // 覚えを書けない誤りを、最後に知らせた時刻
 
 	done chan struct{}
@@ -197,7 +199,7 @@ func (u *Updater) settle() {
 	switch u.judge() {
 	case domain.VerdictFailed: // 起動し直しても解かない
 		u.move(u.rollout.StartHeld(domain.CauseFailed))
-		u.reason = u.mem.Failed.text()
+		u.reason, u.failed = u.mem.Failed.text(), u.mem.Failed.Version
 	case domain.VerdictNoMark:
 		why := domain.ErrNoVault
 		if u.mark.ReadFailed {
@@ -333,6 +335,10 @@ func (u *Updater) status() Status {
 	default:
 		s.Mark = "まだ読めていない"
 	}
+	if u.paused {
+		s.Progress = NotJoinedProgress
+		return s
+	}
 	switch u.rollout.State() {
 	case domain.Confirming:
 		s.Progress = "確かめている"
@@ -343,6 +349,9 @@ func (u *Updater) status() Status {
 	case domain.Held:
 		s.Progress = "入れ替え待ちで止めている"
 		s.Reason = u.reason
+		if u.rollout.Cause() == domain.CauseFailed {
+			s.Failed = u.failed
+		}
 	case domain.Disabled:
 		s.Progress = "自動アップデートを止めて動いている"
 		s.Note = "自動アップデートを止めて動いている（ほかの PC と版が混ざりうる）"
@@ -365,12 +374,43 @@ func (u *Updater) Step() {
 	u.stepMu.Lock()
 	defer u.stepMu.Unlock()
 	defer u.notify()
+	if u.pause() {
+		return
+	}
 	// 確かめ終えたら続けて見回りに進めるよう、仕事が無くなるまで続ける（同じ仕事を繰り返さないよう、時刻を先に進める）。
 	for i := 0; i < 4; i++ {
 		if !u.stepOnce() {
 			return
 		}
 	}
+}
+
+// pause は、同期に加わっていなければ、進み具合と停止の頼みを捨てて止めます。加わったら、新しい進み具合を確かめから始めます。
+// Step は 1 つずつ動くので、実行ファイルの置き換えの途中なら、済むか元に戻すまで終わってからここに来ます（REQ-0010-11）。
+func (u *Updater) pause() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	joined := u.Host.Joined() // 写しは、加わった様子にしてから印を渡すので、ここで捨てた後に印が届く
+	if joined {
+		u.paused = false
+		return false
+	}
+	if u.rollout.State() == domain.Restarting || u.rollout.State() == domain.Restarted {
+		return true // 起動し直すところ
+	}
+	if !u.paused || u.arrived {
+		u.rollout, u.hold = domain.NewRollout(), domain.NewUpdateHold()
+		if u.Disabled {
+			u.move(u.rollout.StartDisabled())
+		}
+		u.arrived, u.mark, u.required, u.markErr, u.raise = false, Mark{}, nil, nil, false
+		u.markSeq++
+		u.reason, u.notices, u.askedFor = "", nil, ""
+		u.nextCheck, u.nextRetry, u.nextConfirm = time.Time{}, time.Time{}, time.Time{}
+	}
+	u.paused = true
+	u.save()
+	return true
 }
 
 func (u *Updater) stepOnce() bool {
@@ -603,10 +643,10 @@ func (u *Updater) replace() {
 		u.Install.Discard()
 		return
 	}
-	if u.closing {
+	if u.closing || !u.Host.Joined() {
 		u.mu.Unlock()
 		u.Install.Discard()
-		return // 常駐が終わるところ：名前を付け替えている途中で終わらないよう、始めない
+		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう、始めない
 	}
 	if err := u.rollout.Replace(); err != nil {
 		u.mu.Unlock()
@@ -699,7 +739,7 @@ func (u *Updater) failLocked(v domain.AppVersion, reason error) {
 		return
 	}
 	v = ev.Version
-	u.reason = ev.Reason.Error()
+	u.reason, u.failed = ev.Reason.Error(), v.String()
 	u.nextRetry = u.Now().Add(RetryInterval)
 	if reason != domain.ErrNoRelease {
 		u.mem.Failed = &Failure{Version: v.String(), Reason: ev.Reason.Error()}

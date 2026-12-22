@@ -139,12 +139,13 @@ func TestAC_0001_03_NameNG(t *testing.T) {
 // AC-0001-06-SAME-FILE
 func TestAC_0001_06_SameFile(t *testing.T) {
 	s, _, _ := newService()
+	s.Platform = domain.Windows
 	_, _ = s.Add("a")
 	_, _ = s.Add("b")
-	if _, err := s.SetLocation("a", "/mnt/c/Users/u/.claude/CLAUDE.md"); err != nil {
+	if _, err := s.SetLocation("a", `C:\Users\u\.claude\CLAUDE.md`); err != nil {
 		t.Fatal(err)
 	}
-	_, err := s.SetLocation("b", `C:\Users\U\.claude\claude.md`)
+	_, err := s.SetLocation("b", "c:/Users/U/.claude/claude.md")
 	t.Logf("実際: 誤り=%v", err)
 	if err == nil || !strings.Contains(err.Error(), "項目 a と同じファイル") {
 		t.Fatal("同じファイルとして拒まれません")
@@ -295,8 +296,6 @@ func TestAC_0001_20_RelativeOnPlatform(t *testing.T) {
 		{domain.Linux, "/home/u/x", true},
 		{domain.Windows, "/home/u/x", false},
 		{domain.Windows, `C:\Users\u\x`, true},
-		{domain.WSL, `C:\Users\u\x`, true},
-		{domain.WSL, "/home/u/x", true},
 	}
 	for _, c := range cases {
 		s, _, _ := newService()

@@ -141,23 +141,16 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 
 // RealPath は、置き場所を実体のパスに直します（シンボリックリンクを辿る）。
 // まだ無いファイルは、あるところまでの親フォルダーを辿ります。届いた後に同じファイルになる置き場所を見つけるためです（INV-0006）。
-// WSL で動くときは、Windows 側のパス（C:\...）を /mnt/c/... に直してから辿ります。
-func RealPath(wsl bool) func(string) string {
-	return func(p string) string {
-		native := p
-		if wsl && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
-			native = "/mnt/" + strings.ToLower(p[:1]) + strings.ReplaceAll(p[2:], "\\", "/")
+func RealPath(p string) string {
+	rest := ""
+	for dir := p; ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			return filepath.ToSlash(filepath.Join(r, rest))
 		}
-		rest := ""
-		for dir := native; ; {
-			if r, err := filepath.EvalSymlinks(dir); err == nil {
-				return filepath.ToSlash(filepath.Join(r, rest))
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				return p
-			}
-			rest, dir = filepath.Join(filepath.Base(dir), rest), parent
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
 		}
+		rest, dir = filepath.Join(filepath.Base(dir), rest), parent
 	}
 }

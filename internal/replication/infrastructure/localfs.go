@@ -17,15 +17,10 @@ import (
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 )
 
-// OSFS は、この PC の本物のファイルです。Windows 側のパス（C:\...）は、WSL で動くときは /mnt/c/... に直して扱います。
-type OSFS struct{ WSL bool }
+// OSFS は、この PC の本物のファイルです。
+type OSFS struct{}
 
-func (f OSFS) native(p string) string {
-	if f.WSL && len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
-		return "/mnt/" + strings.ToLower(p[:1]) + filepath.ToSlash(strings.ReplaceAll(p[2:], "\\", "/"))
-	}
-	return filepath.FromSlash(p)
-}
+func (f OSFS) native(p string) string { return filepath.FromSlash(p) }
 
 // Stat はファイルの様子を返します。
 func (f OSFS) Stat(p string) (domain.LocalFile, error) {
@@ -45,9 +40,12 @@ func (f OSFS) Stat(p string) (domain.LocalFile, error) {
 // Read は中身を読みます。
 func (f OSFS) Read(p string) ([]byte, error) { return os.ReadFile(f.native(p)) }
 
-// Write は、いったん別名で書いてから置き換えます（書きかけをほかに見せない）。元の権限は保ちます。
-func (f OSFS) Write(p string, b []byte) error {
+// WriteAt は、いったん別名で書いてから置き換えます（書きかけをほかに見せない）。元の権限は保ち、更新時刻を mod にします。
+func (f OSFS) WriteAt(p string, b []byte, mod time.Time) error {
 	n := f.native(p)
+	if !filepath.IsAbs(n) {
+		return errors.New(p + " は、この PC の絶対パスではありません")
+	}
 	if err := os.MkdirAll(filepath.Dir(n), 0o755); err != nil {
 		return err
 	}
@@ -56,10 +54,17 @@ func (f OSFS) Write(p string, b []byte) error {
 		mode = fi.Mode().Perm()
 	}
 	tmp := filepath.Join(filepath.Dir(n), "~"+filepath.Base(n)+".tomonari~")
-	if err := os.WriteFile(tmp, b, mode); err != nil {
-		return err
+	err := os.WriteFile(tmp, b, mode)
+	if err == nil && !mod.IsZero() {
+		err = os.Chtimes(tmp, mod, mod)
 	}
-	return os.Rename(tmp, n)
+	if err == nil {
+		err = os.Rename(tmp, n)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
 }
 
 // Remove はファイルを消します。無ければ何もしません。
@@ -136,6 +141,9 @@ func (s *StateFile) Load() (*application.State, error) {
 		return nil, err
 	}
 	s.seen = stampOf(s.Path)
+	if len(st.Legacy) > 0 && st.LegacySavedAt.IsZero() {
+		st.LegacySavedAt = s.seen.mod // 前の版では、このときまでファイルがあったとみなす（INV-0126）
+	}
 	return st.Clone(), nil
 }
 

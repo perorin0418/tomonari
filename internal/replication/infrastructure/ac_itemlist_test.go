@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -78,163 +77,6 @@ func TestAC_0001_07_Remove(t *testing.T) {
 		took, ok, a.Has(L1, "v1"), b.Has(L1, "v1"), countPrefix(w, "f/"), countPrefix(w, "b/"), b.ItemState("a"))
 	if !ok || !a.Has(L1, "v1") || !b.Has(L1, "v1") {
 		t.Fatal("外したときにファイルが残らないか、保管庫から消えません")
-	}
-}
-
-// AC-0001-08-MERGE
-func TestAC_0001_08_Merge(t *testing.T) {
-	w, a, b := pair()
-	a.Offline()
-	b.Offline()
-	a.AddItem("a")
-	b.AddItem("b")
-	w.Settle()
-	a.Online()
-	b.Online()
-	took, ok := w.Until(time.Minute, func() bool {
-		return a.ItemState("a") == "listed" && a.ItemState("b") == "listed" && b.ItemState("a") == "listed" && b.ItemState("b") == "listed"
-	})
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: 両方の一覧が a と b を持つまで=%s（%v）、ぶつかり=%d", took, ok, conflicts)
-	if !ok || conflicts != 0 {
-		t.Fatal("両方の変更が合わさりません")
-	}
-}
-
-// AC-0001-09-ENTRY-CONFLICT
-func TestAC_0001_09_EntryConflict(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	_, _ = b.List.Remove("a")
-	w.Settle()
-	_, _ = b.List.Add("a")
-	w.Settle()
-	a.Online()
-	w.Settle()
-	b.Online()
-	w.Settle()
-	_, sa := a.Conflict("a", domain.ItemEntry)
-	_, sb := b.Conflict("a", domain.ItemEntry)
-	t.Logf("実際: 記載のぶつかり PC A=%v、PC B=%v", sa, sb)
-	if !sa && !sb {
-		t.Fatal("記載のぶつかりとして止まりません")
-	}
-}
-
-// AC-0001-26-BOTH-RELIST
-func TestAC_0001_26_BothRelist(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Add("a")
-	_, _ = b.List.Add("a")
-	w.Settle()
-	a.Online()
-	b.Online()
-	took, ok := w.Until(time.Minute, func() bool { return a.ItemState("a") == "listed" && b.ItemState("a") == "listed" })
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: ぶつかり=%d、両方で使う状態になるまで=%s（%v）", conflicts, took, ok)
-	if conflicts != 0 || !ok {
-		t.Fatal("両方で足し直したときにぶつかるか、使う状態になりません")
-	}
-}
-
-// AC-0001-28-ENTRY-BAD-VS-RELIST
-func TestAC_0001_28_EntryBadVsRelist(t *testing.T) {
-	w, a, b := pair()
-	a.AddItem("a")
-	w.Settle()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Add("a")
-	b.Write(rinfra.EntryPath("a"), "読めない中身")
-	w.Settle()
-	a.Online()
-	w.Settle()
-	b.Online()
-	w.Settle()
-	_, sa := a.Conflict("a", domain.ItemEntry)
-	_, sb := b.Conflict("a", domain.ItemEntry)
-	t.Logf("実際: 記載のぶつかり PC A=%v、PC B=%v", sa, sb)
-	if !sa && !sb {
-		t.Fatal("記載のぶつかりとして止まりません")
-	}
-}
-
-// entryConflict は、PC A が外した印付き、PC B が形の誤った中身の、a の記載のぶつかりを作ります。
-// PC B が先につながって形の誤った版を送り、後からつながった PC A で止まります。
-func entryConflict(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device, domain.Conflict) {
-	t.Helper()
-	w, a, b := twoPCs(t)
-	a.Offline()
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	b.Write(rinfra.EntryPath("a"), "tomonari-entry 1\nname zzz\nremoved false\n")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	a.Online()
-	w.Settle()
-	c, ok := a.Conflict("a", domain.ItemEntry)
-	if !ok {
-		t.Fatalf("前提：記載のぶつかりで止まっていません")
-	}
-	return w, a, b, c
-}
-
-// AC-0001-27-ENTRY-CHOICES-ONLY
-func TestAC_0001_27_EntryChoicesOnly(t *testing.T) {
-	_, a, _, c := entryConflict(t)
-	e1 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseMerged, Merged: []byte("x"), Seen: rinfra.SeenOf(c)})
-	e2 := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseDelete, Seen: rinfra.SeenOf(c)})
-	t.Logf("実際: 手で合わせた中身→%v、消す→%v", e1, e2)
-	if e1 == nil || e2 == nil || !strings.Contains(e1.Error(), "示した版のどれかだけ") || !strings.Contains(e2.Error(), "示した版のどれかだけ") {
-		t.Fatal("受け付けられたか、選べるものが示されません")
-	}
-}
-
-// AC-0001-25-ENTRY-CHOICES
-func TestAC_0001_25_EntryChoices(t *testing.T) {
-	w, a, b, c := entryConflict(t)
-	bad, _ := rinfra.VersionAt(c, "vault") // PC B が送った版
-	err := a.Engine.Resolve(domain.Resolution{ConflictID: c.ID, Choice: domain.ChooseVersion, VersionID: bad.ID, Seen: rinfra.SeenOf(c)})
-	w.Settle()
-	w.Settle()
-	_, pa, _ := a.List.List()
-	_, pb, _ := b.List.List()
-	t.Logf("実際: 誤り=%v、A の記載が選んだ版=%v、B の記載が選んだ版=%v、A の状態の表示=%v、通知 A=%d・B=%d、保管庫の a の版=%d",
-		err, a.Has(rinfra.EntryPath("a"), string(bad.Content)), b.Has(rinfra.EntryPath("a"), string(bad.Content)), pa, a.BadNotes.Count(), b.BadNotes.Count(), countPrefix(w, "f/"))
-	if err != nil || !a.Has(rinfra.EntryPath("a"), string(bad.Content)) || !b.Has(rinfra.EntryPath("a"), string(bad.Content)) || len(pa) != 1 || len(pb) != 1 || a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || countPrefix(w, "f/") != 1 {
-		t.Fatal("選んだ形の誤った版が、形の誤りとして扱われません")
-	}
-}
-
-// AC-0001-10-REMOVE-WINS
-func TestAC_0001_10_RemoveWins(t *testing.T) {
-	w, a, b := twoPCs(t)
-	b.Offline()
-	_, _ = a.List.Remove("a")
-	w.Settle()
-	b.Write(L1, "edited-on-b")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	w.Settle()
-	conflicts := len(a.Engine.Conflicts()) + len(b.Engine.Conflicts())
-	t.Logf("実際: B の送り待ち=%d、保管庫の a の版=%d、B のファイル=%v、A のファイル=%v、ぶつかり=%d",
-		b.Engine.QueueLength(), countPrefix(w, "f/"), b.Has(L1, "edited-on-b"), a.Has(L1, "v1"), conflicts)
-	if b.Engine.QueueLength() != 0 || countPrefix(w, "f/") != 0 || !b.Has(L1, "edited-on-b") || !a.Has(L1, "v1") || conflicts != 0 {
-		t.Fatal("外す方が優先されません")
 	}
 }
 
@@ -467,35 +309,6 @@ func TestRecreateQueueCut(t *testing.T) {
 		if !local || !up || !down || tried > 12 || left != queues || len(w.Cloud.QueueNames()) != queues || w.Cloud.SubscriptionCount() != subs || !after {
 			t.Fatal("同期が止まったか、使わないキューか購読が残りました")
 		}
-	}
-}
-
-// E2E-0012（ぶつかりで止めているファイルが、更新時刻を変えずに読めなくなっても、ほかの項目は写し続ける）
-func TestUnreadableStoppedKeepsOthers(t *testing.T) {
-	w, a, b := twoPCs(t)
-	a.AddItem("z", "/home/u/z.txt")
-	w.Settle()
-	if err := b.SetLocation("z", "/home/u/z.txt"); err != nil {
-		t.Fatal(err)
-	}
-	w.Settle()
-	b.Offline()
-	b.Write(L1, "b2")
-	a.Write(L1, "a2")
-	w.Settle()
-	b.Online()
-	w.Settle()
-	stopped := len(b.Engine.Conflicts())
-	b.FS.FailRead = map[string]bool{L1: true}
-	b.Write("/home/u/z.txt", "z1")
-	for i := 0; i < 40; i++ {
-		w.Clock.Advance(500 * time.Millisecond)
-		_ = a.Engine.Tick(true)
-		_ = b.Engine.Tick(true)
-	}
-	t.Logf("実際: ぶつかり=%d 件、z が A に届いた=%v", stopped, a.Has("/home/u/z.txt", "z1"))
-	if stopped != 1 || !a.Has("/home/u/z.txt", "z1") {
-		t.Fatal("ほかの項目まで止まりました")
 	}
 }
 

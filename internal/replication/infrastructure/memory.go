@@ -30,12 +30,48 @@ func (c *FakeClock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c
 // Advance は時計を進めます。
 func (c *FakeClock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.Unlock() }
 
+// DeviceClock は、共有の時計から Ahead だけ進んだ（遅れた）、1 台の PC の時計です。
+type DeviceClock struct {
+	Base  *FakeClock
+	Ahead time.Duration
+}
+
+// Now は、この PC の時計が示す時刻です。
+func (c *DeviceClock) Now() time.Time { return c.Base.Now().Add(c.Ahead) }
+
 // NetGate は、PC ごとのネットのつながりです。
-type NetGate struct{ Offline bool }
+type NetGate struct {
+	Offline bool
+	// Hang は、応答が返らない形で切れていることです。呼び出しは、時間の上限まで待ってから誤りになります。
+	Hang bool
+	// Auth は、AWS の認証に失敗することです。
+	Auth bool
+}
+
+// err は、つながっていないときの誤りです。
+func (g *NetGate) err() error {
+	if g.Auth {
+		return fmt.Errorf("%w：%w", domain.ErrOffline, domain.ErrAuth)
+	}
+	return domain.ErrOffline
+}
+
+// off は、つながっていないかを返します。応答が返らないときは、limit だけ時計を進めます。
+func (g *NetGate) off(c *FakeClock, limit time.Duration) bool {
+	if g == nil {
+		return false
+	}
+	if g.Hang {
+		c.Advance(limit)
+		return true
+	}
+	return g.Offline || g.Auth
+}
 
 // MemoryCloud は、試験の場の S3・SNS・SQS です（全 PC で共有）。
 type MemoryCloud struct {
 	mu            sync.Mutex
+	Clock         *FakeClock // 保管庫の時計
 	objects       map[string]domain.VaultObject
 	seq           int
 	Rules         map[string]int
@@ -60,7 +96,7 @@ func (c *MemoryCloud) publish(key string) {
 	if c.TopicCount == 0 || !contains(c.Notifications, NotificationName) {
 		return
 	}
-	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/") || strings.HasPrefix(key, "u/")) {
+	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/") || strings.HasPrefix(key, "u/") || strings.HasPrefix(key, "n/")) {
 		return
 	}
 	for _, q := range c.subs {
@@ -113,8 +149,17 @@ type MemoryVault struct {
 	Cloud   *MemoryCloud
 	Gate    *NetGate
 	Trouble *VaultTrouble
+	Clock   domain.Clock // この PC の時計
 
 	ctx context.Context
+}
+
+// ClockSkew は、この PC の時計が保管庫の時計よりどれだけ進んでいるかです。
+func (v MemoryVault) ClockSkew() (time.Duration, bool) {
+	if v.Gate != nil && (v.Gate.Offline || v.Gate.Hang || v.Gate.Auth) || v.Clock == nil || v.Cloud.Clock == nil {
+		return 0, false
+	}
+	return v.Clock.Now().Sub(v.Cloud.Clock.Now()), true
 }
 
 // VaultTrouble は、保管庫につながるのに起きる困りごとです（印だけ読み出せない・送りが長引く）。
@@ -134,6 +179,7 @@ type VaultTrouble struct {
 	GetErr     func(key string) error      // 読み取りの誤り
 	ReplyErr   func(key string) error      // 書けたのに、応答だけが誤りになる（途切れる・自動で送り直して条件に外れる）
 	NoticeErr  func(op string) error       // 知らせの呼び出しの誤り（"subscribe" など）
+	DeleteErr  func(key string) error      // 消すときの誤り
 	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
 
 	tick chan time.Time
@@ -199,12 +245,16 @@ func (v MemoryVault) WithContext(ctx context.Context) domain.Vault {
 	return v
 }
 
-func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
+func (v MemoryVault) off() bool { return v.Gate.off(v.Cloud.Clock, callTimeout) }
 
 // Get は中身を読みます。
 func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
+	if v.Gate != nil && v.Gate.Hang && strings.HasPrefix(key, "u/") {
+		v.Cloud.Clock.Advance(5 * time.Second) // 印の読み取りは、短く打ち切る
+		return domain.VaultObject{}, fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
+	}
 	if v.off() {
-		return domain.VaultObject{}, domain.ErrOffline
+		return domain.VaultObject{}, v.Gate.err()
 	}
 	if v.Trouble != nil && strings.HasPrefix(key, "u/") {
 		if err := v.Trouble.getMark(); err != nil {
@@ -230,7 +280,7 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 // Put は、条件付きで中身を書きます。
 func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string, error) {
 	if v.off() {
-		return "", domain.ErrOffline
+		return "", v.Gate.err()
 	}
 	if v.Trouble != nil && v.Trouble.PutErr != nil {
 		if err := v.Trouble.PutErr(key); err != nil {
@@ -258,7 +308,11 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	for k, t := range opt.Tags {
 		tags[k] = t
 	}
-	c.objects[key] = domain.VaultObject{Key: key, Version: ver, Data: append([]byte(nil), data...), Tags: tags}
+	o := domain.VaultObject{Key: key, Version: ver, Data: append([]byte(nil), data...), Tags: tags}
+	if c.Clock != nil {
+		o.ModTime = c.Clock.Now()
+	}
+	c.objects[key] = o
 	c.Writes++
 	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
@@ -273,7 +327,12 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 // Delete は中身を消します。
 func (v MemoryVault) Delete(key string) error {
 	if v.off() {
-		return domain.ErrOffline
+		return v.Gate.err()
+	}
+	if v.Trouble != nil && v.Trouble.DeleteErr != nil {
+		if err := v.Trouble.DeleteErr(key); err != nil {
+			return err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -289,7 +348,7 @@ func (v MemoryVault) Delete(key string) error {
 // List は、接頭辞で中身の名前を並べます。
 func (v MemoryVault) List(prefix string) ([]string, error) {
 	if v.off() {
-		return nil, domain.ErrOffline
+		return nil, v.Gate.err()
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -307,7 +366,7 @@ func (v MemoryVault) List(prefix string) ([]string, error) {
 // EnsureExpiryRules は、期限切れの設定を足します。
 func (v MemoryVault) EnsureExpiryRules(rules map[string]int) error {
 	if v.off() {
-		return domain.ErrOffline
+		return v.Gate.err()
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -333,12 +392,12 @@ func (n MemoryNotices) WithContext(ctx context.Context) domain.Notices {
 	return n
 }
 
-func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
+func (n MemoryNotices) off() bool { return n.Gate.off(n.Cloud.Clock, callTimeout) }
 
 // EnsureTopicAndBucketNotification は、トピックとバケットの知らせの設定を、無ければ作ります。
 func (n MemoryNotices) EnsureTopicAndBucketNotification() error {
 	if n.off() {
-		return domain.ErrOffline
+		return n.Gate.err()
 	}
 	if n.Trouble != nil {
 		if err := n.Trouble.wait(n.ctx, func() time.Duration { return n.Trouble.NoticeTime }); err != nil {
@@ -360,7 +419,7 @@ func (n MemoryNotices) EnsureTopicAndBucketNotification() error {
 // CreateQueue はキューを作ります。
 func (n MemoryNotices) CreateQueue(name string) (string, error) {
 	if n.off() {
-		return "", domain.ErrOffline
+		return "", n.Gate.err()
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -374,7 +433,7 @@ func (n MemoryNotices) CreateQueue(name string) (string, error) {
 // DeleteQueue はキューを消します。
 func (n MemoryNotices) DeleteQueue(q string) error {
 	if n.off() {
-		return domain.ErrOffline
+		return n.Gate.err()
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -387,7 +446,7 @@ func (n MemoryNotices) DeleteQueue(q string) error {
 // Subscribe は、キューをトピックに購読させます。
 func (n MemoryNotices) Subscribe(q string) (string, error) {
 	if n.off() {
-		return "", domain.ErrOffline
+		return "", n.Gate.err()
 	}
 	if n.Trouble != nil && n.Trouble.NoticeErr != nil {
 		if err := n.Trouble.NoticeErr("subscribe"); err != nil {
@@ -405,7 +464,7 @@ func (n MemoryNotices) Subscribe(q string) (string, error) {
 // Unsubscribe は購読をやめます。
 func (n MemoryNotices) Unsubscribe(sub string) error {
 	if n.off() {
-		return domain.ErrOffline
+		return n.Gate.err()
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -417,7 +476,7 @@ func (n MemoryNotices) Unsubscribe(sub string) error {
 // Receive は、キューに届いた知らせを読みます（待たない）。
 func (n MemoryNotices) Receive(q string, _ time.Duration) ([]string, error) {
 	if n.off() {
-		return nil, domain.ErrOffline
+		return nil, n.Gate.err()
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -433,7 +492,7 @@ func (n MemoryNotices) Receive(q string, _ time.Duration) ([]string, error) {
 // QueueExists は、キューがあるかを返します。
 func (n MemoryNotices) QueueExists(q string) (bool, error) {
 	if n.off() {
-		return false, domain.ErrOffline
+		return false, n.Gate.err()
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -493,14 +552,20 @@ func (f *MemoryFS) Read(p string) ([]byte, error) {
 	return append([]byte(nil), m.data...), nil
 }
 
-// Write は中身を書きます。
-func (f *MemoryFS) Write(p string, b []byte) error {
+// Write は、利用者がいま書いたことを表します（更新時刻は、この PC の時計）。
+func (f *MemoryFS) Write(p string, b []byte) error { return f.WriteAt(p, b, f.Clock.Now()) }
+
+// WriteAt は、更新時刻を決めて中身を書きます。
+func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
+	if mod.IsZero() {
+		mod = f.Clock.Now()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.FailWrite[p] {
 		return fmt.Errorf("%s に書けません（権限がありません）", p)
 	}
-	f.files[p] = memFile{data: append([]byte(nil), b...), mod: f.Clock.Now()}
+	f.files[p] = memFile{data: append([]byte(nil), b...), mod: mod}
 	return nil
 }
 
@@ -541,7 +606,13 @@ func (m *MemoryKeyStore) Load() ([]byte, error) {
 func (m *MemoryKeyStore) Save(k []byte) error { m.Key = append([]byte(nil), k...); return nil }
 
 // FakeAutostart は、自動起動の登録の差し替えです。
-type FakeAutostart struct{ Registered bool }
+type FakeAutostart struct {
+	Registered bool
+	Starts     int // すぐに起動させた回数
+}
+
+// Start は起動します。
+func (a *FakeAutostart) Start() error { a.Starts++; return nil }
 
 // Register は登録します。
 func (a *FakeAutostart) Register() error { a.Registered = true; return nil }
