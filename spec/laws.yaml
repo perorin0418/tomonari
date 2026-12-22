@@ -25,14 +25,6 @@ laws:
       predicate: imports_external
       object: { target: "golang.org/x/crypto/**" }
     rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
-  - id: LAW-0006-CONFLICT-NO-CRYPTO
-    title: ぶつかりの解決は暗号の部品を使わない
-    forbid:
-      kind: relation
-      subject: { context: conflict }
-      predicate: imports_external
-      object: { target: "golang.org/x/crypto/**" }
-    rationale: 同期の暗号と鍵は写しだけが持つ（spec/detail/strategy.md の受け持ちの分け方）
   - id: LAW-0007-DOMAIN-NO-EXTERNAL
     title: domain 層は外のモジュールを使わない（github.com）
     forbid:
@@ -157,22 +149,6 @@ laws:
       predicate: depends_on
       object: { context: update }
     rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
-  - id: LAW-0033-CONFLICT-NO-UPDATE
-    title: ぶつかりの解決は自動アップデートに依存しない
-    forbid:
-      kind: relation
-      subject: { context: conflict }
-      predicate: depends_on
-      object: { context: update }
-    rationale: ぶつかりの解決と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
-  - id: LAW-0034-UPDATE-NO-CONFLICT
-    title: 自動アップデートはぶつかりの解決に依存しない
-    forbid:
-      kind: relation
-      subject: { context: update }
-      predicate: depends_on
-      object: { context: conflict }
-    rationale: 通知の部品は update の infrastructure に自分で持つ（spec/detail/strategy.md）
   - id: LAW-0035-UPDATE-NO-SYNCSET
     title: 自動アップデートは同期の一覧に依存しない
     forbid:
@@ -181,3 +157,67 @@ laws:
       predicate: depends_on
       object: { context: syncset }
     rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0021-DESKTOP-NO-STD-CRYPTO-ROOT
+    title: デスクトップの操作は標準の暗号の部品を使わない（crypto）
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: imports_external
+      object: { target: "crypto" }
+    rationale: LAW-0020 と同じ（crypto/** に crypto 自体が当たらない場合に備える）
+  - id: LAW-0022-DESKTOP-NO-REPLICATION-DOMAIN
+    title: デスクトップの操作は、写しの domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: replication, layer: domain }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0023-DESKTOP-NO-REPLICATION-INFRA
+    title: デスクトップの操作は、写しの infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: replication, layer: infrastructure }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0024-DESKTOP-NO-SYNCSET-DOMAIN
+    title: デスクトップの操作は、同期の一覧の domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: syncset, layer: domain }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0025-DESKTOP-NO-SYNCSET-INFRA
+    title: デスクトップの操作は、同期の一覧の infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: syncset, layer: infrastructure }
+    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+  - id: LAW-0036-DESKTOP-NO-UPDATE-DOMAIN
+    title: デスクトップの操作は、自動アップデートの domain 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: update, layer: domain }
+    rationale: desktop は update の application 層の、様子を読む口だけを使う（REL-0007）
+  - id: LAW-0037-DESKTOP-NO-UPDATE-INFRA
+    title: デスクトップの操作は、自動アップデートの infrastructure 層を直接使わない
+    forbid:
+      kind: relation
+      subject: { context: desktop }
+      predicate: depends_on
+      object: { context: update, layer: infrastructure }
+    rationale: desktop は update の application 層の、様子を読む口だけを使う（REL-0007）
+  - id: LAW-0038-UPDATE-NO-DESKTOP
+    title: 自動アップデートはデスクトップの操作に依存しない
+    forbid:
+      kind: relation
+      subject: { context: update }
+      predicate: depends_on
+      object: { context: desktop }
+    rationale: desktop は一番下流（REL-0007）

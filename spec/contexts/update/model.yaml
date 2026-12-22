@@ -87,7 +87,7 @@ aggregates:
     states: [held, released]
     invariants:
       - id: INV-0510-HOLD-FOLLOWS-ROLLOUT
-        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined・unreadable の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting・restarted のあいだは held にして、replication に停止を頼み（利用者のコマンドを断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。解く頼みには、最後に受けた RequiredVersionChanged の hold_number をそのまま添える（理由が changed のときも、受けるたびに覚え直す。番号の意味は解釈せず、増やさない）。held のまま理由の文が変わったとき・自分で入った停止を受けたとき・頼みを伝えられなかったとき（held に戻す。mark_unsent）は、頼み直す。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141・POL-0142）
+        statement: 入れ替え待ちの停止は held で始まる。started・reconnected・joined・unreadable の RequiredVersionChanged を受けたら、replication が自分で入った停止を受けて、まず held にそろえる（observe_self_hold）。update は、Rollout が confirming・held・restarting・restarted のあいだは held にして、replication に停止を頼み（利用者の操作を断る理由の文を添える）、running・disabled になったら released にして、解くよう頼む。解く頼みには、最後に受けた RequiredVersionChanged の hold_number をそのまま添える（理由が changed のときも、受けるたびに覚え直す。番号の意味は解釈せず、増やさない）。held のまま理由の文が変わったとき・自分で入った停止を受けたとき・頼みを伝えられなかったとき（held に戻す。mark_unsent）は、頼み直す。頼みは REL-0006 の口でだけ伝え、replication は頼まれたとおりに止め・解く（replication の POL-0141・POL-0142）
         rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版のまま同期しない（E2E-0022）。AI が決めた：止めるかを決めるのは update で、replication は版の中身を見ずに口を開くだけ（REL-0006）。そのため停止の決定を update の集約にし、実際に止めている状態・番号・理由の文は replication の SyncGate が持つ（コマンドを断るのは、update を知らない replication なので）
     commands:
       - name: request_release
@@ -109,7 +109,7 @@ events:
 policies:
   - id: POL-0501-CHECK-EVERY-THIRTY
     name: CheckEveryThirty
-    statement: 常駐が動き出して印と比べ終えたときと、その後 30 分ごとに、取ってくるリポジトリのリリースの一覧を見に行く（見回り）。求める版の印が今の版より上がって入れ替えに進むときは、一覧を 1 回取り直す。つながり直したときには見回りをしない（資格の確かめは INV-0503 で別に行う）。今の版より新しく、求める版の印の版以上のリリースのうち、版がいちばん大きいものに入れ替える（失敗した版が取り下げられた後は、その版より新しいものだけ。印の形が知らない新しいもの（INV-0509）のときは、今の版より新しいもののうち、版がいちばん大きいもの）。confirming のあいだは見回りも入れ替えもせず、比べ終えたときに、30 分がたっていればすぐに見回る。INV-0502 の held で当てはまるリリースが無ければ「印の版以上のリリースが無い」の失敗にする。INV-0509 の held では失敗にせず「求める版の印が読めない」を、INV-0508 で失敗した版が取り下げられた後は「失敗した版が取り下げられた」を出す。入れ替えのやり直しは 10 分ごとで、直前に得た一覧を使い、取り直さない（実行ファイルの取得は API の問い合わせに数えない）。GitHub の問い合わせの上限に当たって断られたら、見に行けなかったとして扱う
+    statement: 常駐が動き出して印と比べ終えたときと、その後 30 分ごとに、取ってくるリポジトリのリリースの一覧を見に行く（見回り）。求める版の印が今の版より上がって入れ替えに進むときは、一覧を 1 回取り直す。つながり直したときには見回りをしない（資格の確かめは INV-0503 で別に行う）。今の版より新しく、求める版の印の版以上のリリースのうち、版がいちばん大きいものに入れ替える（失敗した版が取り下げられた後は、その版より新しいものだけ。印の形が知らない新しいもの（INV-0509）のときは、今の版より新しいもののうち、版がいちばん大きいもの）。confirming のあいだは見回りも入れ替えもせず、比べ終えたときに、30 分がたっていればすぐに見回る。INV-0502 の held で当てはまるリリースが無ければ「印の版以上のリリースが無い」の失敗にする。INV-0509 の held では失敗にせず「求める版の印が読めない」を、INV-0508 で失敗した版が取り下げられた後は「失敗した版が取り下げられた」を出す。入れ替えのやり直しは 10 分ごとで、直前に得た一覧を使い、取り直さない（印が上がった後の取り直しに失敗して、まだ一覧を取れていないときだけは、10 分後に取り直す。上限で断られたら 30 分ごとの見回りまで待つ）（実行ファイルの取得は API の問い合わせに数えない）。GitHub の問い合わせの上限に当たって断られたら、見に行けなかったとして扱う
     rationale: 人から聞いた：見に行く間隔は 30 分ごと。リリースから 1 時間以内に全 PC が入れ替わる（E2E-0021）。AI が決めた：GitHub の「いちばん新しいリリース」は semver の最大とは限らない（下書きに戻した・古い系列の直しを出した）ので、版で選ぶ。印が上がったときは、ほかの PC が先に見つけた新しいリリースが手元の一覧に無いことが多いので、1 回だけ取り直す。confirming で見回らないのは、印と比べられないまま入れ替える先を選べないため。問い合わせの上限の見積もり（ふだんは同じ回線で 15 台まで）は spec/detail/strategy.md
   - id: POL-0502-ACT-ON-MARK
     name: ActOnMark

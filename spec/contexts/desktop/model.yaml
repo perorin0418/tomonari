@@ -2,13 +2,15 @@ format: sdh/model@1
 context: desktop
 value_objects:
   - name: SyncHealth
-    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice", combine: set, offline-reason: "network|auth", scope: device }
+    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice|update-held", combine: set, offline-reason: "network|auth", held-reason: "text from replication, shown as is", scope: device }
   - name: Passphrase
     convention: { kept: none, vault: never, log: never, state-file: never, use: derive-key-then-discard }
   - name: ItemName
     convention: { charset: "A-Za-z0-9._-", length: "1-100", case: sensitive }
+  - name: AppVersion
+    convention: { form: semver, use: display-only, compare: none }
   - name: TrayIcon
-    convention: { marks: "removed|pending-choice|offline|leave-pending|bad-entry|not-joined|ok", pick: first-by-order, decided_by: POL-0301-ICON-PRIORITY }
+    convention: { marks: "removed|pending-choice|offline|update-held|leave-pending|bad-entry|not-joined|ok", pick: first-by-order, decided_by: POL-0301-ICON-PRIORITY }
 aggregates:
   - name: Tray
     root: Tray
@@ -16,26 +18,29 @@ aggregates:
     terminal: [exited]
     invariants:
       - id: INV-0301-NO-BUSINESS-RULES
-        statement: トレイと画面は、業務の規則を持たない。操作ごとに上流の application 層の口（同期の一覧の編集は syncset、join・置き場所の選び待ちを選ぶ・PC の一覧・やめる・やめさせる・戻す・様子・ログ・常駐は replication）を呼び、受け付けなかったときは、上流が返した理由をそのまま見せる
+        statement: トレイと画面は、業務の規則を持たない。操作ごとに上流の application 層の口（同期の一覧の編集は syncset、保管庫の設定・join・置き場所の選び待ちを選ぶ・PC の一覧・やめる・やめさせる・戻す・様子・ログ・常駐は replication、版と入れ替えの進み具合を読むことは update）を呼び、受け付けなかったときは、上流が返した理由をそのまま見せる
         rationale: ストーリー STORY-0002-GUI-TRAY から：コマンドを覚えずに、画面から同じことができるようにする。AI が決めた：規則を画面の側で持ち直すと、端末と画面で受け付けるものがずれるため（E2E-0017）
       - id: INV-0302-PASSPHRASE-PASS-THROUGH
         statement: 画面で入れた合言葉は、replication の口へそのまま渡し、渡し終えたら捨てる。トレイの中に保たず、ログに出さない。画面の入力欄は伏せ字にし、WebView2 の合言葉の保存と自動入力を切り、HTML の自動入力も切る。画面を閉じたら、入力欄の中身も捨てる
         rationale: 人から聞いた：合言葉は保管庫に置かない（STORY-0001）。AI が決めた：画面から入れても、合言葉が tomonari のどこにも残らないようにする（E2E-0018）。WebView2 は HTML の自動入力の指定を無視することがあるので、WebView2 の設定でも切る
       - id: INV-0303-START-BY-OUTCOME
-        statement: トレイを始めるときは、replication の「トレイとして始める」口を呼び、返った結果で移る先を決める。ほかの常駐が動いている → ほかの常駐がトレイなら「すでに動いている」、tomonari daemon なら「次にログインしたときからトレイで動く」と知らせて exited。それ以外（常駐を始めた・加わっていない・ほかの PC から外された・やめたことの書き込みだけを行う常駐を始めた） → running。起動の順番（ログイン時のタスク、ロック）は replication の口が持つ
-        rationale: 人から聞いた（STORY-0002）：トレイに置き換え、1 台で常駐は 1 つ（E2E-0014）。AI が決めた：起動の順番は常駐の持ち主の replication の業務なので、desktop は結果を画面と状態に写すだけにする
+        statement: 常駐のロック（replication の POL-0108）が取れたときだけ running に移ってアイコンを出し、取れなければ、「すでに動いている。タスクトレイのアイコンから操作できる」とデスクトップの知らせと端末に出して exited に移る。保管庫の設定が済んでいない・加わっていない・ほかの PC から外された・やめたことの書き込みが残っているときも、running でアイコンを出す（同期は始めない）
+        rationale: 人から聞いた（STORY-0002）：トレイに置き換え、1 台で常駐は 1 つ（E2E-0014）。AI が決めた：加わる前の人が画面から設定と join へ進めるようにする。エクスプローラーから開いたときは端末の窓が閉じて文が読めないので、デスクトップの知らせでも出す
       - id: INV-0304-ICON-FOLLOWS-HEALTH
         statement: running に移るときに replication の今の同期の様子を問い、POL-0301 でアイコンを決める。running の間、SyncHealthChanged を受けたら、5 秒以内に決め直す
         rationale: 人から聞いた（STORY-0002）：様子に気づいてから 5 秒以内にトレイに出す（E2E-0013・QLT-0005）。AI が決めた：起動の前からの様子も、起動してすぐに示すため
       - id: INV-0305-QUIT-STOPS-SYNC
-        statement: トレイを終了すると、replication に常駐を止めるよう頼んでから exited に移る（その PC の同期も止まる）
-        rationale: 人から聞いた（STORY-0002）：トレイを終了するとその PC の同期も止まる。一時停止は作らない
+        statement: トレイを終了すると、replication と update に常駐を止めるよう頼み、止まってから（実行ファイルを入れ替えている途中なら、それが済むのを待って）exited に移る（その PC の同期も自動アップデートも止まる）。アイコンは終わる前に消す。自動アップデートが起動し直すときも、同じくアイコンを消してから終わる
+        rationale: 人から聞いた（STORY-0002）：トレイを終了するとその PC の同期も止まる。一時停止は作らない。AI が決めた：入れ替えの途中で終わると、実行ファイルが無くなりうるので待つ
       - id: INV-0306-NO-WEBVIEW-FALLBACK
         statement: WebView2 の実行環境が無いときは、画面の窓を開く代わりに、入れ方の案内と、端末のコマンドで操作できることを知らせる。アイコンと同期は動かし続ける
         rationale: AI が決めた：Windows 10 では WebView2 の実行環境が入っていない PC があるため（spec/detail/field.md）
       - id: INV-0307-JOIN-LEAVE-DAEMON
-        statement: running の間に画面から join（加え直しを含む）が済んだら、replication に選び待ちを問い、あれば違うファイルを一覧で見せて選ばせ、そのうえで常駐を始めるよう頼む（ほかの常駐が動いていて始められなければ、INV-0303 と同じ文で知らせる）。置き場所の指定（syncset の口）の後も、replication に選び待ちを問って同じく選ばせる。選ばずに閉じたら選び待ちのまま残し、トレイのメニューから後で選べる。参加をやめたら、replication が常駐を止め、トレイは「加わっていない」で running のまま残る
+        statement: running の間に画面から join（加え直しを含む）が済んだら、いまの常駐の中で同期と自動アップデートを始めるよう頼み、replication に選び待ちを問う（答えは「まだ比べていない（理由の文）」「違いは無い」「選び待ちの一覧」）。まだ比べていなければ 30 秒まで待ち、選び待ちがあれば違うファイルを一覧で見せて選ばせる。30 秒で済まなければ、理由と、済んだらトレイから選べることを示して終える。置き場所の指定（syncset の口）の後も、replication に選び待ちを問って同じく選ばせる。選ばずに閉じたら選び待ちのまま残し、トレイのメニューから後で選べる。参加をやめたら、replication と update が同期と自動アップデートを止め、トレイは「加わっていない」で running のまま残る
         rationale: 人から聞いた（STORY-0002）：join・置き場所の指定で手元に共有の中身と違うファイルがあれば、先に知らせて選ばせる。AI が決めた：加わった直後から届け始めないと、次のログインまで E2E-0007 の時間を守れないため。やめた後もトレイを残し、また加われるようにする
+      - id: INV-0308-UPDATE-VIEW
+        statement: 状態の画面には、update の様子を読む口から受け取った、今の版・求める版・入れ替えの進み具合・失敗や待ちの理由・注意（自動アップデートを止めて動いている、資格の無い版で動いている）を、端末の状態のコマンドと同じ中身でそのまま出す。desktop は版を比べず、入れ替えや停止を頼まない
+        rationale: ストーリー STORY-0002-GUI-TRAY から：状態の確認を画面から行える。AI が決めた：入れ替えに失敗した通知は同じ版に 1 回だけなので、見逃しても画面で分かるようにする（REL-0007）
     commands:
       - name: start
         from: [starting]
@@ -49,5 +54,5 @@ aggregates:
 policies:
   - id: POL-0301-ICON-PRIORITY
     name: IconPriority
-    statement: アイコンは、同期の様子の印から、外された・置き場所の選び待ち・つながっていない・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す。示さなかった印は、メニューの状態の文にすべて出す。つながっていないの理由が AWS の認証の失敗なら、アイコンは同じで、メニューの文でその理由を示す
-    rationale: 人から聞いた（STORY-0002）：アイコンは直しにくい順に出し、出さなかったものはメニューの文にすべて出す。認証の失敗は同じアイコンで、文で理由を分ける。AI が決めた：置き場所の選び待ちは、利用者が選ぶまで写さないので、外されたの次に置いた（E2E-0013）
+    statement: アイコンは、同期の様子の印から、外された・置き場所の選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す。示さなかった印は、メニューの状態の文にすべて出す。つながっていないの理由が AWS の認証の失敗なら、アイコンは同じで、メニューの文でその理由を示す。入れ替え待ちの停止は、replication から受け取った理由の文をメニューに出す。選び待ちと重なったら、停止が解けたら選べると添える
+    rationale: 人から聞いた（STORY-0002）：アイコンは直しにくい順に出し、出さなかったものはメニューの文にすべて出す。認証の失敗は同じアイコンで、文で理由を分ける。置き場所の選び待ちは外されたの次。AI が決めた：入れ替え待ちの停止は、つながらなければ確かめも入れ替えも進まないので、つながっていないの次に置いた（E2E-0013）
