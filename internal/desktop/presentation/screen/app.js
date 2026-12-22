@@ -93,7 +93,9 @@ const empty = (title, ...rest) => h("div", { class: "empty" }, h("strong", {}, t
 
 function toast(text) {
   const t = h("div", { class: "toast" }, text);
-  document.getElementById("toasts").append(t);
+  const box = document.getElementById("toasts");
+  while (box.children.length > 1) box.firstChild.remove(); // 積み重ねて中身を隠さない
+  box.append(t);
   setTimeout(() => t.remove(), 6000);
 }
 
@@ -188,8 +190,7 @@ async function statusPage(root, alive) {
 
 function statusCards(s) {
   const next = [];
-  if (!s.setUp) next.push(h("button", { class: "primary", onclick: () => go("settings") }, "この PC を同期に加える"));
-  else if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
+  if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
   else if (s.pending > 0) next.push(h("button", { class: "primary", onclick: () => go("pending") }, `どちらを使うか選ぶ（${s.pending} 件）`));
   else if (s.items === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "同期する項目を足す"));
   const log = h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く");
@@ -207,7 +208,7 @@ function statusCards(s) {
   }
   cards.push(h("section", { class: "card" }, h("header", {}, h("h2", {}, "自動アップデート")),
     u.failed && note(`${u.failed} への入れ替えに失敗しました：${u.reason}`, "warn"),
-    h("dl", { class: "facts" }, fact("今の版", u.version || "—"), fact("求める版", u.mark || "—"), fact("進み具合", u.progress || "—")),
+    h("dl", { class: "facts" }, fact("今の版", u.version || "—"), s.joined && fact("求める版", u.mark || "—"), s.joined && fact("進み具合", u.progress || "—")),
     u.reason && !u.failed && h("p", { class: "sub" }, u.reason), u.note && h("p", { class: "sub" }, u.note)));
   return cards;
 }
@@ -376,8 +377,9 @@ function compareView(local, shared, named) {
   const title = named ? `違い：${local.location}` : "違い";
   if (local.diff) {
     return h("details", { open: true }, h("summary", {}, title + "（赤い − はこの PC だけ、緑の ＋ は共有だけの行）"),
-      h("div", { class: "code", tabindex: 0, role: "region", "aria-label": title }, local.diff.replace(/\n$/, "").split("\n").slice(2).map((l) =>
-        h("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : l.startsWith("@@") ? "hunk" : "" }, l || " "))));
+      h("div", { class: "code", tabindex: 0, role: "region", "aria-label": title }, local.diff.replace(/\n$/, "").split("\n").slice(2).map((l, i) =>
+        l.startsWith("@@") ? i > 0 && h("span", { class: "hunk" }, "…") // 行の番号は見せず、離れた所だけ印を出す
+          : h("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "" }, h("i", {}, l[0] || " "), l.slice(1)))));
   }
   if (local.binary || shared.binary) return h("p", { class: "sub small" }, "文字のファイルではないので、違いは表示できません。更新の時刻と大きさで選んでください。");
   if (!shared.known) return h("details", {}, h("summary", {}, "この PC の中身"), h("div", { class: "code", tabindex: 0 }, (local.text || "（空）").split("\n").map((l) => h("span", {}, l || " "))));

@@ -298,6 +298,7 @@ func TestScreenShots(t *testing.T) {
 		w.Settle()
 	}
 	s := open(t, w, d, application.PageStatus)
+	s.until("最初の画面", func() bool { return s.count("status") >= 2 })
 	for _, p := range []struct{ name, page, ready string }{
 		{"05-items", "items", "gitconfig"}, {"06-restore", "restore", "上書き"}, {"07-devices", "devices", "この PC"}, {"08-settings", "settings", "リージョン"},
 	} {

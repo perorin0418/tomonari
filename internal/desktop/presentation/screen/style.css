@@ -35,8 +35,9 @@ code, .mono { font-family: var(--mono); font-size: 12.5px; overflow-wrap: anywhe
 .badge { margin-left: auto; background: #b84c00; color: #fff; border-radius: 99px; min-width: 20px; padding: 0 6px; text-align: center; font-size: 12px; font-weight: 600; line-height: 20px; }
 .side-foot { margin-top: auto; padding: 0 8px; color: var(--sub); font-size: 12px; overflow-wrap: anywhere; }
 
-main { overflow: auto; padding: 28px 32px 48px; outline: none; }
-.page { max-width: 860px; margin: 0 auto; display: grid; gap: 18px; }
+main { overflow: auto; padding: 28px 32px 48px; }
+main:focus-visible { outline: none; }
+.page { width: 100%; max-width: 860px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .lead { color: var(--sub); margin-top: 4px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; display: grid; gap: 14px; min-width: 0; }
 .card > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -102,6 +103,7 @@ details[open] > summary { margin-bottom: 12px; }
 .code .add { background: var(--add); color: var(--add-ink); }
 .code .del { background: var(--del); color: var(--del-ink); }
 .code .hunk { color: var(--sub); }
+.code i { font-style: normal; display: inline-block; width: 2ch; }
 
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
