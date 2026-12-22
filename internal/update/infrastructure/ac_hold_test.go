@@ -321,3 +321,17 @@ func TestAC_0007_43_StatusFailReason(t *testing.T) {
 	t.Logf("実際: 断る理由=%q", refuse)
 	w.want(strings.HasPrefix(errString(refuse), "新しい版への入れ替えを待っている\n") && strings.Contains(out, "止めている理由: GitHub の値と合わない"), "理由がすり替わりました")
 }
+
+// AC-0007-21-CONFIRM-JOIN（常駐が動いたまま、別のプロセスのコマンドがやめて加え直した）
+func TestAC_0007_21_RejoinWhileDaemonRuns(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	cmd := *a.Engine // コマンドは、同じ PC の中の覚えを読む別の部品として動く
+	cmd.OnMark = nil
+	if err := errors.Join(cmd.Leave(true), cmd.Join("A")); err != nil {
+		t.Fatal(err)
+	}
+	held := a.Engine.Gate().Held
+	took, ok := w.until(time.Minute, func() bool { return !a.Engine.Gate().Held })
+	t.Logf("実際: 加え直した直後の停止=%v、常駐が確かめて解くまで=%s（%v）", held, took, ok)
+	w.want(held && ok && a.u.State() == domain.Running, "常駐が停止に気づかず、止まったままです")
+}

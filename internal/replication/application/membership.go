@@ -267,7 +267,6 @@ func (e *Engine) Join(name string) error {
 	e.st.Gate = domain.SyncGate{Number: e.st.Gate.Number}
 	if e.HoldForUpdate {
 		e.st.Gate.SelfHold() // 求める版の印を確かめるまで、停止して始める（POL-0142）
-		e.joinedNow = true
 	}
 	return nil
 }

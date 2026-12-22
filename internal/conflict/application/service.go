@@ -13,7 +13,7 @@ import (
 
 // Host は、写しの公開の口です。
 type Host interface {
-	Conflicts() []domain.Conflict
+	Conflicts() ([]domain.Conflict, error)
 	Resolve(domain.Resolution) error
 }
 
@@ -128,8 +128,11 @@ func (s *Service) ResolutionRejected(c domain.Conflict) {
 
 // List は、止めているぶつかりの一覧を返します（写しを照会する。INV-0203）。
 // 写しの一覧に無いのに、選ぶのを待つ覚えが残っていれば片付けます（コマンドの側だけで行う）。
-func (s *Service) List() []domain.Conflict {
-	list := s.Host.Conflicts()
+func (s *Service) List() ([]domain.Conflict, error) {
+	list, err := s.Host.Conflicts()
+	if err != nil {
+		return nil, err // 読めないだけなので、覚えは片付けない
+	}
 	live := map[domain.ConflictId]bool{}
 	for _, c := range list {
 		live[c.ID] = true
@@ -142,13 +145,17 @@ func (s *Service) List() []domain.Conflict {
 		}
 		return nil
 	}))
-	return list
+	return list, nil
 }
 
 // Find は、項目の名前か識別でぶつかりを探します。
 func (s *Service) Find(key string) (domain.Conflict, error) {
+	list, err := s.Host.Conflicts()
+	if err != nil {
+		return domain.Conflict{}, err
+	}
 	var found []domain.Conflict
-	for _, c := range s.Host.Conflicts() {
+	for _, c := range list {
 		if string(c.ID) == key || string(c.Item) == key {
 			found = append(found, c)
 		}

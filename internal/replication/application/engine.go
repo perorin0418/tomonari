@@ -71,7 +71,7 @@ type Engine struct {
 	joining       bool // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
 	lastLocalPoll time.Time
 	removedCheck  bool // この見回りで、外された記録をもう確かめた
-	joinedNow     bool // この部品で加わったばかり
+	seenHold      uint64 // 最後に印を見たときの停止の番号
 	started       bool // 動き出したときの停止に、もう入った
 	needFull      bool // 停止を解いた後の突き合わせがまだ
 	noticeEnsured bool // 印の場所の変更の知らせを、この常駐で確かめた
@@ -331,14 +331,14 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 	var reason domain.MarkReason
 	connected := r.Done && (r.Err == nil || errors.Is(r.Err, domain.ErrQueueMissing))
 	switch {
-	case e.joinedNow:
-		reason = domain.MarkJoined
 	case !e.started:
 		reason = domain.MarkStarted
+	case e.st.Gate.Held && e.st.Gate.Number > e.seenHold:
+		reason = domain.MarkJoined // 常駐が動いている間に、別のプロセス（join のコマンド）が加えて停止に入った
 	case connected && !e.online:
 		reason = domain.MarkReconnected
 	}
-	e.started, e.joinedNow = true, false
+	e.started = true
 	if connected {
 		if !e.online {
 			e.needFull = true
@@ -347,7 +347,9 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 	} else if r.Done && errors.Is(r.Err, domain.ErrOffline) {
 		e.online = false
 	}
-	return e.watchMark(reason, markNoticed(r.Keys))
+	ev, err := e.watchMark(reason, markNoticed(r.Keys))
+	e.seenHold = e.st.Gate.Number
+	return ev, err
 }
 
 func (e *Engine) tickSync(r Received) error {
@@ -1429,13 +1431,20 @@ func keepExtra(vs []domain.FileVersion) []domain.FileVersion {
 // PlaceBackup は、戻そうとした消す前の版の置き場所の名前です。
 const PlaceBackup = domain.PlaceBackup
 
-// Conflicts は、止めているぶつかりの一覧を返します（REL-0002 の公開の口）。
+// Conflicts は、止めているぶつかりの一覧を返します。PC の中の状態を読めなければ空です。
 func (e *Engine) Conflicts() []domain.Conflict {
-	if done, err := e.begin(); err == nil {
-		defer done()
-	} else if e.st == nil {
-		e.st = NewState()
+	out, _ := e.ConflictList()
+	return out
+}
+
+// ConflictList は、止めているぶつかりの一覧を返します（REL-0002 の公開の口）。
+// PC の中の状態を読めなければ、「無い」と取り違えないよう誤りを返します。
+func (e *Engine) ConflictList() ([]domain.Conflict, error) {
+	done, err := e.begin()
+	if err != nil {
+		return nil, err
 	}
+	defer done()
 	var out []domain.Conflict
 	for _, rf := range e.st.Replicas {
 		if rf.State == domain.Stopped && rf.Conflict != nil {
@@ -1443,7 +1452,7 @@ func (e *Engine) Conflicts() []domain.Conflict {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	return out, nil
 }
 
 func (e *Engine) findStopped(id domain.ConflictId) (*domain.ReplicaFile, bool) {

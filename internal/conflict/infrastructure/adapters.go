@@ -21,7 +21,7 @@ import (
 type EngineHost struct{ Engine *rapp.Engine }
 
 // Conflicts は、止めているぶつかりの一覧です。
-func (h EngineHost) Conflicts() []domain.Conflict { return h.Engine.Conflicts() }
+func (h EngineHost) Conflicts() ([]domain.Conflict, error) { return h.Engine.ConflictList() }
 
 // Resolve は、選んだ結果を写しへ渡します。
 func (h EngineHost) Resolve(r domain.Resolution) error { return h.Engine.Resolve(r) }

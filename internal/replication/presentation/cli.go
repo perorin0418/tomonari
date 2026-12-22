@@ -71,7 +71,7 @@ func (c *CLI) Join(name string) error {
 		}
 		return err
 	}
-	fmt.Fprintf(c.Out, "この PC を「%s」として同期に加えました。ログイン時に常駐が自動で起動します。\n", name)
+	fmt.Fprintf(c.Out, "この PC を「%s」として同期に加えました。常駐を起動しました（次からは、ログイン時に自動で起動します）。\n", name)
 	return nil
 }
 

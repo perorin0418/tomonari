@@ -78,9 +78,13 @@ type TaskAutostart struct {
 	Run Runner
 }
 
-// Register は、ログイン時のタスクを登録します。
+// Register は、ログイン時のタスクを登録し、すぐに起動します（加わった直後は停止していて、常駐が印を確かめるまで解けないため）。
 func (t TaskAutostart) Register() error {
-	return t.Run("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/RL", "LIMITED", "/TN", WindowsTaskName, "/TR", fmt.Sprintf(`"%s" daemon`, t.Exe))
+	err := t.Run("schtasks", "/Create", "/F", "/SC", "ONLOGON", "/RL", "LIMITED", "/TN", WindowsTaskName, "/TR", fmt.Sprintf(`"%s" daemon`, t.Exe))
+	if err != nil {
+		return err
+	}
+	return t.Run("schtasks", "/Run", "/TN", WindowsTaskName)
 }
 
 // Unregister は、ログイン時のタスクを消します。

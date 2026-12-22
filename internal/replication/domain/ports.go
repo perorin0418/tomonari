@@ -77,7 +77,7 @@ type LocalFS interface {
 // Clock は時計です（試験では差し替えます）。
 type Clock interface{ Now() time.Time }
 
-// Autostart は、常駐をログイン時に自動で起動する登録です（REQ-0006-05）。
+// Autostart は、常駐をすぐに起動し、ログイン時にも自動で起動する登録です（REQ-0006-05）。
 type Autostart interface {
 	Register() error
 	Unregister() error
