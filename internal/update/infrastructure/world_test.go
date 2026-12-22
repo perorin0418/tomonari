@@ -73,7 +73,7 @@ func (w *world) edit(v string, f func(*domain.Release)) {
 }
 
 func (w *world) markKey() string {
-	return "u/" + w.admin.Engine.Cipher.ObjectName("update", "required-version")
+	return "u/" + string(w.admin.Engine.Cipher.ObjectName("update", "required-version"))
 }
 
 func (w *world) putMark(raw string) {
@@ -265,7 +265,7 @@ func (p *pc) bootAs(v string) *pc {
 	p.inst.started = p.inst.exe
 	u, err := application.New(application.Config{
 		Version: domain.ParseVersion(v), Asset: asset, Disabled: p.disabled,
-		Host: countingHost{EngineHost: uinfra.EngineHost{Engine: p.Engine}, pc: p}, Releases: p.gh, Install: p.inst,
+		Host: countingHost{EngineHost: uinfra.EngineHost{Engine: p.Engine}, pc: p}, Active: p.Engine.Joined, Releases: p.gh, Install: p.inst,
 		Notifier: heldNotifier{p}, Store: p.mem, Now: p.w.w.Clock.Now, OnError: func(err error) {
 			p.errs = append(p.errs, err)
 			if strings.Contains(err.Error(), "自動アップデートの状態") {

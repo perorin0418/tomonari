@@ -71,7 +71,7 @@ type InterruptibleNotices interface {
 type Cipher interface {
 	Seal(plain []byte) ([]byte, error)
 	Open(sealed []byte) ([]byte, error)
-	ObjectName(kind, name string) string // 鍵から作る名前。名前には戻せない
+	ObjectName(kind, name string) VaultObjectName // 鍵から作る名前。名前には戻せない
 }
 
 // CipherFactory は、合言葉と塩から鍵を作ります。
@@ -143,8 +143,8 @@ type Events interface {
 // ErrAuth は、AWS の認証に失敗して保管庫を使えないことを表します。ErrOffline と一緒に包みます（POL-0106）。
 var ErrAuth = errors.New("AWS の認証に失敗しました")
 
-// Health は、同期の様子の印の組です（POL-0106）。印が 1 つも無ければ、ふつうに動いています。
-type Health struct {
+// SyncHealth は、同期の様子の印の組です（POL-0106）。印が 1 つも無ければ、ふつうに動いています。
+type SyncHealth struct {
 	Running       bool   // 常駐が見回っている
 	Offline       bool   // 保管庫につながっていない
 	Auth          bool   // つながっていない理由が AWS の認証の失敗
@@ -159,4 +159,4 @@ type Health struct {
 }
 
 // SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです（REL-0005）。
-type SyncHealthChanged struct{ Health Health }
+type SyncHealthChanged struct{ Health SyncHealth }

@@ -28,7 +28,7 @@ type CLI struct {
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
 	// Describe は、同期の様子の印を、トレイのメニューと同じ文にします（無ければ出さない）。
-	Describe func(application.Health) []string
+	Describe func(application.SyncHealth) []string
 }
 
 func (c *CLI) describe() []string {
@@ -72,7 +72,7 @@ func (c *CLI) Join(name string) error {
 	if err := c.Engine.Join(name); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "この PC を「%s」として同期に加えました。常駐を起動しました（次からは、ログイン時に自動で起動します）。\n", name)
+	fmt.Fprintf(c.Out, "この PC を「%s」として同期に加えました。常駐は、ログイン時に自動で起動するよう登録しました。\n", name)
 	return c.Compare()
 }
 

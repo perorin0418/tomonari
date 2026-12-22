@@ -34,6 +34,8 @@ type Connection struct {
 // 保管庫の設定を断る誤り。
 var (
 	ErrNotSetUp          = errors.New("まだ設定していません。tomonari setup --bucket <バケット> --region <リージョン> を打ってください")
+	ErrDaemonRunning     = errors.New("常駐はもう動いています")
+	ErrOtherVault        = errors.New("この PC は、いまの保管庫で同期に加わっています。ほかの保管庫につなぎ替えるには、先に参加をやめてください（端末では tomonari leave、画面では「PC」のページ）")
 	ErrHalfSettings      = errors.New("--bucket と --region の両方を指定してください")
 	ErrEmptyPassphrase   = errors.New("合言葉が空です。ほかの PC でも同じ合言葉を入れるので、覚えられるものにしてください")
 	ErrConfirmPassphrase = errors.New("この保管庫を初めて使います。合言葉を打ち間違えると後で困るので、確かめのため、もう一度入れてください")
@@ -81,6 +83,9 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 		set = cur
 	case set.Bucket == "" || set.Region == "":
 		return ErrHalfSettings
+	}
+	if cur, ok, err := s.Opener.Settings(); err == nil && ok && cur.id() != set.id() && s.Engine.Membership().State == domain.Joined {
+		return ErrOtherVault
 	}
 	if strings.TrimSpace(string(pass)) == "" {
 		return ErrEmptyPassphrase
@@ -188,5 +193,5 @@ func (e *Engine) receiver() (domain.Notices, string) {
 	return e.Notices, q
 }
 
-// Joined は、この PC が同期に加わっているかを、いちばん新しい見回りの様子で返します（REL-0006）。
+// Joined は、この PC が同期に加わっているかを、いちばん新しい見回りの様子で返します（入口が、自動アップデートを進めてよいかを決めるために使う。POL-0108）。
 func (e *Engine) Joined() bool { return e.member.Load() }

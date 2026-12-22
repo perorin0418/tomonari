@@ -22,6 +22,7 @@ type Config struct {
 	Asset    string // 自分の OS と CPU 向けの実行ファイルの名前
 	Disabled bool   // 自動アップデートを止める引数を付けて起動した
 	Host     Host
+	Active   func() bool // いま自動アップデートを進めてよいか（同期に加わっているか。無ければ、いつも進める）。入口がつなぐ（POL-0108）
 	Releases Releases
 	Install  Installer
 	Notifier Notifier
@@ -335,7 +336,7 @@ func (u *Updater) status() Status {
 	default:
 		s.Mark = "まだ読めていない"
 	}
-	if u.paused {
+	if st := u.rollout.State(); u.paused || !u.active() && st != domain.Restarting && st != domain.Restarted {
 		s.Progress = NotJoinedProgress
 		return s
 	}
@@ -361,6 +362,8 @@ func (u *Updater) status() Status {
 	}
 	return s
 }
+
+func (u *Updater) active() bool { return u.Active == nil || u.Active() }
 
 // Status は、今の様子です。
 func (u *Updater) Status() Status {
@@ -390,7 +393,7 @@ func (u *Updater) Step() {
 func (u *Updater) pause() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	joined := u.Host.Joined() // 写しは、加わった様子にしてから印を渡すので、ここで捨てた後に印が届く
+	joined := u.active() // 写しは、加わった様子にしてから印を渡すので、ここで捨てた後に印が届く
 	if joined {
 		u.paused = false
 		return false
@@ -626,7 +629,15 @@ func (u *Updater) replace() {
 	}
 	u.mu.Unlock()
 
-	if err := u.prepare(rel); err != nil {
+	err := u.prepare(rel)
+	u.mu.Lock()
+	if u.closing || !u.active() {
+		u.mu.Unlock()
+		u.Install.Discard()
+		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう始めず、失敗ともしない
+	}
+	u.mu.Unlock()
+	if err != nil {
 		u.fail(rel.Version, err)
 		return
 	}
@@ -643,7 +654,7 @@ func (u *Updater) replace() {
 		u.Install.Discard()
 		return
 	}
-	if u.closing || !u.Host.Joined() {
+	if u.closing || !u.active() {
 		u.mu.Unlock()
 		u.Install.Discard()
 		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう、始めない
@@ -655,7 +666,7 @@ func (u *Updater) replace() {
 		return
 	}
 	u.mem.Replaced = Checked{Version: rel.Version.String(), Digest: u.staged(rel), Result: domain.Qualified}
-	err := u.syncHold()
+	err = u.syncHold()
 	u.save()
 	u.mu.Unlock()
 	if err != nil {

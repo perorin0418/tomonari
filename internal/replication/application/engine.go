@@ -99,7 +99,7 @@ type Engine struct {
 	markTry       map[string]time.Time // 配ったことのある印を置こうとした時刻
 	linkTried     bool                 // 一度は保管庫とやり取りを試みた
 	linkErr       error                // つながらなかった、いちばん新しい誤り
-	lastHealth    *domain.Health
+	lastHealth    *domain.SyncHealth
 	member        atomic.Bool // 加わっているか（ロックを取らずに読む）
 	connID        string      // 今の部品を作った、保管庫の設定
 	connJoined    bool        // 加わった後に、設定を確かめ終えた
@@ -241,13 +241,16 @@ func hashOf(b []byte) string {
 
 func (e *Engine) objectKey(kind domain.Kind, name domain.ItemName) string {
 	if kind == domain.ItemEntry {
-		return prefixEntry + e.Cipher.ObjectName("entry", string(name))
+		return prefixEntry + e.objectName("entry", string(name))
 	}
-	return prefixConfig + e.Cipher.ObjectName("config", string(name))
+	return prefixConfig + e.objectName("config", string(name))
 }
 
+// objectName は、保管庫での名前を、パスの一部として使える文字にします。
+func (e *Engine) objectName(kind, name string) string { return string(e.Cipher.ObjectName(kind, name)) }
+
 func (e *Engine) backupPrefix(name domain.ItemName) string {
-	return prefixBackup + e.Cipher.ObjectName("config", string(name)) + "/"
+	return prefixBackup + e.objectName("config", string(name)) + "/"
 }
 
 func (e *Engine) sealJSON(v any) ([]byte, error) {
@@ -940,7 +943,7 @@ func (e *Engine) entryIsCurrent(name domain.ItemName) (bool, error) {
 }
 
 func (e *Engine) sharedKey(name domain.ItemName) string {
-	return prefixShared + e.Cipher.ObjectName("shared", string(name))
+	return prefixShared + e.objectName("shared", string(name))
 }
 
 func (e *Engine) isShared(name domain.ItemName) (bool, error) {

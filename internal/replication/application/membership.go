@@ -36,12 +36,12 @@ func newID() string {
 }
 
 func (e *Engine) deviceKey(name string) string {
-	return prefixDevice + e.Cipher.ObjectName("device", name)
+	return prefixDevice + e.objectName("device", name)
 }
 func (e *Engine) removedKey(id string) string {
-	return prefixRemove + e.Cipher.ObjectName("removed", id)
+	return prefixRemove + e.objectName("removed", id)
 }
-func (e *Engine) leftKey(id string) string { return prefixLeft + e.Cipher.ObjectName("left", id) }
+func (e *Engine) leftKey(id string) string { return prefixLeft + e.objectName("left", id) }
 
 // verifyKey は、鍵で確かめ用の中身を復号できるかを確かめます（INV-0113）。
 func (e *Engine) verifyKey() error {

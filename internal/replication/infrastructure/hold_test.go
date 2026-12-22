@@ -106,7 +106,7 @@ func TestCommandSeesChangedMark(t *testing.T) {
 	d := w.AddDevice("desk", "P1")
 	d.AddItem("a", L1)
 	holding(t, w, d)
-	key := "u/" + d.Engine.Cipher.ObjectName("update", "required-version")
+	key := "u/" + string(d.Engine.Cipher.ObjectName("update", "required-version"))
 	before := d.Engine.Restore("a", "")
 	if err := w.PutSealed(d, key, []byte("newer")); err != nil {
 		t.Fatal(err)

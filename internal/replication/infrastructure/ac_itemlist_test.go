@@ -229,7 +229,7 @@ func TestAC_0001_23_RemoveMark(t *testing.T) {
 
 // vaultContent は、保管庫の項目 name の設定ファイルの版を復号した中身を返します。
 func vaultContent(w *rinfra.World, d *rinfra.Device, name string) string {
-	o, ok := w.Cloud.Objects()["f/"+d.Engine.Cipher.ObjectName("config", name)]
+	o, ok := w.Cloud.Objects()["f/"+string(d.Engine.Cipher.ObjectName("config", name))]
 	if !ok {
 		return ""
 	}

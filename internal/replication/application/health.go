@@ -7,9 +7,9 @@ import (
 )
 
 // healthOf は、覚えている状態から、同期の様子の印の組を作ります（POL-0106）。
-func (e *Engine) healthOf(bad bool) domain.Health {
+func (e *Engine) healthOf(bad bool) domain.SyncHealth {
 	m := e.st.Membership
-	h := domain.Health{
+	h := domain.SyncHealth{
 		NotJoined:    m.State != domain.Joined,
 		Removed:      m.State == domain.Left && m.RemovedBy,
 		LeavePending: e.st.PendingLeave,
@@ -55,11 +55,11 @@ func (e *Engine) badEntries() bool {
 }
 
 // Health は、今の同期の様子です（REL-0005 の公開の口）。
-func (e *Engine) Health() domain.Health {
+func (e *Engine) Health() domain.SyncHealth {
 	done, err := e.begin()
 	if err != nil {
 		if e.st == nil {
-			return domain.Health{NotJoined: true}
+			return domain.SyncHealth{NotJoined: true}
 		}
 	} else {
 		defer done()

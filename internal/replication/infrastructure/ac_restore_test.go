@@ -26,7 +26,7 @@ func TestAC_0004_01_Restore(t *testing.T) {
 
 // tombstoned は、保管庫の a の版が消した印かを返します。
 func tombstoned(w *rinfra.World, d *rinfra.Device) bool {
-	key := "f/" + d.Engine.Cipher.ObjectName("config", "a")
+	key := "f/" + string(d.Engine.Cipher.ObjectName("config", "a"))
 	o, ok := w.Cloud.Objects()[key]
 	if !ok {
 		return false
@@ -68,7 +68,7 @@ func TestAC_0004_05_ExpireTag(t *testing.T) {
 	w.Settle()
 	tag := backupTag(w)
 	n := w.Cloud.Rules[tag]
-	mark := w.Cloud.Objects()["f/"+a.Engine.Cipher.ObjectName("config", "a")].Tags[application.ExpireTagKey]
+	mark := w.Cloud.Objects()["f/"+string(a.Engine.Cipher.ObjectName("config", "a"))].Tags[application.ExpireTagKey]
 	t.Logf("実際: 消す前の版のタグ=%s、消した印のタグ=%s、保管庫の期限切れの設定=%d 日、S3 が消すのは消してから %d 日以上後", tag, mark, n, 10+n)
 	if tag != "expire-in-20" || mark != "expire-in-20" || n != 20 || 10+n < 30 {
 		t.Fatal("期限切れのタグか設定が違います")

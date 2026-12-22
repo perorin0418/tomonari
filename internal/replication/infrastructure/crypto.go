@@ -89,10 +89,10 @@ func (c *xCipher) Open(sealed []byte) ([]byte, error) {
 	return c.aead.Open(nil, sealed[:n], sealed[n:], nil)
 }
 
-func (c *xCipher) ObjectName(kind, name string) string {
+func (c *xCipher) ObjectName(kind, name string) domain.VaultObjectName {
 	m := hmac.New(sha256.New, c.nameKey)
 	m.Write([]byte(kind))
 	m.Write([]byte{0})
 	m.Write([]byte(name))
-	return hex.EncodeToString(m.Sum(nil))
+	return domain.VaultObjectName(hex.EncodeToString(m.Sum(nil)))
 }

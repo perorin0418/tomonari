@@ -33,8 +33,8 @@ const prefixUpdate = "u/"
 type (
 	// VersionMark は domain.VersionMark です。
 	VersionMark = domain.VersionMark
-	// Health・Passphrase・ItemName は、desktop が受け取り、渡す値です（REL-0005）。
-	Health     = domain.Health
+	// SyncHealth・Passphrase・ItemName は、desktop が受け取り、渡す値です（REL-0005）。
+	SyncHealth = domain.SyncHealth
 	Passphrase = domain.Passphrase
 	ItemName   = domain.ItemName
 	// SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです。
@@ -164,7 +164,7 @@ func (e *Engine) RequestRelease(number uint64) error {
 }
 
 func (e *Engine) markKey() string {
-	return prefixUpdate + e.Cipher.ObjectName("update", "required-version")
+	return prefixUpdate + e.objectName("update", "required-version")
 }
 
 func (e *Engine) fetchMark() (domain.VersionMark, error) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	uinfra "github.com/perorin0418/tomonari/internal/update/infrastructure"
+	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
 // 本物の実行ファイルで、まだ設定していない PC でもトレイを兼ねた常駐が残ることと、2 つ目がすぐに終わることを確かめる
@@ -34,7 +34,7 @@ func TestDaemonOnWindows(t *testing.T) {
 	ended := make(chan error, 1)
 	go func() { ended <- first.Wait() }()
 	defer func() { _ = first.Process.Kill(); <-ended }()
-	lock := uinfra.DaemonLock{Path: filepath.Join(home, "daemon.lock")}
+	lock := rinfra.DaemonLock{Path: filepath.Join(home, "daemon.lock")}
 	for end := time.Now().Add(20 * time.Second); !lock.Alive(); time.Sleep(200 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("常駐が始まりません")

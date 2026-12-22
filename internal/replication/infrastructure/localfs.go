@@ -172,13 +172,17 @@ func (s *StateFile) Save(st *application.State) error {
 // FileLock は、PC の中のロックのファイルです（常駐とコマンドが同時に状態を書き換えないため）。
 func FileLock(path string) func() (func(), error) {
 	l := flock.New(path)
+	var mu sync.Mutex // flock は、同じ値がもう取っていると待たずに成功を返すので、同じプロセスの中（画面の操作どうし）はこちらで待つ
 	return func() (func(), error) {
+		mu.Lock()
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			mu.Unlock()
 			return nil, err
 		}
 		if err := l.Lock(); err != nil {
+			mu.Unlock()
 			return nil, err
 		}
-		return func() { _ = l.Unlock() }, nil
+		return func() { _ = l.Unlock(); mu.Unlock() }, nil
 	}
 }

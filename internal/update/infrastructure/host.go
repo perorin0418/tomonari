@@ -13,9 +13,6 @@ import (
 // EngineHost は、写しの公開の口（REL-0006）を、自動アップデートの Host としてつなぎます。
 type EngineHost struct{ Engine *rapp.Engine }
 
-// Joined は、この PC が同期に加わっているかです。
-func (h EngineHost) Joined() bool { return h.Engine.Joined() }
-
 // RequestHold は、入れ替え待ちの停止を頼みます。
 func (h EngineHost) RequestHold(reason string) error { return h.Engine.RequestHold(reason) }
 

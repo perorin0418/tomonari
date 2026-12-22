@@ -132,7 +132,7 @@ func label(state string) string {
 	case "removed":
 		return "外した"
 	case "invalid":
-		return "記載の困りごとで止めている"
+		return "記載の誤りで止めている"
 	}
 	return state
 }

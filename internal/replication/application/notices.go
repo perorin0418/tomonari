@@ -25,7 +25,7 @@ func (n NoticeSender) send(title, body string) {
 func (n NoticeSender) OverwriteNoticeRequested(e domain.OverwriteNoticeRequested) {
 	back := fmt.Sprintf("元の中身は 30 日間、tomonari versions %s と tomonari restore %s で戻せます", e.Item, e.Item)
 	if n.Tray {
-		back = "元の中身は 30 日間、タスクトレイの tomonari の「戻す」から戻せます"
+		back = "元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます"
 	}
 	switch e.Kind {
 	case domain.NoticeDeletionReverted:

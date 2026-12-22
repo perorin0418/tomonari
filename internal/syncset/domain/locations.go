@@ -168,7 +168,7 @@ type SyncItem struct {
 	Name      ItemName
 	State     EntryState
 	Locations []Location
-	// EntryFile は、項目の記載のファイル名です（写しが、記載のぶつかりを項目の名前で見せるため）。
+	// EntryFile は、項目の記載のファイル名です（写しが、設定ファイルの変更を記載の比べる時刻に映し、外した記載を確かめるため。INV-0128）。
 	EntryFile string
 }
 

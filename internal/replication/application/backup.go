@@ -190,13 +190,13 @@ func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
 	if err != nil {
 		return err
 	}
-	key := e.backupPrefix(name) + e.Cipher.ObjectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
+	key := e.backupPrefix(name) + e.objectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
 	_, err = e.Vault.Put(key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}})
 	return err
 }
 
 func (e *Engine) notePrefix(device string) string {
-	return prefixNote + e.Cipher.ObjectName("notes", device) + "/"
+	return prefixNote + e.objectName("notes", device) + "/"
 }
 
 func (e *Engine) putNote(name domain.ItemName, n NoteToSend) error {

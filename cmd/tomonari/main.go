@@ -100,7 +100,7 @@ type app struct {
 	list   *ssapp.Service
 	engine *rapp.Engine
 	vault  *rapp.VaultSetup
-	lock   uinfra.DaemonLock
+	lock   rinfra.DaemonLock
 }
 
 func build() (*app, error) {
@@ -108,7 +108,7 @@ func build() (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{paths: paths, lock: uinfra.DaemonLock{Path: paths.DaemonLock()}}
+	a := &app{paths: paths, lock: rinfra.DaemonLock{Path: paths.DaemonLock()}}
 	onError := func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
 	a.list = &ssapp.Service{
 		Entries:   ssinfra.EntryDir{Dir: paths.Entries()},
@@ -226,7 +226,7 @@ func (a *app) replCLI() *rpres.CLI {
 	return &rpres.CLI{
 		Engine: a.engine, Vault: a.vault, Out: os.Stdout, In: bufio.NewReader(os.Stdin), Hostname: os.Hostname, ReadSecret: readSecret,
 		NoInput:  !term.IsTerminal(int(os.Stdin.Fd())),
-		Describe: func(h rapp.Health) []string { return dapp.Describe(h, a.lock.Alive()) },
+		Describe: func(h rapp.SyncHealth) []string { return dapp.Describe(h, a.lock.Alive()) },
 	}
 }
 
@@ -266,11 +266,11 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return nil, err
 	}
-	ask := uinfra.PlatformRestart(rinfra.SystemdUnitName, rinfra.WindowsTaskName, exe)
+	ask := uinfra.PlatformRestart(ctx, rinfra.SystemdUnitName, rinfra.WindowsTaskName, exe)
 	up, err := uapp.New(uapp.Config{
 		Version: udomain.ParseVersion(version), Asset: udomain.AssetName(runtime.GOOS, runtime.GOARCH), Disabled: noUpdate,
-		Host: uinfra.EngineHost{Engine: a.engine}, Releases: uinfra.NewGitHub(),
-		Install:  &uinfra.Installer{Exe: exe, Ask: uinfra.UnlessStopping(ctx, 2*time.Second, ask)},
+		Host: uinfra.EngineHost{Engine: a.engine}, Active: a.engine.Joined, Releases: uinfra.NewGitHub(),
+		Install:  &uinfra.Installer{Exe: exe, Ask: ask},
 		Notifier: uinfra.DesktopNotifier{}, Store: uinfra.MemoryFile{Path: a.paths.Update()},
 		Now: time.Now, OnError: onError,
 	})

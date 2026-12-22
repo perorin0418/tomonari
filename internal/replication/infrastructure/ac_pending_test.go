@@ -700,10 +700,10 @@ func downgrade(t *testing.T, d *rinfra.Device, rep legacy) {
 func oldVault(t *testing.T, w *rinfra.World, d *rinfra.Device, content string) {
 	t.Helper()
 	plain, _ := json.Marshal(map[string]any{"k": "config-file", "n": "a", "e": true, "c": []byte(content)})
-	if err := w.PutSealed(d, "f/"+d.Engine.Cipher.ObjectName("config", "a"), plain); err != nil {
+	if err := w.PutSealed(d, "f/"+string(d.Engine.Cipher.ObjectName("config", "a")), plain); err != nil {
 		t.Fatal(err)
 	}
-	_ = d.Engine.Vault.Delete("h/" + d.Engine.Cipher.ObjectName("shared", "a"))
+	_ = d.Engine.Vault.Delete("h/" + string(d.Engine.Cipher.ObjectName("shared", "a")))
 }
 
 // AC-0009-31-MIGRATE
@@ -764,7 +764,7 @@ func TestAC_0009_43_LongMigrate(t *testing.T) {
 	a.Remove(L1)
 	w.Settle()
 	w.Step(31 * 24 * time.Hour)
-	_ = a.Engine.Vault.Delete("h/" + a.Engine.Cipher.ObjectName("shared", "a")) // 前の版は、この印を置いていない
+	_ = a.Engine.Vault.Delete("h/" + string(a.Engine.Cipher.ObjectName("shared", "a"))) // 前の版は、この印を置いていない
 	a.Stopped = true
 	before := countPrefix(w, "f/") + countPrefix(w, "h/")
 	b.Stopped = false

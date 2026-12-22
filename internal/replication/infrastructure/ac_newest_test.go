@@ -167,7 +167,7 @@ func TestAC_0008_03_SameSecond(t *testing.T) {
 func putsOf(w *rinfra.World, d *rinfra.Device, from int) int {
 	n := 0
 	for _, op := range w.Cloud.Ops[from:] {
-		if op == "put:f/"+d.Engine.Cipher.ObjectName("config", "a") {
+		if op == "put:f/"+string(d.Engine.Cipher.ObjectName("config", "a")) {
 			n++
 		}
 	}
@@ -321,7 +321,9 @@ func TestAC_0008_11_Touch(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	w.Settle()
 	w.Settle()
-	key := func(p, l, n string) string { return w.Cloud.Objects()[p+a.Engine.Cipher.ObjectName(l, n)].Version }
+	key := func(p, l, n string) string {
+		return w.Cloud.Objects()[p+string(a.Engine.Cipher.ObjectName(l, n))].Version
+	}
 	f, e := key("f/", "config", "a"), key("e/", "entry", "a")
 	w.Step(time.Hour)
 	a.WriteAt(L1, "v1", w.Clock.Now())
@@ -541,7 +543,7 @@ func TestAC_0008_24_NoteCrash(t *testing.T) {
 	w.Settle()
 	// 保管庫の版を置き換えた直後に落ちる：書けたという返事を受け取らず、その後は何も送れない。
 	crashed := false
-	key := "f/" + b.Engine.Cipher.ObjectName("config", "a")
+	key := "f/" + string(b.Engine.Cipher.ObjectName("config", "a"))
 	b.Trouble.ReplyErr = func(k string) error {
 		if k == key {
 			crashed = true

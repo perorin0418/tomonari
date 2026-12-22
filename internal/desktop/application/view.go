@@ -12,7 +12,7 @@ import (
 )
 
 // healthOf は、写しの同期の様子を、トレイの言葉に置き換えます（REL-0005）。
-func healthOf(h rapp.Health) domain.SyncHealth {
+func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 	out := domain.SyncHealth{
 		Running: h.Running, Offline: h.Offline, NotJoined: h.NotJoined, Removed: h.Removed, LeavePending: h.LeavePending,
 		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason,
@@ -27,7 +27,7 @@ func healthOf(h rapp.Health) domain.SyncHealth {
 }
 
 // Describe は、同期の様子を、端末の状態のコマンドに出す文にします（トレイのメニューと同じ文）。
-func Describe(h rapp.Health, daemon bool) []string {
+func Describe(h rapp.SyncHealth, daemon bool) []string {
 	v := healthOf(h)
 	v.Running = true
 	lines := v.Lines()
