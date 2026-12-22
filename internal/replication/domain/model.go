@@ -436,7 +436,7 @@ var ErrQueueMissing = errors.New("SQS のキューがありません")
 
 // 版の置き場所の名前のうち、PC の中のパスでないもの（REL-0002 で運ぶ FileVersion.Place）。
 const (
-	PlaceVault  = "vault" // 保管庫（ほかの PC が送った版）
+	PlaceVault  = "vault" // 保管庫の版
 	PlaceBackup = "消す前の版" // 戻そうとした消す前の版
 )
 

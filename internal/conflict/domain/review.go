@@ -31,6 +31,8 @@ var (
 	ErrAlreadyResolved = rdomain.ErrAlreadyResolved
 	// ErrResolvedLocalWrite は、選んだ結果は受け付けたが、この PC の置き場所に書けなかったことを表します。
 	ErrResolvedLocalWrite = rdomain.ErrResolvedLocalWrite
+	// ErrResolutionRejected は、選んでいる間に版が変わったなどで、選んだ結果を受け付けなかったことを表します。
+	ErrResolutionRejected = rdomain.ErrResolutionRejected
 )
 
 // 選び方。

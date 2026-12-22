@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -246,7 +247,7 @@ func TestAC_0001_11_BadEntry(t *testing.T) {
 	_, pa, _ := a.List.List()
 	_, pb, _ := b.List.List()
 	t.Logf("実際: 通知 A=%d・B=%d、A の状態の表示=%+v、B の状態の表示=%+v", a.BadNotes.Count(), b.BadNotes.Count(), pa, pb)
-	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pa) != 1 || pa[0].Item != "a" || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
+	if a.BadNotes.Count() != 1 || b.BadNotes.Count() != 1 || len(pa) != 1 || pa[0].Item != "a" || !strings.Contains(pa[0].Reason, "記載の中の名前がファイル名と違う") || len(pb) != 1 || pb[0].Item != "a" || !strings.Contains(pb[0].Reason, "記載の中の名前がファイル名と違う") {
 		t.Fatal("各 PC で 1 回だけ通知されません")
 	}
 }
@@ -390,5 +391,135 @@ func TestAC_0001_02_NameEdgesRemote(t *testing.T) {
 		if b.ItemState(n) != "listed" {
 			t.Fatalf("%q が PC B の一覧に現れません", n)
 		}
+	}
+}
+
+// E2E-0012（1 つの記載・1 つの設定ファイルを読めなくても、ほかの項目は写し続ける）
+func TestUnreadableKeepsOthers(t *testing.T) {
+	for name, unreadable := range map[string]string{"記載": rinfra.EntryPath("a"), "設定ファイル": L1} {
+		w, a, b := twoPCs(t)
+		a.AddItem("z", "/home/u/z.txt")
+		w.Settle()
+		if err := b.SetLocation("z", "/home/u/z.txt"); err != nil {
+			t.Fatal(err)
+		}
+		w.Settle()
+		a.Write(unreadable, "changed")
+		a.FS.FailRead = map[string]bool{unreadable: true}
+		a.Write("/home/u/z.txt", "z1")
+		var last error
+		for i := 0; i < 40; i++ {
+			w.Clock.Advance(500 * time.Millisecond)
+			last = a.Engine.Tick(true)
+			_ = b.Engine.Tick(true)
+		}
+		t.Logf("実際: PC A の%sを読めない → 見回りの誤り=%v、z が B に届いた=%v", name, last, b.Has("/home/u/z.txt", "z1"))
+		if !b.Has("/home/u/z.txt", "z1") {
+			t.Fatal("ほかの項目まで止まりました")
+		}
+	}
+}
+
+// INV-0122・AC-0006-17-QUEUE-MISSING（キューの作り直しが途中で切れても、同期は止めず、使わないキューと購読を残さずに、続きから購読する）
+func TestRecreateQueueCut(t *testing.T) {
+	for name, held := range map[string]bool{"同期中に無くなる": false, "停止中に無くなる": true} {
+		w, a, b := twoPCs(t)
+		b.Write(L2, "v1")
+		if err := b.SetLocation("a", L2); err != nil {
+			t.Fatal(err)
+		}
+		w.Settle()
+		queues, subs := len(w.Cloud.QueueNames()), w.Cloud.SubscriptionCount()
+		tries, broken := 0, true
+		b.Trouble.NoticeErr = func(string) error {
+			if tries++; broken {
+				return errors.New("AccessDenied")
+			}
+			return nil
+		}
+		step := func(d time.Duration) {
+			for end := w.Clock.Now().Add(d); w.Clock.Now().Before(end); w.Clock.Advance(500 * time.Millisecond) {
+				_ = a.Engine.Tick(true)
+				_ = b.Engine.Tick(true)
+			}
+		}
+		if held {
+			_ = b.Engine.RequestHold("試験の停止")
+		}
+		w.Cloud.DeleteQueueOutside(b.Engine.QueueRef())
+		step(5 * time.Second)
+		if held {
+			_ = b.Engine.RequestRelease(b.Engine.Gate().Number)
+		}
+		b.Write(L1, "from-b")
+		step(20 * time.Second)
+		local, up := b.Has(L2, "from-b"), a.Has(L1, "from-b")
+		a.Write(L1, "from-a")
+		step(70 * time.Second)
+		down, left, tried := b.Has(L1, "from-a"), len(w.Cloud.QueueNames()), tries
+		broken = false
+		step(15 * time.Second)
+		a.Write(L1, "after")
+		step(10 * time.Second)
+		after := b.Has(L1, "after")
+		t.Logf("実際: %s → 購読できない間：PC の中の写し=%v、送り=%v、1 分ごとの取り込み=%v、試し=%d 回、キュー=%d→%d。戻った後：キュー=%d、購読=%d→%d、知らせで届いた=%v",
+			name, local, up, down, tried, queues, left, len(w.Cloud.QueueNames()), subs, w.Cloud.SubscriptionCount(), after)
+		if !local || !up || !down || tried > 12 || left != queues || len(w.Cloud.QueueNames()) != queues || w.Cloud.SubscriptionCount() != subs || !after {
+			t.Fatal("同期が止まったか、使わないキューか購読が残りました")
+		}
+	}
+}
+
+// E2E-0012（ぶつかりで止めているファイルが、更新時刻を変えずに読めなくなっても、ほかの項目は写し続ける）
+func TestUnreadableStoppedKeepsOthers(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.AddItem("z", "/home/u/z.txt")
+	w.Settle()
+	if err := b.SetLocation("z", "/home/u/z.txt"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Offline()
+	b.Write(L1, "b2")
+	a.Write(L1, "a2")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	stopped := len(b.Engine.Conflicts())
+	b.FS.FailRead = map[string]bool{L1: true}
+	b.Write("/home/u/z.txt", "z1")
+	for i := 0; i < 40; i++ {
+		w.Clock.Advance(500 * time.Millisecond)
+		_ = a.Engine.Tick(true)
+		_ = b.Engine.Tick(true)
+	}
+	t.Logf("実際: ぶつかり=%d 件、z が A に届いた=%v", stopped, a.Has("/home/u/z.txt", "z1"))
+	if stopped != 1 || !a.Has("/home/u/z.txt", "z1") {
+		t.Fatal("ほかの項目まで止まりました")
+	}
+}
+
+// E2E-0012・AC-0006-17-QUEUE-MISSING（読めない間に来た知らせを、読めるようになったときに失わない。読めない間も、全体の突き合わせを繰り返さない）
+func TestUnreadableNoticeKept(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.FS.FailStat = map[string]bool{L1: true}
+	_ = b.Engine.FullReconcile()
+	a.Write(L1, "while-unreadable")
+	step := func(n int) {
+		for i := 0; i < n; i++ {
+			w.Clock.Advance(500 * time.Millisecond)
+			_ = a.Engine.Tick(true)
+			_ = b.Engine.Tick(true)
+		}
+	}
+	step(400)
+	full := b.Engine.State().LastFull
+	step(400)
+	again := !b.Engine.State().LastFull.Equal(full)
+	b.FS.FailStat = nil
+	step(20)
+	t.Logf("実際: 読めない間に突き合わせを繰り返した=%v、読めるようになって 10 秒後に届いた=%v", again, b.Has(L1, "while-unreadable"))
+	if again || !b.Has(L1, "while-unreadable") {
+		t.Fatal("変更が届かないか、突き合わせを繰り返しました")
 	}
 }

@@ -21,6 +21,10 @@ type Observation struct {
 type BackupToSend struct {
 	DeletedAt time.Time
 	Content   []byte
+	// Tentative は、ぶつかりで「消す」を選び、消した印が保管庫に届いたかをまだ確かめていない版です（INV-0105）。
+	Tentative bool   `json:",omitempty"`
+	Over      string `json:",omitempty"` // 消した印を書く前の、保管庫の版
+	Alone     bool   `json:",omitempty"` // この版を覚えるために、送り待ちに加えた
 }
 
 // QueueEntry は、送り待ちの列の 1 件です。ファイルごとに最後の版にまとめます（POL-0102）。
@@ -32,14 +36,17 @@ type QueueEntry struct {
 
 // State は、この PC の中に覚えておく写しの状態です。常駐が止まっても失いません（INV-0101）。
 type State struct {
-	Replicas     map[string]*domain.ReplicaFile
-	Observed     map[string]Observation
-	Queue        map[string]*QueueEntry
-	Membership   domain.DeviceMembership
-	PendingLeave bool // 参加をやめたことを、まだ保管庫に書いていない
-	LastFull     time.Time
-	LastExpiry   time.Time
-	Purged       map[string]bool // 外した項目の保管庫の中身を消した
+	Replicas      map[string]*domain.ReplicaFile
+	Observed      map[string]Observation
+	Queue         map[string]*QueueEntry
+	Membership    domain.DeviceMembership
+	PendingLeave  bool // 参加をやめたことを、まだ保管庫に書いていない
+	LastFull      time.Time
+	LastExpiry    time.Time
+	Purged        map[string]bool    // 外した項目の保管庫の中身を消した
+	Gate          domain.SyncGate    // 入れ替え待ちの停止（コマンドが断るために PC の中に覚える）
+	Mark          domain.VersionMark // 最後に読んだ・自分が書いた求める版の印（POL-0140）
+	MarkUnsettled bool               // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
 }
 
 // NewState は空の状態を作ります。

@@ -268,6 +268,7 @@ const (
 	BadFileName  ProblemKind = "bad-file-name"
 	Unreadable   ProblemKind = "unreadable"
 	NameMismatch ProblemKind = "name-mismatch"
+	NotRewritten ProblemKind = "not-rewritten" // 正しい記載だが、決まった書き方に書き直せない（INV-0008）
 )
 
 // Classify は、記載のファイル名と中身から、形の誤りの区分を決めます（INV-0001〜0003）。誤りが無ければ空です。

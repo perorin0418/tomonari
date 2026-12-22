@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -44,14 +46,15 @@ const expiryRulePrefix = "tomonari-"
 const (
 	notificationIDFiles   = NotificationName + "-f"
 	notificationIDEntries = NotificationName + "-e"
+	notificationIDUpdate  = NotificationName + "-u"
 )
 
 // sqsMaxWait は、SQS の長いポーリングで待てる最大の秒数です。
 const sqsMaxWait = 20
 
 var (
-	_ domain.Vault   = (*S3Vault)(nil)
-	_ domain.Notices = (*AWSNotices)(nil)
+	_ domain.InterruptibleVault   = (*S3Vault)(nil)
+	_ domain.InterruptibleNotices = (*AWSNotices)(nil)
 )
 
 // NewAWS は、既定の資格情報の探し方（環境変数・共有の設定ファイル・SSO など）で、保管庫と知らせを作ります。
@@ -115,9 +118,15 @@ func httpStatus(err error) int {
 	return 0
 }
 
-func callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), callTimeout)
+// callCtx は、ctx（無ければ合図なし）が終わるか、60 秒たつとやめる ctx です。
+func callCtx(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithTimeout(ctx, callTimeout)
 }
+
+func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) { return callCtx(v.ctx) }
 
 func trimETag(s *string) string { return strings.Trim(aws.ToString(s), `"`) }
 
@@ -125,12 +134,33 @@ func trimETag(s *string) string { return strings.Trim(aws.ToString(s), `"`) }
 type S3Vault struct {
 	Client *s3.Client
 	Bucket string
+
+	ctx context.Context // 呼び出しをやめる合図（WithContext）
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
+func (v *S3Vault) WithContext(ctx context.Context) domain.Vault {
+	c := *v
+	c.ctx = ctx
+	return &c
 }
 
 // Get は中身を読みます。無ければ ErrNotFound です。
 func (v *S3Vault) Get(key string) (domain.VaultObject, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
+	// 期限が来たとき、つながっていたのに応答が無いのか、つながらなかったのかを見分ける。
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
+	classify := func(err error) error {
+		if v.ctx == nil || !errors.Is(v.ctx.Err(), context.DeadlineExceeded) {
+			return classify(err)
+		}
+		if connected.Load() {
+			return fmt.Errorf("%w（%w）：%v", domain.ErrOffline, domain.ErrNoAnswer, err)
+		}
+		return fmt.Errorf("%w：%v", domain.ErrOffline, err)
+	}
 	out, err := v.Client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(v.Bucket), Key: aws.String(key)})
 	if err != nil {
 		if isNoSuchKey(err) {
@@ -180,7 +210,7 @@ func (v *S3Vault) Put(key string, data []byte, opt domain.PutOptions) (string, e
 		}
 		in.Tagging = aws.String(q.Encode())
 	}
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	out, err := v.Client.PutObject(ctx, in)
 	if err != nil {
@@ -207,7 +237,7 @@ func isPrecondition(err error) bool {
 
 // Delete は中身を消します。無くてもエラーにしません。
 func (v *S3Vault) Delete(key string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	_, err := v.Client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(v.Bucket), Key: aws.String(key)})
 	if err != nil && !isNoSuchKey(err) {
@@ -218,7 +248,7 @@ func (v *S3Vault) Delete(key string) error {
 
 // List は、接頭辞で中身の名前を並べます（並べ替えて返します）。
 func (v *S3Vault) List(prefix string) ([]string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	p := s3.NewListObjectsV2Paginator(v.Client, &s3.ListObjectsV2Input{Bucket: aws.String(v.Bucket), Prefix: aws.String(prefix)})
 	var out []string
@@ -238,7 +268,7 @@ func (v *S3Vault) List(prefix string) ([]string, error) {
 // EnsureExpiryRules は、タグごとの期限切れの設定（タグの値 → 日数）を確かめ、違えば書き直します。
 // tomonari- で始まらない、ほかの設定はそのまま残します。
 func (v *S3Vault) EnsureExpiryRules(rules map[string]int) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	cur, err := v.Client.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: aws.String(v.Bucket)})
 	var existing []s3types.LifecycleRule
@@ -329,7 +359,16 @@ type AWSNotices struct {
 
 	mu       sync.Mutex
 	topicArn string
+
+	ctx context.Context // 呼び出しをやめる合図（WithContext）
 }
+
+// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+func (n *AWSNotices) WithContext(ctx context.Context) domain.Notices {
+	return &AWSNotices{S3: n.S3, SNS: n.SNS, SQS: n.SQS, Bucket: n.Bucket, TopicName: n.TopicName, ctx: ctx}
+}
+
+func (n *AWSNotices) callCtx() (context.Context, context.CancelFunc) { return callCtx(n.ctx) }
 
 // topicName は、トピックの名前です。SNS の名前に使えない「.」は「-」に置き換えます。
 func (n *AWSNotices) topicName() string {
@@ -346,7 +385,7 @@ func (n *AWSNotices) TopicARN() (string, error) {
 	if n.topicArn != "" {
 		return n.topicArn, nil
 	}
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	out, err := n.SNS.CreateTopic(ctx, &sns.CreateTopicInput{Name: aws.String(n.topicName())})
 	if err != nil {
@@ -384,6 +423,39 @@ func (d policyDoc) String() string {
 	return string(b)
 }
 
+// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印）。
+var watchedPrefixes = []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}}
+
+// addNotifications は、今の知らせの設定をすべて残したまま、足りない tomonari の分だけを足します（INV-0111・POL-0144）。
+func addNotifications(cur *s3.GetBucketNotificationConfigurationOutput, topicArn string) (*s3types.NotificationConfiguration, bool) {
+	conf := &s3types.NotificationConfiguration{
+		EventBridgeConfiguration:     cur.EventBridgeConfiguration,
+		LambdaFunctionConfigurations: cur.LambdaFunctionConfigurations,
+		QueueConfigurations:          cur.QueueConfigurations,
+		TopicConfigurations:          append([]s3types.TopicConfiguration(nil), cur.TopicConfigurations...),
+	}
+	have := map[string]bool{}
+	for _, tc := range cur.TopicConfigurations {
+		have[aws.ToString(tc.Id)] = true
+	}
+	changed := false
+	for _, w := range watchedPrefixes {
+		if have[w.id] {
+			continue
+		}
+		conf.TopicConfigurations = append(conf.TopicConfigurations, s3types.TopicConfiguration{
+			Id:       aws.String(w.id),
+			TopicArn: aws.String(topicArn),
+			Events:   []s3types.Event{"s3:ObjectCreated:*", "s3:ObjectRemoved:*"},
+			Filter: &s3types.NotificationConfigurationFilter{Key: &s3types.S3KeyFilter{FilterRules: []s3types.FilterRule{
+				{Name: s3types.FilterRuleNamePrefix, Value: aws.String(w.prefix)},
+			}}},
+		})
+		changed = true
+	}
+	return conf, changed
+}
+
 // EnsureTopicAndBucketNotification は、トピックと、バケットからトピックへの知らせの設定を、無ければ作ります。
 // バケットのほかの知らせの設定（トピック・キュー・Lambda・EventBridge）は、そのまま残します。
 func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
@@ -407,7 +479,7 @@ func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
 			"StringEquals": {"aws:SourceAccount": account},
 		},
 	}}}
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	if _, err := n.SNS.SetTopicAttributes(ctx, &sns.SetTopicAttributesInput{
 		TopicArn: aws.String(topicArn), AttributeName: aws.String("Policy"), AttributeValue: aws.String(pol.String()),
@@ -419,31 +491,7 @@ func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
 	if err != nil {
 		return classify(err)
 	}
-	conf := &s3types.NotificationConfiguration{
-		EventBridgeConfiguration:     cur.EventBridgeConfiguration,
-		LambdaFunctionConfigurations: cur.LambdaFunctionConfigurations,
-		QueueConfigurations:          cur.QueueConfigurations,
-		TopicConfigurations:          cur.TopicConfigurations,
-	}
-	have := map[string]bool{}
-	for _, tc := range cur.TopicConfigurations {
-		have[aws.ToString(tc.Id)] = true
-	}
-	changed := false
-	for _, w := range []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}} {
-		if have[w.id] {
-			continue
-		}
-		conf.TopicConfigurations = append(conf.TopicConfigurations, s3types.TopicConfiguration{
-			Id:       aws.String(w.id),
-			TopicArn: aws.String(topicArn),
-			Events:   []s3types.Event{"s3:ObjectCreated:*", "s3:ObjectRemoved:*"},
-			Filter: &s3types.NotificationConfigurationFilter{Key: &s3types.S3KeyFilter{FilterRules: []s3types.FilterRule{
-				{Name: s3types.FilterRuleNamePrefix, Value: aws.String(w.prefix)},
-			}}},
-		})
-		changed = true
-	}
+	conf, changed := addNotifications(cur, topicArn)
 	if !changed {
 		return nil
 	}
@@ -502,7 +550,7 @@ func (n *AWSNotices) topicArnFor(queueArn string) (string, error) {
 // CreateQueue は、長いポーリング（20 秒）のキューを作り、トピックからの知らせだけを受け付ける許可を付けます。
 // 返すのはキューの URL です。
 func (n *AWSNotices) CreateQueue(name string) (string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	out, err := n.SQS.CreateQueue(ctx, &sqs.CreateQueueInput{
 		QueueName: aws.String(name),
@@ -544,7 +592,7 @@ func (n *AWSNotices) CreateQueue(name string) (string, error) {
 
 // DeleteQueue はキューを消します。無くてもエラーにしません。
 func (n *AWSNotices) DeleteQueue(queueRef string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.SQS.DeleteQueue(ctx, &sqs.DeleteQueueInput{QueueUrl: aws.String(queueRef)})
 	if err != nil && !isQueueMissing(err) {
@@ -555,7 +603,7 @@ func (n *AWSNotices) DeleteQueue(queueRef string) error {
 
 // Subscribe は、キューをトピックに購読させます（S3 の知らせをそのまま届ける RawMessageDelivery）。返すのは購読の ARN です。
 func (n *AWSNotices) Subscribe(queueRef string) (string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	qArn, err := n.queueArn(ctx, queueRef)
 	if err != nil {
@@ -580,7 +628,7 @@ func (n *AWSNotices) Subscribe(queueRef string) (string, error) {
 
 // Unsubscribe は購読をやめます。無くてもエラーにしません。
 func (n *AWSNotices) Unsubscribe(subRef string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.SNS.Unsubscribe(ctx, &sns.UnsubscribeInput{SubscriptionArn: aws.String(subRef)})
 	if err != nil {
@@ -678,7 +726,7 @@ func (n *AWSNotices) Receive(queueRef string, wait time.Duration) ([]string, err
 
 // QueueExists は、キューがあるかを返します。
 func (n *AWSNotices) QueueExists(queueRef string) (bool, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := n.callCtx()
 	defer cancel()
 	_, err := n.queueArn(ctx, queueRef)
 	if errors.Is(err, domain.ErrQueueMissing) {

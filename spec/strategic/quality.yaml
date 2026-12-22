@@ -28,3 +28,17 @@ goals:
     threshold: { max: 0 }
     relates_to: [E2E-0008-RESTORE]
     rationale: 人から聞いた：30 日を過ぎたら自動で消す。AI が決めた：S3 の期限切れの削除は日単位で行われ遅れることがあるので、2 日の遅れまでを許す
+  - id: QLT-0007-ROLLOUT-HOUR
+    statement: 確かめに通る新しい版をリリースに置いてから 1 時間以内に、E2E-0021 の条件に当たる（自分向けの実行ファイルがあり、自動アップデートを止めていない）動いていてつながっているすべての PC がその版で動く
+    measured_by: 試験の場で、試験用に差し替えたリリースの置き場にリリースを公開した時刻と、各 PC が新しい版で動き出した時刻の差の最大（同じ時計で測る）
+    unit: 分
+    threshold: { max: 60 }
+    relates_to: [E2E-0021-ROLLOUT-WITHIN-HOUR]
+    rationale: 人から聞いた（STORY-0003）：GitHub のリリースに新しい版を置いてから 1 時間以内に全 PC が入れ替わってほしい
+  - id: QLT-0008-MIXED-MINUTE
+    statement: 求める版の印が置かれてから 1 分以内に、印より古い版の PC が同期を止める（入れ替え待ちの停止）
+    measured_by: 試験の場で、印を置いた時刻と、古い版の PC が送り・取り込み・同じ PC の中の写しを止めた時刻の差（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0022-NO-MIXED-VERSION]
+    rationale: 人から聞いた（STORY-0003）：1 分以内の混在は許す

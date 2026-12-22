@@ -87,7 +87,7 @@ terms:
     code_name: Passphrase
     meanings:
       - context: replication
-        definition: 利用者が決め、各 PC で一度入れる言葉。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
+        definition: 利用者が決め、各 PC で一度入れる言葉（同期の合言葉とも呼ぶ）。ここから暗号の鍵を作る。保管庫には置かない。忘れると保管庫の中身は読めない
   - term: ぶつかりの識別
     code_name: ConflictId
     meanings:
@@ -125,3 +125,45 @@ terms:
     meanings:
       - context: replication
         definition: 項目の名前と種類から、鍵で作った名前。同じ名前からいつも同じ値になり、名前には戻せない
+  - term: tomonari の版
+    code_name: AppVersion
+    meanings:
+      - context: update
+        definition: tomonari の実行ファイルの版の番号。タグ（v1.2.3 の形）から作り、実行ファイルを作るときに埋め込み、semver で比べる。タグを付けずに作った開発用の版は、どのリリースの版よりも古いとみなす。設定ファイルの版（FileVersion）とは別のもの
+  - term: リリース
+    code_name: Release
+    meanings:
+      - context: update
+        definition: 取ってくるリポジトリの GitHub の Releases にある 1 つの版。プレリリースと下書きは数えない。OS と CPU ごとの実行ファイルを持ち、それぞれに GitHub がリリースの確かめ値を出す
+  - term: 取ってくるリポジトリ
+    meanings:
+      - context: update
+        definition: リリースを見に行く GitHub のリポジトリ。作者の perorin0418/tomonari に固定し、設定で変えない
+  - term: 求める版の印
+    code_name: RequiredVersion
+    meanings:
+      - context: replication
+        definition: 保管庫に置く、全 PC がそろえるべき tomonari の版の印。中身は版の番号と、印の形の番号だけで、ほかの保管庫の中身と同じく暗号化する。replication は中身の意味を見ず、読む・置く・変わったら公開のイベント（RequiredVersionChanged）で知らせる口だけを持つ
+      - context: update
+        definition: 今の版と比べる相手。今動いている実行ファイルが、リリースにある同じ版として確かめに通る PC（自動で入れ替えた PC も、リリースの実行ファイルを手で入れた PC も）だけが、自分の版に上げる。今の版の方が古ければ、入れ替え待ちの停止を頼んで入れ替えに進む
+  - term: 入れ替え
+    meanings:
+      - context: update
+        definition: 確かめた実行ファイルで今の実行ファイルを置き換え、常駐を起動し直すこと（置き換え＋起動し直し）
+  - term: 入れ替え待ちの停止
+    code_name: UpdateHold
+    meanings:
+      - context: replication
+        definition: 保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め、保管庫や置き場所へ書く利用者のコマンドを理由を示して断っている状態。常駐が動き出したとき・つながり直したとき・PC が加わったときに自分で入り、update に頼まれて解く。update に頼まれて入ることもある。ぶつかりで 1 つのファイルを止めること（stopped）とは別のもの。求める版の印を読む口と書く口、PC を加えるコマンドは動き続ける
+      - context: update
+        definition: 今の版が求める版の印より古いとき、求める版の印が読めないとき、新しいリリースへの入れ替えに失敗したとき、動き出したとき・つながり直したとき・PC が加わったときに印を確かめ終えるまで、replication に続けてもらう停止。入れ替えて起動し直すか、確かめが済んだら解くよう頼む
+  - term: リリースの確かめ値
+    code_name: ReleaseDigest
+    meanings:
+      - context: update
+        definition: リリースの実行ファイルごとに、GitHub のリリースの API が出す SHA-256 の値（digest）。GitHub が実行ファイルを受け取ったときに求める。取ってきた実行ファイルの SHA-256 と比べて、取ってくる途中で壊れた・すり替わったものを入れない
+  - term: 入れ替えの進み具合
+    code_name: Rollout
+    meanings:
+      - context: update
+        definition: 常駐が 1 回動いている間の、自動アップデートの進み具合（印を確かめている・同期している・入れ替え待ちで止めている・自動アップデートを止めて動いている・起動し直している・起動し直しを頼み終えた）

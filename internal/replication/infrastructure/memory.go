@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"sort"
@@ -42,6 +43,7 @@ type MemoryCloud struct {
 	Notifications []string // バケットの知らせの設定（名前）
 	queues        map[string][]string
 	subs          map[string]string // 購読 → キュー
+	Muted         map[string]bool   // 知らせが届かないキュー（SQS の知らせの欠けを表す）
 	Writes        int               // 書き込みの回数（中身が増えた・変わったかを見る）
 	Ops           []string          // 書き込みとキューの削除の順（"put:<名前>"・"delete-queue:<キュー>"）
 }
@@ -58,11 +60,11 @@ func (c *MemoryCloud) publish(key string) {
 	if c.TopicCount == 0 || !contains(c.Notifications, NotificationName) {
 		return
 	}
-	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/")) {
+	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/") || strings.HasPrefix(key, "u/")) {
 		return
 	}
 	for _, q := range c.subs {
-		if _, ok := c.queues[q]; ok {
+		if _, ok := c.queues[q]; ok && !c.Muted[q] {
 			c.queues[q] = append(c.queues[q], key)
 		}
 	}
@@ -108,8 +110,93 @@ func (c *MemoryCloud) DeleteQueueOutside(q string) { c.mu.Lock(); delete(c.queue
 
 // MemoryVault は、PC ごとのネットのつながりを通して MemoryCloud の S3 を使います。
 type MemoryVault struct {
-	Cloud *MemoryCloud
-	Gate  *NetGate
+	Cloud   *MemoryCloud
+	Gate    *NetGate
+	Trouble *VaultTrouble
+
+	ctx context.Context
+}
+
+// VaultTrouble は、保管庫につながるのに起きる困りごとです（印だけ読み出せない・送りが長引く）。
+// 時計を進めるのは長引く送りの側で、1 秒ごとにやり取りの見張りを 1 回ずつ動かすので、結果は PC の速さによりません。
+type VaultTrouble struct {
+	Clock      *FakeClock
+	MarkErr    error                       // 印の読み取りの誤り（権限が無いなど）
+	MarkHang   bool                        // 印の読み取りだけが応答しない（5 秒で打ち切られる）
+	SendTime   time.Duration               // 設定ファイルを送り終えるまでの長さ
+	OnSend     func(elapsed time.Duration) // 送っている間、1 秒ごとに呼ぶ
+	Cuts       int                         // 打ち切られた送りの数
+	MarkGets   int                         // 印を読もうとした回数
+	MarkOKAt   time.Time                   // 最後に印を読み出せた時刻
+	SendOnly   string                      // 長引かせる送りの名前の頭（空なら設定ファイルの f/）
+	NoticeTime time.Duration               // 知らせの設定（SNS）の応答までの長さ
+	OnMarkRead func()                      // 印を読み出せたときに呼ぶ
+	GetErr     func(key string) error      // 読み取りの誤り
+	ReplyErr   func(key string) error      // 書けたのに、応答だけが誤りになる（途切れる・自動で送り直して条件に外れる）
+	NoticeErr  func(op string) error       // 知らせの呼び出しの誤り（"subscribe" など）
+	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
+
+	tick chan time.Time
+}
+
+// Every は、やり取りの見張りの間隔を、本物の時計の代わりに刻みます。
+func (t *VaultTrouble) Every(time.Duration) (<-chan time.Time, func()) {
+	t.tick = make(chan time.Time)
+	return t.tick, func() {}
+}
+
+func (t *VaultTrouble) getMark() error {
+	t.MarkGets++
+	if t.MarkHang {
+		t.Clock.Advance(5 * time.Second)
+		return fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
+	}
+	if t.MarkErr == nil {
+		t.MarkOKAt = t.Clock.Now()
+		if t.OnMarkRead != nil {
+			defer t.OnMarkRead()
+		}
+	}
+	return t.MarkErr
+}
+
+// send は、送り終えるまで時計を進めます。途中で打ち切られたら、その誤りを返します。
+func (t *VaultTrouble) send(ctx context.Context) error {
+	return t.wait(ctx, func() time.Duration { return t.SendTime })
+}
+
+func (t *VaultTrouble) wait(ctx context.Context, length func() time.Duration) error {
+	if ctx == nil {
+		return nil
+	}
+	for start := t.Clock.Now(); t.Clock.Now().Sub(start) < length(); {
+		t.Clock.Advance(time.Second)
+		if t.OnSend != nil {
+			t.OnSend(t.Clock.Now().Sub(start))
+		}
+		for i := 0; i < 2; i++ { // 2 回目が受け取られたら、1 回目の見張りは終わっている
+			select {
+			case t.tick <- t.Clock.Now():
+			case <-ctx.Done():
+				t.Cuts++
+				return ctx.Err()
+			}
+		}
+	}
+	return nil
+}
+
+func (t *VaultTrouble) sendPrefix() string {
+	if t.SendOnly != "" {
+		return t.SendOnly
+	}
+	return "f/"
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
+func (v MemoryVault) WithContext(ctx context.Context) domain.Vault {
+	v.ctx = ctx
+	return v
 }
 
 func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
@@ -118,6 +205,16 @@ func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
 func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 	if v.off() {
 		return domain.VaultObject{}, domain.ErrOffline
+	}
+	if v.Trouble != nil && strings.HasPrefix(key, "u/") {
+		if err := v.Trouble.getMark(); err != nil {
+			return domain.VaultObject{}, err
+		}
+	}
+	if v.Trouble != nil && v.Trouble.GetErr != nil {
+		if err := v.Trouble.GetErr(key); err != nil {
+			return domain.VaultObject{}, err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -134,6 +231,16 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string, error) {
 	if v.off() {
 		return "", domain.ErrOffline
+	}
+	if v.Trouble != nil && v.Trouble.PutErr != nil {
+		if err := v.Trouble.PutErr(key); err != nil {
+			return "", err
+		}
+	}
+	if v.Trouble != nil && strings.HasPrefix(key, v.Trouble.sendPrefix()) {
+		if err := v.Trouble.send(v.ctx); err != nil {
+			return "", err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -155,6 +262,11 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	c.Writes++
 	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
+	if v.Trouble != nil && v.Trouble.ReplyErr != nil {
+		if err := v.Trouble.ReplyErr(key); err != nil {
+			return "", err
+		}
+	}
 	return ver, nil
 }
 
@@ -208,8 +320,17 @@ func (v MemoryVault) EnsureExpiryRules(rules map[string]int) error {
 
 // MemoryNotices は、PC ごとのネットのつながりを通して MemoryCloud の SNS・SQS を使います。
 type MemoryNotices struct {
-	Cloud *MemoryCloud
-	Gate  *NetGate
+	Cloud   *MemoryCloud
+	Gate    *NetGate
+	Trouble *VaultTrouble
+
+	ctx context.Context
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+func (n MemoryNotices) WithContext(ctx context.Context) domain.Notices {
+	n.ctx = ctx
+	return n
 }
 
 func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
@@ -218,6 +339,11 @@ func (n MemoryNotices) off() bool { return n.Gate != nil && n.Gate.Offline }
 func (n MemoryNotices) EnsureTopicAndBucketNotification() error {
 	if n.off() {
 		return domain.ErrOffline
+	}
+	if n.Trouble != nil {
+		if err := n.Trouble.wait(n.ctx, func() time.Duration { return n.Trouble.NoticeTime }); err != nil {
+			return err
+		}
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -262,6 +388,11 @@ func (n MemoryNotices) DeleteQueue(q string) error {
 func (n MemoryNotices) Subscribe(q string) (string, error) {
 	if n.off() {
 		return "", domain.ErrOffline
+	}
+	if n.Trouble != nil && n.Trouble.NoticeErr != nil {
+		if err := n.Trouble.NoticeErr("subscribe"); err != nil {
+			return "", err
+		}
 	}
 	c := n.Cloud
 	c.mu.Lock()
@@ -318,6 +449,10 @@ type MemoryFS struct {
 	files map[string]memFile
 	// FailWrite は、書けない置き場所です（試験で、書き込みの失敗を表す）。
 	FailWrite map[string]bool
+	// FailRead は、読めないファイルです（権限が無い、ファイルでない）。
+	FailRead map[string]bool
+	// FailStat は、様子も見られないファイルです（親フォルダーの権限が無い）。
+	FailStat map[string]bool
 }
 
 type memFile struct {
@@ -334,6 +469,9 @@ func NewMemoryFS(clock domain.Clock) *MemoryFS {
 func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.FailStat[p] {
+		return domain.LocalFile{}, fmt.Errorf("%s を見られません（権限がありません）", p)
+	}
 	m, ok := f.files[p]
 	if !ok {
 		return domain.LocalFile{}, nil
@@ -345,6 +483,9 @@ func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
 func (f *MemoryFS) Read(p string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.FailRead[p] {
+		return nil, fmt.Errorf("%s を読めません（権限がありません）", p)
+	}
 	m, ok := f.files[p]
 	if !ok {
 		return nil, fmt.Errorf("%s がありません", p)

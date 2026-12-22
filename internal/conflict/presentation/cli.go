@@ -22,7 +22,11 @@ type CLI struct {
 
 // Conflicts は、止めているぶつかりの一覧と、置き場所ごとの版の差分を示します（AC-0003-06）。
 func (c *CLI) Conflicts(item string) error {
-	list := c.Service.List()
+	all, err := c.Service.List()
+	if err != nil {
+		return err
+	}
+	list := all
 	if item != "" {
 		one, err := c.Service.Find(item)
 		if err != nil {
@@ -35,7 +39,7 @@ func (c *CLI) Conflicts(item string) error {
 		return nil
 	}
 	count := map[domain.ItemName]int{}
-	for _, cf := range c.Service.List() {
+	for _, cf := range all {
 		count[cf.Item]++
 	}
 	for _, cf := range list {
@@ -77,10 +81,12 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 	switch {
 	case pick != "":
 		n, err := strconv.Atoi(pick)
-		if err != nil || n < 1 || n > len(cf.Versions) {
-			return fmt.Errorf("--pick には 1〜%d の番号を指定してください", len(cf.Versions))
+		if err != nil || n < 1 || n > len(ch.Seen) {
+			return fmt.Errorf("--pick には 1〜%d の番号を指定してください", len(ch.Seen))
 		}
-		ch.Kind, ch.VersionID = domain.ChooseVersion, cf.Versions[n-1].ID
+		// 番号は、利用者が見た並びで読む（見た版の印は、表示と同じ順に並ぶ）。今の並びで読むと、見ている間に
+		// 置き場所の中身が入れ替わったとき、見たものと違う版を選んでしまう。
+		ch.Kind, ch.VersionID = domain.ChooseVersion, ch.Seen[n-1]
 	case mergedFile != "":
 		b, err := os.ReadFile(mergedFile)
 		if err != nil {
@@ -101,7 +107,7 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 		fmt.Fprintf(c.Out, "%s のぶつかりは、選ぶ前に解けていたので、選んだ結果は使いませんでした（ほかの PC で選ばれたか、すべての版が同じ中身になりました）。\n", item)
 		return nil
 	}
-	if err != nil {
+	if errors.Is(err, domain.ErrResolutionRejected) {
 		fmt.Fprintf(c.Out, "選んだ結果を受け付けられませんでした：%v\n", err)
 		if again, ferr := c.Service.Find(item); ferr == nil {
 			fmt.Fprintln(c.Out, "今の版を見せ直します。")
@@ -109,6 +115,9 @@ func (c *CLI) Resolve(item, seen, pick, mergedFile string, del bool) error {
 			fmt.Fprintf(c.Out, "  見た版の印: %s\n", application.SeenToken(again))
 		}
 		return err
+	}
+	if err != nil {
+		return err // 入れ替え待ちの停止・つながらないなど。版は変わっていないので、見せ直さない
 	}
 	fmt.Fprintf(c.Out, "%s のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。\n", item)
 	return nil

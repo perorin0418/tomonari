@@ -30,15 +30,17 @@ func DefaultPaths() (Paths, error) {
 }
 
 // Config ほかは、それぞれのファイルのパスです。
-func (p Paths) Config() string    { return filepath.Join(p.Dir, "config.json") }
-func (p Paths) Key() string       { return filepath.Join(p.Dir, "key") }
-func (p Paths) State() string     { return filepath.Join(p.Dir, "state.json") }
-func (p Paths) Lock() string      { return filepath.Join(p.Dir, "state.lock") }
-func (p Paths) Entries() string   { return filepath.Join(p.Dir, "entries") }
-func (p Paths) Locations() string { return filepath.Join(p.Dir, "locations.json") }
-func (p Paths) Notified() string  { return filepath.Join(p.Dir, "notified.json") }
-func (p Paths) Reviews() string   { return filepath.Join(p.Dir, "reviews.json") }
-func (p Paths) Log() string       { return filepath.Join(p.Dir, "daemon.log") }
+func (p Paths) Config() string     { return filepath.Join(p.Dir, "config.json") }
+func (p Paths) Key() string        { return filepath.Join(p.Dir, "key") }
+func (p Paths) State() string      { return filepath.Join(p.Dir, "state.json") }
+func (p Paths) Lock() string       { return filepath.Join(p.Dir, "state.lock") }
+func (p Paths) Entries() string    { return filepath.Join(p.Dir, "entries") }
+func (p Paths) Locations() string  { return filepath.Join(p.Dir, "locations.json") }
+func (p Paths) Notified() string   { return filepath.Join(p.Dir, "notified.json") }
+func (p Paths) Reviews() string    { return filepath.Join(p.Dir, "reviews.json") }
+func (p Paths) Update() string     { return filepath.Join(p.Dir, "update.json") }
+func (p Paths) DaemonLock() string { return filepath.Join(p.Dir, "daemon.lock") }
+func (p Paths) Log() string        { return filepath.Join(p.Dir, "daemon.log") }
 
 // LoadConfig は設定を読みます。無ければ ok=false です。
 func LoadConfig(path string) (Config, bool, error) {

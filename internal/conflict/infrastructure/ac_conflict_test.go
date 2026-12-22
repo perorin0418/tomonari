@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/conflict/domain"
 	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
 	cpres "github.com/perorin0418/tomonari/internal/conflict/presentation"
+	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -338,6 +340,134 @@ func TestAC_0003_09_ChooseDelete(t *testing.T) {
 	}
 }
 
+func onFile(key string, err error) error {
+	if strings.HasPrefix(key, "f/") {
+		return err
+	}
+	return nil
+}
+
+// AC-0003-09-CHOOSE-DELETE（消した印が届いた後に作り直されていても、覚えた消す前の版を捨てない）
+func TestAC_0003_09_ChooseDeleteRecreated(t *testing.T) {
+	w, a, b, c := stopped(t)
+	b.Trouble.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	b.Trouble.ReplyErr = nil
+	b.Offline()
+	_, gone := w.Until(time.Minute, func() bool { return a.Missing(La) })
+	a.Write(La, "recreated\n")
+	w.Settle()
+	b.Online()
+	w.Settle()
+	c2, ferr := b.svc.Find("a")
+	if !gone || ferr != nil {
+		t.Fatalf("前提：消えないか、止まっていません：%v・%v", gone, ferr)
+	}
+	mine, _ := rinfra.VersionAt(c2, "vault")
+	err2 := b.svc.Choose(c2, application.Choice{Kind: domain.ChooseVersion, VersionID: mine.ID, Seen: ids(c2)})
+	w.Settle()
+	n := backups(w)
+	t.Logf("実際: 消すを選んだときの誤り=%v、選び直した誤り=%v、保管庫の消す前の版=%d、A=%q", err, err2, n, mustRead(a.Device, La))
+	if err == nil || err2 != nil || n != 1 || !a.Has(La, "recreated\n") {
+		t.Fatal("消す前の版が失われました")
+	}
+}
+
+func backups(w *rinfra.World) int {
+	n := 0
+	for k := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "b/") {
+			n++
+		}
+	}
+	return n
+}
+
+// INV-0105（「消す」が届かなかったら、覚えた消す前の版は送らない。消していないファイルの版が戻せるように見えてしまうため）
+func TestChooseDeleteNotSent(t *testing.T) {
+	w, a, b, c := stopped(t)
+	b.Trouble.PutErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+	err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+	b.Trouble.PutErr = nil
+	w.Settle()
+	c, _ = b.svc.Find("a")
+	v, _ := rinfra.VersionAt(c, La)
+	err2 := b.svc.Choose(c, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(c)})
+	w.Settle()
+	t.Logf("実際: 消すを選んだときの誤り=%v、版を選んだときの誤り=%v、保管庫の消す前の版=%d、送り待ち=%d", err, err2, backups(w), b.Engine.QueueLength())
+	if err == nil || err2 != nil || backups(w) != 0 || b.Engine.QueueLength() != 0 || !a.Has(La, "a3\nshared\n") {
+		t.Fatal("消していないファイルの消す前の版を送ったか、選んだ版が届きません")
+	}
+}
+
+// AC-0003-09-CHOOSE-DELETE（消した印は届いたのに、消す前の版の送り・消した印の応答が途切れても、戻せる）
+func TestAC_0003_09_ChooseDeleteCut(t *testing.T) {
+	for name, trouble := range map[string]func(*rinfra.VaultTrouble){
+		"消す前の版の送りが途切れる": func(v *rinfra.VaultTrouble) {
+			v.PutErr = func(key string) error {
+				if strings.HasPrefix(key, "b/") {
+					return rdomain.ErrOffline
+				}
+				return nil
+			}
+		},
+		"消した印の応答が途切れる": func(v *rinfra.VaultTrouble) {
+			v.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrOffline) }
+		},
+		"消した印の応答が途切れ、自動の送り直しが条件に外れる": func(v *rinfra.VaultTrouble) {
+			v.ReplyErr = func(key string) error { return onFile(key, rdomain.ErrPrecondition) }
+		},
+	} {
+		w, a, b, c := stopped(t)
+		trouble(b.Trouble)
+		err := b.svc.Choose(c, application.Choice{Kind: domain.ChooseDelete, Seen: ids(c)})
+		b.Trouble.PutErr, b.Trouble.ReplyErr = nil, nil
+		_, ok := w.Until(time.Minute, func() bool { return a.Missing(La) && b.Missing(La) })
+		w.Settle()
+		rerr := a.Engine.Restore("a")
+		got := mustRead(a.Device, La)
+		t.Logf("実際: %s → 選んだときの誤り=%v、すべての置き場所で無い=%v、戻す→誤り=%v、中身=%q", name, err, ok, rerr, got)
+		if !ok || rerr != nil || got != "a2\nshared\n" {
+			t.Fatal("消す前の版が失われました")
+		}
+	}
+}
+
+// AC-0003-10-STALE-CHOICE（変わった側の版を選んでも、コマンドが新しい版と見た版の印を見せ直す）
+func TestAC_0003_10_StaleChoiceShown(t *testing.T) {
+	for _, place := range []string{La, "vault"} {
+		w, a, b, c := stopped(t)
+		a.Write(La, "a-newer\n")
+		w.Settle()
+		w.Settle()
+		pick := ""
+		for i, v := range c.Versions {
+			if v.Place == place {
+				pick = strconv.Itoa(i + 1)
+			}
+		}
+		var buf bytes.Buffer
+		err := (&cpres.CLI{Service: b.svc, Out: &buf}).Resolve("a", application.SeenToken(c), pick, "", false)
+		again, _ := b.svc.Find("a")
+		out := buf.String()
+		t.Logf("実際: %s の版を選ぶ→誤り=%v、表示=\n%s", place, err, out)
+		if !errors.Is(err, rdomain.ErrResolutionRejected) || !strings.Contains(out, "a-newer") || !strings.Contains(out, "見た版の印: "+application.SeenToken(again)) || !a.Has(La, "a-newer\n") {
+			t.Fatal("新しい版が見せ直されません")
+		}
+	}
+}
+
+// AC-0003-06-SHOW（末尾の改行だけが違う版・片方が消した版でも、違いが分かる）
+func TestAC_0003_06_ShowEdges(t *testing.T) {
+	v := func(s string) domain.FileVersion { return domain.FileVersion{Exists: true, Content: []byte(s)} }
+	newline := cinfra.UnifiedDiff("x", "y", v("k\nz\n"), v("k\nz"))
+	gone := cinfra.UnifiedDiff("x", "y", v("k\nz\n"), domain.FileVersion{})
+	t.Logf("実際: 末尾の改行だけが違う=\n%s\n片方が消した=\n%s", newline, gone)
+	if !strings.Contains(newline, "-z\n+z\n\\ ") || !strings.Contains(gone, "- k\n- z\n+ （消した）\n") {
+		t.Fatal("違いが示されません")
+	}
+}
+
 // AC-0003-10-STALE-CHOICE
 func TestAC_0003_10_StaleChoice(t *testing.T) {
 	w, a, b, c := stopped(t)
@@ -389,8 +519,9 @@ func TestAC_0003_11_Elsewhere(t *testing.T) {
 	v, _ := rinfra.VersionAt(ca, La) // PC B の版と同じ中身
 	err := a.svc.Choose(ca, application.Choice{Kind: domain.ChooseVersion, VersionID: v.ID, Seen: ids(ca)})
 	took, ok := w.Until(time.Minute, func() bool { return !b.IsStopped("a") })
-	t.Logf("実際: 誤り=%v、PC B で止めが解けるまで=%s（%v）、PC B のぶつかりの一覧=%d 件", err, took, ok, len(b.svc.List()))
-	if err != nil || !ok || len(b.svc.List()) != 0 {
+	left, _ := b.svc.List()
+	t.Logf("実際: 誤り=%v、PC B で止めが解けるまで=%s（%v）、PC B のぶつかりの一覧=%d 件", err, took, ok, len(left))
+	if err != nil || !ok || len(left) != 0 {
 		t.Fatal("ほかの PC で選んだ結果で止めが解けません")
 	}
 }
@@ -408,7 +539,8 @@ func entryStopped(t *testing.T) (*rinfra.World, *pc, *pc, domain.Conflict) {
 	w.Settle()
 	a.Online()
 	w.Settle()
-	for _, c := range a.svc.List() {
+	list, _ := a.svc.List()
+	for _, c := range list {
 		if c.Item == "a" && domain.IsEntry(c) {
 			return w, a, b, c
 		}
