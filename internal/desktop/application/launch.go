@@ -1,6 +1,11 @@
 package application
 
-import "github.com/perorin0418/tomonari/internal/desktop/domain"
+import (
+	"errors"
+
+	"github.com/perorin0418/tomonari/internal/desktop/domain"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+)
 
 // Launch は、実行ファイルが開かれたときに何をするかです。
 type Launch string
@@ -27,17 +32,23 @@ func LaunchOf(args []string, ownConsole, tray bool) Launch {
 }
 
 // Claim は、常駐のロックを取ります。取れなければ、すでに動いていることをデスクトップの知らせと端末に示します（INV-0303）。
-// ロックが取れたときだけ、放す部品を返します。
-func (t *Tray) Claim(hold func() (release func(), err error), print func(string)) (release func(), ok bool) {
-	release, err := hold()
+// ロックが取れたときだけ、放す部品を返します。ロックのファイルを作れないなど、ほかの理由で始められないときは、その理由を
+// 示して誤りを返します（動いていない常駐を、動いていると言わないため）。
+func (t *Tray) Claim(hold func() (release func(), err error), print func(string)) (release func(), err error) {
+	release, err = hold()
 	if err == nil {
-		return release, true
+		return release, nil
 	}
 	t.mu.Lock()
 	t.report(t.state().ExitForOtherDaemon())
 	t.mu.Unlock()
-	TellAlready(t.Notify, print)
-	return nil, false
+	if errors.Is(err, rapp.ErrDaemonRunning) {
+		TellAlready(t.Notify, print)
+		return nil, nil
+	}
+	t.report(err)
+	t.report(t.Notify("tomonari を始められません", err.Error()))
+	return nil, err
 }
 
 // TellAlready は、常駐がすでに動いていることを知らせます。

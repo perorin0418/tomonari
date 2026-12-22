@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -30,6 +31,7 @@ type screen struct {
 	t    *testing.T
 	win  *Window
 	desk *application.Desk
+	dir  string // 画面の部品のデータの置き場所
 	w    *rinfra.World
 	mu   sync.Mutex
 	ops  []string // 画面が呼んだ操作
@@ -48,7 +50,7 @@ func open(t *testing.T, w *rinfra.World, d *rinfra.Device, page application.Page
 	d.Engine.DaemonRunning = func() bool { return true }
 	s := &screen{t: t, w: w}
 	s.desk = &application.Desk{Engine: d.Engine, Vault: d.Vault, Items: d.List, Sleep: w.Step, Hostname: func() (string, error) { return d.Name, nil },
-		OpenFile: func(string) error { return nil }, LogPath: `C:\Users\u\AppData\Roaming\tomonari\daemon.log`,
+		OpenFile: func(string) error { return nil }, PickFile: func() (string, error) { return claude, nil }, LogPath: `C:\Users\u\AppData\Roaming\tomonari\daemon.log`,
 		Update: func() uapp.Status {
 			return uapp.Status{Version: "v1.4.0", Mark: "v1.4.0", Progress: "同期している"}
 		}}
@@ -56,6 +58,7 @@ func open(t *testing.T, w *rinfra.World, d *rinfra.Device, page application.Page
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.dir = dir
 	s.win = NewWindow(dir, presentation.Serve, s.handle, func(err error) { t.Log("窓の誤り：", err) })
 	t.Cleanup(func() { s.win.Close(); time.Sleep(time.Second); _ = os.RemoveAll(dir) })
 	if err := s.win.Open(page); err != nil {
@@ -188,6 +191,7 @@ func joined(t *testing.T) (w *rinfra.World, desk, laptop *rinfra.Device) {
 	}
 	w.Settle()
 	laptop = w.AddDevice("laptop", "my-passphrase")
+	_ = laptop.Settings.Save(rapp.Settings{Bucket: "my-tomonari-bucket", Region: "ap-northeast-1"})
 	laptop.Engine.Events = rapp.NoticeSender{Notify: laptop.BadNotes.Notify, OnError: func(err error) { t.Error(err) }, Tray: true}
 	w.Settle() // 一覧が届いてから、置き場所を指定する
 	if err := laptop.SetLocation("gitconfig", git); err != nil {
@@ -205,15 +209,17 @@ func TestScreenOnWindows(t *testing.T) {
 	title := s.eval("document.querySelector('.hero h2').textContent")
 	s.shot("01-ok")
 	s.eval("location.href='https://example.com/'")
-	s.eval("window.open('https://example.com/')")
+	opened := s.eval("window.open('https://example.com/') === null")
 	time.Sleep(time.Second)
 	at := s.eval("location.origin")
-	t.Logf("実際: 画面の題=%s、別のサイトへ移そうとした後の場所=%s", title, at)
-	if title != `"同期しています"` || at != `"`+application.Origin+`"` {
+	t.Logf("実際: 画面の題=%s、別のサイトへ移そうとした後の場所=%s、新しい窓を開けない=%s", title, at, opened)
+	if title != `"同期しています"` || at != `"`+application.Origin+`"` || opened != "true" {
 		t.Fatal("画面が出ていないか、別のサイトへ移りました")
 	}
-	if got := s.eval("fetch('https://example.com/').then(()=>1,()=>0), document.scripts.length"); got != "1" {
-		t.Errorf("画面の中の読み込みが %s 個あります", got)
+	s.eval("fetch('https://example.com/',{mode:'no-cors'}).then(()=>window.__r=1,()=>window.__r=0),0")
+	s.until("外の読み込みの答え", func() bool { return s.eval("window.__r") != "null" })
+	if got := s.eval("window.__r"); got != "0" {
+		t.Errorf("画面の中から、外のサイトを読めました（%s）", got)
 	}
 
 	// もう開いている窓は、開き直さずにそのページになる。
@@ -256,13 +262,18 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	})
 	s.eval(`(()=>{const f=[...document.querySelectorAll('form')].pop();f.querySelector('input').value='tablet';f.requestSubmit();})()`)
 	s.until("参加", func() bool { return s.count("join") == 1 && d.Engine.Joined() })
-	s.until("参加の後の画面", func() bool { return strings.Contains(s.eval("document.title"), "状態") })
-	s.eval("go('items')")
+	s.until("参加の後の画面", func() bool {
+		return strings.Contains(s.eval("document.getElementById('main').innerText"), "次に、この PC での置き場所を指定してください")
+	})
 	s.until("一覧", func() bool { return strings.Contains(s.eval("document.body.innerText"), "claude-settings") })
+	s.shot("04-joined")
 	s.eval(`(()=>{const li=[...document.querySelectorAll('.list>li')].find(l=>l.querySelector('h3').textContent==='claude-md'),f=li.querySelector('form');f.querySelector('input').value='"` + claude + `"';f.requestSubmit();})()`)
 	s.until("選び待ち", func() bool { return s.eval("document.querySelectorAll('.choice').length") == "2" })
 	diff := s.eval("document.querySelector('.code').innerText")
-	s.shot("04-pending")
+	s.shot("05-pending")
+	s.resize(460, 860)
+	s.shot("06-narrow-pending")
+	s.resize(1040, 720)
 	s.eval("[...document.querySelectorAll('.choice button')].find(b=>b.textContent==='共有の中身を使う').click()")
 	s.until("選んだ後", func() bool {
 		return s.count("choose") == 1 && strings.Contains(s.eval("document.body.innerText"), "選ぶものはありません")
@@ -274,6 +285,32 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	t.Logf("実際: 差分=%s、選んだ後の中身=%q", diff, got)
 	if got != shared || !strings.Contains(diff, "-- 敬語で書く") {
 		t.Fatal("画面から選んだとおりになりません")
+	}
+	// 合言葉は、画面の部品が PC に残すデータのどこにも無い（INV-0302）。
+	s.win.Close()
+	time.Sleep(2 * time.Second)
+	files, left := 0, []string{}
+	utf16 := []byte{}
+	for _, b := range []byte("my-passphrase") {
+		utf16 = append(utf16, b, 0)
+	}
+	_ = filepath.WalkDir(s.dir, func(p string, e os.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		files++
+		if bytes.Contains(b, []byte("my-passphrase")) || bytes.Contains(b, utf16) {
+			left = append(left, p)
+		}
+		return nil
+	})
+	t.Logf("実際: 画面の部品のファイル=%d 個、合言葉のあるもの=%v", files, left)
+	if files == 0 || len(left) != 0 {
+		t.Fatal("合言葉が残っているか、確かめられません")
 	}
 }
 
@@ -300,23 +337,28 @@ func TestScreenShots(t *testing.T) {
 	s := open(t, w, d, application.PageStatus)
 	s.until("最初の画面", func() bool { return s.count("status") >= 2 })
 	for _, p := range []struct{ name, page, ready string }{
-		{"05-items", "items", "gitconfig"}, {"06-restore", "restore", "上書き"}, {"07-devices", "devices", "この PC"}, {"08-settings", "settings", "リージョン"},
+		{"07-items", "items", "gitconfig"}, {"08-restore", "restore", "上書き"}, {"10-devices", "devices", "この PC"}, {"11-settings", "settings", "リージョン"},
 	} {
 		s.eval("go('" + p.page + "')")
 		s.until(p.page, func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), p.ready) })
 		s.shot(p.name)
+		if p.page == "restore" {
+			s.eval("[...document.querySelectorAll('button')].find(b=>b.textContent==='中身を見る').click()")
+			s.until("前の版の中身", func() bool { return s.eval("document.querySelectorAll('.seen .code').length") == "1" })
+			s.shot("09-restore-content")
+		}
 	}
 	s.eval("go('devices')")
 	s.until("PC", func() bool {
 		return strings.Contains(s.eval("document.getElementById('main').innerText"), "参加をやめる")
 	})
 	s.eval("[...document.querySelectorAll('button')].find(b=>b.textContent==='参加をやめる').click()")
-	s.shot("09-confirm")
+	s.shot("12-confirm")
 	s.eval("document.querySelector('dialog button').click()")
 	s.resize(460, 860)
 	s.eval("go('items')")
 	s.until("項目", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "gitconfig") })
-	s.shot("10-narrow-items")
+	s.shot("13-narrow-items")
 	s.resize(1040, 720)
 	s.mu.Lock()
 	d.Offline()
@@ -328,7 +370,7 @@ func TestScreenShots(t *testing.T) {
 	s.mu.Unlock()
 	s.eval("go('status')")
 	s.until("切断", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "失敗") })
-	s.shot("11-offline")
+	s.shot("14-offline")
 }
 
 // AC-0010-02・AC-0010-03（本物のタスクトレイで、すべてのアイコンを出して、終わる）

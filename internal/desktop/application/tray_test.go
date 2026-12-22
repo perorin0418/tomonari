@@ -8,6 +8,7 @@ import (
 
 	"github.com/perorin0418/tomonari/internal/desktop/application"
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
@@ -79,12 +80,24 @@ func TestAC_0010_04_Second(t *testing.T) {
 	parts := &screenParts{clock: w.Clock.Now}
 	second := &application.Tray{Desk: first.tray.Desk, Icon: parts, Window: parts, Notify: func(title, body string) error { parts.notes = append(parts.notes, title+"："+body); return nil }}
 	printed := ""
-	_, ok := second.Claim(func() (func(), error) { return nil, errors.New("常駐はもう動いています") }, func(s string) { printed += s })
+	release, err := second.Claim(func() (func(), error) { return nil, rapp.ErrDaemonRunning }, func(s string) { printed += s })
 	a.Write(L1, "v2")
 	first.until(time.Minute, "1 つ目は動き続ける", func() bool { return b.Has(L1, "v2") })
+	ok := release != nil
 	t.Logf("実際: 2 つ目が始まった=%v、2 つ目の状態=%s、アイコンを出した回数=%d、知らせ=%q、端末=%q", ok, second.State(), parts.shows, parts.notes, printed)
-	check(t, !ok && second.State() == domain.Exited && parts.shows == 0 && len(parts.notes) == 1 && strings.Contains(parts.notes[0], "すでに動いています") && strings.Contains(printed, "すでに動いています"), "2 つ目の終わり方が違います")
+	check(t, err == nil && !ok && second.State() == domain.Exited && parts.shows == 0 && len(parts.notes) == 1 && strings.Contains(parts.notes[0], "すでに動いています") && strings.Contains(printed, "すでに動いています"), "2 つ目の終わり方が違います")
 	check(t, second.Start() != nil, "終わったトレイがアイコンを出しました")
+}
+
+// AC-0010-04-SECOND（ロックのファイルを作れないなど、ほかの理由で始められないときは、動いているとは言わない）
+func TestClaimOtherError(t *testing.T) {
+	w := world()
+	parts := &screenParts{clock: w.Clock.Now}
+	d := w.NewBlankDevice("laptop")
+	tr := &application.Tray{Desk: &application.Desk{Engine: d.Engine}, Icon: parts, Window: parts, Notify: func(title, body string) error { parts.notes = append(parts.notes, title+"："+body); return nil }}
+	release, err := tr.Claim(func() (func(), error) { return nil, errors.New("アクセスが拒否されました") }, func(string) {})
+	t.Logf("実際: 誤り=%v、知らせ=%q、状態=%s", err, parts.notes, tr.State())
+	check(t, release == nil && err != nil && len(parts.notes) == 1 && strings.Contains(parts.notes[0], "アクセスが拒否されました") && !strings.Contains(parts.notes[0], "すでに"), "始められない理由が示されません")
 }
 
 // AC-0010-05-EXPLORER・AC-0010-06-NO-ARG-TERMINAL
@@ -112,14 +125,14 @@ func TestAC_0010_05_06_Launch(t *testing.T) {
 	parts := &screenParts{clock: w.Clock.Now}
 	open := func(hold func() (func(), error)) (*application.Tray, bool) {
 		tr := &application.Tray{Desk: &application.Desk{Engine: d.Engine}, Icon: parts, Window: parts, Notify: func(title, body string) error { parts.notes = append(parts.notes, title); return nil }}
-		if _, ok := tr.Claim(hold, func(string) {}); !ok {
+		if release, _ := tr.Claim(hold, func(string) {}); release == nil {
 			return tr, false
 		}
 		return tr, tr.Start() == nil
 	}
 	_, started := open(func() (func(), error) { return func() {}, nil })
 	shows := parts.shows
-	other, again := open(func() (func(), error) { return nil, errors.New("動いています") })
+	other, again := open(func() (func(), error) { return nil, rapp.ErrDaemonRunning })
 	t.Logf("実際: 動いていないとき始まった=%v（アイコン %d 回）、動いているとき始まった=%v（状態=%s、知らせ=%q）", started, shows, again, other.State(), parts.notes)
 	check(t, started && shows == 1 && !again && parts.shows == 1 && len(parts.notes) == 1, "エクスプローラーから開いたときの動き方が違います")
 }

@@ -260,3 +260,37 @@ func TestStatusAndDevices(t *testing.T) {
 	r := p.call("restore", map[string]any{"name": "a"})
 	check(t, r["ok"] == false && r["error"] != "", "戻せる版が無いのに戻しました")
 }
+
+// 前の版の中身と、いまの共有の中身との違いを見られる。つながっていない間に見せた選び待ちは、共有の中身を見てから選ばせる。
+func TestVersionContentAndUnseenChoice(t *testing.T) {
+	w, a, b := sharing(t)
+	p := withTray(t, w, b)
+	a.Offline()
+	w.Settle()
+	a.Write(L1, "line1\nold\n")
+	w.Step(time.Minute)
+	b.Write(L1, "line1\nnew\n")
+	w.Settle()
+	a.Online()
+	w.Settle()
+	vs := p.do("versions", map[string]any{"name": "a"}).([]any)
+	v := p.do("version", map[string]any{"name": "a", "version": vs[0].(map[string]any)["id"]}).(map[string]any)
+	none := p.call("version", map[string]any{"name": "a", "version": "zzz"})
+	t.Logf("実際: 版=%d 個、違い=%q、無い版=%v", len(vs), v["diff"], none["error"])
+	check(t, strings.Contains(v["diff"].(string), "-new") && strings.Contains(v["diff"].(string), "+old") && none["ok"] == false, "前の版の違いが見られません")
+
+	b.Write(L2, "mine")
+	_ = b.SetLocation("a", L2)
+	w.Settle()
+	b.Offline()
+	w.Settle()
+	hidden := p.do("pending", nil).(map[string]any)["items"].([]any)[0].(map[string]any)
+	p.do("shown", map[string]any{"names": []string{"a"}, "tokens": map[string]string{"a": hidden["token"].(string)}})
+	off := p.call("choose", map[string]any{"name": "a", "token": hidden["token"], "location": L2})
+	b.Online()
+	w.Settle()
+	unseen := p.call("choose", map[string]any{"name": "a", "token": hidden["token"], "location": L2})
+	t.Logf("実際: つながっていない間=%v、つながった後に見せ直す前=%v（%v）", off["error"], unseen["error"], unseen["ask"])
+	check(t, off["ok"] == false && off["ask"] == nil && strings.Contains(off["error"].(string), "つながっていない"), "つながっていない理由が示されません")
+	check(t, unseen["ok"] == false && unseen["ask"] == "stale" && !a.Has(L1, "mine"), "見せていない共有の中身を置き換えました")
+}

@@ -22,6 +22,8 @@ type Desk struct {
 	Hostname func() (string, error)
 	// OpenFile は、OS の既定のアプリでファイルを開きます。
 	OpenFile func(path string) error
+	// PickFile は、ファイルを選ぶ窓を出し、選んだパスを返します（やめたら空）。
+	PickFile func() (string, error)
 	LogPath  string
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
@@ -46,7 +48,7 @@ type params struct {
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
-// 下の 3 つは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く）。
+// 下の 5 つは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く・ファイルを選ぶ窓を出す・前の版の中身を見る）。
 var operations = map[string]func(d *Desk, p params) (any, error){
 	"status":              (*Desk).status,
 	"item list":           (*Desk).items,
@@ -64,9 +66,11 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"setup":               (*Desk).setup,
 	"join":                (*Desk).join,
 
-	"await": (*Desk).await,
-	"shown": (*Desk).shown,
-	"log":   func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"await":   (*Desk).await,
+	"shown":   (*Desk).shown,
+	"log":     func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"browse":  func(d *Desk, p params) (any, error) { return d.PickFile() },
+	"version": (*Desk).version,
 }
 
 // Operations は、画面から呼べる操作の名前です。
@@ -111,10 +115,14 @@ func (d *Desk) status(params) (any, error) {
 		return nil, err
 	}
 	l := list.(ItemsView)
-	v.Problems = l.Problems
+	v.Problems, v.List = l.Problems, []ItemView{}
 	for _, it := range l.Items {
 		if it.State != "removed" {
 			v.Items++
+			v.List = append(v.List, it)
+			if len(it.Locations) > 0 {
+				v.Placed++
+			}
 		}
 	}
 	v.Pending = d.Engine.PendingCount()
@@ -170,6 +178,7 @@ func (d *Desk) await(p params) (any, error) {
 		return nil, err
 	}
 	out := pendingOf(rep)
+	out.Joined = d.Engine.Joined()
 	if len(out.Waiting) > 0 {
 		out.Later = "比べ終わったら、違いがあればタスクトレイの tomonari の「選ぶのを待っている項目」から選べます"
 	}
@@ -203,6 +212,23 @@ func (d *Desk) choose(p params) (any, error) {
 func (d *Desk) versions(p params) (any, error) {
 	vs, err := d.Engine.Versions(p.Name)
 	return versionsOf(vs), err
+}
+
+// version は、前の版の中身と、いまの共有の中身との違いを返します。
+func (d *Desk) version(p params) (any, error) {
+	old, now, err := d.Engine.CompareVersion(p.Name, p.Version)
+	if err != nil {
+		return nil, err
+	}
+	was, is := sideOf(old), sideOf(now)
+	v := ContentView{Binary: was.Binary || is.Binary, Same: now.Exists && string(old.Content) == string(now.Content)}
+	if !v.Binary {
+		if !now.Exists {
+			now = rapp.PendingSide{Exists: true} // 消した後：すべての行が入る
+		}
+		v.Diff = rapp.UnifiedDiff("いまの中身", "この版", now, old)
+	}
+	return v, nil
 }
 
 func (d *Desk) devices(params) (any, error) {

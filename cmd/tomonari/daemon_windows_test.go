@@ -6,8 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
@@ -28,6 +31,7 @@ func TestDaemonOnWindows(t *testing.T) {
 		return c, out
 	}
 	first, _ := daemon()
+	first.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP} // 終わるよう頼む相手を、これだけにする
 	if err := first.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,5 +57,21 @@ func TestDaemonOnWindows(t *testing.T) {
 		ended <- err
 		t.Fatalf("設定していない PC の常駐が終わりました：%v", err)
 	case <-time.After(2 * time.Second):
+	}
+
+	// 終わるよう頼むと、常駐を終えてから、プロセスも終わる（AC-0010-16）。
+	if err := windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(first.Process.Pid)); err != nil {
+		t.Skip("終わるよう頼めない環境です：", err)
+	}
+	select {
+	case err = <-ended:
+		ended <- err
+	case <-time.After(30 * time.Second):
+		t.Fatal("終わるよう頼んでも、プロセスが終わりません")
+	}
+	log, _ = os.ReadFile(filepath.Join(home, "daemon.log"))
+	t.Logf("実際: 終わり方=%v、ロックが残っている=%v、ログ=%q", err, lock.Alive(), log)
+	if err != nil || lock.Alive() || !strings.Contains(string(log), "常駐を終えます") {
+		t.Error("きれいに終わっていません")
 	}
 }

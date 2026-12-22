@@ -518,6 +518,33 @@ func viewsOf(bs []storedBackup) []BackupView {
 	return out
 }
 
+// CompareVersion は、戻せる版の中身と、いまの共有の中身を返します。どちらも変えません。
+func (e *Engine) CompareVersion(rawName, id string) (old, now PendingSide, err error) {
+	done, err := e.begin()
+	if err != nil {
+		return old, now, err
+	}
+	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return old, now, ErrNotJoined
+	}
+	if e.Cipher == nil {
+		return old, now, domain.ErrNotVerified
+	}
+	name := domain.ItemName(rawName)
+	bs, _, err := e.restorable(name)
+	if err != nil {
+		return old, now, err
+	}
+	for _, b := range bs {
+		if id != "" && b.id() == id {
+			v, err := e.getVault(domain.ConfigFile, name)
+			return PendingSide{Exists: true, Content: b.Content, Maker: b.Maker, At: b.DeletedAt}, e.sharedSide(v), err
+		}
+	}
+	return old, now, fmt.Errorf("%s：%w", name, ErrNoBackup)
+}
+
 // ErrChooseVersion は、版を選ばずに戻そうとして、どれを戻すかを決められないことを表します（AC-0004-15）。
 type ErrChooseVersion struct{ Versions []BackupView }
 

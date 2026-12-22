@@ -74,6 +74,8 @@ type StatusView struct {
 	LastFull *time.Time      `json:"lastFull"` // 保管庫の全体と突き合わせた時刻
 	Pending  int             `json:"pending"`  // 選び待ちの項目の数
 	Items    int             `json:"items"`
+	Placed   int             `json:"placed"` // この PC で置き場所を指定した項目の数
+	List     []ItemView      `json:"list"`   // 一覧にある項目
 	Problems []ProblemView   `json:"problems"`
 	Update   UpdateView      `json:"update"`
 	SetUp    bool            `json:"setUp"` // 保管庫の設定が済んでいる
@@ -137,7 +139,8 @@ type PendingList struct {
 	Items   []PendingView `json:"items"`
 	Waiting []WaitingView `json:"waiting"`
 	// Later は、30 秒で比べ終わらなかったときの案内です。
-	Later string `json:"later,omitempty"`
+	Later  string `json:"later,omitempty"`
+	Joined bool   `json:"joined"` // この PC は加わっている（await の答えだけ）
 }
 
 func timeOf(t time.Time) *time.Time {
@@ -189,6 +192,13 @@ func versionsOf(vs []rapp.BackupView) []VersionView {
 		out = append(out, VersionView{ID: v.ID, Kind: v.KindText(), At: v.At, Expires: v.Expires, Maker: v.Maker, Size: v.Size})
 	}
 	return out
+}
+
+// ContentView は、前の版の中身と、いまの共有の中身との違いです。
+type ContentView struct {
+	Same   bool   `json:"same"`
+	Binary bool   `json:"binary"`
+	Diff   string `json:"diff,omitempty"`
 }
 
 // DeviceView は、加わっている PC です。

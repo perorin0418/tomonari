@@ -227,21 +227,6 @@ func ExpiryTagDays(deletedAt, uploadAt time.Time) int {
 	return n
 }
 
-// LatestRestorable は、戻せる消す前の版のうち、いちばん新しいものを返します。
-func LatestRestorable(backups []DeletedBackup, now time.Time) (DeletedBackup, bool) {
-	var best DeletedBackup
-	found := false
-	for _, b := range backups {
-		if !b.Restorable(now) || b.Kind == Overwritten {
-			continue
-		}
-		if !found || b.DeletedAt.After(best.DeletedAt) {
-			best, found = b, true
-		}
-	}
-	return best, found
-}
-
 // KeyState は鍵の状態です。
 type KeyState string
 

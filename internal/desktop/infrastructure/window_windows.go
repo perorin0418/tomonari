@@ -253,7 +253,11 @@ func (p *pane) run(page application.Page) {
 			p.web.focus()
 		}
 		p.tell(err)
-	}, failed: func() {
+	}, failed: func(kind int32) {
+		if kind != 0 && kind != 1 { // 0 は部品の本体、1 は画面を描くプロセス。ほか（GPU など）は、部品が自分で立て直す
+			p.owner.onErr(fmt.Errorf("画面の部品の一部が終わりました（種類 %d）。画面はそのまま使えます", kind))
+			return
+		}
 		p.owner.onErr(errors.New("画面の部品が終わったので、画面を閉じました（同期は続けています）"))
 		p.do(func() { procDestroyWindow.Call(h) })
 	}}

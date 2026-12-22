@@ -28,7 +28,7 @@ func (a *app) daemon(noUpdate bool, wait time.Duration) error {
 	logger, closeLog := a.openLog()
 	defer closeLog()
 	onError := func(err error) { logger.Println(err) }
-	desk := &dapp.Desk{Engine: a.engine, Vault: a.vault, Items: a.list, Hostname: os.Hostname, OpenFile: dinfra.OpenFile, LogPath: a.paths.Log()}
+	desk := &dapp.Desk{Engine: a.engine, Vault: a.vault, Items: a.list, Hostname: os.Hostname, OpenFile: dinfra.OpenFile, PickFile: dinfra.PickFile, LogPath: a.paths.Log()}
 	icon := dinfra.NewTrayIcon()
 	tray := &dapp.Tray{
 		Desk: desk, Icon: icon, OnErr: onError,
@@ -43,9 +43,9 @@ func (a *app) daemon(noUpdate bool, wait time.Duration) error {
 		}
 		return err
 	}
-	release, ok := tray.Claim(func() (func(), error) { return a.lock.Hold(wait) }, func(s string) { fmt.Fprintln(os.Stderr, "tomonari:", s) })
-	if !ok {
-		return nil
+	release, err := tray.Claim(func() (func(), error) { return a.lock.Hold(wait) }, func(s string) { fmt.Fprintln(os.Stderr, "tomonari:", s) })
+	if release == nil {
+		return err // もう動いているときは nil
 	}
 	defer release()
 	tray.Notify = tell

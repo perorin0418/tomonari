@@ -44,6 +44,7 @@ const (
 	resourceGet   = 3
 	resourcePut   = 5
 	requestURI    = 3
+	failedKind    = 3
 
 	settingsPutDialogs     = 8
 	settingsPutStatusBar   = 10
@@ -65,8 +66,8 @@ type webView struct {
 	hwnd    windows.HWND
 	serve   func(uri string) (body []byte, status int, headers string)
 	message func(source, text string)
-	ready   func(error) // 画面を開けたか、開けなかったかを返す
-	failed  func()      // 画面の部品のプロセスが終わった
+	ready   func(error)      // 画面を開けたか、開けなかったかを返す
+	failed  func(kind int32) // 画面の部品のプロセスが 1 つ終わった
 
 	env, controller, view *com
 	url                   string
@@ -138,7 +139,11 @@ func (w *webView) setUp() error {
 		{"許可の見張り", viewOnPermission, func(_, a uintptr) { asCom(a).call(permissionPut, 2) }}, // 2 は断る（カメラや位置など）
 		{"操作の受け取り", viewOnMessage, func(_, a uintptr) { w.message(asCom(a).text(messageSource), asCom(a).text(messageText)) }},
 		{"中身の受け渡し", viewOnResource, w.resource},
-		{"終わりの見張り", viewOnFailed, func(_, _ uintptr) { w.failed() }},
+		{"終わりの見張り", viewOnFailed, func(_, a uintptr) {
+			kind := int32(-1)
+			asCom(a).call(failedKind, uintptr(unsafe.Pointer(&kind)))
+			w.failed(kind)
+		}},
 	} {
 		var token int64
 		if err := comError(s.what, w.view.call(s.add, w.sink(s.f), uintptr(unsafe.Pointer(&token)))); err != nil {
