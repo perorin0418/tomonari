@@ -1,22 +1,22 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: ReplicaFile, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: DeletedBackup, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: DeviceMembership, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0102-LOCAL-FIRST, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0103-RECONCILE, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0106-HEALTH-NOTICE, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0108-ONE-DAEMON, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0109-CLOCK-SKEW, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: VersionMark, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: SyncGate, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0140-MARK-RECHECK, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0142-START-HELD, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: dc7055df386eef46bb5e95cbd7ba3c2f15551575 }
+  - { id: VaultKey, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: ReplicaFile, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: DeletedBackup, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: DeviceMembership, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0103-RECONCILE, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0108-ONE-DAEMON, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0109-CLOCK-SKEW, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: VersionMark, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: SyncGate, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0140-MARK-RECHECK, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0142-START-HELD, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 712b620b11f1af5135cfc35b6d808d0521b744b8 }
 ---
 # 写し（replication）の戦術設計の詳細
 
