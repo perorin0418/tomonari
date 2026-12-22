@@ -155,9 +155,11 @@ func TestAC_0007_24_FailRetry(t *testing.T) {
 // AC-0007-25-FAIL-NOTICE-ONCE
 func TestAC_0007_25_FailNoticeOnce(t *testing.T) {
 	w, a := failsWith(t, domain.ErrTrial, func(_ *world, a *pc) { a.inst.TrialErr = errors.New("動かない") })
+	downloads := len(a.gh.Downloads)
 	a.boot()
 	w.run(40 * time.Minute)
-	first := a.notes.Count()
+	first, tried := a.notes.Count(), len(a.gh.Downloads)
+	w.want(tried > downloads && a.status().Reason == domain.ErrTrial.Error(), "起動し直した後に、入れ替えをやり直していません")
 	w.publish("v1.2.0")
 	w.run(40 * time.Minute)
 	t.Logf("実際: 起動し直して失敗した後の通知=%d、v1.2.0 に失敗した後の通知=%v", first, a.notes.Bodies)

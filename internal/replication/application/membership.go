@@ -325,7 +325,7 @@ func (e *Engine) Leave(force bool) error {
 	if m.State != domain.Joined {
 		return errors.New("この PC は加わっていません")
 	}
-	if err := e.st.refuse(); err != nil {
+	if err := e.refuse(); err != nil {
 		return err
 	}
 	if e.pendingCount() > 0 {
@@ -400,7 +400,7 @@ func (e *Engine) RemoveOther(name string) error {
 	if e.st.Membership.State != domain.Joined {
 		return ErrNotJoined
 	}
-	if err := e.st.refuse(); err != nil {
+	if err := e.refuse(); err != nil {
 		return err
 	}
 	if name == e.st.Membership.Name {

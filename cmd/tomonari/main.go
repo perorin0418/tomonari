@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -135,7 +136,11 @@ func build(needAWS bool) (*app, error) {
 	exe, _ := os.Executable()
 	var auto rdomain.Autostart
 	if runtime.GOOS == "windows" {
-		auto = rinfra.TaskAutostart{Exe: exe, Run: rinfra.ExecRunner}
+		name := ""
+		if u, err := user.Current(); err == nil {
+			name = u.Username
+		}
+		auto = rinfra.TaskAutostart{Exe: exe, User: name, Run: rinfra.ExecRunner}
 	} else {
 		home, _ := os.UserHomeDir()
 		auto = rinfra.SystemdAutostart{UnitDir: filepath.Join(home, ".config", "systemd", "user"), Exe: exe, Run: rinfra.ExecRunner}
@@ -409,11 +414,11 @@ func (a *app) daemon(noUpdate bool) error {
 	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
-	ask := uinfra.PlatformRestart(rinfra.SystemdUnitName, rinfra.WindowsTaskName)
+	ask := uinfra.PlatformRestart(rinfra.SystemdUnitName, rinfra.WindowsTaskName, exe)
 	up, err := uapp.New(uapp.Config{
 		Version: udomain.ParseVersion(version), Asset: udomain.AssetName(runtime.GOOS, runtime.GOARCH), Disabled: noUpdate,
 		Host: uinfra.EngineHost{Engine: a.engine}, Releases: uinfra.NewGitHub(),
-		Install:  uinfra.Installer{Exe: exe, Ask: uinfra.UnlessStopping(ctx, 2*time.Second, ask)},
+		Install:  &uinfra.Installer{Exe: exe, Ask: uinfra.UnlessStopping(ctx, 2*time.Second, ask)},
 		Notifier: uinfra.DesktopNotifier{}, Store: uinfra.MemoryFile{Path: a.paths.Update()},
 		Now: time.Now, OnError: onError,
 	})
@@ -439,7 +444,7 @@ func (a *app) daemon(noUpdate bool) error {
 		}
 	}()
 	err = (&rapp.Daemon{Engine: a.engine, OnError: onError, Done: up.Done()}).Run(ctx)
-	if up.State() == udomain.Restarting {
+	if up.Close() {
 		// 名前の付け替えと起動し直しの頼みの途中なら、終わるまで待つ（実行ファイルが無いまま終わらないため）。
 		select {
 		case <-stepped:

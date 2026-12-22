@@ -26,12 +26,25 @@ func (m VersionMark) SameAs(o VersionMark) bool {
 	return m.Known == o.Known && m.Present == o.Present && m.Version == o.Version
 }
 
+// ErrMarkNotRead は、一度も読んでいない印には書けないことを表します。
+var ErrMarkNotRead = errors.New("求める版の印をまだ読んでいません")
+
+// WriteCondition は、読んだときから変わっていなければだけ書く条件です（条件付きの書き込み）。
+func (m VersionMark) WriteCondition() (PutOptions, error) {
+	switch {
+	case !m.Known:
+		return PutOptions{}, ErrMarkNotRead
+	case m.Present:
+		return PutOptions{IfMatch: m.Version}, nil
+	}
+	return PutOptions{IfNoneMatch: true}, nil
+}
+
 // RequiredVersionChanged は、求める版の印を読んだことを知らせる公開のイベントです（REL-0006）。
 type RequiredVersionChanged struct {
-	Mark   VersionMark
-	Reason MarkReason
-	Online bool   // 今の保管庫から読めた。false なら、最後に読んだ印
-	Gate   uint64 // このとき停止していた番号。停止を解く頼みに添える
+	Mark       VersionMark
+	Reason     MarkReason
+	HoldNumber uint64 // このとき停止していた番号。停止を解く頼みに添える
 }
 
 // ErrHeld は、入れ替え待ちの停止のあいだ、書くコマンドを断ったことを表します（POL-0141）。

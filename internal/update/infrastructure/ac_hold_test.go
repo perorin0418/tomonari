@@ -3,11 +3,13 @@ package infrastructure_test
 import (
 	"bytes"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	"github.com/perorin0418/tomonari/internal/update/domain"
 	upres "github.com/perorin0418/tomonari/internal/update/presentation"
 )
@@ -66,7 +68,7 @@ func TestAC_0007_14_HoldRefuse(t *testing.T) {
 		"戻す（restore）":         a.Engine.Restore("a"),
 		"別の PC を外す":           a.Engine.RemoveOther("B"),
 		"参加をやめる（leave）":       a.Engine.Leave(true),
-		"ぶつかりの選んだ結果（resolve）": a.Engine.Resolve(rapp.Resolution{}),
+		"ぶつかりの選んだ結果（resolve）": a.ResolveEmpty(),
 	}
 	for name, err := range refused {
 		t.Logf("実際: %s → %q", name, err)
@@ -201,8 +203,16 @@ func TestAC_0007_20_ConfirmReconnect(t *testing.T) {
 	a.Online()
 	gate := a.Engine.Gate().Number
 	before := w.configWrites()
+	onMark, sentAtMark := a.Engine.OnMark, -1
+	a.Engine.OnMark = func(ev rapp.RequiredVersionChanged) {
+		if sentAtMark < 0 {
+			sentAtMark = w.configWrites() - before
+		}
+		onMark(ev)
+	}
 	w.run(500 * time.Millisecond)
 	reread := a.Engine.Gate().Number > gate
+	w.want(sentAtMark == 0, "印を確かめる前に、送り待ちを送りました")
 	_, ok := w.until(time.Minute, func() bool { return w.configWrites() > before })
 	t.Logf("実際: つながり直して停止に入り印を読み直した=%v、送り待ちが届いた=%v、状態=%s", reread, ok, a.u.State())
 	w.want(reread && ok && a.u.State() == domain.Running && a.syncs(), "同期を続けていません")
@@ -325,8 +335,16 @@ func TestAC_0007_43_StatusFailReason(t *testing.T) {
 // AC-0007-21-CONFIRM-JOIN（常駐が動いたまま、別のプロセスのコマンドがやめて加え直した）
 func TestAC_0007_21_RejoinWhileDaemonRuns(t *testing.T) {
 	w, a := synced(t, "v1.0.0")
-	cmd := *a.Engine // コマンドは、同じ PC の中の覚えを読む別の部品として動く
-	cmd.OnMark = nil
+	path := filepath.Join(t.TempDir(), "state.json")
+	a.Engine.Store = &rinfra.StateFile{Path: path}
+	if err := a.Engine.Store.Save(a.Engine.State()); err != nil {
+		t.Fatal(err)
+	}
+	d := a.Engine // コマンドは、同じ PC の中の覚えを読む別の部品として動く
+	cmd := &rapp.Engine{
+		Vault: d.Vault, Notices: d.Notices, Cipher: d.Cipher, FS: d.FS, Clock: d.Clock,
+		Store: &rinfra.StateFile{Path: path}, Events: d.Events, Items: d.Items, EntryDir: d.EntryDir, Autostart: d.Autostart, HoldForUpdate: true,
+	}
 	if err := errors.Join(cmd.Leave(true), cmd.Join("A")); err != nil {
 		t.Fatal(err)
 	}
@@ -334,4 +352,21 @@ func TestAC_0007_21_RejoinWhileDaemonRuns(t *testing.T) {
 	took, ok := w.until(time.Minute, func() bool { return !a.Engine.Gate().Held })
 	t.Logf("実際: 加え直した直後の停止=%v、常駐が確かめて解くまで=%s（%v）", held, took, ok)
 	w.want(held && ok && a.u.State() == domain.Running, "常駐が停止に気づかず、止まったままです")
+}
+
+// AC-0007-13-HOLD-OLDER（取り込みと、保管庫への片付け・一覧の時刻の書き込みも止める）
+func TestAC_0007_13_HoldStopsPullAndHousekeeping(t *testing.T) {
+	w, a := heldOlder(t)
+	b := w.joined("B", "v1.0.0")
+	b.disabled = true // 自動アップデートを止めた PC は、止まらずに送る
+	b.boot()
+	b.Write(L1, "from-b")
+	_, sent := w.until(time.Minute, func() bool { return b.Has(L2, "from-b") && w.configWrites() > 0 })
+	w.run(time.Minute)
+	pulled := a.Has(L1, "from-b") || a.Has(L2, "from-b")
+	b.off = true
+	writes := w.w.Cloud.Writes
+	w.run(25 * time.Hour)
+	t.Logf("実際: PC B は送った=%v、PC A が取り込んだ=%v、25 時間に PC A が保管庫へ書いた・消した回数=%d", sent, pulled, w.w.Cloud.Writes-writes)
+	w.want(sent && !pulled && w.w.Cloud.Writes == writes, "停止のあいだに、取り込むか保管庫へ書きました")
 }

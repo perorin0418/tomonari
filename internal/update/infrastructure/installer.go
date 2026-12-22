@@ -23,9 +23,11 @@ type Installer struct {
 	Exe     string // 今動いている実行ファイル。動き出したときに求めておく（置き換えた後は、OS が別の名前を答えるため）
 	Timeout time.Duration
 	Ask     func() error // 常駐の起動し直しを頼む
+
+	unrestored bool // 前の入れ替えを、まだ戻しきれていない
 }
 
-func (i Installer) staged() string {
+func (i *Installer) staged() string {
 	// Windows は拡張子が .exe でないと動かせないので、元の拡張子を残す。
 	ext := filepath.Ext(i.Exe)
 	if ext != ".exe" {
@@ -35,10 +37,10 @@ func (i Installer) staged() string {
 }
 
 // Old は、置き換える前の実行ファイルを残す名前です。
-func (i Installer) Old() string { return i.Exe + ".old" }
+func (i *Installer) Old() string { return i.Exe + ".old" }
 
 // Running は、今動いている実行ファイルの SHA-256 です。
-func (i Installer) Running() (domain.ReleaseDigest, error) {
+func (i *Installer) Running() (domain.ReleaseDigest, error) {
 	b, err := os.ReadFile(i.Exe)
 	if err != nil {
 		return domain.ReleaseDigest{}, err
@@ -47,7 +49,7 @@ func (i Installer) Running() (domain.ReleaseDigest, error) {
 }
 
 // Stage は、確かめた実行ファイルを、同じフォルダーに別名で書きます。
-func (i Installer) Stage(bin []byte) error {
+func (i *Installer) Stage(bin []byte) error {
 	i.Discard()
 	f, err := os.OpenFile(i.staged(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
 	if err != nil {
@@ -67,7 +69,7 @@ func (i Installer) Stage(bin []byte) error {
 }
 
 // Trial は、別名の実行ファイルを試しに動かして、版を答えさせます。
-func (i Installer) Trial() (string, error) {
+func (i *Installer) Trial() (string, error) {
 	limit := i.Timeout
 	if limit == 0 {
 		limit = TrialTimeout
@@ -84,10 +86,16 @@ func (i Installer) Trial() (string, error) {
 }
 
 // Discard は、別名の実行ファイルを消します。
-func (i Installer) Discard() { _ = os.Remove(i.staged()) }
+func (i *Installer) Discard() { _ = os.Remove(i.staged()) }
 
 // Swap は、今の実行ファイルを .old にしてから、別名の実行ファイルを元の名前にします。
-func (i Installer) Swap() error {
+// 前の入れ替えを戻しきれていなければ、先に戻します（.old が、動いていた最後の実行ファイルかもしれないので、消さない）。
+func (i *Installer) Swap() error {
+	if _, err := os.Stat(i.Exe); i.unrestored || errors.Is(err, fs.ErrNotExist) {
+		if err := i.Rollback(); err != nil {
+			return err
+		}
+	}
 	if err := os.Remove(i.Old()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -95,21 +103,29 @@ func (i Installer) Swap() error {
 		return err
 	}
 	if err := os.Rename(i.staged(), i.Exe); err != nil {
-		return errors.Join(err, os.Rename(i.Old(), i.Exe))
+		return errors.Join(err, i.Rollback())
 	}
 	return nil
 }
 
 // Rollback は、新しい実行ファイルを消して、.old を元の名前に戻します。
-func (i Installer) Rollback() error {
+func (i *Installer) Rollback() error {
+	if _, err := os.Stat(i.Old()); err != nil {
+		return err // 戻すものが無いのに、今の実行ファイルを消さない
+	}
+	i.unrestored = true
 	if err := os.Remove(i.Exe); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return os.Rename(i.Old(), i.Exe)
+	if err := os.Rename(i.Old(), i.Exe); err != nil {
+		return err
+	}
+	i.unrestored = false
+	return nil
 }
 
 // Restart は、常駐の起動し直しを頼みます。
-func (i Installer) Restart() error { return i.Ask() }
+func (i *Installer) Restart() error { return i.Ask() }
 
 // UnlessStopping は、起動し直しを頼んだ結果としてこの常駐が止められ始めたら、頼みの誤りを成功とみなします
 // （systemd は、頼みに使った子のプロセスも一緒に止めるので、頼めているのに誤りに見えることがある）。
@@ -147,15 +163,20 @@ func SystemdRestart(unit string, run Runner) func() error {
 
 // TaskRestart は、Windows のログイン時のタスクの起動し直しを頼みます。登録が無ければ誤りです。
 // 動いている間は同じタスクを始められないので、この常駐が終わるのを待ってから始めさせます。
-func TaskRestart(task string, pid int, run Runner, spawn Spawner) func() error {
+// 始まらなければ（電池で動いているときに始めない設定など）、実行ファイルを直接動かします。
+func TaskRestart(task, exe string, pid int, run Runner, spawn Spawner) func() error {
 	return func() error {
 		if err := run("schtasks", "/Query", "/TN", task); err != nil {
 			return fmt.Errorf("自動起動の登録がありません：%w", err)
 		}
-		script := fmt.Sprintf("Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; schtasks /Run /TN '%s'", pid, task)
+		script := fmt.Sprintf("Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; Start-Sleep -Seconds 1; schtasks /Run /TN '%s'; Start-Sleep -Seconds 10; "+
+			"if (-not (Get-Process | Where-Object { $_.Path -eq '%s' })) { Start-Process -FilePath '%s' -ArgumentList 'daemon' -WindowStyle Hidden }", pid, task, psQuote(exe), psQuote(exe))
 		return spawn("powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
 	}
 }
+
+// psQuote は、PowerShell の一重引用符の中に置けるようにします。
+func psQuote(s string) string { return strings.ReplaceAll(s, "'", "''") }
 
 // ExecRun は、本物のコマンドを動かします。
 func ExecRun(name string, args ...string) error {
@@ -176,9 +197,9 @@ func ExecSpawn(name string, args ...string) error {
 }
 
 // PlatformRestart は、この PC の OS に合わせた起動し直しです。
-func PlatformRestart(unit, task string) func() error {
+func PlatformRestart(unit, task, exe string) func() error {
 	if runtime.GOOS == "windows" {
-		return TaskRestart(task, os.Getpid(), ExecRun, ExecSpawn)
+		return TaskRestart(task, exe, os.Getpid(), ExecRun, ExecSpawn)
 	}
 	return SystemdRestart(unit, ExecRun)
 }

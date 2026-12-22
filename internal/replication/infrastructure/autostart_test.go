@@ -1,6 +1,7 @@
 package infrastructure_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -15,6 +16,18 @@ func TestAutostartStartsNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	win := len(ran)
+	// 設定を細かく指定した登録ができないときは、既定の設定で登録する。
+	var tried []string
+	refuse := func(n string, a ...string) error {
+		tried = append(tried, strings.Join(a, " "))
+		if strings.Contains(strings.Join(a, " "), "/XML") {
+			return errors.New("拒まれた")
+		}
+		return nil
+	}
+	if err := (infrastructure.TaskAutostart{Exe: `C:\t.exe`, User: `PC\me`, Run: refuse}).Register(); err != nil || len(tried) != 3 || !strings.Contains(tried[1], "ONLOGON") {
+		t.Fatal("既定の設定で登録し直していません：", err, tried)
+	}
 	if err := (infrastructure.SystemdAutostart{UnitDir: t.TempDir(), Exe: "/t", Run: run}).Register(); err != nil {
 		t.Fatal(err)
 	}

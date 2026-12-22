@@ -24,13 +24,16 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
    tomonari join
    ```
 
+   `join` すると常駐（`tomonari daemon`）がすぐに動き、次からはログイン時に自動で動きます。
+   常駐が版を確かめ終えるまでの数秒は、次の手順のコマンドが断られます。`tomonari status` に「同期している」と出てから進めてください。
+
 4. 同期するファイルを足します。
 
    ```sh
    tomonari item add claude-md ~/.claude/CLAUDE.md /mnt/c/Users/me/.claude/CLAUDE.md
    ```
 
-`join` すると、ログイン時に常駐（`tomonari daemon`）が自動で動きます。様子は `tomonari status`、コマンドの一覧は `tomonari help` で見られます。
+様子は `tomonari status`、コマンドの一覧は `tomonari help` で見られます。
 
 ## 自動アップデート
 

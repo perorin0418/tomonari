@@ -21,8 +21,6 @@ type (
 	VersionMark = domain.VersionMark
 	// RequiredVersionChanged は domain.RequiredVersionChanged です。
 	RequiredVersionChanged = domain.RequiredVersionChanged
-	// Resolution は domain.Resolution です。
-	Resolution = domain.Resolution
 )
 
 // MarkChanged は domain.MarkChanged です。
@@ -56,7 +54,30 @@ func (s *State) refuse() error {
 	return nil
 }
 
-// Gate は、今の停止の様子です。
+// refuse は、保管庫や置き場所へ書くコマンドを、停止のあいだ断ります（POL-0141）。
+// 常駐がつながり直しにまだ気づいていない・動いていない間に、古い版のまま書かないよう、印が最後に読んだものから
+// 変わっていないかも確かめます。停止には入りません（解くのは常駐なので）。つながらなければ、保管庫へは書けないので断りません。
+func (e *Engine) refuse() error {
+	if err := e.st.refuse(); err != nil {
+		return err
+	}
+	if !e.HoldForUpdate || e.Cipher == nil {
+		return nil
+	}
+	m, err := e.fetchMark()
+	if errors.Is(err, domain.ErrOffline) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !m.SameAs(e.st.Mark) {
+		return heldError{domain.DefaultHoldReason}
+	}
+	return nil
+}
+
+// Gate は、今の停止の様子です（試験で見る）。
 func (e *Engine) Gate() domain.SyncGate {
 	if done, err := e.begin(); err == nil {
 		defer done()
@@ -66,7 +87,7 @@ func (e *Engine) Gate() domain.SyncGate {
 	return e.st.Gate
 }
 
-// Mark は、最後に読んだ求める版の印です。
+// Mark は、最後に読んだ求める版の印です（試験で見る。update にはイベントで渡す）。
 func (e *Engine) Mark() domain.VersionMark {
 	if done, err := e.begin(); err == nil {
 		defer done()
@@ -97,7 +118,7 @@ func (e *Engine) RequestRelease(number uint64) error {
 	wasHeld := e.st.Gate.Held
 	if e.st.Gate.Release(number) && wasHeld {
 		// 止めている間の変更と知らせは、突き合わせで拾う（POL-0141）。
-		e.needFull = true
+		e.needFull, e.lastFullTry = true, time.Time{}
 		e.lastLocalPoll = time.Time{}
 	}
 	return nil
@@ -145,13 +166,13 @@ func (e *Engine) WriteMark(data []byte, base domain.VersionMark) (now domain.Ver
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return base, false, err
 	}
-	sealed, err := e.Cipher.Seal(data)
+	opt, err := base.WriteCondition()
 	if err != nil {
 		return base, false, err
 	}
-	opt := domain.PutOptions{IfNoneMatch: true}
-	if base.Present {
-		opt = domain.PutOptions{IfMatch: base.Version}
+	sealed, err := e.Cipher.Seal(data)
+	if err != nil {
+		return base, false, err
 	}
 	ver, err := e.Vault.Put(e.markKey(), sealed, opt)
 	if errors.Is(err, domain.ErrPrecondition) {
@@ -159,7 +180,8 @@ func (e *Engine) WriteMark(data []byte, base domain.VersionMark) (now domain.Ver
 		if ferr != nil {
 			return base, false, ferr
 		}
-		e.st.Mark = m
+		// 返した印が、行き違いのイベントで捨てられても気づけるよう、次の見回りでもう一度イベントを出す。
+		e.st.Mark, e.markAgain = m, true
 		return m, false, nil
 	}
 	if err != nil {
@@ -182,33 +204,38 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	if pending != "" && reason == "" && now.Before(e.markRetryAt) {
 		return nil, nil // 読めない誤り（権限が無いなど）が続くときは、止めたまま少し待って読み直す
 	}
-	if pending == "" && (!e.online || !noticed && now.Sub(e.lastMarkRead) < MarkRecheckInterval) {
+	if pending == "" && (!e.online || !noticed && !e.markAgain && now.Sub(e.lastMarkRead) < MarkRecheckInterval) {
 		return nil, nil
 	}
 	m, err := e.fetchMark()
-	online := true
 	switch {
 	case errors.Is(err, domain.ErrOffline):
 		e.online = false
 		if pending == "" {
 			return nil, nil
 		}
-		m, online = e.st.Mark, false // つながっていなければ、最後に読んだ印と比べる
+		m = e.st.Mark // つながっていなければ、最後に読んだ印と比べる
 	case err != nil:
 		e.markRetryAt, e.lastMarkRead = now.Add(10*time.Second), now
-		return nil, fmt.Errorf("求める版の印を読めません：%w", err)
+		err = fmt.Errorf("求める版の印を読めません：%w", err)
+		if pending == "" {
+			return nil, err
+		}
+		// 自分で停止しているので、印を読めていないことを知らせる（読めたら、もう一度イベントを出す）。
+		return &domain.RequiredVersionChanged{Reason: pending, HoldNumber: e.st.Gate.Number}, err
 	}
 	e.lastMarkRead = now
 	same := m.SameAs(e.st.Mark)
 	e.st.Mark = m
 	e.markPending = ""
 	if pending == "" {
-		if same {
+		if same && !e.markAgain {
 			return nil, nil
 		}
 		pending = domain.MarkChanged
 	}
-	return &domain.RequiredVersionChanged{Mark: m, Reason: pending, Online: online, Gate: e.st.Gate.Number}, nil
+	e.markAgain = false
+	return &domain.RequiredVersionChanged{Mark: m, Reason: pending, HoldNumber: e.st.Gate.Number}, nil
 }
 
 func markNoticed(keys []string) bool {

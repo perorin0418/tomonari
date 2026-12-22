@@ -5,27 +5,43 @@ import (
 	"testing"
 	"time"
 
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	"github.com/perorin0418/tomonari/internal/update/domain"
 )
+
+// syncedBeforeMark は、印が v になる前に、L1 の中身が L2 か保管庫へ届いたかを見ます。
+func (p *pc) syncedBeforeMark(v string) bool {
+	early := false
+	before := p.w.configWrites()
+	p.w.until(10*time.Second, func() bool {
+		if p.w.mark() != v && (p.Has(L2, "first") || p.w.configWrites() > before) {
+			early = true
+		}
+		return p.Has(L2, "first") && p.w.configWrites() > before
+	})
+	return early
+}
 
 // AC-0007-09-RAISE-AFTER-AUTO
 func TestAC_0007_09_RaiseAfterAuto(t *testing.T) {
 	w, a := synced(t, "v1.0.0")
 	w.publish("v1.1.0")
 	// 入れ替えた直後に GitHub につながらなくなる。
-	for a.boots < 2 {
-		w.run(10 * time.Minute)
+	for a.inst.Restarts == 0 {
+		w.w.Clock.Advance(10 * time.Second)
+		if err := a.Engine.Tick(true); err != nil {
+			t.Fatal(err)
+		}
+		a.u.Step()
 	}
 	a.gh.Offline = true
-	if a.version() != "v1.1.0" {
-		t.Fatal("準備：入れ替わっていません")
-	}
-	w.setMark("v1.0.0") // 印はまだ v1.0.0
+	a.Write(L1, "first")
+	w.w.Clock.Advance(5 * time.Second)
+	w.want(w.mark() == "v1.0.0", "準備：起動し直す前に印が上がりました")
 	a.boot()
-	a.gh.Lists = 0
-	w.run(5 * time.Second)
-	t.Logf("実際: 印=%s、状態=%s", w.mark(), a.u.State())
-	w.want(w.mark() == "v1.1.0" && a.syncs(), "確かめた結果を引き継いで印を上げていません")
+	early := a.syncedBeforeMark("v1.1.0")
+	t.Logf("実際: 版=%s、印=%s、状態=%s、印を上げる前に同期した=%v", a.version(), w.mark(), a.u.State(), early)
+	w.want(a.version() == "v1.1.0" && w.mark() == "v1.1.0" && !early && a.syncs(), "確かめた結果を引き継いで、印を上げてから同期を始めていません")
 }
 
 // AC-0007-10-RAISE-MANUAL
@@ -33,18 +49,13 @@ func TestAC_0007_10_RaiseManual(t *testing.T) {
 	w := newWorld(t)
 	w.publish("v1.1.0")
 	a := w.joined("A", "v1.1.0")
+	a.Write(L1, "first")
+	w.w.Clock.Advance(5 * time.Second)
 	w.want(w.mark() == "無し", "準備：印があります")
 	a.boot()
-	writes := w.configWrites()
-	raisedFirst := true
-	w.until(5*time.Second, func() bool {
-		if w.configWrites() > writes && w.mark() == "無し" {
-			raisedFirst = false
-		}
-		return a.u.State() == domain.Running
-	})
-	t.Logf("実際: 印=%s、印より先に設定ファイルを送った=%v、資格=%s", w.mark(), !raisedFirst, a.mem.m.Qualified.Result)
-	w.want(w.mark() == "v1.1.0" && raisedFirst && a.syncs(), "印を上げてから同期を始めていません")
+	early := a.syncedBeforeMark("v1.1.0")
+	t.Logf("実際: 印=%s、印を上げる前に同期した=%v、資格=%s", w.mark(), early, a.mem.m.Qualified.Result)
+	w.want(w.mark() == "v1.1.0" && !early && a.Has(L2, "first") && a.syncs(), "印を上げてから同期を始めていません")
 }
 
 // AC-0007-11-RAISE-RACE
@@ -296,6 +307,9 @@ func TestAC_0007_36_UnknownFormatNoRelease(t *testing.T) {
 	w.putMark(unknownMark)
 	w.run(31 * time.Minute)
 	t.Logf("実際: 理由=%q、通知=%d、印=%s", a.status().Reason, a.notes.Count(), w.mark())
+	refuse := errString(rapp.RefuseIfHeld(a.Engine.Store))
+	t.Logf("実際: 断る理由=%q", refuse)
+	w.want(strings.HasPrefix(refuse, "求める版の印が読めない\n"), "断る理由が違います")
 	w.want(a.status().Reason == "求める版の印が読めない" && a.notes.Count() == 0 && w.mark() == unknownMark && a.stopped(), "状態か通知が違います")
 }
 
@@ -463,4 +477,17 @@ func TestAC_0007_56_MarkUnverified(t *testing.T) {
 	_, _, werr := a.Engine.WriteMark([]byte("x"), a.Engine.Mark())
 	t.Logf("実際: 合言葉=%v、参加=%v、印=%s、直接書こうとしたとき=%v、L2 に届いた=%v", serr, jerr, w.mark(), werr, a.Has(L2, "x"))
 	w.want(serr != nil && jerr != nil && werr != nil && w.mark() == "無し" && !a.Has(L2, "x"), "印を書いたか、同期しました")
+}
+
+// AC-0007-54-DIGEST-UNMATCHED-VERSION（印と同じ版の番号でも、値が合わなければ状態に示す。REQ-0007-08）
+func TestAC_0007_54_SameNumberUnmatched(t *testing.T) {
+	w := newWorld(t)
+	w.publish("v1.1.0")
+	w.setMark("v1.1.0")
+	a := w.joined("A", "v1.1.0")
+	a.inst.exe[0] ^= 1
+	a.bootAs("v1.1.0")
+	w.run(5 * time.Second)
+	t.Logf("実際: 注意=%q、印を書こうとした回数=%d", a.status().Note, a.marks)
+	w.want(strings.HasPrefix(a.status().Note, "GitHub の値と合わない版で動いている") && a.marks == 0 && a.syncs(), "状態に示していないか、同期していません")
 }

@@ -65,16 +65,17 @@ type Engine struct {
 	mu            sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
 	st            *State
 	online        bool
-	depth         int
 	lastFullTry   time.Time
 	entryNames    map[string]domain.ItemName
 	joining       bool // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
 	lastLocalPoll time.Time
-	removedCheck  bool // この見回りで、外された記録をもう確かめた
+	removedCheck  bool   // この見回りで、外された記録をもう確かめた
 	seenHold      uint64 // 最後に印を見たときの停止の番号
-	started       bool // 動き出したときの停止に、もう入った
-	needFull      bool // 停止を解いた後の突き合わせがまだ
-	noticeEnsured bool // 印の場所の変更の知らせを、この常駐で確かめた
+	started       bool   // 動き出したときの停止に、もう入った
+	needFull      bool   // 停止を解いた後の突き合わせがまだ
+	needQueue     bool   // 停止のあいだに無くなったキューの作り直しがまだ
+	markAgain     bool   // 印が同じでも、次の見回りでもう一度イベントを出す
+	noticeEnsured bool   // 印の場所の変更の知らせを、この常駐で確かめた
 	markPending   domain.MarkReason
 	lastMarkRead  time.Time
 	markRetryAt   time.Time
@@ -118,11 +119,8 @@ func (e *Engine) save() error { return e.Store.Save(e.st) }
 type ChangeAware interface{ Changed() bool }
 
 // begin は、ロックを取り、ほかのプロセスが状態を書き換えていれば読み直します。done で保存してロックを放します。
+// 常駐の中では、見回りと、停止を頼む自動アップデートが別々に動くので、必ずロックを取ります（中から begin を呼ぶ口は呼べない）。
 func (e *Engine) begin() (done func(), err error) {
-	if e.depth > 0 {
-		e.depth++
-		return func() { e.depth-- }, nil
-	}
 	e.mu.Lock()
 	unlock := func() {}
 	if e.Lock != nil {
@@ -144,14 +142,12 @@ func (e *Engine) begin() (done func(), err error) {
 			return nil, err
 		}
 	}
-	e.depth = 1
 	if e.st.PendingLeave && e.st.Membership.State != domain.Joined && !e.joining {
 		// やめたことの書き込みが PC の中に残っている：つながっていれば、どのコマンドからでも書く（INV-0122）。
 		_ = e.finishPendingLeave()
 	}
 	return func() {
 		_ = e.save()
-		e.depth = 0
 		unlock()
 		e.mu.Unlock()
 	}, nil
@@ -309,11 +305,12 @@ func (e *Engine) TickWith(r Received) error {
 	if e.HoldForUpdate {
 		// 送り待ちを送る前に、停止に入るかと求める版の印を見る。イベントは、ロックを放してから渡す。
 		ev, err := e.tickMark(r)
-		if err != nil {
-			return err
-		}
 		if ev != nil && e.OnMark != nil {
 			e.OnMark(*ev)
+		}
+		if err != nil {
+			// 印を読めなくても、受け取った知らせは消えているので、同期は続ける（停止していれば tickSync が何もしない）。
+			return errors.Join(err, e.tickSync(r))
 		}
 	}
 	return e.tickSync(r)
@@ -341,11 +338,17 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 	e.started = true
 	if connected {
 		if !e.online {
-			e.needFull = true
+			e.needFull, e.lastFullTry = true, time.Time{}
 		}
 		e.online = true
 	} else if r.Done && errors.Is(r.Err, domain.ErrOffline) {
 		e.online = false
+	}
+	if reason != "" && connected {
+		// 停止して始めるので、外されたことは、突き合わせを待たずにここで確かめる（INV-0121）。
+		if removed, err := e.checkRemoved(); err == nil && removed {
+			return nil, nil
+		}
 	}
 	ev, err := e.watchMark(reason, markNoticed(r.Keys))
 	e.seenHold = e.st.Gate.Number
@@ -367,7 +370,21 @@ func (e *Engine) tickSync(r Received) error {
 		return nil // 加わっていない・やめた PC は、同じ PC の中も写さない（AC-0006-22）
 	}
 	if e.st.Gate.Held {
-		return nil // 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）
+		// 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）。
+		// キューが無くなっていたら、外されたかだけを確かめ（読むだけ）、作り直しは解いた後に回す。
+		if errors.Is(r.Err, domain.ErrQueueMissing) && !e.needQueue {
+			if removed, err := e.checkRemoved(); err != nil || removed {
+				return err
+			}
+			e.needQueue = true
+		}
+		return nil
+	}
+	if e.needQueue && e.online && !errors.Is(r.Err, domain.ErrQueueMissing) {
+		if err := e.recreateQueue(); err != nil {
+			return err
+		}
+		e.needQueue = false
 	}
 	now := e.Clock.Now()
 	var keys []string
@@ -383,7 +400,7 @@ func (e *Engine) tickSync(r Received) error {
 			if err := e.recreateQueue(); err != nil {
 				return err
 			}
-			full = true
+			full, e.needQueue = true, false
 		case r.Err != nil:
 			return r.Err
 		default:
@@ -394,7 +411,7 @@ func (e *Engine) tickSync(r Received) error {
 			keys = r.Keys
 		}
 	}
-	if e.needFull && e.online {
+	if e.needFull && e.online && now.Sub(e.lastFullTry) >= time.Minute {
 		full = true
 	}
 	if e.online && now.Sub(e.st.LastFull) >= FullInterval && now.Sub(e.lastFullTry) >= time.Minute {
@@ -1494,7 +1511,7 @@ func (e *Engine) Resolve(r domain.Resolution) error {
 	if e.st.Membership.State != domain.Joined {
 		return ErrNotJoined
 	}
-	if err := e.st.refuse(); err != nil {
+	if err := e.refuse(); err != nil {
 		return err
 	}
 	rf, ok := e.findStopped(r.ConflictID)
@@ -1620,8 +1637,9 @@ func (e *Engine) fullHousekeeping(items []domain.SyncItem) error {
 		// 足せなくても、30 秒ごとの読み直しで 1 分以内を守る（POL-0140）。
 		if err := e.Notices.EnsureTopicAndBucketNotification(); err != nil {
 			e.warn(fmt.Errorf("求める版の印の変更の知らせを足せません（30 秒ごとに読み直します）：%w", err))
+		} else {
+			e.noticeEnsured = true
 		}
-		e.noticeEnsured = true
 	}
 	e.st.LastFull = e.Clock.Now()
 	return e.touchDeviceRecord()
@@ -1688,7 +1706,7 @@ func (e *Engine) Restore(rawName string) error {
 	if e.st.Membership.State != domain.Joined {
 		return ErrNotJoined
 	}
-	if err := e.st.refuse(); err != nil {
+	if err := e.refuse(); err != nil {
 		return err
 	}
 	name := domain.ItemName(rawName)

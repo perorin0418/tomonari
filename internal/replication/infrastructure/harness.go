@@ -337,6 +337,9 @@ func (w *World) VaultHasPlain(s string) bool {
 	return false
 }
 
+// ResolveEmpty は、中身の無い選んだ結果を渡します（停止のあいだ断られることを確かめる）。
+func (d *Device) ResolveEmpty() error { return d.Engine.Resolve(domain.Resolution{}) }
+
 // PutSealed は、d の鍵で暗号化した中身を、保管庫の名前 key に条件なしで置きます（ほかの PC が書いた中身・壊れた中身を表す）。
 func (w *World) PutSealed(d *Device, key string, plain []byte) error {
 	b, err := d.Engine.Cipher.Seal(plain)

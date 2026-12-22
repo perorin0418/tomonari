@@ -106,18 +106,18 @@ func (r *Rollout) Fail(v AppVersion, reason error) (ReplacementFailed, error) {
 	if reason == ErrNoRelease {
 		c = r.cause
 	}
-	if err := r.toHeld("hold", c, Running, Held, Restarting); err != nil {
+	command := map[RolloutState]string{Held: "retry_replace", Restarting: "restart_failed"}[r.state]
+	if command == "" {
+		command = "hold"
+	}
+	if err := r.toHeld(command, c, Running, Held, Restarting); err != nil {
 		return ReplacementFailed{}, err
 	}
 	return ReplacementFailed{Version: v, Reason: reason}, nil
 }
 
-// SetCause は、held のまま、理由の区分だけを変えます（印が読めるようになって、古いと分かったときなど）。
-func (r *Rollout) SetCause(c HoldCause) {
-	if r.state == Held {
-		r.cause = c
-	}
-}
+// ChangeCause は、held のまま、理由の区分だけを変えます（印が読めるようになって、古いと分かったときなど）。
+func (r *Rollout) ChangeCause(c HoldCause) error { return r.toHeld("change_cause", c, Held) }
 
 // Replace は、確かめ終えた実行ファイルに置き換え始めます（INV-0504）。
 func (r *Rollout) Replace() error { return r.move("replace", Restarting, Running, Held) }
@@ -145,6 +145,9 @@ func (r *Rollout) RefuseReason() string {
 		}
 		return "求める版の印を確かめている"
 	}
+	if r.state == Held && r.cause == CauseUnreadable {
+		return ErrUnknownMarkFormat.Error()
+	}
 	return "新しい版への入れ替えを待っている"
 }
 
@@ -168,6 +171,12 @@ func NewUpdateHold() *UpdateHold { return &UpdateHold{state: HoldHeld} }
 
 // State は今の状態です。
 func (h *UpdateHold) State() HoldState { return h.state }
+
+// MarkUnsent は、頼みを写しに伝えられなかったときに、もう一度頼めるようにします。
+func (h *UpdateHold) MarkUnsent() {
+	h.state = HoldHeld
+	h.reason = ""
+}
 
 // ObserveSelfHold は、写しが自分で入った停止にそろえます。渡した理由が失われているかもしれないので、もう一度渡させます。
 func (h *UpdateHold) ObserveSelfHold() {

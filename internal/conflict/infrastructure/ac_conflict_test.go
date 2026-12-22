@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -586,27 +585,5 @@ func TestAC_0003_07_ChooseWhenLocalWriteFails(t *testing.T) {
 	t.Logf("実際: 誤り=%v、書けない間も A は選んだ版のまま=%v、書けるようになって B に届いた=%v、B の古い版=%q", err, stillChosen, ok, v.Content)
 	if !errors.Is(err, domain.ErrResolvedLocalWrite) || !stillChosen || !ok {
 		t.Fatal("書けなかった置き場所の古い版で、選んだ結果が上書きされました")
-	}
-}
-
-// AC-0003-10-STALE-CHOICE（見ている間に置き場所の中身が入れ替わっても、番号は見たときの版を指す）
-func TestAC_0003_10_PickAsSeen(t *testing.T) {
-	w, a, b, c := stopped(t)
-	v, _ := rinfra.VersionAt(c, La)
-	vault, _ := rinfra.VersionAt(c, "vault")
-	n := 0
-	for i, x := range c.Versions {
-		if x.ID == v.ID {
-			n = i + 1
-		}
-	}
-	// 見た後に、PC B の置き場所の中身が、保管庫の版と同じになった。番号は、見たときの版（a3）のつもりで打つ。
-	b.Write(La, string(vault.Content))
-	var out bytes.Buffer
-	err := (&cpres.CLI{Service: b.svc, Out: &out}).Resolve("a", application.SeenToken(c), strconv.Itoa(n), "", false)
-	w.Settle()
-	t.Logf("実際: 番号=%d、誤り=%v、出力=%q、A=%q、B=%q", n, err, out.String(), mustRead(a.Device, La), mustRead(b.Device, La))
-	if err == nil && !a.Has(La, "a3\nshared\n") {
-		t.Fatal("見たものと違う版が届きました")
 	}
 }

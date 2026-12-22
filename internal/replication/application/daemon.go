@@ -40,11 +40,15 @@ func (d *Daemon) Run(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			}
-			if errors.Is(err, domain.ErrOffline) {
+			if err != nil {
+				wait := 3 * time.Second // キューが無い・権限が無いなどの誤りで、休みなく呼び続けない
+				if errors.Is(err, domain.ErrOffline) {
+					wait = 10 * time.Second // つながるまで少し待って試し直す
+				}
 				select {
 				case <-ctx.Done():
 					return
-				case <-time.After(10 * time.Second): // つながるまで少し待って試し直す
+				case <-time.After(wait):
 				}
 			}
 		}
@@ -55,6 +59,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	first := true
+	last := time.Now()
 	for {
 		var r Received
 		select {
@@ -68,15 +73,42 @@ func (d *Daemon) Run(ctx context.Context) error {
 		if first {
 			// 動き出したときは、保管庫の全体と突き合わせる（止まっていた間の変更を取り込む。AC-0002-08）。
 			r = Received{Done: true, Keys: r.Keys, Err: r.Err}
-			d.Engine.online = false
+			d.Engine.disconnected()
 			first = false
 		}
+		now := time.Now()
+		if slept(last, now) {
+			d.Engine.disconnected() // スリープから戻った：つながり直したとして、送る前に印を確かめる（POL-0142）
+		}
+		last = now
 		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil {
 			d.OnError(err)
 		}
-		m := d.Engine.Membership()
-		if m.State != domain.Joined && !d.Engine.State().PendingLeave {
+		if d.Engine.finished() {
 			return nil // やめた PC の常駐は、やめたことを書き終えたら終わる（INV-0122）
 		}
 	}
+}
+
+// slept は、前の見回りから今までに PC がスリープしていたかを返します。
+// Go の経過時間はスリープのあいだ進まないので、時計の進みとの差で見分けます。
+func slept(last, now time.Time) bool {
+	return now.Round(0).Sub(last.Round(0))-now.Sub(last) > 5*time.Second
+}
+
+// disconnected は、つながりが切れたものとして扱わせます。次に受け取れたときに、つながり直したことになります。
+func (e *Engine) disconnected() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.online = false
+}
+
+// finished は、やめたことを書き終えて、常駐することがもう無いかを返します。
+func (e *Engine) finished() bool {
+	done, err := e.begin()
+	if err != nil {
+		return false
+	}
+	defer done()
+	return e.st.Membership.State != domain.Joined && !e.st.PendingLeave
 }

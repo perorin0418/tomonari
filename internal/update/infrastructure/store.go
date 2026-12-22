@@ -44,10 +44,20 @@ func (f MemoryFile) Save(m application.Memory) error {
 		return err
 	}
 	tmp := f.Path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := writeSynced(tmp, b); err != nil {
 		return err
 	}
 	return os.Rename(tmp, f.Path)
+}
+
+// writeSynced は、ディスクに書き終えるまで待ちます（電源が切れても、失敗した版の覚えを失わないため）。
+func writeSynced(path string, b []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Sync(), f.Close())
 }
 
 // DaemonLock は、常駐が動いているかを、ファイルのロックで見分けます。

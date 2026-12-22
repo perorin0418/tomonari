@@ -20,7 +20,6 @@ type Mark struct {
 type MarkEvent struct {
 	Mark       Mark
 	Recheck    bool // 動き出した・つながり直した・加わった（写しは自分で停止している）
-	Online     bool
 	HoldNumber uint64
 }
 

@@ -253,7 +253,12 @@ func (p *pc) bootAs(v string) *pc {
 	u, err := application.New(application.Config{
 		Version: domain.ParseVersion(v), Asset: asset, Disabled: p.disabled,
 		Host: countingHost{EngineHost: uinfra.EngineHost{Engine: p.Engine}, pc: p}, Releases: p.gh, Install: p.inst,
-		Notifier: p.notes, Store: p.mem, Now: p.w.w.Clock.Now, OnError: func(err error) { p.errs = append(p.errs, err) },
+		Notifier: heldNotifier{p}, Store: p.mem, Now: p.w.w.Clock.Now, OnError: func(err error) {
+			p.errs = append(p.errs, err)
+			if strings.Contains(err.Error(), "自動アップデートの状態") {
+				p.w.t.Errorf("進み具合の移り方の誤り：%v", err)
+			}
+		},
 	})
 	if err != nil {
 		p.w.t.Fatal(err)
@@ -312,6 +317,16 @@ func (w *world) until(max time.Duration, cond func() bool) (time.Duration, bool)
 func (p *pc) version() string { return versionOf(p.inst.started) }
 
 func (p *pc) status() application.Status { return p.u.Status() }
+
+// heldNotifier は、通知を頼まれた時点で、もう同期が止まっているかを見ます（文に「止めています」とあるため）。
+type heldNotifier struct{ p *pc }
+
+func (n heldNotifier) Notify(title, body string) error {
+	if !n.p.Engine.Gate().Held {
+		n.p.w.t.Errorf("同期を止める前に通知しました：%s", body)
+	}
+	return n.p.notes.Notify(title, body)
+}
 
 var serial int
 

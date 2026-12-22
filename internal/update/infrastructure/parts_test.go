@@ -74,7 +74,7 @@ func TestGitHubList(t *testing.T) {
 	}
 }
 
-func script(t *testing.T, body string) uinfra.Installer {
+func script(t *testing.T, body string) *uinfra.Installer {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("シェルの台本を実行ファイルとして使うので、Linux だけで動かす")
@@ -83,7 +83,7 @@ func script(t *testing.T, body string) uinfra.Installer {
 	if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	i := uinfra.Installer{Exe: exe, Timeout: 300 * time.Millisecond}
+	i := &uinfra.Installer{Exe: exe, Timeout: 300 * time.Millisecond}
 	if err := i.Stage([]byte("#!/bin/sh\n" + body + "\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func read(p string) string {
 func TestInstallerSwap(t *testing.T) {
 	for _, name := range []string{"tomonari", "tomonari.exe"} {
 		dir := t.TempDir()
-		i := uinfra.Installer{Exe: filepath.Join(dir, name)}
+		i := &uinfra.Installer{Exe: filepath.Join(dir, name)}
 		_ = os.WriteFile(i.Exe, []byte("one"), 0o755)
 		_ = os.WriteFile(i.Old(), []byte("zero"), 0o755) // 前の入れ替えの残り
 		if err := i.Stage([]byte("two")); err != nil {
@@ -147,6 +147,26 @@ func TestInstallerSwap(t *testing.T) {
 	}
 }
 
+// AC-0007-47-RENAME-FAIL（付け替えにも戻しにも失敗した後のやり直しで、動いていた実行ファイルを消さない）
+func TestInstallerKeepsLastGood(t *testing.T) {
+	i := &uinfra.Installer{Exe: filepath.Join(t.TempDir(), "tomonari")}
+	// 前の付け替えと戻しの両方に失敗して、.old だけが残っている。
+	_ = os.WriteFile(i.Old(), []byte("one"), 0o755)
+	err := i.Swap() // 別名の実行ファイルも無い
+	t.Logf("実際: 誤り=%v、今=%s、.old=%s", err, read(i.Exe), read(i.Old()))
+	if err == nil || read(i.Exe) != "one" {
+		t.Fatal("最後の実行ファイルを失いました")
+	}
+	if err := errors.Join(i.Stage([]byte("two")), i.Swap()); err != nil || read(i.Exe) != "two" || read(i.Old()) != "one" {
+		t.Fatal("戻した後に入れ替えられません：", err)
+	}
+	// 戻すものが無いのに戻そうとしても、今の実行ファイルを消さない。
+	_ = os.Remove(i.Old())
+	if err := i.Rollback(); err == nil || read(i.Exe) != "two" {
+		t.Fatal("今の実行ファイルを消しました")
+	}
+}
+
 // AC-0007-08-RESTART-FAIL（自動起動の登録が無い）
 func TestRestartAsk(t *testing.T) {
 	var ran []string
@@ -160,7 +180,7 @@ func TestRestartAsk(t *testing.T) {
 		return nil
 	}
 	linux := uinfra.SystemdRestart("tomonari.service", run)
-	windows := uinfra.TaskRestart("tomonari", 42, run, run)
+	windows := uinfra.TaskRestart("tomonari", `C:\t\tomonari.exe`, 42, run, run)
 	e1, e2 := linux(), windows()
 	n := len(ran)
 	enabled = true
