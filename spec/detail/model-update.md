@@ -1,10 +1,10 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Rollout, blob: cff0a72965e51e257048c9046d44eeaf3a6d5256 }
-  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: cff0a72965e51e257048c9046d44eeaf3a6d5256 }
-  - { id: POL-0502-ACT-ON-MARK, blob: cff0a72965e51e257048c9046d44eeaf3a6d5256 }
-  - { id: UpdateHold, blob: cff0a72965e51e257048c9046d44eeaf3a6d5256 }
+  - { id: Rollout, blob: 621228c7eddd0f2eb474251b56a4b5179438ebc4 }
+  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: 621228c7eddd0f2eb474251b56a4b5179438ebc4 }
+  - { id: POL-0502-ACT-ON-MARK, blob: 621228c7eddd0f2eb474251b56a4b5179438ebc4 }
+  - { id: UpdateHold, blob: 621228c7eddd0f2eb474251b56a4b5179438ebc4 }
 ---
 # 自動アップデート（update）の戦術設計の詳細
 
@@ -28,7 +28,7 @@ derives_from:
 - コマンドの使い分け：hold は入れ替えの失敗（INV-0508）で held にするときだけ使い、ReplacementFailed を出す。印より古い（INV-0502）・知らない新しい形の印（INV-0509）で held にするときは hold_for_mark を使い、失敗の通知はしない。change_cause は、「求める版の印が読めない」で held のときに、読めるようになった印が今の版より新しいと分かったときだけ使い、理由を「印より古い」に変える（POL-0502）。
 - 覚えておくもの（PC の中の状態のファイル）：資格の確かめの結果と実行ファイルの SHA-256（INV-0501。見回りで自分の版が一覧から消えていたら捨てる）、入れ替えに失敗した版（INV-0508。通知した版と同じ覚え方）、通知した版（INV-0505）。
 - 取り下げられた版（INV-0508）：入れ替えに失敗した版を状態のファイルに覚え、30 分ごとの見回りで一覧に無くなっていれば「失敗した版が取り下げられた」を理由にし、それより新しい版だけを入れ替える先にする。
-- 比べる優先順（judge）：失敗した版より古い → 印を一度も読めていない → 知らない形の印 → 壊れた印 → 印より古い → 印と同じ → 資格（あれば印を上げる・分からなければ確かめる・無ければ印を変えずに同期する）。confirming と running で同じ関数を使う。
+- 比べる優先順（judge）：失敗した版より古い → 印を読めていない（unread・failed） → 知らない形の印 → 壊れた印 → 印より古い → 印と同じ → 資格（あれば印を上げる・分からなければ確かめる・無ければ印を変えずに同期する）。confirming と running で同じ関数を使う。
 - 印と同じ版の番号で動いているとき：資格を確かめずに同期を始める（INV-0503）が、見回りで一覧を得たときについでに確かめ、GitHub の値と合わなければ状態に示す（問い合わせは増えない）。
 - 常駐の自動起動の名前（systemd のユーザーサービス・Windows のタスク）は replication が登録し、update はその名前で起動し直しを頼む（cmd/tomonari が両方に渡す）。登録の名前や形を変えるときは、両方を直す。
 - 頼みを写しに伝えられなかったとき（PC の中の状態を書けないなど）：UpdateHold を held に戻し（MarkUnsent）、次の回（0.5 秒後）に頼み直す。
