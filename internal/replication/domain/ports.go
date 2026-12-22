@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"context"
+	"errors"
+	"time"
+)
 
 // VaultObject は保管庫に置かれた 1 つの中身です（中身は暗号化されたバイト列）。
 type VaultObject struct {
@@ -26,6 +30,17 @@ type Vault interface {
 	// EnsureExpiryRules は、タグごとの期限切れの設定（タグの値 → 日数）を確かめ、無ければ足します。
 	EnsureExpiryRules(rules map[string]int) error
 }
+
+// InterruptibleVault は、呼び出しを途中でやめられる保管庫です。
+type InterruptibleVault interface {
+	Vault
+	// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。ctx の期限が来たときは ErrOffline で、
+	// つながっているのに応答が無かったのなら ErrNoAnswer でもあります。
+	WithContext(ctx context.Context) Vault
+}
+
+// ErrNoAnswer は、保管庫につながったのに、期限までに応答が無かったことを表します。
+var ErrNoAnswer = errors.New("保管庫の応答がありません")
 
 // Notices は、保管庫の変更の知らせ（SNS から PC ごとの SQS キューへ）です。
 type Notices interface {

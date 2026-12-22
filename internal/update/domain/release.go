@@ -124,6 +124,7 @@ var (
 	ErrRateLimit  = errors.New("GitHub が問い合わせを断っている")
 	ErrNoGitHub   = errors.New("GitHub につながらない")
 	ErrNoVault    = errors.New("保管庫につながらない")
+	ErrMarkRead   = errors.New("求める版の印を保管庫から読み出せない")
 	ErrVaultWrite = errors.New("保管庫に印を書けない")
 )
 

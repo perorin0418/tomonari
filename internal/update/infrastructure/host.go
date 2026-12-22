@@ -40,6 +40,8 @@ func toMark(m rapp.VersionMark) application.Mark {
 func Connect(e *rapp.Engine, u *application.Updater) {
 	e.HoldForUpdate = true
 	e.OnMark = func(ev rapp.RequiredVersionChanged) {
-		u.OnMark(application.MarkEvent{Mark: toMark(ev.Mark), Recheck: ev.Reason != rapp.MarkChanged, HoldNumber: ev.HoldNumber})
+		m := toMark(ev.Mark)
+		m.ReadFailed = ev.ReadFailed
+		u.OnMark(application.MarkEvent{Mark: m, Recheck: ev.Reason != rapp.MarkChanged, HoldNumber: ev.HoldNumber})
 	}
 }

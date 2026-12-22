@@ -138,6 +138,7 @@ type pc struct {
 	marks    int // 印を書こうとした回数
 	boots    int
 	errs     []error
+	warns    []string // 常駐がログに書いた、見回りを止めない誤り
 }
 
 type memStore struct{ m application.Memory }
@@ -247,7 +248,7 @@ func (p *pc) bootAs(v string) *pc {
 	old := p.Engine
 	p.Engine = &rapp.Engine{
 		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock,
-		Store: old.Store, Events: old.Events, Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart,
+		Store: old.Store, Events: old.Events, Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart, Every: old.Every, OnWarn: func(err error) { p.warns = append(p.warns, err.Error()) },
 	}
 	p.inst.started = p.inst.exe
 	u, err := application.New(application.Config{
@@ -275,7 +276,7 @@ func (p *pc) tick() {
 	if p.off {
 		return
 	}
-	if err := p.Engine.Tick(true); err != nil {
+	if err := p.Engine.Tick(true); err != nil && !strings.Contains(err.Error(), "求める版の印を保管庫から読み出せません") {
 		p.w.t.Fatalf("%s の見回り：%v", p.Name, err)
 	}
 	p.u.Step()

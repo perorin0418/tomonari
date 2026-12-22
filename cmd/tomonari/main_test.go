@@ -62,3 +62,27 @@ func TestAC_0007_14_ItemCommandsRefused(t *testing.T) {
 		t.Fatal("一覧を見られません：", err)
 	}
 }
+
+// AC-0007-82-ITEM-COMMAND（停止していなければ、項目の足し外しは印を見ずに受け付ける。保管庫の設定が無くても使える口なので、印を読まない）
+func TestAC_0007_82_ItemCommandsAccepted(t *testing.T) {
+	t.Setenv("TOMONARI_HOME", t.TempDir())
+	paths, err := rinfra.DefaultPaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := rapp.NewState()
+	st.Membership.State = rdomain.Joined
+	st.Mark = rdomain.VersionMark{Known: true, Present: true, Version: "前に読んだ版"} // 保管庫の印は、この後に変わっている
+	if err := (&rinfra.StateFile{Path: paths.State()}).Save(st); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "a.txt")
+	if err := os.WriteFile(file, []byte("a1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	add, remove := run([]string{"item", "add", "a", file}), run([]string{"item", "remove", "a"})
+	t.Logf("実際: item add=%v、item remove=%v", add, remove)
+	if add != nil || remove != nil {
+		t.Fatal("停止していないのに断りました")
+	}
+}

@@ -61,6 +61,8 @@ type Engine struct {
 	// HoldForUpdate は、動き出した・つながり直した・加わったときに停止して始めるかです（POL-0142）。
 	// 停止を解くのは OnMark を受ける側なので、組み立てで必ず両方を渡します（加えるコマンドは、常駐が解くので OnMark を持たない）。
 	HoldForUpdate bool
+	// Every は、やり取りの見張りの間隔を刻みます（試験で差し替える。無ければ本物の時計）。
+	Every func(time.Duration) (tick <-chan time.Time, stop func())
 
 	mu            sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
 	st            *State
@@ -79,6 +81,8 @@ type Engine struct {
 	markPending   domain.MarkReason
 	lastMarkRead  time.Time
 	markRetryAt   time.Time
+	markFailSince time.Time  // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
+	watching      *markGuard // 保管庫とのやり取りの見張り
 }
 
 // ErrNotJoined は、この PC が同期に加わっていないことを表します（参加をやめた PC は保管庫へ書かない）。
@@ -147,6 +151,7 @@ func (e *Engine) begin() (done func(), err error) {
 		_ = e.finishPendingLeave()
 	}
 	return func() {
+		e.unguard()
 		_ = e.save()
 		unlock()
 		e.mu.Unlock()
@@ -380,6 +385,7 @@ func (e *Engine) tickSync(r Received) error {
 		}
 		return nil
 	}
+	e.guard(true)
 	if e.needQueue && e.online && !errors.Is(r.Err, domain.ErrQueueMissing) {
 		if err := e.recreateQueue(); err != nil {
 			return err
@@ -471,7 +477,7 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 	if err := e.syncEntries(noticed, full, localDue); err != nil {
 		return err
 	}
-	if e.st.Membership.State != domain.Joined {
+	if e.st.Membership.State != domain.Joined || e.interrupted() {
 		return nil
 	}
 	// 2. 同期の一覧に読み直させ、SyncItem を受け取る。
@@ -500,8 +506,8 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		if err := e.handleConfig(t, string(it.State), noticed[key], full, localDue); err != nil {
 			return err
 		}
-		if e.st.Membership.State != domain.Joined {
-			return nil
+		if e.st.Membership.State != domain.Joined || e.interrupted() {
+			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）
 		}
 	}
 	if e.online {
@@ -603,7 +609,7 @@ func (e *Engine) syncEntries(noticed map[string]bool, full, localDue bool) error
 		if err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); err != nil {
 			return err
 		}
-		if e.st.Membership.State != domain.Joined {
+		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil
 		}
 	}

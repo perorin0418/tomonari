@@ -10,16 +10,17 @@ import (
 
 // Mark は、写しから渡された求める版の印です。Ref は写しだけが読む、読んだときの版です。
 type Mark struct {
-	Known   bool // 一度でも読めた
-	Present bool
-	Data    []byte
-	Ref     any
+	Known      bool // 一度でも読めた
+	Present    bool
+	Data       []byte
+	Ref        any
+	ReadFailed bool // 保管庫にはつながるのに、読み出せなかった（Known は false）
 }
 
 // MarkEvent は、写しの RequiredVersionChanged です。
 type MarkEvent struct {
 	Mark       Mark
-	Recheck    bool // 動き出した・つながり直した・加わった（写しは自分で停止している）
+	Recheck    bool // 動き出した・つながり直した・加わった・読み出せない誤りが続いた（写しは自分で停止している）
 	HoldNumber uint64
 }
 

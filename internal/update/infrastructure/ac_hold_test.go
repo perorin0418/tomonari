@@ -343,7 +343,7 @@ func TestAC_0007_21_RejoinWhileDaemonRuns(t *testing.T) {
 	d := a.Engine // コマンドは、同じ PC の中の覚えを読む別の部品として動く
 	cmd := &rapp.Engine{
 		Vault: d.Vault, Notices: d.Notices, Cipher: d.Cipher, FS: d.FS, Clock: d.Clock,
-		Store: &rinfra.StateFile{Path: path}, Events: d.Events, Items: d.Items, EntryDir: d.EntryDir, Autostart: d.Autostart, HoldForUpdate: true,
+		Store: &rinfra.StateFile{Path: path}, Events: d.Events, Items: d.Items, EntryDir: d.EntryDir, Autostart: d.Autostart, Every: d.Every, HoldForUpdate: true,
 	}
 	if err := errors.Join(cmd.Leave(true), cmd.Join("A")); err != nil {
 		t.Fatal(err)

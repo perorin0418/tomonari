@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"sort"
@@ -109,8 +110,68 @@ func (c *MemoryCloud) DeleteQueueOutside(q string) { c.mu.Lock(); delete(c.queue
 
 // MemoryVault は、PC ごとのネットのつながりを通して MemoryCloud の S3 を使います。
 type MemoryVault struct {
-	Cloud *MemoryCloud
-	Gate  *NetGate
+	Cloud   *MemoryCloud
+	Gate    *NetGate
+	Trouble *VaultTrouble
+
+	ctx context.Context
+}
+
+// VaultTrouble は、保管庫につながるのに起きる困りごとです（印だけ読み出せない・送りが長引く）。
+// 時計を進めるのは長引く送りの側で、1 秒ごとにやり取りの見張りを 1 回ずつ動かすので、結果は PC の速さによりません。
+type VaultTrouble struct {
+	Clock    *FakeClock
+	MarkErr  error                       // 印の読み取りの誤り（権限が無いなど）
+	MarkHang bool                        // 印の読み取りだけが応答しない（5 秒で打ち切られる）
+	SendTime time.Duration               // 設定ファイルを送り終えるまでの長さ
+	OnSend   func(elapsed time.Duration) // 送っている間、1 秒ごとに呼ぶ
+	Cuts     int                         // 打ち切られた送りの数
+	MarkGets int                         // 印を読もうとした回数
+
+	tick chan time.Time
+}
+
+// Every は、やり取りの見張りの間隔を、本物の時計の代わりに刻みます。
+func (t *VaultTrouble) Every(time.Duration) (<-chan time.Time, func()) {
+	t.tick = make(chan time.Time)
+	return t.tick, func() {}
+}
+
+func (t *VaultTrouble) getMark() error {
+	t.MarkGets++
+	if t.MarkHang {
+		t.Clock.Advance(5 * time.Second)
+		return fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
+	}
+	return t.MarkErr
+}
+
+// send は、送り終えるまで時計を進めます。途中で打ち切られたら、その誤りを返します。
+func (t *VaultTrouble) send(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	for start := t.Clock.Now(); t.Clock.Now().Sub(start) < t.SendTime; {
+		t.Clock.Advance(time.Second)
+		if t.OnSend != nil {
+			t.OnSend(t.Clock.Now().Sub(start))
+		}
+		for i := 0; i < 2; i++ { // 2 回目が受け取られたら、1 回目の見張りは終わっている
+			select {
+			case t.tick <- t.Clock.Now():
+			case <-ctx.Done():
+				t.Cuts++
+				return ctx.Err()
+			}
+		}
+	}
+	return nil
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
+func (v MemoryVault) WithContext(ctx context.Context) domain.Vault {
+	v.ctx = ctx
+	return v
 }
 
 func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
@@ -119,6 +180,11 @@ func (v MemoryVault) off() bool { return v.Gate != nil && v.Gate.Offline }
 func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 	if v.off() {
 		return domain.VaultObject{}, domain.ErrOffline
+	}
+	if v.Trouble != nil && strings.HasPrefix(key, "u/") {
+		if err := v.Trouble.getMark(); err != nil {
+			return domain.VaultObject{}, err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -135,6 +201,11 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string, error) {
 	if v.off() {
 		return "", domain.ErrOffline
+	}
+	if v.Trouble != nil && strings.HasPrefix(key, "f/") {
+		if err := v.Trouble.send(v.ctx); err != nil {
+			return "", err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()

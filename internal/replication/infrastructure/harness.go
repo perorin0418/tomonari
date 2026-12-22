@@ -101,6 +101,7 @@ type Device struct {
 	Name      string
 	FS        *MemoryFS
 	Gate      *NetGate
+	Trouble   *VaultTrouble
 	Engine    *application.Engine
 	Keys      *application.KeyService
 	List      *ssapp.Service
@@ -114,8 +115,8 @@ type Device struct {
 
 // NewDevice は、まだ設定していない PC を作ります。
 func (w *World) NewDevice(name string) *Device {
-	d := &Device{Name: name, FS: NewMemoryFS(w.Clock), Gate: &NetGate{}, BadNotes: &CountingNotifier{}, Events: &EventLog{}, Autostart: &FakeAutostart{}, KeyStore: &MemoryKeyStore{}, world: w}
-	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate}
+	d := &Device{Name: name, FS: NewMemoryFS(w.Clock), Gate: &NetGate{}, Trouble: &VaultTrouble{Clock: w.Clock}, BadNotes: &CountingNotifier{}, Events: &EventLog{}, Autostart: &FakeAutostart{}, KeyStore: &MemoryKeyStore{}, world: w}
+	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
 	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate}
 	d.List = &ssapp.Service{
 		Entries:   ssinfra.DirStore{FS: d.FS, Dir: EntryDir},
@@ -126,7 +127,7 @@ func (w *World) NewDevice(name string) *Device {
 	d.Keys = &application.KeyService{Vault: vault, Notices: notices, Factory: w.Factory, Store: d.KeyStore}
 	d.Engine = &application.Engine{
 		Vault: vault, Notices: notices, FS: d.FS, Clock: w.Clock, Store: &application.MemoryStateStore{},
-		Events: d.Events, EntryDir: EntryDir, Autostart: d.Autostart,
+		Events: d.Events, EntryDir: EntryDir, Autostart: d.Autostart, Every: d.Trouble.Every,
 		Items: func() ([]domain.SyncItem, error) {
 			items, _, err := d.List.Reload()
 			return items, err

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http/httptrace"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -51,8 +53,8 @@ const (
 const sqsMaxWait = 20
 
 var (
-	_ domain.Vault   = (*S3Vault)(nil)
-	_ domain.Notices = (*AWSNotices)(nil)
+	_ domain.InterruptibleVault = (*S3Vault)(nil)
+	_ domain.Notices            = (*AWSNotices)(nil)
 )
 
 // NewAWS は、既定の資格情報の探し方（環境変数・共有の設定ファイル・SSO など）で、保管庫と知らせを作ります。
@@ -120,18 +122,47 @@ func callCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), callTimeout)
 }
 
+// callCtx は、WithContext で渡された ctx が終わるか、60 秒たつとやめる ctx です。
+func (v *S3Vault) callCtx() (context.Context, context.CancelFunc) {
+	if v.ctx == nil {
+		return callCtx()
+	}
+	return context.WithTimeout(v.ctx, callTimeout)
+}
+
 func trimETag(s *string) string { return strings.Trim(aws.ToString(s), `"`) }
 
 // S3Vault は、S3 のバケットを保管庫として使います。
 type S3Vault struct {
 	Client *s3.Client
 	Bucket string
+
+	ctx context.Context // 呼び出しをやめる合図（WithContext）
+}
+
+// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。
+func (v *S3Vault) WithContext(ctx context.Context) domain.Vault {
+	c := *v
+	c.ctx = ctx
+	return &c
 }
 
 // Get は中身を読みます。無ければ ErrNotFound です。
 func (v *S3Vault) Get(key string) (domain.VaultObject, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
+	// 期限が来たとき、つながっていたのに応答が無いのか、つながらなかったのかを見分ける。
+	var connected atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }})
+	classify := func(err error) error {
+		if v.ctx == nil || !errors.Is(v.ctx.Err(), context.DeadlineExceeded) {
+			return classify(err)
+		}
+		if connected.Load() {
+			return fmt.Errorf("%w（%w）：%v", domain.ErrOffline, domain.ErrNoAnswer, err)
+		}
+		return fmt.Errorf("%w：%v", domain.ErrOffline, err)
+	}
 	out, err := v.Client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(v.Bucket), Key: aws.String(key)})
 	if err != nil {
 		if isNoSuchKey(err) {
@@ -181,7 +212,7 @@ func (v *S3Vault) Put(key string, data []byte, opt domain.PutOptions) (string, e
 		}
 		in.Tagging = aws.String(q.Encode())
 	}
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	out, err := v.Client.PutObject(ctx, in)
 	if err != nil {
@@ -208,7 +239,7 @@ func isPrecondition(err error) bool {
 
 // Delete は中身を消します。無くてもエラーにしません。
 func (v *S3Vault) Delete(key string) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	_, err := v.Client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(v.Bucket), Key: aws.String(key)})
 	if err != nil && !isNoSuchKey(err) {
@@ -219,7 +250,7 @@ func (v *S3Vault) Delete(key string) error {
 
 // List は、接頭辞で中身の名前を並べます（並べ替えて返します）。
 func (v *S3Vault) List(prefix string) ([]string, error) {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	p := s3.NewListObjectsV2Paginator(v.Client, &s3.ListObjectsV2Input{Bucket: aws.String(v.Bucket), Prefix: aws.String(prefix)})
 	var out []string
@@ -239,7 +270,7 @@ func (v *S3Vault) List(prefix string) ([]string, error) {
 // EnsureExpiryRules は、タグごとの期限切れの設定（タグの値 → 日数）を確かめ、違えば書き直します。
 // tomonari- で始まらない、ほかの設定はそのまま残します。
 func (v *S3Vault) EnsureExpiryRules(rules map[string]int) error {
-	ctx, cancel := callCtx()
+	ctx, cancel := v.callCtx()
 	defer cancel()
 	cur, err := v.Client.GetBucketLifecycleConfiguration(ctx, &s3.GetBucketLifecycleConfigurationInput{Bucket: aws.String(v.Bucket)})
 	var existing []s3types.LifecycleRule

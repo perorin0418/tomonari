@@ -11,9 +11,10 @@ const (
 	MarkStarted     MarkReason = "started"     // 常駐が動き出した
 	MarkReconnected MarkReason = "reconnected" // ネットがつながり直した
 	MarkJoined      MarkReason = "joined"      // PC が加わった
+	MarkUnreadable  MarkReason = "unreadable"  // 保管庫にはつながるのに、印を読み出せない誤りが続いた
 )
 
-// VersionMark は、保管庫に置いた求める版の印です。写しは中身を見ません（POL-0143）。
+// VersionMark は、保管庫に置いた求める版の印です。写しは中身を見ません（INV-0145）。
 type VersionMark struct {
 	Known   bool   // 一度でも読んだ（読めていなければ、印があるかどうかも分からない）
 	Present bool   // 印がある
@@ -44,7 +45,8 @@ func (m VersionMark) WriteCondition() (PutOptions, error) {
 type RequiredVersionChanged struct {
 	Mark       VersionMark
 	Reason     MarkReason
-	HoldNumber uint64 // このとき停止していた番号。停止を解く頼みに添える
+	ReadFailed bool   // 保管庫にはつながるのに、読み出せなかった（Mark は中身が無い）
+	HoldNumber uint64 // いちばん新しく自分で停止に入ったときの番号。停止を解く頼みに添える
 }
 
 // ErrHeld は、入れ替え待ちの停止のあいだ、書くコマンドを断ったことを表します（POL-0141）。
@@ -61,7 +63,7 @@ type SyncGate struct {
 	Number uint64
 }
 
-// SelfHold は、動き出した・つながり直した・加わったときに、自分で停止に入ります。すでに理由を渡されていれば残します。
+// SelfHold は、動き出した・つながり直した・加わったとき・印を読み出せない誤りが続いたときに、自分で停止に入ります。すでに理由を渡されていれば残します。
 func (g *SyncGate) SelfHold() {
 	g.Number++
 	if !g.Held {

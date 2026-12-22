@@ -128,6 +128,9 @@ func (u *Updater) setMark(m Mark) {
 	u.arrived = true
 	u.mark = m
 	u.markSeq++
+	if !m.Known {
+		return // 読めていない：前に読めた印を残し、入れ替える先を選ぶのに使う
+	}
 	u.required, u.markErr = nil, nil
 	if !m.Present {
 		return
@@ -190,7 +193,11 @@ func (u *Updater) settle() {
 		u.move(u.rollout.StartHeld(domain.CauseFailed))
 		u.reason = u.mem.Failed.text()
 	case domain.VerdictNoMark:
-		u.move(u.rollout.KeepConfirming(domain.ErrNoVault.Error()))
+		why := domain.ErrNoVault
+		if u.mark.ReadFailed {
+			why = domain.ErrMarkRead
+		}
+		u.move(u.rollout.KeepConfirming(why.Error()))
 	case domain.VerdictUnreadable:
 		u.move(u.rollout.StartHeld(domain.CauseUnreadable))
 		u.reason = u.markErr.Error()
