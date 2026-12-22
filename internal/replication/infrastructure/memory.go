@@ -451,6 +451,8 @@ type MemoryFS struct {
 	FailWrite map[string]bool
 	// FailRead は、読めないファイルです（権限が無い、ファイルでない）。
 	FailRead map[string]bool
+	// FailStat は、様子も見られないファイルです（親フォルダーの権限が無い）。
+	FailStat map[string]bool
 }
 
 type memFile struct {
@@ -467,6 +469,9 @@ func NewMemoryFS(clock domain.Clock) *MemoryFS {
 func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.FailStat[p] {
+		return domain.LocalFile{}, fmt.Errorf("%s を見られません（権限がありません）", p)
+	}
 	m, ok := f.files[p]
 	if !ok {
 		return domain.LocalFile{}, nil

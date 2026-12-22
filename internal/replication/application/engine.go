@@ -19,9 +19,11 @@ import (
 const (
 	LocalPollInterval = 2 * time.Second
 	StableAfter       = 1 * time.Second
-	FullInterval      = 24 * time.Hour
-	ExpiryInterval    = time.Hour
-	ExpireTagKey      = "tomonari-expire"
+	// QueueRetryInterval は、キューと購読の作り直しをやり直す間隔です。
+	QueueRetryInterval = 10 * time.Second
+	FullInterval       = 24 * time.Hour
+	ExpiryInterval     = time.Hour
+	ExpireTagKey       = "tomonari-expire"
 )
 
 // 保管庫での名前の接頭辞。
@@ -75,9 +77,11 @@ type Engine struct {
 	seenHold      uint64 // 最後に印を見たときの停止の番号
 	started       bool   // 動き出したときの停止に、もう入った
 	needFull      bool   // 停止を解いた後の突き合わせがまだ
-	needQueue     bool   // 停止のあいだに無くなったキューの作り直しがまだ
-	markAgain     bool   // 印が同じでも、次の見回りでもう一度イベントを出す
-	noticeEnsured bool   // 印の場所の変更の知らせを、この常駐で確かめた
+	needQueue     bool   // 無くなったキューの作り直しがまだ
+	lastQueueTry  time.Time
+	unread        map[string]bool // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
+	markAgain     bool            // 印が同じでも、次の見回りでもう一度イベントを出す
+	noticeEnsured bool            // 印の場所の変更の知らせを、この常駐で確かめた
 	markPending   domain.MarkReason
 	lastMarkRead  time.Time
 	markRetryAt   time.Time
@@ -396,12 +400,6 @@ func (e *Engine) tickSync(r Received) error {
 		return nil
 	}
 	e.guard(true)
-	if (e.needQueue || m.SubRef == "") && e.online && !errors.Is(r.Err, domain.ErrQueueMissing) {
-		if err := e.recreateQueue(e.needQueue); err != nil {
-			return err
-		}
-		e.needQueue, e.needFull, e.lastFullTry = false, true, time.Time{} // 購読が無かった間の変更を拾う
-	}
 	now := e.Clock.Now()
 	var keys []string
 	full := false
@@ -413,10 +411,7 @@ func (e *Engine) tickSync(r Received) error {
 			if removed, rerr := e.checkRemoved(); rerr != nil || removed {
 				return rerr
 			}
-			if err := e.recreateQueue(true); err != nil {
-				return err
-			}
-			full, e.needQueue = true, false
+			e.needQueue = true
 		case r.Err != nil:
 			return r.Err
 		default:
@@ -425,6 +420,11 @@ func (e *Engine) tickSync(r Received) error {
 				e.online = true
 			}
 			keys = r.Keys
+		}
+	}
+	if (e.needQueue || m.SubRef == "") && (e.online || errors.Is(r.Err, domain.ErrQueueMissing)) {
+		if err := e.restoreQueue(now); err != nil {
+			return err
 		}
 	}
 	if e.needFull && e.online && now.Sub(e.lastFullTry) >= time.Minute {
@@ -440,11 +440,29 @@ func (e *Engine) tickSync(r Received) error {
 	if localDue {
 		e.lastLocalPoll = now
 	}
-	if err := e.run(keys, full, localDue); err != nil {
+	err = e.run(keys, full, localDue)
+	if full && e.online && (err == nil || isLocalRead(err)) {
+		e.needFull = false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
+	}
+	return err
+}
+
+// restoreQueue は、無くなったキューと購読を元に戻します。戻せなくても同期は続け、戻るまでは 1 分ごとの突き合わせで変更を拾います。
+func (e *Engine) restoreQueue(now time.Time) error {
+	e.needFull = true
+	if !e.lastQueueTry.IsZero() && now.Sub(e.lastQueueTry) < QueueRetryInterval {
+		return nil
+	}
+	e.lastQueueTry = now
+	err := e.recreateQueue()
+	if e.interrupted() {
 		return err
 	}
-	if full && e.online {
-		e.needFull = false
+	if e.st.Membership.SubRef != "" && !e.needQueue {
+		e.lastFullTry, e.lastQueueTry = time.Time{}, time.Time{} // 知らせが来なかった間の変更を、すぐに拾う
+	}
+	if err != nil {
+		e.warn(fmt.Errorf("変更の知らせの受け取り口を作り直せません（あとでやり直します。それまでは 1 分ごとに確かめます）：%w", err))
 	}
 	return nil
 }
@@ -757,11 +775,6 @@ type localState struct {
 	content []byte
 }
 
-func (l localState) versionID() string { return domain.VersionID(l.exists, l.hash) }
-
-// observe は、置き場所を見ます。書きかけ（更新から 1 秒たっていない）のものがあれば stable=false。
-// 項目の記載は、同期の一覧が別名で書いてから置き換えるので書きかけが無く、待たずに見る
-// （設定ファイルより先に記載を送り、ほかの PC が足し直しを先に知るため）。
 // localReadError は、この PC のファイルを 1 つ読めないことを表します。そのファイルだけを飛ばし、ほかは写し続けます（E2E-0012）。
 type localReadError struct{ error }
 
@@ -772,6 +785,11 @@ func isLocalRead(err error) bool {
 	return errors.As(err, &l)
 }
 
+func (l localState) versionID() string { return domain.VersionID(l.exists, l.hash) }
+
+// observe は、置き場所を見ます。書きかけ（更新から 1 秒たっていない）のものがあれば stable=false。
+// 項目の記載は、同期の一覧が別名で書いてから置き換えるので書きかけが無く、待たずに見る
+// （設定ファイルより先に記載を送り、ほかの PC が足し直しを先に知るため）。
 func (e *Engine) observe(locs []string, waitStable bool) (out []localState, stable bool, err error) {
 	now := e.Clock.Now()
 	stable = true
@@ -814,7 +832,11 @@ func (e *Engine) contentOf(ls localState) ([]byte, error) {
 	if ls.content != nil || ls.hash == hashOf(nil) {
 		return ls.content, nil
 	}
-	return e.FS.Read(ls.loc)
+	b, err := e.FS.Read(ls.loc)
+	if err != nil {
+		return nil, localReadError{err}
+	}
+	return b, nil
 }
 
 func sameAsBase(ls localState, b *domain.BaseVersion) bool {
@@ -829,6 +851,21 @@ func sameAsBase(ls localState, b *domain.BaseVersion) bool {
 
 // reconcile は、1 つのファイルを、そろった版と比べて写します（INV-0101）。
 func (e *Engine) reconcile(t target, needVault bool) error {
+	k := replicaKey(t.kind, t.name)
+	err := e.tryReconcile(t, needVault || e.unread[k])
+	switch {
+	case isLocalRead(err):
+		if e.unread == nil {
+			e.unread = map[string]bool{}
+		}
+		e.unread[k] = true
+	case err == nil:
+		delete(e.unread, k)
+	}
+	return err
+}
+
+func (e *Engine) tryReconcile(t target, needVault bool) error {
 	for attempt := 0; attempt < 3; attempt++ {
 		err := e.reconcileOnce(t, needVault)
 		if errors.Is(err, domain.ErrPrecondition) {

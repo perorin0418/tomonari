@@ -67,7 +67,7 @@ PC の間は AWS の S3 を通して写します。中身と名前は、あな�
 | 印の版以上のリリースが無い | ほかの PC が使っている版が、リリースから取り下げられています。直した版がリリースに出るのを待ちます。出れば自分で入れ替わります |
 | 取ってこられない・GitHub につながらない | ネットのつながりを確かめます |
 | 置き換えられない | 実行ファイルのフォルダーに書き込めるかを確かめます |
-| 起動し直せない | 自動起動の登録があるかを確かめます（`tomonari leave` と `tomonari join` は止まっている間は使えないので、Linux は `systemctl --user enable tomonari`、Windows は `schtasks /Create /F /SC ONCE /ST 00:00 /TN tomonari /TR "C:\置いた場所\tomonari.exe daemon"`。Windows のこの登録は、入れ替えて起動し直すための仮のものです。同期が再開したら `tomonari leave` と `tomonari join` を打って、ログイン時に始まる登録に戻してください） |
+| 起動し直せない | 自動起動の登録があるかを確かめます（`tomonari leave` と `tomonari join` は止まっている間は使えないので、Linux は `systemctl --user enable tomonari`、Windows は `schtasks /Create /F /SC ONCE /ST 00:00 /TN tomonari /TR "C:\置いた場所\tomonari.exe daemon"`（置いた場所に空白があるときは、コマンドプロンプトで `/TR "\"C:\置いた場所\tomonari.exe\" daemon"`）。Windows のこの登録は、入れ替えて起動し直すための仮のものです。同期が再開したら `tomonari leave` と `tomonari join` を打って、ログイン時に始まる登録に戻してください） |
 | 自分向けの実行ファイルが無い・GitHub の値と合わない・試しに動かせない・失敗した版が取り下げられた | 直した版がリリースに出るのを待ちます。出れば自分で入れ替わります |
 | 求める版の印が読めない | 今の版が知らない新しい形の印です。新しいリリースが出るのを待ちます。出れば自分で入れ替わります |
 

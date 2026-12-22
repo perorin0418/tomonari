@@ -17,7 +17,7 @@ type Situation struct {
 	MarkKnown        bool             // 印を一度でも読めた
 	Required         *RequiredVersion // 読めた印。無い・読めないときは nil
 	MarkErr          error            // 印が読めない理由
-	SawUnknownFormat bool             // この実行ファイルは、知らない新しい形の印を読んで止まった（REQ-0007-10）
+	SawUnknownFormat bool             // この版は、知らない新しい形の印を読んで止まった（REQ-0007-10）
 	Qualification    Qualification    // 分かっている資格
 	Failed           *FailedVersion
 }

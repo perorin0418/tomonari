@@ -53,7 +53,7 @@ type Problem struct {
 	Item     domain.ItemName // ファイル名から名前に戻せたときだけ
 	Kind     ProblemKind
 	Reason   string
-	NoFile   bool // 記載の中身を読めない（権限が無いか、ファイルでない）
+	Unread   bool // 記載の中身を読めない（権限が無いか、ファイルでない）
 }
 
 // Title は、誤りの見出しです。
@@ -234,7 +234,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		case domain.NameMismatch:
 			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Reason: "記載の中の名前がファイル名と違う"})
 		case domain.Unreadable:
-			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, NoFile: data == nil, Reason: "記載が読めない（" + r.Err.Error() + "）"})
+			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Unread: data == nil, Reason: "記載が読めない（" + r.Err.Error() + "）"})
 		default:
 			if !r.Canonical {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
@@ -321,7 +321,7 @@ func Remedy(p Problem) string {
 	if p.Kind == domain.BadFileName {
 		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
 	}
-	if p.NoFile {
+	if p.Unread {
 		return "tomonari の記載のフォルダーにある「" + p.FileName + "」を読めるようにしてください（ファイルでなければ、別の場所へ移してから tomonari item add " + string(p.Item) + "）"
 	}
 	if p.Kind == domain.NotRewritten {

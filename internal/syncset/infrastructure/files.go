@@ -113,7 +113,10 @@ func (n NotifiedFile) Notified() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return out, json.Unmarshal(b, &out)
+	if err := json.Unmarshal(b, &out); err != nil {
+		return map[string]string{}, nil // 壊れた覚え：もう一度知らせるだけで、同期は止めない
+	}
+	return out, nil
 }
 
 // SetNotified は覚えを書きます。

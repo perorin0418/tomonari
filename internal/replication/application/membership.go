@@ -96,10 +96,10 @@ func (e *Engine) ensureNotRemovedForWrite() error {
 	return nil
 }
 
-// recreateQueue は、無くなったキューを作り直して購読させます。create が false なら、作ったのに購読できていないキューの続きから行います。
-func (e *Engine) recreateQueue(create bool) error {
+// recreateQueue は、無くなったキューを作り直して購読させます。キューを作り終えていれば、購読から続けます。
+func (e *Engine) recreateQueue() error {
 	m := &e.st.Membership
-	if create {
+	if e.needQueue {
 		q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
 		if err != nil {
 			return err
@@ -108,6 +108,7 @@ func (e *Engine) recreateQueue(create bool) error {
 			_ = e.notices().Unsubscribe(m.SubRef) // 無くなったキューの購読を残さない
 		}
 		m.QueueRef, m.SubRef = q, "" // 途中で打ち切られても、作ったキューを使い回せるよう先に覚える
+		e.needQueue = false
 		_ = e.save()
 	}
 	sub, err := e.notices().Subscribe(m.QueueRef)
@@ -343,7 +344,7 @@ func (e *Engine) Leave(force bool) error {
 		if e.interrupted() {
 			return cutShort() // つながらないのではない：送り待ちを捨てず、参加もやめない（REQ-0007-16・17）
 		}
-		if err != nil && !errors.Is(err, domain.ErrOffline) {
+		if err != nil && !errors.Is(err, domain.ErrOffline) && !(force && isLocalRead(err)) {
 			return err
 		}
 	}
