@@ -130,6 +130,9 @@ func (s *VaultSetup) Connect(current string) (*Connection, error) {
 	}
 	c, err := k.Load()
 	if errors.Is(err, domain.ErrNotVerified) {
+		if err != domain.ErrNotVerified && s.Engine.Joined() {
+			return nil, err // 加わっているのに OS の保管が答えない：待てば直ることもあるので、理由を示す
+		}
 		return nil, nil
 	}
 	if err != nil {
@@ -141,6 +144,9 @@ func (s *VaultSetup) Connect(current string) (*Connection, error) {
 // Attach は、残してある設定と鍵で、写しを使えるようにします。設定か合言葉の確かめがまだなら、何もしません。
 func (s *VaultSetup) Attach() error {
 	c, err := s.Connect("")
+	if errors.Is(err, domain.ErrNotVerified) {
+		return nil // 鍵が要るコマンドが、使うときに断る
+	}
 	if err != nil || c == nil {
 		return err
 	}
@@ -183,8 +189,9 @@ func (e *Engine) reconnect() error {
 		e.lastConn, e.connFailed = now, false
 	}
 	e.connJoined = joined
-	same := func(c *Connection) bool {
-		return ready && c.ID == id && c.Cipher != nil && c.Cipher.ObjectName("same", "key") == e.Cipher.ObjectName("same", "key")
+	now0 := connected{id: id, ready: ready}
+	if ready {
+		now0.key = e.Cipher.ObjectName("same", "key")
 	}
 	failed := e.connFailed
 	done()
@@ -198,7 +205,7 @@ func (e *Engine) reconnect() error {
 		id = ""
 	}
 	c, err := e.Reconnect(id)
-	if err == nil && c == nil && joined && !ready {
+	if err == nil && c == nil && joined && fresh {
 		err = domain.ErrNotVerified // 鍵を読めない：動いているとは言わず、理由を示してやり直す
 	}
 	if err != nil {
@@ -207,11 +214,22 @@ func (e *Engine) reconnect() error {
 		e.mu.Unlock()
 		return err
 	}
-	if c == nil || same(c) {
+	if c == nil || now0.same(c) {
 		return nil
 	}
 	e.use(c)
 	return nil
+}
+
+// connected は、いま使っている部品の見分けです。
+type connected struct {
+	id    string
+	key   domain.VaultObjectName // 鍵から作る名前。鍵が同じかを見る
+	ready bool
+}
+
+func (n connected) same(c *Connection) bool {
+	return n.ready && c.ID == n.id && c.Cipher != nil && c.Cipher.ObjectName("same", "key") == n.key
 }
 
 func (e *Engine) receiver() (domain.Notices, string) {

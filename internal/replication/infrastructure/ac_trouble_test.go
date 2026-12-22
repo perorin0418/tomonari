@@ -3,6 +3,7 @@ package infrastructure_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,7 +36,7 @@ type lostKey struct {
 
 func (l *lostKey) Load() ([]byte, error) {
 	if l.lost {
-		return nil, domain.ErrNotFound
+		return nil, fmt.Errorf("%w（資格情報マネージャーが答えない）", domain.ErrNotFound)
 	}
 	return l.KeyStore.Load()
 }
@@ -87,6 +88,16 @@ func TestNoticesRefused(t *testing.T) {
 	b.Write(L1, "v3")
 	step(5*time.Second, denied)
 	back := mustRead(a, L1)
+	// 断られている間も、選び待ちを見て選べる（保管庫は読み書きできる）。
+	b.Write(L2, "mine")
+	_ = b.SetLocation("a", L2)
+	step(5*time.Second, denied)
+	it, waiting := b.Pending("a")
+	_ = b.Engine.MarkPendingShown(application.Seen{Name: "a", Token: it.Token})
+	chose := b.ChooseShared("a")
+	step(5*time.Second, denied)
+	t.Logf("実際: 選び待ち=%v、共有の中身が見える=%v、選んだ結果=%v、置き場所の中身=%q", waiting, it.SharedOK, chose, mustRead(b, L2))
+	check(t, waiting && it.SharedOK && it.Token != "" && chose == nil && b.Has(L2, "v3"), "知らせを受け取れないだけで、選べません")
 	step(time.Second, nil)
 	healed := !b.Engine.Health().Offline
 	t.Logf("実際: 2 秒後の印=%v、75 秒後の印=%v「%s」、届いた中身=%q、送った中身=%q、直った後に印が消えた=%v", early, h.Offline, h.OfflineText, got, back, healed)
@@ -115,6 +126,70 @@ func TestNoticeNotLostOnVaultError(t *testing.T) {
 	took, ok := w.Until(65*time.Second, func() bool { return b.Has(L1, "v2") && b.Has(L2, "z2") })
 	t.Logf("実際: 誤り=%d 回、両方が届くまで=%s（%v）", fails, took, ok)
 	check(t, fails == 1 && ok, "1 分以内に届きません")
+}
+
+// E2E-0007（1 つの項目の記載を保管庫から読めないままでも、ほかの項目は届き、読めない項目と理由を示す。直れば届く）
+func TestBrokenEntryDoesNotStopOthers(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.Tolerant = true
+	a.AddItem("z", L2)
+	a.Write(L2, "z1")
+	w.Settle()
+	_ = b.SetLocation("z", L2)
+	w.Settle()
+	var broken string
+	entries, _ := b.Engine.Vault.List("e/")
+	for _, k := range entries { // a の記載だけを読めなくする
+		b.Trouble.GetErr = func(key string) error {
+			if key == k {
+				return errors.New("復号できない")
+			}
+			return nil
+		}
+		_ = b.Engine.FullReconcile()
+		if tr := b.Engine.Troubles(); len(tr) == 1 && strings.HasPrefix(tr[0], "a ") {
+			broken = tr[0]
+			break
+		}
+	}
+	reads := w.Cloud.Writes
+	a.Write(L2, "z2")
+	took, ok := w.Until(65*time.Second, func() bool { return b.Has(L2, "z2") })
+	a.Write(L2, "z3")
+	again, ok2 := w.Until(65*time.Second, func() bool { return b.Has(L2, "z3") })
+	b.Trouble.GetErr = nil
+	w.Step(75 * time.Second)
+	t.Logf("実際: 示した文=%q、ほかの項目が届くまで=%s・%s（%v・%v）、直った後の文=%v、書き込み=%d", broken, took, again, ok, ok2, b.Engine.Troubles(), w.Cloud.Writes-reads)
+	check(t, broken != "" && ok && ok2 && len(b.Engine.Troubles()) == 0, "1 つの記載の誤りで、ほかの項目が止まるか、理由を示しません")
+}
+
+// 誤りの後の 1 分ごとの拾い直しで、残した版を毎回すべて読み直さない
+func TestRetryDoesNotRereadBackups(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.Tolerant = true
+	for _, s := range []string{"v2", "v3"} { // 上書きされた版を作る
+		b.Offline()
+		b.Write(L1, "old-"+s)
+		w.Settle()
+		a.Write(L1, s)
+		w.Settle()
+		b.Online()
+		w.Settle()
+	}
+	reads := 0
+	b.Trouble.GetErr = func(key string) error {
+		if strings.HasPrefix(key, "b/") {
+			reads++
+		}
+		if strings.HasPrefix(key, "f/") {
+			return errors.New("壊れている")
+		}
+		return nil
+	}
+	a.Write(L1, "v4")
+	w.Step(20 * time.Minute)
+	t.Logf("実際: 20 分の間に、残した版を読んだ回数=%d", reads)
+	check(t, reads <= 4, "残した版を、1 分ごとに読み直しています")
 }
 
 // INV-0126（何も変わっていないのに、状態のファイルを見回りのたびに書かない）
@@ -156,6 +231,15 @@ func TestPendingLeaveBackoff(t *testing.T) {
 		w.Step(500 * time.Millisecond)
 		b.Engine.QueueLength()
 	}
+	// 応答の無い回線：1 回に 1 分かかっても、終わってから 10 秒は試さない。
+	slow := 0
+	b.Trouble.PutErr = func(string) error { slow++; w.Clock.Advance(time.Minute); return domain.ErrOffline }
+	w.Step(11 * time.Second)
+	for range 10 {
+		b.Engine.QueueLength()
+	}
+	t.Logf("実際: 1 分かかる試み=%d 回（11 秒の見回りと 10 回の問い合わせ）", slow)
+	check(t, slow <= 2, "応答の無い回線で、続けて待たせます")
 	b.Trouble.PutErr = nil
 	w.Step(11 * time.Second)
 	t.Logf("実際: 初めの答え=%v、20 秒間の試み=%d 回、つながった後に書けた=%v", first, tries, !b.Engine.State().PendingLeave)
@@ -209,10 +293,19 @@ func TestRejoinWithNewPassphrase(t *testing.T) {
 	for _, k := range keys {
 		must(d.Keys.Vault.Delete(k)) // バケットを空にする
 	}
+	d.Tolerant = true
 	term := w.Terminal(d)
 	must(term.Vault.Setup(rinfra.TestSettings(), "P2", "P2"))
+	key := &lostKey{KeyStore: d.Keys.Store, lost: true} // 気づいた回に鍵を読めなくても、古い鍵で書かずにやり直す
+	d.Keys.Store = key
 	must(term.Engine.Join("laptop"))
+	writes := w.Cloud.Writes
+	w.Step(5 * time.Second)
+	h, wrote := d.Engine.Health(), w.Cloud.Writes-writes
+	key.lost = false
 	w.Settle()
+	t.Logf("実際: 鍵を読めない間の様子=%q、書き込み=%d", h.OfflineText, wrote)
+	check(t, strings.Contains(h.OfflineText, "資格情報マネージャーが答えない") && wrote == 0, "理由を示さないか、古い鍵で書きました")
 	t.Logf("実際: 前の鍵のまま=%v、端末と同じ鍵=%v", d.Engine.Cipher.ObjectName("x", "y") == old, d.Engine.Cipher.ObjectName("x", "y") == term.Engine.Cipher.ObjectName("x", "y"))
 	check(t, d.Engine.Cipher.ObjectName("x", "y") == term.Engine.Cipher.ObjectName("x", "y"), "古い鍵のまま書きます")
 }

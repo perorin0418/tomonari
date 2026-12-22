@@ -116,6 +116,8 @@ type Engine struct {
 	markFound        *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
 	ending           context.Context     // 常駐の終わりの合図（常駐が動いている間だけ）
 	connFailed       bool                // 加わっているのに、保管庫の部品を作れなかった
+	retrying         bool                // この回の突き合わせは、誤りの後の拾い直し（重い片付けは間引く）
+	lastChores       time.Time           // 突き合わせの後の片付けを最後にした時刻
 	missed           bool                // この回に、比べられなかった項目がある
 	noticeErr        error               // 知らせだけを受け取れない理由（権限など）
 	noticeSince      time.Time           // それが始まった時刻
@@ -559,6 +561,7 @@ func (e *Engine) tickSync(r Received) error {
 	if localDue {
 		e.lastLocalPoll = now
 	}
+	e.retrying = full && (e.missed || e.noticeErr != nil)
 	err = e.run(keys, full, localDue)
 	switch {
 	case e.missed || err != nil && !isLocalRead(err):
@@ -601,7 +604,9 @@ func (e *Engine) FullReconcile() error {
 	}
 	e.online = true
 	e.removedCheck = false
-	return e.run(nil, true, true)
+	err = e.run(nil, true, true)
+	e.needFull = e.needFull || e.missed // 比べられなかった項目は、1 分ごとに拾い直す
+	return err
 }
 
 // run は、見回りを 1 回行います。項目の記載を先にそろえ、残った記載に従って設定ファイルを写します（POL-0101）。
@@ -618,6 +623,9 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 			return nil
 		}
 	}
+	if full && e.online {
+		e.st.Broken = nil // 全部を比べ直すので、読めないものは覚え直す
+	}
 	noticed := map[string]bool{}
 	for _, k := range keys {
 		noticed[k] = true
@@ -633,7 +641,9 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		}
 	}
 	// 2. 項目の記載をそろえる。
-	if err := e.syncEntries(noticed, full); err != nil {
+	var unread error
+	badEntries, err := e.syncEntries(noticed, full)
+	if err != nil {
 		return err
 	}
 	if e.st.Membership.State != domain.Joined || e.interrupted() {
@@ -645,15 +655,21 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 	// 外した項目の設定ファイルの知らせが来たら、外した印がもう外れていないかを、保管庫の記載で確かめ直す
 	// （SQS の知らせは順番が入れ替わるので、足し直した記載より先に、足し直した PC が送った版の知らせが届くことがある）。
 	if e.online && !full && e.removedNoticed(items, noticed) {
-		if err := e.syncEntries(noticed, true); err != nil {
+		more, err := e.syncEntries(noticed, true)
+		if err != nil {
 			return err
+		}
+		for f, why := range more {
+			badEntries[f] = why
 		}
 		if items, err = e.items(); err != nil {
 			return err
 		}
 	}
+	for f, why := range badEntries {
+		unread = errors.Join(unread, fmt.Errorf("項目の記載 %s を保管庫と比べられません：%w", f, why))
+	}
 	// 3. 設定ファイルを写す。
-	var unread error
 	for _, it := range items {
 		name := domain.ItemName(it.Name)
 		t := configTarget(it)
@@ -665,6 +681,12 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		} else if err != nil {
 			e.missed = true // 保管庫の中身が壊れている・一時的な誤りなど：ほかの項目は写し続ける
 			unread = errors.Join(unread, fmt.Errorf("%s を保管庫と比べられません：%w", name, err))
+			e.broken(name, err)
+		} else if e.online && noticed[e.objectKey(domain.ConfigFile, name)] {
+			delete(e.st.Broken, string(name))
+		}
+		if why := badEntries[domain.ItemName(e.entryFiles[name])]; why != nil {
+			e.broken(name, why)
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）
@@ -684,6 +706,29 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		}
 	}
 	return unread
+}
+
+// broken は、保管庫の中身を読めなくて比べられない項目を覚えます（様子と、選び待ちを問う口で示すため）。
+func (e *Engine) broken(name domain.ItemName, why error) {
+	if e.st.Broken == nil {
+		e.st.Broken = map[string]string{}
+	}
+	e.st.Broken[string(name)] = why.Error()
+}
+
+// Troubles は、保管庫の中身を読めなくて同期できていない項目を、利用者に見せる文にします。
+func (e *Engine) Troubles() []string {
+	done, err := e.begin()
+	if err != nil {
+		return nil
+	}
+	defer done()
+	var out []string
+	for n, why := range e.st.Broken {
+		out = append(out, n+" を保管庫の中身と比べられないので、同期できていません（ほかの項目は続けています）："+why)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // afterSync は、残した中身と負けた知らせを送り直し、自分あての負けた知らせを読み、期限切れを片付けます。
@@ -721,11 +766,13 @@ func (e *Engine) removedNoticed(items []domain.SyncItem, noticed map[string]bool
 }
 
 // syncEntries は、項目の記載を写します。数が少なく、設定ファイルより先に送る必要があるので、毎回見ます。
-func (e *Engine) syncEntries(noticed map[string]bool, full bool) error {
+// 保管庫の中身を読めない記載は飛ばして返します（1 つの誤りで、ほかの項目を止めないため）。
+func (e *Engine) syncEntries(noticed map[string]bool, full bool) (map[domain.ItemName]error, error) {
+	bad := map[domain.ItemName]error{}
 	files := map[string]bool{}
 	local, err := e.FS.List(e.EntryDir)
 	if err != nil {
-		return err
+		return bad, err
 	}
 	for _, f := range local {
 		if safeEntryFile(f) {
@@ -748,7 +795,7 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) error {
 		if full {
 			all, err := e.Vault.List(prefixEntry)
 			if err != nil && !errors.Is(err, domain.ErrOffline) {
-				return err
+				return bad, err
 			}
 			keys = all
 		} else {
@@ -776,7 +823,7 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) error {
 				break
 			}
 			if err != nil {
-				return err
+				return bad, err
 			}
 			var env envelope
 			if err := e.openJSON(obj.Data, &env); err != nil || env.Kind != domain.ItemEntry || !safeEntryFile(string(env.Name)) {
@@ -796,14 +843,19 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) error {
 	}
 	sort.Strings(names)
 	for _, f := range names {
-		if err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); err != nil && !isLocalRead(err) { // 読めない記載は、同期の一覧が利用者に知らせる
-			return err
+		switch err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); {
+		case err == nil || isLocalRead(err): // 読めない記載は、同期の一覧が利用者に知らせる
+		case errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline):
+			return bad, err
+		default:
+			e.missed = true
+			bad[domain.ItemName(f)] = err
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
-			return nil
+			return bad, nil
 		}
 	}
-	return nil
+	return bad, nil
 }
 
 // handleConfig は、項目の記載の状態に従って、設定ファイルを写すか、写すのをやめるかを決めます。
@@ -882,7 +934,7 @@ func (e *Engine) PlacesChanged(name domain.ItemName) error {
 			rf.Forget()
 		}
 	}
-	return nil
+	return e.save() // 残せなければ伝わっていない：次に置き場所を指定する前に、もう一度伝えてもらう
 }
 
 // syncPlaces は、指定を外した置き場所の分を捨て（forget_location）、足した置き場所を覚えます。

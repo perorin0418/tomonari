@@ -669,6 +669,7 @@ func (u *Updater) replace() {
 		u.Install.Discard()
 		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう、始めない
 	}
+	syncing := st == domain.Running
 	if err := u.rollout.Replace(); err != nil {
 		u.mu.Unlock()
 		u.report(err)
@@ -687,6 +688,9 @@ func (u *Updater) replace() {
 	}
 	if u.closing.Load() {
 		u.Install.Discard() // 同期が止まるのを待つ間に、終了を頼まれた：まだ置き換えていないので、始めずに終わる
+		if syncing {        // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
+			u.report(u.Host.RequestRelease(u.holdNumber))
+		}
 		return
 	}
 	if err := u.Install.Swap(); err != nil {

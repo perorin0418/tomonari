@@ -22,6 +22,7 @@ type SyncHealth struct {
 	PendingChoice bool // 選び待ちの項目がある
 	UpdateHeld    bool // 入れ替え待ちの停止
 
+	NoticesOnly   bool // つながっていないのは、変更の知らせの受け取りだけ（保管庫は読み書きでき、同期は続いている）
 	OfflineReason OfflineReason
 	OfflineText   string // つながっていない理由の文（写しの文のまま）
 	HeldReason    string // 止めている理由の文（写しの文のまま）
@@ -61,11 +62,19 @@ func (i TrayIcon) Label() string {
 	case IconLeavePending:
 		return "やめたことを書くのを待っています"
 	case IconBadEntry:
-		return "項目の記載に誤りがあります"
+		return "同期する項目に、直しが要るものがあります"
 	case IconNotJoined:
 		return "同期に加わっていません"
 	}
 	return "同期しています"
+}
+
+// Title は、いまの様子を一言で言う見出しです。
+func (h SyncHealth) Title() string {
+	if i := h.Icon(); i != IconOffline || !h.NoticesOnly {
+		return i.Label()
+	}
+	return "変更の知らせを受け取れません"
 }
 
 // has は、アイコンに当たる印が立っているかを返します。
@@ -126,7 +135,7 @@ func (h SyncHealth) line(i TrayIcon) string {
 	case IconPendingChoice:
 		s := "どちらの中身を使うか、選ぶのを待っている項目があります"
 		switch {
-		case h.Offline:
+		case h.Offline && !h.NoticesOnly:
 			s += "（つながったら選べます）"
 		case h.UpdateHeld:
 			s += "（停止が解けたら選べます）"
@@ -136,6 +145,9 @@ func (h SyncHealth) line(i TrayIcon) string {
 		s := h.OfflineText
 		if s == "" {
 			s = "保管庫につながっていない"
+		}
+		if h.NoticesOnly {
+			return s
 		}
 		return "つながっていません：" + s
 	case IconUpdateHeld:
@@ -147,7 +159,7 @@ func (h SyncHealth) line(i TrayIcon) string {
 		}
 		return s
 	case IconBadEntry:
-		return "項目の記載に、形の誤りがあります"
+		return "項目の記載の形の誤りか、この PC の置き場所のファイルの誤りがあります（内容は状態で確かめられます）"
 	}
 	return "この PC は、同期に加わっていません"
 }

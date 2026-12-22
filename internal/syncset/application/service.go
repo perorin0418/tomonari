@@ -117,6 +117,9 @@ func (s *Service) edit(op func() (domain.SyncItemChanged, error)) (domain.SyncIt
 			return domain.SyncItemChanged{}, err
 		}
 	}
+	if _, err := s.Locations.Load(); err != nil {
+		return domain.SyncItemChanged{}, err // 置き場所を読めないうちに記載だけを書くと、失敗と見せながら全 PC に届いてしまう
+	}
 	return op()
 }
 

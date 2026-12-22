@@ -101,20 +101,21 @@ func (d *Desk) Do(op string, args json.RawMessage) (any, error) {
 func (d *Desk) status(params) (any, error) {
 	h := healthOf(d.Engine.Health())
 	m := d.Engine.Membership()
-	v := StatusView{Icon: h.Icon(), Title: h.Icon().Label(), Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
+	v := StatusView{Icon: h.Icon(), Title: h.Title(), Reading: h.NoticesOnly, Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
 		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, List: []ItemView{}, Troubles: []string{}, Log: d.LogPath}
 	if v.Device == "" {
 		v.Device, _ = d.Hostname()
 	}
+	v.Troubles = append(v.Troubles, d.Engine.Troubles()...)
 	set, ok, err := d.Vault.Current()
 	if err != nil {
 		v.Troubles = append(v.Troubles, "保管庫の設定を読めません。設定を入れ直してください（"+err.Error()+"）") // 画面から直せるよう、残りは見せる
 	}
-	v.SetUp, v.Bucket, v.Region = ok, set.Bucket, set.Region
+	v.SetUp, v.Bucket, v.Region = ok && err == nil, set.Bucket, set.Region
 	list, err := d.items(params{})
 	if err != nil {
 		v.Troubles = append(v.Troubles, err.Error())
-		list = ItemsView{Problems: []ProblemView{}}
+		v.Unlisted, list = true, ItemsView{Problems: []ProblemView{}}
 	}
 	l := list.(ItemsView)
 	v.Problems = l.Problems

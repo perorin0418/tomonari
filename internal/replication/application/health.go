@@ -24,7 +24,7 @@ func (e *Engine) healthOf(bad bool) domain.SyncHealth {
 		}
 		return h
 	}
-	h.Offline, h.Auth, h.OfflineText = e.st.Link.Offline, e.st.Link.Auth, e.st.Link.Text
+	h.Offline, h.Auth, h.OfflineText, h.NoticesOnly = e.st.Link.Offline, e.st.Link.Auth, e.st.Link.Text, e.st.Link.NoticesOnly
 	h.Held = e.st.Gate.Held
 	if h.Held {
 		h.HeldReason = e.st.Gate.Why()
@@ -81,7 +81,7 @@ func (e *Engine) publishHealth() {
 	}
 	switch {
 	case e.online && e.noticeErr != nil && e.Clock.Now().Sub(e.noticeSince) >= noticeErrAfter:
-		e.st.Link, e.linkErr = Link{Offline: true, Text: "ほかの PC の変更の知らせを受け取れない（1 分ごとに確かめて同期しています。AWS の権限を確かめてください）"}, nil
+		e.st.Link, e.linkErr = Link{Offline: true, NoticesOnly: true, Text: "ほかの PC の変更の知らせを受け取れない（1 分ごとに確かめて同期しています。AWS の権限を確かめてください）"}, nil
 	case e.online:
 		e.st.Link, e.linkErr = Link{}, nil
 	case e.linkErr != nil:

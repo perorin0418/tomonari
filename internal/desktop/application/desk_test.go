@@ -13,6 +13,7 @@ import (
 
 	"github.com/perorin0418/tomonari/internal/desktop/application"
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
 	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
@@ -329,7 +330,27 @@ func TestStatusWithBrokenFiles(t *testing.T) {
 	w.Settle()
 	s := p.do("status", nil).(map[string]any)
 	t.Logf("実際: 読めなかったもの=%v、参加=%v、アイコン=%v", s["troubles"], s["joined"], s["icon"])
-	check(t, len(s["troubles"].([]any)) == 1 && s["joined"] == true && s["icon"] == string(domain.IconBadEntry), "理由が示されないか、動いているのままです")
+	check(t, len(s["troubles"].([]any)) == 1 && s["joined"] == true && s["icon"] == string(domain.IconBadEntry) && s["unlisted"] == true, "理由が示されないか、動いているのままです")
+}
+
+// brokenConfig は、壊れて読めない保管庫の設定です。
+type brokenConfig struct{ rapp.Opener }
+
+func (brokenConfig) Settings() (rapp.Settings, bool, error) {
+	return rapp.Settings{}, true, errors.New("設定ファイルが壊れています")
+}
+
+// REQ-0010-06（加わったまま保管庫の設定が壊れても、理由を示し、「済み」とは言わず、同じ画面から入れ直せる）
+func TestSetupAgainWithBrokenConfig(t *testing.T) {
+	_, _, p := joining(t)
+	good := p.Vault.Opener
+	p.Vault.Opener = brokenConfig{good}
+	s := p.do("status", nil).(map[string]any)
+	p.do("setup", map[string]any{"bucket": "tomonari-test", "region": "ap-northeast-1", "passphrase": pass})
+	p.Vault.Opener = good
+	after := p.do("status", nil).(map[string]any)
+	t.Logf("実際: 読めなかったもの=%v、済み=%v → 入れ直した後の済み=%v、バケット=%v", s["troubles"], s["setUp"], after["setUp"], after["bucket"])
+	check(t, len(s["troubles"].([]any)) == 1 && s["joined"] == true && s["setUp"] == false && after["setUp"] == true && after["bucket"] == "tomonari-test", "入れ直せません")
 }
 
 // REQ-0006-02（送り待ちが無いままつながらないときは、件数ではなく、つながらないことを示して確かめる）

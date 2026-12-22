@@ -135,7 +135,8 @@ type pc struct {
 	inst     *installer
 	gh       *github
 	notes    *rinfra.CountingNotifier
-	marks    int // 印を書こうとした回数
+	onHold   func() // 入れ替えのために同期を止める頼みの途中で呼ぶ
+	marks    int    // 印を書こうとした回数
 	boots    int
 	errs     []error
 	warns    []string // 常駐がログに書いた、見回りを止めない誤り
@@ -218,6 +219,15 @@ func (i *installer) Restart() error {
 	}
 	i.Restarts++
 	return nil
+}
+
+// RequestHold は、同期が止まるのを待つ間（前の送りが終わるまで戻らない）を作ります。
+func (h countingHost) RequestHold(reason string) error {
+	if f := h.pc.onHold; f != nil && strings.Contains(reason, "新しい版への入れ替え") {
+		h.pc.onHold = nil
+		f()
+	}
+	return h.EngineHost.RequestHold(reason)
 }
 
 type countingHost struct {

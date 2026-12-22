@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -402,13 +403,26 @@ func (e *Engine) Leave(force bool) error {
 	return nil
 }
 
+// leaveTryTimeout は、やめたことの書き込みをやり直すときに待つ長さの上限です。
+const leaveTryTimeout = 10 * time.Second
+
 // retryPendingLeave は、10 秒に 1 回まで、やめたことの書き込みをやり直します（応答の無い回線で、操作のたびに待たせないため。POL-0106）。
 func (e *Engine) retryPendingLeave() error {
 	now := e.Clock.Now()
 	if !e.lastLeaveTry.IsZero() && now.Sub(e.lastLeaveTry) < 10*time.Second {
 		return nil
 	}
-	e.lastLeaveTry = now
+	base := e.ending
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, leaveTryTimeout) // ロックを取ったまま長く待たせない。常駐を終えるときも打ち切る
+	e.wrapCalls(ctx, domain.ErrOffline)
+	defer func() {
+		cancel()
+		e.unwrapCalls()
+		e.lastLeaveTry = e.Clock.Now() // 終わった時刻から数える：応答の無い回線で、続けて待たせない
+	}()
 	return e.finishPendingLeave()
 }
 

@@ -307,11 +307,17 @@ func (e *Engine) QueueLength() int {
 
 // fullHousekeeping は、全体の突き合わせのときの片付けです（期限切れ・やめた PC のキュー・配ったことのある印・PC の一覧の時刻）。
 func (e *Engine) fullHousekeeping() error {
-	if err := e.expireOld(); err != nil {
-		return err
-	}
-	if err := e.cleanupQueues(); err != nil {
-		return err
+	// 誤りの後の拾い直しは 1 分ごとに来るので、保管庫の中身を全部読む片付けは 1 時間に 1 回までにする。
+	now := e.Clock.Now()
+	chores := !e.retrying || now.Sub(e.lastChores) >= ExpiryInterval
+	if chores {
+		if err := e.expireOld(); err != nil {
+			return err
+		}
+		if err := e.cleanupQueues(); err != nil {
+			return err
+		}
+		e.lastChores = now
 	}
 	shared, err := e.Vault.List(prefixShared)
 	if err != nil {
@@ -342,6 +348,9 @@ func (e *Engine) fullHousekeeping() error {
 		}
 	}
 	e.st.LastFull = e.now()
+	if !chores {
+		return nil
+	}
 	return e.touchDeviceRecord()
 }
 

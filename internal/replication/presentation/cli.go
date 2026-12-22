@@ -35,7 +35,7 @@ func (c *CLI) describe() []string {
 	if c.Describe == nil {
 		return nil
 	}
-	return c.Describe(c.Engine.Health())
+	return append(c.Describe(c.Engine.Health()), c.Engine.Troubles()...)
 }
 
 // Setup は、合言葉を入れて、保管庫を初期化するか確かめます（REQ-0005）。set を空にすると、前の設定を使います。

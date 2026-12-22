@@ -15,7 +15,7 @@ import (
 func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 	out := domain.SyncHealth{
 		Running: h.Running, Offline: h.Offline, NotJoined: h.NotJoined, Removed: h.Removed, LeavePending: h.LeavePending,
-		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason,
+		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason, NoticesOnly: h.NoticesOnly,
 	}
 	if h.Offline {
 		out.OfflineReason = domain.NetworkDown
@@ -82,6 +82,8 @@ type StatusView struct {
 	Bucket   string          `json:"bucket"`
 	Region   string          `json:"region"`
 	Log      string          `json:"log"`
+	Unlisted bool            `json:"unlisted"` // 項目の一覧か置き場所を読めない（件数は分からない）
+	Reading  bool            `json:"reading"`  // 印はつながっていないでも、保管庫は読み書きでき、同期は続いている
 	Troubles []string        `json:"troubles"` // 読めなかったもの（設定・置き場所のファイル）
 }
 

@@ -275,6 +275,7 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	s.eval(`(()=>{const li=[...document.querySelectorAll('.list>li')].find(l=>l.querySelector('h3').textContent==='claude-md'),f=li.querySelector('form');f.querySelector('input').value=` + strconv.Quote(claude) + `;f.requestSubmit();})()`)
 	s.until("選び待ち", func() bool { return s.eval("document.querySelectorAll('.choice').length") == "2" })
 	diff := s.eval("document.querySelector('.code').innerText")
+	colours := s.eval(`(()=>{const c=(q,p)=>getComputedStyle(document.querySelector(q))[p];return [c('.code .del','color')===c('.who .mine','backgroundColor'),c('.code .add','color')===c('.who .ours','backgroundColor')].join()})()`)
 	s.shot("05-pending")
 	s.resize(460, 860)
 	s.shot("06-narrow-pending")
@@ -287,8 +288,8 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	w.Settle()
 	s.mu.Unlock()
 	got, _ := d.Read(claude)
-	t.Logf("実際: 差分=%s、選んだ後の中身=%q", diff, got)
-	if got != shared || !strings.Contains(diff, "-- 敬語で書く") {
+	t.Logf("実際: 差分=%s、行の色が見出しの印と同じ=%s、選んだ後の中身=%q", diff, colours, got)
+	if got != shared || !strings.Contains(colours, "true,true") || !strings.Contains(diff, "-- 敬語で書く") {
 		t.Fatal("画面から選んだとおりになりません")
 	}
 	// 合言葉は、画面の部品が PC に残すデータのどこにも無い（INV-0302）。

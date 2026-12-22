@@ -48,7 +48,12 @@ type Link struct {
 	Offline bool
 	Auth    bool   `json:",omitempty"`
 	Text    string `json:",omitempty"`
+	// NoticesOnly は、変更の知らせだけを受け取れないことです。印は「つながっていない」を使うが、保管庫は読み書きできます。
+	NoticesOnly bool `json:",omitempty"`
 }
+
+// cut は、保管庫を読み書きできないかを返します。
+func (l Link) cut() bool { return l.Offline && !l.NoticesOnly }
 
 // stateFormat は、今の状態の形の番号です。1 より前は、ぶつかりで止めていた版（自動アップデートまで）の形です。
 const stateFormat = 1
@@ -63,6 +68,7 @@ type State struct {
 	Skew          time.Duration        // この PC の時計の進み（POL-0109）
 	Noted         map[string]time.Time `json:",omitempty"` // 通知を頼んだ、負けた知らせの識別
 	Unreadable    map[string]string    `json:",omitempty"` // 読めなくて比べられていない項目と、その理由
+	Broken        map[string]string    `json:",omitempty"` // 保管庫の中身を読めなくて比べられていない項目と、その理由
 	Link          Link
 	Membership    domain.DeviceMembership
 	PendingLeave  bool // 参加をやめたことを、まだ保管庫に書いていない

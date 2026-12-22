@@ -48,7 +48,12 @@ func TestBrokenLocationFile(t *testing.T) {
 	}
 	s := &application.Service{Entries: infrastructure.EntryDir{Dir: filepath.Join(dir, "items")}, Locations: infrastructure.LocationFile{Path: path}, Platform: domain.Linux}
 	_, _, err := s.List()
-	t.Logf("実際: 誤り=%v、印=%v", err, s.HasBadEntry())
+	_, add := s.Add("new")
+	files, _ := s.Entries.List()
+	t.Logf("実際: 誤り=%v、印=%v、足そうとした結果=%v、書かれた記載=%d 個", err, s.HasBadEntry(), add, len(files))
+	if add == nil || len(files) != 0 {
+		t.Fatal("失敗と見せながら、全 PC の一覧に足しました")
+	}
 	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "指定し直して") || !s.HasBadEntry() {
 		t.Fatal("壊れたファイルと直し方が分かりません")
 	}

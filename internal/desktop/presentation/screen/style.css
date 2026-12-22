@@ -130,8 +130,8 @@ summary.h2 { color: var(--text); font-size: 16px; font-weight: 600; }
 .who i { width: 10px; height: 10px; border-radius: 3px; }
 .who .mine { background: var(--mine-ink); }
 .who .ours { background: var(--ours-ink); }
-.sides .del { background: var(--mine); color: var(--mine-ink); }
-.sides .add { background: var(--ours); color: var(--ours-ink); }
+.sides .code .del { background: var(--mine); color: var(--mine-ink); }
+.sides .code .add { background: var(--ours); color: var(--ours-ink); }
 .code { background: var(--bg); border-radius: 7px; margin: 0; padding: 10px 0; overflow: auto; max-height: 320px; font: 12.5px/1.6 var(--mono); tab-size: 4; }
 .code span { display: block; padding: 0 12px; white-space: pre; min-width: fit-content; }
 .code .add { background: var(--add); color: var(--add-ink); }

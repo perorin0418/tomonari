@@ -149,6 +149,7 @@ type SyncHealth struct {
 	Offline       bool   // 保管庫につながっていない
 	Auth          bool   // つながっていない理由が AWS の認証の失敗
 	OfflineText   string // つながっていない理由の文
+	NoticesOnly   bool   // つながっていないのは、変更の知らせの受け取りだけ（保管庫は読み書きでき、同期は続いている）
 	NotJoined     bool
 	Removed       bool // ほかの PC から外された
 	LeavePending  bool // やめたことをまだ保管庫に書けていない

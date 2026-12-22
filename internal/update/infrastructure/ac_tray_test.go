@@ -11,6 +11,7 @@ import (
 
 	dapp "github.com/perorin0418/tomonari/internal/desktop/application"
 	ddomain "github.com/perorin0418/tomonari/internal/desktop/domain"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	uapp "github.com/perorin0418/tomonari/internal/update/application"
 	udomain "github.com/perorin0418/tomonari/internal/update/domain"
@@ -368,7 +369,7 @@ func TestRemovedWhileDownloading(t *testing.T) {
 	}
 }
 
-// REQ-0010-05（同期が止まるのを待つ間や、取ってきている間に終了を頼まれたら、入れ替えを始めずに終わる）
+// REQ-0010-05（取ってきている間に終了を頼まれたら、入れ替えを始めずに終わる）
 func TestQuitBeforeReplacing(t *testing.T) {
 	w, p := synced(t, "v1.0.0")
 	inside, resume := make(chan struct{}), make(chan struct{})
@@ -430,4 +431,18 @@ func TestDisabledShownBeforeJoin(t *testing.T) {
 	w.run(2 * time.Second)
 	t.Logf("実際: 進み具合=%s、添え書き=%s", p.status().Progress, p.status().Note)
 	w.want(p.status().Progress == uapp.NotJoinedProgress && strings.Contains(p.status().Note, "自動アップデートを止めて"), "止めていることを示しません")
+}
+
+// REQ-0010-05・POL-0141（同期が止まるのを待つ間に終了を頼まれたら、入れ替えずに終わり、自分が止めた分は戻す）
+func TestQuitWhileWaitingForHold(t *testing.T) {
+	w, p := synced(t, "v1.0.0")
+	ctx, cancel := context.WithCancel(context.Background())
+	reached := false
+	p.onHold = func() { reached = true; cancel(); time.Sleep(200 * time.Millisecond) }
+	w.publish("v1.1.0")
+	w.w.Clock.Advance(uapp.CheckInterval)
+	_ = p.u.Run(ctx, func(ctx context.Context) error { <-ctx.Done(); time.Sleep(time.Second); return nil })
+	refused := rapp.RefuseIfHeld(p.Engine.Store)
+	t.Logf("実際: 待つ間に終了した=%v、実行ファイル=%q、起動し直した回数=%d、失敗の記録=%v、端末のコマンドを断る理由=%v", reached, p.inst.exe, p.inst.Restarts, p.mem.m.Failed, refused)
+	w.want(reached && versionOf(p.inst.exe) == "v1.0.0" && p.inst.Restarts == 0 && len(p.inst.staged) == 0 && p.mem.m.Failed == nil && refused == nil, "終了を選んだ後に入れ替えたか、止めたままにしました")
 }
