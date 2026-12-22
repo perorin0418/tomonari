@@ -238,7 +238,7 @@ func TestAC_0010_14_BadEntry(t *testing.T) {
 	check(t, was == domain.IconOK && strings.Contains(menu, "形の誤り") && !strings.Contains(p.menu(), "形の誤り"), "記載の形の誤りの出し方が違います")
 }
 
-// AC-0010-16-QUIT（実行ファイルのプロセスが終わることは、cmd/tomonari の組み立てで stop に常駐の終わりを待たせて確かめる）
+// AC-0010-16-QUIT（実行ファイルのプロセスが終わることは、cmd/tomonari の TestDaemonOnWindows が確かめる）
 func TestAC_0010_16_Quit(t *testing.T) {
 	w, a, b := sharing(t)
 	p := withTray(t, w, b)

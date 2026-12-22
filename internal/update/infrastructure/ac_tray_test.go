@@ -340,3 +340,30 @@ func TestAC_0010_30_OfflineNoticed(t *testing.T) {
 		}
 	}
 }
+
+// AC-0010-28-REMOVED-REPLACING（取ってきている間に外された・参加をやめたときは、取ってこられなくても失敗とせず、入れ替えない）
+func TestRemovedWhileDownloading(t *testing.T) {
+	for _, c := range []struct{ leave, cut bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
+		w, p := synced(t, "v1.0.0")
+		other := w.joined("B", "v1.0.0").boot()
+		w.run(5 * time.Second)
+		other.off = true
+		notes := p.notes.Count()
+		p.gh.OnDownload = func() {
+			p.gh.OnDownload = nil
+			p.gh.Cut = c.cut
+			if c.leave {
+				_ = p.Engine.Leave(true)
+			} else {
+				_ = other.Engine.RemoveOther("A")
+				w.w.Until(time.Minute, func() bool { return !p.Engine.Joined() })
+			}
+		}
+		w.publish("v1.1.0")
+		w.until(uapp.CheckInterval+time.Minute, func() bool { return len(p.gh.Downloads) > 0 })
+		w.run(time.Minute)
+		st := p.status()
+		t.Logf("実際: 参加をやめた=%v、途中で切れた=%v、取ってきた回数=%d、実行ファイル=%q、失敗=%q、進み具合=%s、知らせ=%d", c.leave, c.cut, len(p.gh.Downloads), p.inst.exe, st.Failed, st.Progress, p.notes.Count()-notes)
+		w.want(len(p.gh.Downloads) == 1 && versionOf(p.inst.exe) == "v1.0.0" && len(p.inst.staged) == 0 && st.Failed == "" && st.Progress == uapp.NotJoinedProgress && p.notes.Count() == notes, "入れ替えたか、失敗と知らせました")
+	}
+}
