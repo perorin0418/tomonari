@@ -2,38 +2,42 @@ format: sdh/signoff@1
 kind: approval
 bundle: verify
 by: ai-panel
-at: "2026-12-22T02:24:13Z"
+at: "2026-12-22T06:40:59Z"
 tool_version: 0.9.5
 files:
-    - path: spec/contexts/conflict/model.yaml
-      blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
+    - path: spec/contexts/desktop/model.yaml
+      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
     - path: spec/contexts/replication/model.yaml
-      blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988
+      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
     - path: spec/contexts/syncset/model.yaml
-      blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
     - path: spec/contexts/update/model.yaml
-      blob: aa3df6f5c7efbd4cd1f04c19d53c101d446b5355
+      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
-      blob: 709002be374b239a0aaeada1631af7f052374859
+      blob: b59abdebc1af0299b3a9619ac7804961302f9dc0
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
-      blob: 5e30e1385457635a5d99e95a9295d4e7e958ccca
-    - path: spec/features/FEAT-0003-CONFLICT.yaml
-      blob: c735528316b57675a4f4561a3074debc35eb7383
+      blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
     - path: spec/features/FEAT-0004-RESTORE.yaml
-      blob: ed5ad72d5c657343a5fcf1fdb3b5cde0b5fecc95
+      blob: d067a00b85021e8e5fc678dd04a874097181dd74
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
-      blob: b5890a056f6540106358ca92617df12475bec331
+      blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+      blob: fe3776904d006d2576c7d5ed9b0313dfa96548ee
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
-      blob: da17f84bfd90177c9e1a2411d133925615ef61c9
+      blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
-    - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
+      blob: 96536459137ca5d6499f610b7e165459bcab5090
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
+      blob: ed0f880655904386efa3f041e2d48707c0b25706
 round: 1
-epoch: 0
+epoch: 1
