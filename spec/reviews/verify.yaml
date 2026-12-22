@@ -1,15 +1,17 @@
 format: sdh/review@1
 bundle: verify
 round: 1
-at: "2026-12-21T09:39:17Z"
-tool_version: 0.6.2
+at: "2026-12-22T02:22:35Z"
+tool_version: 0.9.5
 files:
     - path: spec/contexts/conflict/model.yaml
       blob: 614e14893010ce4d5134c0f7980a6f2b1d63a831
     - path: spec/contexts/replication/model.yaml
-      blob: fa0ef27c1fa3843ff70fde18317558d184666aaa
+      blob: 7896abaeb1fae93ec3a4397f2fa8803297dbc988
     - path: spec/contexts/syncset/model.yaml
       blob: 5b95f115f9b58f9b4fc4660c92a6e04c596720ab
+    - path: spec/contexts/update/model.yaml
+      blob: aa3df6f5c7efbd4cd1f04c19d53c101d446b5355
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 709002be374b239a0aaeada1631af7f052374859
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -22,14 +24,18 @@ files:
       blob: b5890a056f6540106358ca92617df12475bec331
     - path: spec/features/FEAT-0006-DEVICE.yaml
       blob: b8c022c916d6f1a68a13a4e53d53914a9b8d5056
+    - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
+      blob: da17f84bfd90177c9e1a2411d133925615ef61c9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 83d8aefab4a3a8a398bf136525a08313c6367a3c
+      blob: d5d16b376742688fd01ea0787f3cfd19974ac47f
     - path: spec/flows/FLOW-0002-CONFLICT-RESOLVE.yaml
-      blob: ca266af2c533e31cefcaa68eb953379a2677330a
+      blob: 59b150d51181d66f471294722eed5f0e87fbaa82
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 162a8ab3b6e38ecfe69bb097d815edbf6347d05a
+      blob: 4d88c1b43f9b1688d0dbd6f7daff5af96ed53976
+    - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
+      blob: 8a9100c09a3089843166c12bf65b47c3fcf9bb18
     - path: code#field
-      blob: b115762ac50895035be82faad065911a7594f0a8
+      blob: 65114678b23a9960f5a8c464f524dc941407e2bd
 reviews:
     - reviewer: code-reviewer
       findings:
@@ -45,14 +51,46 @@ reviews:
             at: internal/replication/application/engine.go
             resolution: declined
             reason: 更新時刻から 1 秒たっていて、前に見た大きさと更新時刻が同じならその指紋を使う形で、INV-0104 の目的（書きかけを写さない）は AC-0002-05 で確かめている。判定のしかたは spec/detail/model-replication.md に書いた
-          - summary: '[replication] AC-0005-08（Windows の鍵のファイルの ACL）が Linux の受領証では実行されていない'
-            at: internal/replication/infrastructure/ac_key_windows_test.go
-            resolution: declined
-            reason: Windows の上でしか確かめられない受入基準で、試験は Windows のビルドでだけ動く（GOOS=windows の go vet は通る）。Windows の PC で sdh attest を動かして確かめる
           - summary: '[replication] 実際の AWS（S3・SNS・SQS）を相手にした結合試験が動いていない'
             at: internal/replication/infrastructure/aws_integration_test.go
             resolution: declined
             reason: 試験用のバケットとリージョンを環境変数で渡したときだけ動く。視野の外（AWS の内部の振る舞い）で、手元の受入基準は差し替えた保管庫と知らせで確かめている。利用者のバケットで確かめる
+          - summary: '[replication] 412 で外れ、読み直した版が自分の消した印でないとき、覚えた消す前の版を捨てる。送り直しの数秒の間にほかの PC が作り直していると、その版は戻せない'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 412 の多くは先を越された場合で、残すと、消していない版が戻せるように見える。重なるのは自動の送り直しの数秒の間だけ。決めたことを spec/detail/model-replication.md に書いた
+          - summary: '[replication] 消した印の届きを確かめる前に記載が誤りになると、届いていない「消す」の版が送られることがある'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 余分な版が 1 つ残るだけで、30 日で消える。失う側には倒れない
+          - summary: '[replication] 印の書き込みに外れた直後の見回りで印を読めないと、比べ終える前にコマンドを断る印が下りる'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: update は書き込みの返り値で新しい印を受け取ってその場で比べ、停止を頼む。残るすき間は短く、停止のあとはコマンドを断る
+          - summary: '[replication] 読めないファイルの誤りが、約 2 秒ごとに常駐のログに出続ける'
+            at: internal/replication/application/daemon.go
+            resolution: declined
+            reason: 前からの動きで、害はログが増えることだけ。読めない間に気づけるよう、出すこと自体は残す
+          - summary: '[conflict] 版を選んだとき・手で合わせたときに応答が途切れて送り直されると、届いているのに「版が変わりました」と示す'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 選んだ結果は届いていて、次の見直しで止めが解ける。中身は失われず、害は一時の文言だけ
+          - summary: '[update] 取り下げた版が公開し直されて資格が戻っても、次のつながり直しか起動し直しまで印を上げない'
+            at: internal/update/application/updater.go
+            resolution: declined
+            reason: ほかの PC も 30 分以内に自分で入れ替わるので、害が小さい。前からの動き
+          - summary: '[update] 知らない形の印で止まった後、手で古い版に戻すと、覚えた版が下がる'
+            at: internal/update/application/updater.go
+            resolution: declined
+            reason: 手で古い版に戻し、印も読める形に戻った場合だけで、ごくまれ
+          - summary: '[update] 印を決めた後・書く前に知らせが届いた場合の直しに、テストが無い'
+            at: internal/update/application/updater.go
+            resolution: declined
+            reason: 起きる順を決まった形で再現できない。決めたときの印をロックの中で取って渡す形にしたことを読んで確かめた
+          - summary: '[syncset] 外した項目の記載がフォルダーになっているとき、案内の item add は足し直しになる'
+            at: internal/syncset/application/service.go
+            resolution: declined
+            reason: 外した項目の記載だけがフォルダーに変わる場合で、ごくまれ。足し直しになっても、もう一度外せる
     - reviewer: domain-reviewer
       findings:
           - summary: Device・Tombstone・VaultObjectName の型が、境界の受け渡しに使われていない
@@ -71,3 +109,15 @@ reviews:
             at: internal/conflict/infrastructure/adapters.go
             resolution: declined
             reason: つなぎはインフラストラクチャ層の 1 か所だけで、アプリケーション層は自分の Host のインターフェースだけを使う。運ぶ値は REL-0002 の型だけで、検査（CARRIES-TYPE）にも通る
+          - summary: 資格の覚えの引き継ぎ（Replaced・Qualified）の決まりが、ドメインでなくアプリケーション層にある
+            at: internal/update/application/updater.go
+            resolution: declined
+            reason: PC の中の覚えの扱いで、業務の比べ方（Judge・Blocks）はドメインにある。次に戦術設計を直すときに見直す
+          - summary: REL-0006 と用語集の文に、写しの側が断る・打ち切ることなどが書かれていない
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: 直すと戦略設計から確かめ直すので、次に戦略設計を直すときに合わせる。詳細は spec/detail/model-replication.md に書いた
+          - summary: 止めている項目の総称が、一覧・状態・仕様で「記載の困りごと」「記載の誤り」「記載の形の誤り」と揺れる
+            at: internal/syncset/presentation/cli.go
+            resolution: declined
+            reason: 場面ごとの見出しで、どれも理由の文が続くので取り違えない。次に用語集を直すときにそろえる
