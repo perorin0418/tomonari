@@ -16,6 +16,8 @@ type Daemon struct {
 	Engine *Engine
 	// OnError は、見回りの誤りを知らせます（ログに書く）。
 	OnError func(error)
+	// Done は、入れ替えて起動し直すために常駐を終える合図です（無ければ使わない）。
+	Done <-chan struct{}
 }
 
 // Run は、ctx が終わるまで常駐します。
@@ -57,6 +59,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		var r Received
 		select {
 		case <-ctx.Done():
+			return nil
+		case <-d.Done:
 			return nil
 		case r = <-got:
 		case <-tick.C:

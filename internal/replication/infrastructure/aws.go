@@ -44,6 +44,7 @@ const expiryRulePrefix = "tomonari-"
 const (
 	notificationIDFiles   = NotificationName + "-f"
 	notificationIDEntries = NotificationName + "-e"
+	notificationIDUpdate  = NotificationName + "-u"
 )
 
 // sqsMaxWait は、SQS の長いポーリングで待てる最大の秒数です。
@@ -384,6 +385,39 @@ func (d policyDoc) String() string {
 	return string(b)
 }
 
+// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印）。
+var watchedPrefixes = []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}}
+
+// addNotifications は、今の知らせの設定をすべて残したまま、足りない tomonari の分だけを足します（INV-0111・POL-0144）。
+func addNotifications(cur *s3.GetBucketNotificationConfigurationOutput, topicArn string) (*s3types.NotificationConfiguration, bool) {
+	conf := &s3types.NotificationConfiguration{
+		EventBridgeConfiguration:     cur.EventBridgeConfiguration,
+		LambdaFunctionConfigurations: cur.LambdaFunctionConfigurations,
+		QueueConfigurations:          cur.QueueConfigurations,
+		TopicConfigurations:          append([]s3types.TopicConfiguration(nil), cur.TopicConfigurations...),
+	}
+	have := map[string]bool{}
+	for _, tc := range cur.TopicConfigurations {
+		have[aws.ToString(tc.Id)] = true
+	}
+	changed := false
+	for _, w := range watchedPrefixes {
+		if have[w.id] {
+			continue
+		}
+		conf.TopicConfigurations = append(conf.TopicConfigurations, s3types.TopicConfiguration{
+			Id:       aws.String(w.id),
+			TopicArn: aws.String(topicArn),
+			Events:   []s3types.Event{"s3:ObjectCreated:*", "s3:ObjectRemoved:*"},
+			Filter: &s3types.NotificationConfigurationFilter{Key: &s3types.S3KeyFilter{FilterRules: []s3types.FilterRule{
+				{Name: s3types.FilterRuleNamePrefix, Value: aws.String(w.prefix)},
+			}}},
+		})
+		changed = true
+	}
+	return conf, changed
+}
+
 // EnsureTopicAndBucketNotification は、トピックと、バケットからトピックへの知らせの設定を、無ければ作ります。
 // バケットのほかの知らせの設定（トピック・キュー・Lambda・EventBridge）は、そのまま残します。
 func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
@@ -419,31 +453,7 @@ func (n *AWSNotices) EnsureTopicAndBucketNotification() error {
 	if err != nil {
 		return classify(err)
 	}
-	conf := &s3types.NotificationConfiguration{
-		EventBridgeConfiguration:     cur.EventBridgeConfiguration,
-		LambdaFunctionConfigurations: cur.LambdaFunctionConfigurations,
-		QueueConfigurations:          cur.QueueConfigurations,
-		TopicConfigurations:          cur.TopicConfigurations,
-	}
-	have := map[string]bool{}
-	for _, tc := range cur.TopicConfigurations {
-		have[aws.ToString(tc.Id)] = true
-	}
-	changed := false
-	for _, w := range []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}} {
-		if have[w.id] {
-			continue
-		}
-		conf.TopicConfigurations = append(conf.TopicConfigurations, s3types.TopicConfiguration{
-			Id:       aws.String(w.id),
-			TopicArn: aws.String(topicArn),
-			Events:   []s3types.Event{"s3:ObjectCreated:*", "s3:ObjectRemoved:*"},
-			Filter: &s3types.NotificationConfigurationFilter{Key: &s3types.S3KeyFilter{FilterRules: []s3types.FilterRule{
-				{Name: s3types.FilterRuleNamePrefix, Value: aws.String(w.prefix)},
-			}}},
-		})
-		changed = true
-	}
+	conf, changed := addNotifications(cur, topicArn)
 	if !changed {
 		return nil
 	}

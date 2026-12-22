@@ -1,0 +1,674 @@
+package application
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"sync"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/update/domain"
+)
+
+// 見に行く間隔（POL-0501）。
+const (
+	CheckInterval = 30 * time.Minute // リリースの見回り
+	RetryInterval = 10 * time.Minute // 入れ替え・資格の確かめ・印の書き込みのやり直し
+)
+
+// Config は、Updater の部品です。
+type Config struct {
+	Version  domain.AppVersion
+	Asset    string // 自分の OS と CPU 向けの実行ファイルの名前
+	Disabled bool   // 自動アップデートを止める引数を付けて起動した
+	Host     Host
+	Releases Releases
+	Install  Installer
+	Notifier Notifier
+	Store    MemoryStore
+	Now      func() time.Time
+	OnError  func(error)
+}
+
+// Updater は、常駐の中で自動アップデートを進めます。
+// OnMark は写しの見回りから呼ばれ、ネットを使わずにすぐ決めます。時間のかかる問い合わせと入れ替えは Step が行います。
+type Updater struct {
+	Config
+	mu      sync.Mutex
+	stepMu  sync.Mutex
+	rollout *domain.Rollout
+	hold    *domain.UpdateHold
+	mem     Memory
+	saved   Memory
+	running domain.ReleaseDigest
+
+	arrived    bool // 印のイベントを一度でも受けた
+	mark       Mark
+	required   *domain.RequiredVersion // 読めた印。無い・読めないときは nil
+	markErr    error                   // 読めない理由
+	markSeq    int                     // 印のイベントを受けるたびに増える
+	holdNumber uint64
+
+	releases    []domain.Release // 直前に得た一覧
+	listed      bool
+	askedFor    string    // 一覧を取り直そうとした印の版
+	listedFor   string    // 一覧を取れたときの印の版
+	needList    bool      // 上がった印の後の一覧を、まだ取れていない
+	nextCheck   time.Time // 次のリリースの見回り
+	nextRetry   time.Time // 次の入れ替えのやり直し
+	nextConfirm time.Time
+	raise       bool // 動いている途中で、下がった印を上げ直す
+	nextRaise   time.Time
+	reason      string // held の理由の文
+
+	done chan struct{}
+}
+
+// New は、PC の中の覚えを読んで、動き出したときの Updater を作ります。
+func New(c Config) (*Updater, error) {
+	mem, err := c.Store.Load()
+	if err != nil {
+		return nil, err
+	}
+	u := &Updater{Config: c, rollout: domain.NewRollout(), hold: domain.NewUpdateHold(), mem: mem, saved: mem.clone(), done: make(chan struct{})}
+	if u.running, err = c.Install.Running(); err != nil {
+		return nil, fmt.Errorf("今の実行ファイルを読めません：%w", err)
+	}
+	if r := mem.Replaced; r.Digest == u.running.String() && r.Version == c.Version.String() {
+		u.mem.Qualified = r // 入れ替える前に確かめた結果を引き継ぐ（INV-0501）
+	}
+	if f := mem.Failed; f != nil && !c.Version.OlderThan(domain.ParseVersion(f.Version)) {
+		u.mem.Failed = nil // 失敗した版以上に入れ替わった（INV-0508）
+	}
+	if c.Disabled {
+		_ = u.rollout.StartDisabled()
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.save()
+	return u, nil
+}
+
+// Done は、入れ替えて起動し直すために常駐を終える合図です。
+func (u *Updater) Done() <-chan struct{} { return u.done }
+
+// State は、入れ替えの進み具合の状態です。
+func (u *Updater) State() domain.RolloutState {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.rollout.State()
+}
+
+func (u *Updater) report(err error) {
+	if err != nil && u.OnError != nil {
+		u.OnError(err)
+	}
+}
+
+// OnMark は、写しの RequiredVersionChanged を受けます（POL-0502）。
+func (u *Updater) OnMark(ev MarkEvent) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.holdNumber = ev.HoldNumber
+	if ev.Recheck {
+		// 写しは自分で停止に入っている。理由の文も渡し直す（INV-0510）。
+		u.hold.ObserveSelfHold()
+		if u.rollout.State() == domain.Running {
+			_ = u.rollout.Reconfirm()
+		}
+	}
+	u.setMark(ev.Mark)
+	u.follow()
+}
+
+func (u *Updater) setMark(m Mark) {
+	u.arrived = true
+	u.mark = m
+	u.markSeq++
+	u.required, u.markErr = nil, nil
+	if !m.Present {
+		return
+	}
+	r, err := domain.ParseRequiredVersion(m.Data)
+	if err != nil {
+		u.markErr = err
+		return
+	}
+	u.required = &r
+	u.mem.LastReadable = r.Version.String()
+}
+
+func (u *Updater) olderThanMark() bool {
+	return u.required != nil && u.Version.OlderThan(u.required.Version)
+}
+
+// follow は、今の印に合わせて、ネットを使わずに決められるところまで進めます。mu を取って呼びます。
+func (u *Updater) follow() {
+	switch u.rollout.State() {
+	case domain.Confirming:
+		u.settle()
+	case domain.Running:
+		u.compareRunning()
+	case domain.Held:
+		if u.olderThanMark() && u.rollout.Cause() == domain.CauseUnreadable {
+			u.rollout.SetCause(domain.CauseOlder)
+			u.reason = u.olderReason()
+		}
+	}
+	if u.rollout.State() == domain.Held && u.olderThanMark() && u.askedFor != u.required.Version.String() {
+		u.nextCheck = time.Time{} // 印が上がった：一覧を 1 回取り直して、すぐに入れ替えに進む（POL-0502）
+	}
+	u.sync()
+}
+
+func (u *Updater) olderReason() string {
+	return fmt.Sprintf("求める版の印（%s）より古い", u.required.Version)
+}
+
+// settle は、confirming から、ネットを使わずに決められるなら決めます。決められなければ、Step の確かめに回します。
+func (u *Updater) settle() {
+	if !u.arrived {
+		return
+	}
+	u.nextConfirm, u.raise = time.Time{}, false
+	switch f := u.mem.Failed; {
+	case f != nil && u.Version.OlderThan(domain.ParseVersion(f.Version)):
+		_ = u.rollout.StartHeld(domain.CauseFailed) // 起動し直しても解かない（INV-0508）
+		u.reason = f.text()
+	case !u.mark.Known:
+		_ = u.rollout.KeepConfirming(domain.ErrNoVault.Error())
+	case errors.Is(u.markErr, domain.ErrUnknownMarkFormat):
+		_ = u.rollout.StartHeld(domain.CauseUnreadable)
+		u.reason = u.markErr.Error()
+	case u.markErr != nil:
+		_ = u.rollout.KeepConfirming(u.markErr.Error())
+	case u.olderThanMark():
+		_ = u.rollout.StartHeld(domain.CauseOlder)
+		u.reason = u.olderReason()
+	case u.required != nil && u.Version.Compare(u.required.Version) == 0:
+		_ = u.rollout.StartRunning()
+	default:
+		if q := u.qualification(); q != domain.Unknown && q != domain.Qualified {
+			_ = u.rollout.StartRunning() // 資格が無い版は、印を変えずに始める（INV-0501）
+		}
+	}
+}
+
+func (f *Failure) text() string {
+	if f.Withdrawn {
+		return domain.ErrWithdrawn.Error()
+	}
+	return f.Reason
+}
+
+// compareRunning は、同期を続けたまま、変わった印と比べます（INV-0503）。
+func (u *Updater) compareRunning() {
+	u.raise = false
+	switch {
+	case errors.Is(u.markErr, domain.ErrUnknownMarkFormat):
+		_ = u.rollout.HoldForMark(domain.CauseUnreadable)
+		u.reason = u.markErr.Error()
+		u.nextCheck = time.Time{}
+	case u.markErr != nil:
+		_ = u.rollout.Reconfirm()
+		u.settle()
+	case u.olderThanMark():
+		_ = u.rollout.HoldForMark(domain.CauseOlder)
+		u.reason = u.olderReason()
+	case u.required != nil && u.Version.Compare(u.required.Version) == 0:
+	default:
+		switch u.qualification() {
+		case domain.Qualified:
+			u.raise, u.nextRaise = true, time.Time{}
+		case domain.Unknown:
+			_ = u.rollout.Reconfirm()
+			u.settle()
+		}
+	}
+}
+
+// qualification は、版の形か、覚えている結果から分かる資格です。覚えが使えなければ Unknown です。
+func (u *Updater) qualification() domain.Qualification {
+	if q := domain.QualifyByForm(u.Version); q != domain.Unknown {
+		return q
+	}
+	c := u.mem.Qualified
+	if c.Digest != u.running.String() || c.Version != u.Version.String() {
+		return domain.Unknown
+	}
+	if c.Result == domain.Qualified && u.listed {
+		if _, ok := domain.FindRelease(u.releases, u.Version); !ok {
+			return domain.Unknown // 自分の版が一覧から消えていた
+		}
+	}
+	return c.Result
+}
+
+// sync は、Rollout の状態に合わせて写しに停止を頼むか、解くよう頼みます（INV-0510）。mu を取って呼びます。
+func (u *Updater) sync() {
+	u.report(u.syncHold())
+	u.save()
+}
+
+func (u *Updater) syncHold() error {
+	if !u.arrived && !u.rollout.StopsSync() {
+		return nil // 最初のイベントを受けるまでは、写しが自分で止まっている
+	}
+	var err error
+	if u.rollout.StopsSync() {
+		if why := u.rollout.RefuseReason(); u.arrived && u.hold.RequestHold(why) {
+			err = u.Host.RequestHold(why)
+		}
+	} else if u.hold.RequestRelease() {
+		err = u.Host.RequestRelease(u.holdNumber)
+	}
+	if err != nil {
+		u.hold.ObserveSelfHold() // 伝えられなかった：次の Step で頼み直す
+	}
+	return err
+}
+
+func (u *Updater) save() {
+	st := u.status()
+	st.At = u.mem.Status.At
+	if st != u.mem.Status {
+		st.At = u.Now()
+	}
+	u.mem.Status = st
+	if reflect.DeepEqual(u.mem, u.saved) {
+		return
+	}
+	m := u.mem.clone()
+	if err := u.Store.Save(m); err != nil {
+		u.report(fmt.Errorf("自動アップデートの覚えを書けません：%w", err))
+		return
+	}
+	u.saved = m
+}
+
+func (u *Updater) status() Status {
+	s := Status{Version: u.Version.String()}
+	switch {
+	case u.required != nil:
+		s.Mark = u.required.Version.String()
+	case u.markErr != nil:
+		s.Mark = u.markErr.Error()
+	case u.mark.Known:
+		s.Mark = "まだ無い"
+	default:
+		s.Mark = "まだ読めていない"
+	}
+	switch u.rollout.State() {
+	case domain.Confirming:
+		s.Progress = "確かめている"
+		s.Reason = u.rollout.RefuseReason()
+	case domain.Running:
+		s.Progress = "同期している"
+		s.Note = u.qualification().Label()
+	case domain.Held:
+		s.Progress = "入れ替え待ちで止めている"
+		s.Reason = u.reason
+	case domain.Disabled:
+		s.Progress = "自動アップデートを止めて動いている"
+		s.Note = "自動アップデートを止めて動いている（ほかの PC と版が混ざりうる）"
+	case domain.Restarting, domain.Restarted:
+		s.Progress = "起動し直している"
+		s.Reason = u.rollout.RefuseReason()
+	}
+	return s
+}
+
+// Status は、今の様子です。
+func (u *Updater) Status() Status {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.status()
+}
+
+// Step は、時刻の来た仕事（資格の確かめ・印の書き込み・リリースの見回り・入れ替え）を行います。
+func (u *Updater) Step() {
+	u.stepMu.Lock()
+	defer u.stepMu.Unlock()
+	// 確かめ終えたら続けて見回りに進めるよう、仕事が無くなるまで続ける（同じ仕事を繰り返さないよう、時刻を先に進める）。
+	for i := 0; i < 4; i++ {
+		if !u.stepOnce() {
+			return
+		}
+	}
+}
+
+func (u *Updater) stepOnce() bool {
+	u.mu.Lock()
+	u.sync() // 前に伝えられなかった頼みを出し直す
+	now := u.Now()
+	st := u.rollout.State()
+	switch {
+	case !u.arrived:
+	case st == domain.Confirming && u.mark.Known && !now.Before(u.nextConfirm):
+		u.nextConfirm = now.Add(RetryInterval)
+		u.mu.Unlock()
+		u.confirm()
+		return true
+	case st == domain.Running && u.raise && !now.Before(u.nextRaise):
+		u.nextRaise = now.Add(10 * time.Second)
+		u.mu.Unlock()
+		u.report(u.writeOwnMark())
+		return true
+	case (st == domain.Running || st == domain.Held) && !now.Before(u.nextCheck):
+		u.nextCheck = now.Add(CheckInterval)
+		u.mu.Unlock()
+		u.check()
+		return true
+	case st == domain.Held && !now.Before(u.nextRetry):
+		u.nextRetry = now.Add(RetryInterval)
+		refetch := u.needList
+		u.mu.Unlock()
+		if refetch {
+			u.check()
+		} else {
+			u.replace()
+		}
+		return true
+	}
+	u.mu.Unlock()
+	return false
+}
+
+// confirm は、資格を確かめ、資格があれば印を自分の版にしてから同期を始めます（INV-0503・INV-0509）。
+func (u *Updater) confirm() {
+	u.mu.Lock()
+	corrupt := u.markErr != nil
+	if corrupt {
+		last := domain.ParseVersion(u.mem.LastReadable)
+		if u.mem.LastReadable == "" || u.Version.OlderThan(last) {
+			u.mu.Unlock()
+			return // 置き直してよいのは、壊れる前に読んだ印以上の PC だけ
+		}
+	}
+	q := u.qualification()
+	seq := u.markSeq
+	u.mu.Unlock()
+
+	var err error
+	if q == domain.Unknown {
+		if _, err = u.fetch(); err == nil {
+			u.mu.Lock()
+			q = domain.Qualify(u.releases, u.Version, u.Asset, u.running)
+			u.mem.Qualified = Checked{Version: u.Version.String(), Digest: u.running.String(), Result: q}
+			u.mu.Unlock()
+		}
+	}
+	u.mu.Lock()
+	if u.rollout.State() != domain.Confirming || u.markSeq != seq {
+		u.nextConfirm = time.Time{} // 確かめている間に印が変わった：待たずに比べ直す
+		u.mu.Unlock()
+		return
+	}
+	switch {
+	case err != nil:
+		if !corrupt {
+			_ = u.rollout.KeepConfirming(waitingFor(err))
+		}
+	case q != domain.Qualified:
+		if !corrupt {
+			_ = u.rollout.StartRunning()
+		}
+	default:
+		u.mu.Unlock()
+		if err := u.writeOwnMark(); err != nil {
+			u.mu.Lock()
+			if u.rollout.State() == domain.Confirming && !corrupt {
+				_ = u.rollout.KeepConfirming(waitingFor(err))
+			}
+			u.sync()
+			u.mu.Unlock()
+			if !errors.Is(err, domain.ErrNoVault) {
+				u.report(err)
+			}
+		}
+		return
+	}
+	u.sync()
+	u.mu.Unlock()
+}
+
+func waitingFor(err error) string {
+	for _, known := range []error{domain.ErrRateLimit, domain.ErrNoGitHub, domain.ErrNoVault} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	return domain.ErrVaultWrite.Error()
+}
+
+// writeOwnMark は、読んだ印から変わっていなければ、求める版の印を自分の版にします。外れたら、読み直した印と比べ直します。
+func (u *Updater) writeOwnMark() error {
+	u.mu.Lock()
+	base, seq := u.mark, u.markSeq
+	u.mu.Unlock()
+	now, _, err := u.Host.WriteMark(domain.RequiredVersion{Version: u.Version}.Bytes(), base)
+	if err != nil {
+		return err
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.markSeq != seq {
+		return nil // 書いている間に、もっと新しい知らせを受けて比べ終えている
+	}
+	u.setMark(now)
+	u.follow()
+	return nil
+}
+
+// fetch は、リリースの一覧を取り直します。自分の版が消えていれば、資格の覚えを捨てます。
+func (u *Updater) fetch() ([]domain.Release, error) {
+	rs, err := u.Releases.List()
+	if err != nil {
+		return nil, err
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.releases, u.listed, u.needList = rs, true, false
+	if u.mem.Qualified.Result == domain.Qualified {
+		if _, ok := domain.FindRelease(rs, u.Version); !ok {
+			u.mem.Qualified = Checked{}
+		}
+	}
+	if f := u.mem.Failed; f != nil {
+		_, ok := domain.FindRelease(rs, domain.ParseVersion(f.Version))
+		f.Withdrawn = !ok
+		if u.rollout.State() == domain.Held && u.rollout.Cause() == domain.CauseFailed {
+			u.reason = f.text()
+		}
+	}
+	return rs, nil
+}
+
+// check は、リリースの見回りです（POL-0501）。
+func (u *Updater) check() {
+	u.mu.Lock()
+	target := ""
+	if u.required != nil {
+		target = u.required.Version.String()
+	}
+	u.askedFor = target
+	u.mu.Unlock()
+	if _, err := u.fetch(); err != nil {
+		// 見に行けなかっただけでは、入れ替えの失敗にしない（INV-0508・REQ-0007-14）。
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		if u.rollout.State() == domain.Held {
+			// 上がった印の後の一覧をまだ取れていないときだけ、10 分後に取り直す（上限で断られたら 30 分ごとの見回りまで待つ）。
+			u.needList = (!u.listed || u.listedFor != target) && !errors.Is(err, domain.ErrRateLimit)
+			u.nextRetry = u.Now().Add(RetryInterval)
+			if u.rollout.Cause() == domain.CauseOlder && u.required != nil {
+				u.reason = u.olderReason() + "（" + waitingFor(err) + "）"
+			}
+		}
+		u.sync()
+		return
+	}
+	u.mu.Lock()
+	u.listedFor = target
+	u.mu.Unlock()
+	u.replace()
+}
+
+// candidate は、直前に得た一覧から、入れ替える先を選びます。mu を取って呼びます。
+func (u *Updater) candidate() (domain.Release, bool) {
+	var floors []domain.Floor
+	if u.required != nil {
+		floors = append(floors, domain.Floor{AtLeast: &u.required.Version})
+	}
+	if f := u.mem.Failed; f != nil {
+		v := domain.ParseVersion(f.Version)
+		if f.Withdrawn {
+			floors = append(floors, domain.Floor{Above: &v})
+		} else {
+			floors = append(floors, domain.Floor{AtLeast: &v})
+		}
+	}
+	return domain.PickRelease(u.releases, u.Version, floors...)
+}
+
+// replace は、入れ替える先があれば入れ替えます（INV-0504）。
+func (u *Updater) replace() {
+	u.mu.Lock()
+	st := u.rollout.State()
+	if !u.listed || st != domain.Running && st != domain.Held {
+		u.mu.Unlock()
+		return
+	}
+	u.nextRetry = u.Now().Add(RetryInterval)
+	rel, ok := u.candidate()
+	if !ok {
+		defer u.mu.Unlock()
+		if st == domain.Running {
+			_ = u.rollout.CheckRelease()
+		} else if f := u.mem.Failed; f != nil && f.Withdrawn {
+			u.reason = f.text()
+		} else if u.olderThanMark() && u.listedFor == u.required.Version.String() {
+			u.failLocked(u.required.Version, domain.ErrNoRelease)
+		}
+		u.sync()
+		return
+	}
+	u.mu.Unlock()
+
+	if err := u.prepare(rel); err != nil {
+		u.fail(rel.Version, err)
+		return
+	}
+	u.mu.Lock()
+	again, ok := u.candidate()
+	st = u.rollout.State()
+	if st != domain.Running && st != domain.Held || !ok || again.Version.Compare(rel.Version) != 0 {
+		// 取ってきている間に、つながり直した・印が上がった：今の様子で選び直す。
+		u.nextRetry = time.Time{}
+		if st == domain.Running {
+			u.nextCheck = time.Time{}
+		}
+		u.mu.Unlock()
+		u.Install.Discard()
+		return
+	}
+	_ = u.rollout.Replace()
+	u.mem.Replaced = Checked{Version: rel.Version.String(), Digest: u.staged(rel), Result: domain.Qualified}
+	err := u.syncHold()
+	u.save()
+	u.mu.Unlock()
+	if err != nil {
+		u.Install.Discard()
+		u.report(err)
+		u.fail(rel.Version, domain.ErrReplace) // 同期を止められないうちは置き換えない
+		return
+	}
+	if err := u.Install.Swap(); err != nil {
+		u.Install.Discard()
+		u.report(err)
+		u.fail(rel.Version, domain.ErrReplace)
+		return
+	}
+	if err := u.Install.Restart(); err != nil {
+		u.report(err)
+		u.report(u.Install.Rollback())
+		u.fail(rel.Version, domain.ErrRestart)
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	_ = u.rollout.ExitForRestart()
+	u.save()
+	close(u.done)
+}
+
+func (u *Updater) staged(rel domain.Release) string {
+	a, _ := rel.AssetFor(u.Asset)
+	d, _ := domain.ParseReleaseDigest(a.Digest)
+	return d.String()
+}
+
+// prepare は、取ってきて、GitHub の値と比べ、試しに動かします。
+func (u *Updater) prepare(rel domain.Release) error {
+	a, ok := rel.AssetFor(u.Asset)
+	if !ok {
+		return domain.ErrNoAsset
+	}
+	want, ok := domain.ParseReleaseDigest(a.Digest)
+	if !ok {
+		return domain.ErrDigest
+	}
+	bin, err := u.Releases.Download(a)
+	if err != nil {
+		u.report(err)
+		return domain.ErrFetch
+	}
+	if !want.Matches(domain.DigestOf(bin)) {
+		return domain.ErrDigest
+	}
+	if err := u.Install.Stage(bin); err != nil {
+		u.report(err)
+		return domain.ErrReplace
+	}
+	got, err := u.Install.Trial()
+	if v := domain.ParseVersion(got); err != nil || v.IsDev() || v.Compare(rel.Version) != 0 {
+		u.report(err)
+		u.Install.Discard()
+		return domain.ErrTrial
+	}
+	return nil
+}
+
+func (u *Updater) fail(v domain.AppVersion, reason error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.failLocked(v, reason)
+	u.sync()
+}
+
+// failLocked は、入れ替えの失敗で止め、その版について 1 回だけ通知を頼みます（INV-0505・INV-0508）。
+func (u *Updater) failLocked(v domain.AppVersion, reason error) {
+	if u.rollout.State() == domain.Confirming {
+		// 取ってきている間につながり直した：失敗を覚えて、確かめから止める。
+		_ = u.rollout.StartHeld(domain.CauseFailed)
+	}
+	ev, err := u.rollout.Fail(v, reason)
+	if err != nil {
+		u.report(err)
+		return
+	}
+	u.reason = ev.Reason.Error()
+	u.nextRetry = u.Now().Add(RetryInterval)
+	if reason != domain.ErrNoRelease {
+		u.mem.Failed = &Failure{Version: v.String(), Reason: ev.Reason.Error()}
+	}
+	for _, n := range u.mem.Notified {
+		if n == v.String() {
+			return
+		}
+	}
+	u.mem.Notified = append(u.mem.Notified, v.String())
+	u.save() // 通知した覚えを先に書く（通知した直後に落ちても、2 回目を出さない）
+	u.report(u.Notifier.Notify("tomonari を新しい版に入れ替えられません",
+		fmt.Sprintf("%s：%s。同期を止めています。tomonari status で確かめてください", v, ev.Reason)))
+}

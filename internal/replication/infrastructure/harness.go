@@ -336,3 +336,13 @@ func (w *World) VaultHasPlain(s string) bool {
 	}
 	return false
 }
+
+// PutSealed は、d の鍵で暗号化した中身を、保管庫の名前 key に条件なしで置きます（ほかの PC が書いた中身・壊れた中身を表す）。
+func (w *World) PutSealed(d *Device, key string, plain []byte) error {
+	b, err := d.Engine.Cipher.Seal(plain)
+	if err != nil {
+		return err
+	}
+	_, err = d.Engine.Vault.Put(key, b, domain.PutOptions{})
+	return err
+}

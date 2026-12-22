@@ -1,0 +1,78 @@
+package domain
+
+import "errors"
+
+// MarkReason は、RequiredVersionChanged を出した理由です。
+type MarkReason string
+
+// RequiredVersionChanged を出した理由（POL-0140・POL-0142）。
+const (
+	MarkChanged     MarkReason = "changed"     // 前に読んだ印と違う
+	MarkStarted     MarkReason = "started"     // 常駐が動き出した
+	MarkReconnected MarkReason = "reconnected" // ネットがつながり直した
+	MarkJoined      MarkReason = "joined"      // PC が加わった
+)
+
+// VersionMark は、保管庫に置いた求める版の印です。写しは中身を見ません（POL-0143）。
+type VersionMark struct {
+	Known   bool   // 一度でも読んだ（読めていなければ、印があるかどうかも分からない）
+	Present bool   // 印がある
+	Data    []byte // 復号した中身。復号できなければ nil
+	Version string // 条件付きの書き込みに使う、保管庫での版
+}
+
+// SameAs は、保管庫の同じ版の印かを返します。
+func (m VersionMark) SameAs(o VersionMark) bool {
+	return m.Known == o.Known && m.Present == o.Present && m.Version == o.Version
+}
+
+// RequiredVersionChanged は、求める版の印を読んだことを知らせる公開のイベントです（REL-0006）。
+type RequiredVersionChanged struct {
+	Mark   VersionMark
+	Reason MarkReason
+	Online bool   // 今の保管庫から読めた。false なら、最後に読んだ印
+	Gate   uint64 // このとき停止していた番号。停止を解く頼みに添える
+}
+
+// ErrHeld は、入れ替え待ちの停止のあいだ、書くコマンドを断ったことを表します（POL-0141）。
+var ErrHeld = errors.New("入れ替え待ちの停止をしています")
+
+// DefaultHoldReason は、止める理由をまだ渡されていないときの文です（POL-0141）。
+const DefaultHoldReason = "求める版の印を確かめている"
+
+// SyncGate は、入れ替え待ちの停止の口です。頼まれたとおりに止め、解きます（POL-0141・POL-0142）。
+// 番号は、自分で停止に入るたびに 1 つ増えます。解く頼みは、それより古い番号なら無視します。
+type SyncGate struct {
+	Held   bool
+	Reason string
+	Number uint64
+}
+
+// SelfHold は、動き出した・つながり直した・加わったときに、自分で停止に入ります。すでに理由を渡されていれば残します。
+func (g *SyncGate) SelfHold() {
+	g.Number++
+	if !g.Held {
+		g.Reason = ""
+	}
+	g.Held = true
+}
+
+// Hold は、頼まれて止めます。
+func (g *SyncGate) Hold(reason string) { g.Held, g.Reason = true, reason }
+
+// Release は、頼まれて停止を解きます。自分で停止に入る前の番号の頼みなら、解かずに false を返します。
+func (g *SyncGate) Release(number uint64) bool {
+	if number < g.Number {
+		return false
+	}
+	g.Held, g.Reason = false, ""
+	return true
+}
+
+// Why は、利用者のコマンドを断るときに示す理由です。
+func (g SyncGate) Why() string {
+	if g.Reason == "" {
+		return DefaultHoldReason
+	}
+	return g.Reason
+}

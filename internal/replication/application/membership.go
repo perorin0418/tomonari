@@ -264,6 +264,11 @@ func (e *Engine) Join(name string) error {
 	e.st.Membership.State = domain.Joined
 	e.online = false // 次の見回りで、保管庫の全体と突き合わせる
 	e.st.LastFull = time.Time{}
+	e.st.Gate = domain.SyncGate{Number: e.st.Gate.Number}
+	if e.HoldForUpdate {
+		e.st.Gate.SelfHold() // 求める版の印を確かめるまで、停止して始める（POL-0142）
+		e.joinedNow = true
+	}
 	return nil
 }
 
@@ -320,6 +325,9 @@ func (e *Engine) Leave(force bool) error {
 	m := e.st.Membership
 	if m.State != domain.Joined {
 		return errors.New("この PC は加わっていません")
+	}
+	if err := e.st.refuse(); err != nil {
+		return err
 	}
 	if e.pendingCount() > 0 {
 		e.online = true
@@ -392,6 +400,9 @@ func (e *Engine) RemoveOther(name string) error {
 	defer done()
 	if e.st.Membership.State != domain.Joined {
 		return ErrNotJoined
+	}
+	if err := e.st.refuse(); err != nil {
+		return err
 	}
 	if name == e.st.Membership.Name {
 		return errors.New("この PC 自身は tomonari leave でやめてください")

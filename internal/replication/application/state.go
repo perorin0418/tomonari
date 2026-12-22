@@ -39,7 +39,9 @@ type State struct {
 	PendingLeave bool // 参加をやめたことを、まだ保管庫に書いていない
 	LastFull     time.Time
 	LastExpiry   time.Time
-	Purged       map[string]bool // 外した項目の保管庫の中身を消した
+	Purged       map[string]bool    // 外した項目の保管庫の中身を消した
+	Gate         domain.SyncGate    // 入れ替え待ちの停止（コマンドが断るために PC の中に覚える）
+	Mark         domain.VersionMark // 最後に読んだ・自分が書いた求める版の印（POL-0140）
 }
 
 // NewState は空の状態を作ります。

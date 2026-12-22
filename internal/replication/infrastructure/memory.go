@@ -42,6 +42,7 @@ type MemoryCloud struct {
 	Notifications []string // バケットの知らせの設定（名前）
 	queues        map[string][]string
 	subs          map[string]string // 購読 → キュー
+	Muted         map[string]bool   // 知らせが届かないキュー（SQS の知らせの欠けを表す）
 	Writes        int               // 書き込みの回数（中身が増えた・変わったかを見る）
 	Ops           []string          // 書き込みとキューの削除の順（"put:<名前>"・"delete-queue:<キュー>"）
 }
@@ -58,11 +59,11 @@ func (c *MemoryCloud) publish(key string) {
 	if c.TopicCount == 0 || !contains(c.Notifications, NotificationName) {
 		return
 	}
-	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/")) {
+	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/") || strings.HasPrefix(key, "u/")) {
 		return
 	}
 	for _, q := range c.subs {
-		if _, ok := c.queues[q]; ok {
+		if _, ok := c.queues[q]; ok && !c.Muted[q] {
 			c.queues[q] = append(c.queues[q], key)
 		}
 	}

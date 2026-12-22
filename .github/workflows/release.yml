@@ -1,0 +1,72 @@
+name: release
+
+# v で始まる版のタグを push すると、すべての OS と CPU 向けの実行ファイルを作ってリリースに置く。
+# 自動アップデートは GitHub の API が出す値（SHA-256 の digest）で実行ファイルを確かめるので、
+# 下書きに置いた後の値が、ここで作った実行ファイルとすべて合ったときだけ公開する（spec/detail/features.md）。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: 版の形を確かめる
+        run: |
+          n='(0|[1-9][0-9]*)'
+          if ! [[ "$TAG" =~ ^v$n\.$n\.$n(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG は v1.2.3 の形ではありません"
+            exit 1
+          fi
+      - name: テスト
+        run: |
+          go vet ./...
+          go test ./...
+      - name: 実行ファイルを作る
+        run: |
+          mkdir dist
+          for target in linux/amd64 linux/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            out="dist/tomonari_${os}_${arch}"
+            if [ "$os" = windows ]; then out="$out.exe"; fi
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o "$out" ./cmd/tomonari
+          done
+          test "$(./dist/tomonari_linux_amd64 version)" = "$TAG"
+          (cd dist && sha256sum tomonari_*) | awk '{print $2" sha256:"$1}' | sort > want.txt
+          cat want.txt
+      - name: 下書きのリリースに置く
+        run: |
+          pre=()
+          if [[ "$TAG" == *-* ]]; then pre=(--prerelease); fi
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes "${pre[@]}" dist/tomonari_*
+      - name: GitHub が出す値と比べて、すべて合ったら公開する
+        run: |
+          for try in 1 2 3 4 5 6; do
+            gh api "repos/$GH_REPO/releases?per_page=100" \
+              --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .assets[] | .name + \" \" + (.digest // \"値なし\")" | sort > got.txt
+            if diff want.txt got.txt; then
+              gh release edit "$TAG" --draft=false
+              echo "公開しました"
+              exit 0
+            fi
+            echo "まだ合いません（$try 回目）"
+            sleep 10
+          done
+          echo "::error::GitHub の値と合わない実行ファイルがあるので、下書きのまま公開しません"
+          exit 1
