@@ -9,7 +9,7 @@ requirements:
     rationale: 人から聞いた：join・置き場所の指定で手元に共有の中身と違うファイルがあれば、先に知らせて選ばせる（E2E-0003）
     touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0115-BASE-DROPPED-WHEN-UNTRACKED], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0009-02-NEW-LOCATION
-    ears: 新しく指定した置き場所にファイルが無いとき、システムは保管庫に中身の版があれば取ってきて置き、無ければ何も置いてはならない。ファイルがあり、その項目が一度も配られたことが無ければ、選ばせずに保管庫へ送らなければならない。ただし、選び待ちのまま外れたか、外れている間に置き場所を足した項目が足し直されたときは、保管庫に版が無くても送らずに選び待ちにして、共有の中身がまだ届いていないことを示し、版が届いたら比べて選ばせ、届かなくても利用者が手元を選べば、共有の中身がまだ届いていないことと、ほかの PC に残っている中身を置き換えることを示して確かめたうえで送る
+    ears: 新しく指定した置き場所にファイルが無いとき、システムは保管庫に中身の版があれば取ってきて置き、無ければ何も置いてはならない。ファイルがあり、その項目が一度も配られたことが無ければ、選ばせずに保管庫へ送らなければならない。ただし、選び待ちのまま外れたか、外れている間に置き場所を足した項目が足し直されたときは、保管庫に版が無くても送らずに選び待ちにして、共有の中身がまだ届いていないことを示し、版が届いたら比べて選ばせ、届かなくても利用者が手元を選べば、共有の中身がまだ届いていないことと、ほかの PC に残っている中身を置き換えることを示して確かめたうえで送る。届くまでは共有を選べず、まだ届いていないことを示して断り、選び待ちのまま残す
     rationale: ストーリー STORY-0001-CONFIG-SYNC から：どの場所でも同じ設定で使える。比べる相手が無いので選ばせる必要が無い（INV-0127）
     touches: { context: replication, elements: [ReplicaFile, INV-0127-PENDING-CHOICE, INV-0129-SHARED-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0009-03-LONG-DELETED
@@ -62,6 +62,7 @@ acceptance:
   - { id: AC-0009-09-NOTHING, requirement: REQ-0009-02-NEW-LOCATION, given: "PC A で a を消し、保管庫に a の消した印がある。新しい PC C の a の置き場所にファイルが無い", when: "PC C で a の置き場所を指定し、その後そこに a を作る", then: "指定しただけではファイルは作られず選び待ちにもならず、作ると 1 分以内に PC A にも届く" }
   - { id: AC-0009-41-RELIST-PENDING-FIRST, requirement: REQ-0009-02-NEW-LOCATION, given: "a が PC C で選び待ちで、共有の中身を持つ PC A の常駐は止まっている", when: "PC C で a を外して足し直し、1 分後に PC A の常駐を動かす", then: "PC A が動くまでは、PC C の a は送られずに選び待ちのままで、共有の中身がまだ届いていないと状態に出る。動いた後は PC A の a が変わらないまま保管庫に置かれ、a は PC C で選び待ちになる" }
   - { id: AC-0009-42-RELIST-PENDING-CHOOSE, requirement: REQ-0009-02-NEW-LOCATION, given: "a が PC C で選び待ちのまま、外れて足し直され、保管庫に a の版が無い", when: "PC C の中身を選ぶ", then: "共有の中身がまだ届いていないことと、ほかの PC に残っている中身を置き換えて戻せなくなることが示され、続けると 1 分以内に、保管庫に PC C の中身が置かれ、同期が再開する" }
+  - { id: AC-0009-47-RELIST-PENDING-SHARED, requirement: REQ-0009-02-NEW-LOCATION, given: "AC-0009-42 と同じく、a が PC C で選び待ちで、保管庫に a の版が無い", when: "共有の中身を選ぶ", then: "まだ届いていないことが示されて断られ、PC C の a も保管庫も変わらず、選び待ちのまま残る" }
   - { id: AC-0009-10-LONG-OFFLINE, requirement: REQ-0009-03-LONG-DELETED, given: "PC B が 31 日止まっている間に、PC A で a を消して 30 日を過ぎ、保管庫から消した印が消えた。PC B には a が残っている", when: "PC B の常駐を動かす", then: "a は PC B で選び待ちになり、PC A に a は作られない" }
   - { id: AC-0009-11-LONG-NEW-PC, requirement: REQ-0009-03-LONG-DELETED, given: "PC A で a を消して 32 日たった。新しい PC C の a の置き場所に古いファイルが残っている", when: "PC C を加えて a の置き場所を指定する", then: "a は PC C で選び待ちになり、PC A に a は作られない" }
   - { id: AC-0009-12-RECREATED, requirement: REQ-0009-03-LONG-DELETED, given: "PC A と PC B で a が消えたことを確かめてから 32 日たった。PC A の a の置き場所は 2 つある", when: "PC A の片方の置き場所に a を作り直す", then: "選び待ちにならず、5 秒以内に PC A のもう片方へ、1 分以内に PC B へ届く" }

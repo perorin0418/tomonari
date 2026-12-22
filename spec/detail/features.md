@@ -8,7 +8,7 @@ derives_from:
   - { id: FEAT-0006-DEVICE, blob: fe3776904d006d2576c7d5ed9b0313dfa96548ee }
   - { id: FEAT-0007-AUTO-UPDATE, blob: 29285a206ac7ddfa8c49c381a571a24d101538fe }
   - { id: FEAT-0008-NEWEST-WINS, blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5 }
-  - { id: FEAT-0009-PENDING-CHOICE, blob: b45f7530129a2285718522db767a59518cbed15a }
+  - { id: FEAT-0009-PENDING-CHOICE, blob: 61a7065dbb96b5890466560ea0223a7c93ad942a }
   - { id: FEAT-0010-TRAY, blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308 }
 ---
 # 機能仕様の詳細
