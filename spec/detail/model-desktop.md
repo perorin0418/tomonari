@@ -1,8 +1,8 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Tray, blob: bc27c79efd536fcfa39ba189c29b24db0c279b8a }
-  - { id: POL-0301-ICON-PRIORITY, blob: bc27c79efd536fcfa39ba189c29b24db0c279b8a }
+  - { id: Tray, blob: bfc5066539deda5723657273a0a5f312a3a01e62 }
+  - { id: POL-0301-ICON-PRIORITY, blob: bfc5066539deda5723657273a0a5f312a3a01e62 }
 ---
 # デスクトップの操作（desktop）の戦術設計の詳細
 
@@ -17,4 +17,4 @@ derives_from:
 - アイコンの印（TrayIcon）は、POL-0301 の順で 1 つを選ぶ。アイコンの絵と色は機能仕様で決める。
 - 起動の順番：入口（cmd/tomonari）が常駐のロックを取り、desktop がアイコンを出し、設定・鍵・参加がそろっていれば同期と自動アップデートを始める。端末の窓を手放すか（自分だけの窓か）、引数が無いときにトレイとして始めるかの判断は、入口に書かず、desktop の application 層の関数にしてテストで確かめる（窓の持ち主の数え方だけを Windows の部品にする）。
 - desktop が上流の presentation 層（端末のコマンド）を使わないことは、法則にしない。presentation 層は入口で、desktop が呼ぶ理由が無く、呼べば端末の文字の出力を画面に持ち込むだけなので、AI レビュアーが検証の工程で見る。
-- 状態の画面に出す求める版（RequiredVersion）・進み具合・失敗の理由は、update の application 層の口から受け取る表示の文で、desktop の domain の型にしない。desktop が比べて使うのは AppVersion だけ（INV-0308）。
+- 状態の画面に出す求める版（RequiredVersion）・進み具合・失敗の理由は、update の application 層の口から受け取る表示の文で、desktop の domain の型にしない。型として受け取るのは AppVersion だけで、desktop は版を比べない（INV-0308）。
