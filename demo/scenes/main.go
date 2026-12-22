@@ -6,39 +6,48 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
-	capp "github.com/perorin0418/tomonari/internal/conflict/application"
-	cpres "github.com/perorin0418/tomonari/internal/conflict/presentation"
-	cinfra "github.com/perorin0418/tomonari/internal/conflict/infrastructure"
+	dapp "github.com/perorin0418/tomonari/internal/desktop/application"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
 
-type pc struct {
-	*rinfra.Device
-	svc *capp.Service
-}
-
-func wire(d *rinfra.Device) *pc {
-	svc := &capp.Service{Host: cinfra.EngineHost{Engine: d.Engine}, Notifier: d.BadNotes, Store: &capp.MemoryReviews{}}
-	d.Events.Forward = svc
-	return &pc{Device: d, svc: svc}
-}
-
 var out strings.Builder
 
 func say(format string, a ...any) { fmt.Fprintf(&out, format+"\n", a...) }
 
-func run(prompt string, f func(w *bytes.Buffer) error) {
-	var b bytes.Buffer
-	err := f(&b)
-	say("%s", prompt)
-	s := strings.TrimRight(b.String(), "\n")
-	if s != "" {
+func section(name string) { say("=== %s", name) }
+
+type pc struct {
+	*rinfra.Device
+	w     *rinfra.World
+	notes *rinfra.CountingNotifier // デスクトップに出た知らせ
+}
+
+func wire(w *rinfra.World, d *rinfra.Device) *pc {
+	p := &pc{d, w, &rinfra.CountingNotifier{}}
+	d.Engine.Events = rapp.NoticeSender{Notify: p.notes.Notify, OnError: func(err error) { panic(err) }, Tray: true}
+	return p
+}
+
+// run は、端末で打つのと同じ入口からコマンドを動かし、打った行と出力を残します。keys は、尋ねられたときに打つ文字です。
+func (d *pc) run(keys string, args ...string) {
+	b := &bytes.Buffer{}
+	cli := &rpres.CLI{Engine: d.Engine, Vault: d.Vault, Sleep: d.w.Step, Out: b, In: bufio.NewReader(strings.NewReader(keys)), NoInput: keys == "",
+		Hostname: func() (string, error) { return d.Name, nil },
+		Describe: func(h rapp.Health) []string { return dapp.Describe(h, true) }}
+	var err error
+	if args[0] == "item" {
+		err = (&sspres.CLI{Service: d.List, Out: b, Compare: cli.Compare}).Run(args[1:])
+	} else {
+		err = cli.Run(args[0], args[1:])
+	}
+	say("[%s] $ tomonari %s", d.Name, strings.Join(args, " "))
+	if s := strings.TrimRight(b.String(), "\n"); s != "" {
 		say("%s", s)
 	}
 	if err != nil {
@@ -46,98 +55,98 @@ func run(prompt string, f func(w *bytes.Buffer) error) {
 	}
 }
 
-func section(name string) { say("=== %s", name) }
+func (d *pc) cat(p string) {
+	c, _ := d.Read(p)
+	say("%s", strings.TrimRight(c, "\n"))
+}
 
 func main() {
 	const md = "/home/u/.claude/CLAUDE.md"
-	const win = "/mnt/c/Users/u/.claude/CLAUDE.md"
+	const second = "/home/u/work/CLAUDE.md"
 	w := rinfra.NewWorld()
-	desk := wire(w.AddDevice("desk", "my-passphrase"))
-	laptop := wire(w.AddDevice("laptop", "my-passphrase"))
-	ls := func(d *pc) *sspres.CLI { return &sspres.CLI{Service: d.List, Out: nil} }
-	_ = ls
+	desk := wire(w, w.AddDevice("desk", "my-passphrase"))
+	laptop := wire(w, w.AddDevice("laptop", "my-passphrase"))
+	text := "# 共通の指示\n- 回答は日本語\n"
 
 	section("add")
-	desk.Write(md, "# 共通の指示\n- 回答は日本語\n")
-	run("[desk] $ tomonari item add claude-md "+md, func(b *bytes.Buffer) error {
-		return (&sspres.CLI{Service: desk.List, Out: b}).Add("claude-md", []string{md})
-	})
+	desk.Write(md, text)
+	desk.run("", "item", "add", "claude-md", md)
 	w.Settle()
-	run("[laptop] $ tomonari item set-location claude-md "+md, func(b *bytes.Buffer) error {
-		return (&sspres.CLI{Service: laptop.List, Out: b}).SetLocation("claude-md", md)
-	})
-	took, _ := w.Until(time.Minute, func() bool { return laptop.Has(md, "# 共通の指示\n- 回答は日本語\n") })
+	laptop.run("", "item", "set-location", "claude-md", md)
+	took, _ := w.Until(time.Minute, func() bool { return laptop.Has(md, text) })
 	say("（%s 後）laptop の %s：", took, md)
-	c, _ := laptop.Read(md)
-	say("%s", strings.TrimRight(c, "\n"))
+	laptop.cat(md)
 
 	section("propagate")
-	desk.Write(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n")
+	text += "- 3 行で要約する\n"
+	desk.Write(md, text)
 	say("[desk] CLAUDE.md に「- 3 行で要約する」を書き足して保存")
-	took, _ = w.Until(time.Minute, func() bool { return laptop.Has(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n") })
-	c, _ = laptop.Read(md)
+	took, _ = w.Until(time.Minute, func() bool { return laptop.Has(md, text) })
 	say("（%s 後）laptop の CLAUDE.md：", took)
-	say("%s", strings.TrimRight(c, "\n"))
+	laptop.cat(md)
 
 	section("local")
-	run("[desk] $ tomonari item set-location claude-md "+win, func(b *bytes.Buffer) error {
-		return (&sspres.CLI{Service: desk.List, Out: b}).SetLocation("claude-md", win)
-	})
+	desk.run("", "item", "set-location", "claude-md", second)
 	w.Settle()
 	desk.Offline()
-	desk.Write(win, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n")
-	say("[desk]（ネットが切れている）Windows 側の CLAUDE.md に「- 図は HTML で作る」を書き足して保存")
-	took, _ = w.Until(5*time.Second, func() bool { return desk.Has(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n") })
-	say("（%s 後）WSL 側 %s にも同じ中身が写った。送り待ち %d 件", took, md, desk.Engine.QueueLength())
+	text += "- 図は HTML で作る\n"
+	desk.Write(second, text)
+	say("[desk]（ネットが切れている）%s に「- 図は HTML で作る」を書き足して保存", second)
+	took, _ = w.Until(5*time.Second, func() bool { return desk.Has(md, text) })
+	say("（%s 後）%s にも同じ中身が写った。送り待ち %d 件", took, md, desk.Engine.QueueLength())
 	desk.Online()
-	took, _ = w.Until(time.Minute, func() bool { return laptop.Has(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n") })
+	took, _ = w.Until(time.Minute, func() bool { return laptop.Has(md, text) })
 	say("ネットがつながってから %s 後、laptop にも届いた", took)
 
-	section("conflict")
+	section("newest")
 	desk.Offline()
 	laptop.Offline()
-	desk.Write(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n")
-	laptop.Write(md, "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 箇条書きを使う\n")
-	say("desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した")
-	w.Settle()
+	laptop.Write(md, text+"- 箇条書きを使う\n")
+	say("laptop が、ネットの切れた間に「- 箇条書きを使う」を書き足した")
+	w.Step(10 * time.Minute)
+	text += "- 敬語で書く\n"
+	desk.Write(md, text)
+	say("10 分後、desk も、ネットの切れた間に「- 敬語で書く」を書き足した")
 	desk.Online()
 	w.Settle()
 	laptop.Online()
-	w.Settle()
-	say("laptop で頼まれたデスクトップ通知：%s", laptop.BadNotes.Bodies[len(laptop.BadNotes.Bodies)-1])
-	run("[laptop] $ tomonari conflicts", func(b *bytes.Buffer) error {
-		return (&cpres.CLI{Service: laptop.svc, Out: b}).Conflicts("")
-	})
-	cf, _ := laptop.svc.Find("claude-md")
-	merged := "# 共通の指示\n- 回答は日本語\n- 3 行で要約する\n- 図は HTML で作る\n- 敬語で書く\n- 箇条書きを使う\n"
-	_ = os.WriteFile("/tmp/merged.md", []byte(merged), 0o600)
-	run("[laptop] $ tomonari resolve claude-md --seen <見た版の印> --merged merged.md", func(b *bytes.Buffer) error {
-		return (&cpres.CLI{Service: laptop.svc, Out: b}).Resolve("claude-md", capp.SeenToken(cf), "", "/tmp/merged.md", false)
-	})
-	took, _ = w.Until(time.Minute, func() bool { return desk.Has(md, merged) })
-	c, _ = desk.Read(md)
-	say("（%s 後）desk の CLAUDE.md：", took)
-	say("%s", strings.TrimRight(c, "\n"))
+	took, _ = w.Until(time.Minute, func() bool { return laptop.Has(md, text) })
+	say("つながって %s 後：新しい方（desk の中身）に両方がそろった", took)
+	for _, n := range []*pc{desk, laptop} {
+		say("%s に出たデスクトップの知らせ：%d 件", n.Name, n.notes.Count())
+		for _, b := range n.notes.Bodies {
+			say("  %s", b)
+		}
+	}
+	laptop.run("", "versions", "claude-md")
+
+	section("choose")
+	third := wire(w, w.NewDevice("tablet"))
+	third.Write(md, "# この PC だけの指示\n- 英語で答える\n")
+	if err := third.Setup("my-passphrase"); err != nil {
+		panic(err)
+	}
+	third.run("", "join", "--name", "tablet")
+	third.run("s\n", "item", "set-location", "claude-md", md)
+	took, _ = w.Until(time.Minute, func() bool { return third.Has(md, text) })
+	say("（%s 後）tablet の CLAUDE.md が、共有の中身になった", took)
 
 	section("restore")
 	desk.Remove(md)
-	desk.Remove(win)
+	desk.Remove(second)
 	say("[desk] CLAUDE.md を消した")
 	w.Until(time.Minute, func() bool { return laptop.Missing(md) })
 	say("laptop の CLAUDE.md も無くなった")
 	w.Step(10 * 24 * time.Hour)
 	say("（10 日後）")
-	run("[laptop] $ tomonari restore claude-md", func(b *bytes.Buffer) error {
-		return (&rpres.CLI{Engine: laptop.Engine, Out: b}).Restore("claude-md")
-	})
-	took, _ = w.Until(time.Minute, func() bool { return desk.Has(md, merged) && laptop.Has(md, merged) })
+	laptop.run("", "restore", "claude-md")
+	took, _ = w.Until(time.Minute, func() bool { return desk.Has(md, text) && laptop.Has(md, text) })
 	say("（%s 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った", took)
 
 	section("vault")
 	n := 0
-	for k := range w.Cloud.Objects() {
+	for k, o := range w.Cloud.Objects() {
 		if n < 4 && (strings.HasPrefix(k, "f/") || strings.HasPrefix(k, "e/")) {
-			o := w.Cloud.Objects()[k]
 			say("%s  （%d バイト、先頭 %x…）", k, len(o.Data), o.Data[:12])
 			n++
 		}
@@ -148,17 +157,11 @@ func main() {
 
 	section("devices")
 	laptop.Stopped = true
-	run("[desk] $ tomonari remove-device laptop", func(b *bytes.Buffer) error {
-		return (&rpres.CLI{Engine: desk.Engine, Out: b}).RemoveDevice("laptop")
-	})
-	run("[desk] $ tomonari devices", func(b *bytes.Buffer) error {
-		return (&rpres.CLI{Engine: desk.Engine, Out: b}).Devices()
-	})
+	desk.run("", "remove-device", "laptop")
+	desk.run("", "devices")
 	laptop.Stopped = false
 	w.Settle()
-	run("[laptop] $ tomonari status", func(b *bytes.Buffer) error {
-		return (&rpres.CLI{Engine: laptop.Engine, Out: b, In: bufio.NewReader(strings.NewReader(""))}).Status()
-	})
+	laptop.run("", "status")
 
 	fmt.Print(out.String())
 }

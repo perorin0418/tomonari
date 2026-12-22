@@ -9,6 +9,8 @@ import (
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
+	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
 
 // tree は、フォルダーの中のファイルの名前と中身です。
@@ -88,5 +90,35 @@ func TestAC_0007_82_ItemCommandsAccepted(t *testing.T) {
 	t.Logf("実際: item add=%v（記載=%q）、item remove=%v（記載=%q）", add, added, remove, removed)
 	if add != nil || remove != nil || !strings.Contains(added, "removed false") || !strings.Contains(removed, "removed true") {
 		t.Fatal("停止していないのに断りました")
+	}
+}
+
+// 使い方に書いたコマンドと、実際に受け付けるコマンドが同じことを確かめる。
+func TestUsageCoversCommands(t *testing.T) {
+	for _, c := range rpres.Commands() {
+		if !strings.Contains(usage, "tomonari "+c) {
+			t.Errorf("使い方に %s がありません", c)
+		}
+	}
+	for _, c := range sspres.Commands() {
+		if !strings.Contains(usage, "tomonari item "+c) {
+			t.Errorf("使い方に item %s がありません", c)
+		}
+	}
+	for _, old := range []string{"conflicts", "resolve"} {
+		if err := run([]string{old}); err == nil || !strings.Contains(err.Error(), "tomonari ") {
+			t.Errorf("前のコマンド %s の案内がありません：%v", old, err)
+		}
+	}
+}
+
+// AC-0010-06-TERMINAL-USAGE
+func TestAC_0010_06_TerminalUsage(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("TOMONARI_HOME", home)
+	err := start(nil)
+	t.Logf("実際: 誤り=%v、作ったファイル=%q", err, tree(t, home))
+	if err != nil || tree(t, home) != "" {
+		t.Fatal("使い方を示すだけになっていません")
 	}
 }

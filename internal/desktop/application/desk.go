@@ -1,0 +1,226 @@
+package application
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/desktop/domain"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
+	uapp "github.com/perorin0418/tomonari/internal/update/application"
+)
+
+// Desk は、画面から行う操作の口です。どの操作も上流の口を呼び、断られたら上流の理由をそのまま返します。
+type Desk struct {
+	Engine *rapp.Engine
+	Vault  *rapp.VaultSetup
+	Items  *ssapp.Service
+	// Update は、自動アップデートの様子を読みます（INV-0308）。
+	Update   func() uapp.Status
+	Hostname func() (string, error)
+	// OpenFile は、OS の既定のアプリでファイルを開きます。
+	OpenFile func(path string) error
+	LogPath  string
+	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
+	Sleep func(time.Duration)
+}
+
+// params は、画面の操作に添える値です。
+type params struct {
+	Name       string            `json:"name"`
+	Path       string            `json:"path"`
+	Shared     bool              `json:"shared"`
+	Location   string            `json:"location"`
+	Token      string            `json:"token"`
+	Overwrite  bool              `json:"overwrite"`
+	Version    string            `json:"version"`
+	Yes        bool              `json:"yes"`
+	Bucket     string            `json:"bucket"`
+	Region     string            `json:"region"`
+	Passphrase domain.Passphrase `json:"passphrase"`
+	Again      domain.Passphrase `json:"again"`
+	Names      []string          `json:"names"`
+}
+
+// operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
+// 下の 3 つは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く）。
+var operations = map[string]func(d *Desk, p params) (any, error){
+	"status":              (*Desk).status,
+	"item list":           (*Desk).items,
+	"item add":            (*Desk).addItem,
+	"item remove":         func(d *Desk, p params) (any, error) { _, err := d.Items.Remove(p.Name); return nil, err },
+	"item set-location":   func(d *Desk, p params) (any, error) { _, err := d.Items.SetLocation(p.Name, p.Path); return nil, err },
+	"item unset-location": func(d *Desk, p params) (any, error) { _, err := d.Items.UnsetLocation(p.Name, p.Path); return nil, err },
+	"pending":             (*Desk).pending,
+	"choose":              (*Desk).choose,
+	"versions":            (*Desk).versions,
+	"restore":             func(d *Desk, p params) (any, error) { return nil, d.Engine.Restore(p.Name, p.Version) },
+	"devices":             (*Desk).devices,
+	"remove-device":       func(d *Desk, p params) (any, error) { return nil, d.Engine.RemoveOther(p.Name) },
+	"leave":               func(d *Desk, p params) (any, error) { return nil, d.Engine.Leave(p.Yes) },
+	"setup":               (*Desk).setup,
+	"join":                (*Desk).join,
+
+	"await": (*Desk).await,
+	"shown": (*Desk).shown,
+	"log":   func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+}
+
+// Operations は、画面から呼べる操作の名前です。
+func Operations() []string {
+	var out []string
+	for name := range operations {
+		out = append(out, name)
+	}
+	return out
+}
+
+// Do は、操作を行います。
+func (d *Desk) Do(op string, args json.RawMessage) (any, error) {
+	run, ok := operations[op]
+	if !ok {
+		return nil, fmt.Errorf("知らない操作です：%s", op)
+	}
+	var p params
+	if len(args) > 0 {
+		if err := json.Unmarshal(args, &p); err != nil {
+			return nil, errors.New("画面からの頼みを読めません") // 合言葉が混ざりうるので、中身は出さない
+		}
+	}
+	return run(d, p)
+}
+
+func (d *Desk) status(params) (any, error) {
+	h := healthOf(d.Engine.Health())
+	m := d.Engine.Membership()
+	v := StatusView{Icon: h.Icon(), Title: h.Icon().Label(), Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
+		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, Log: d.LogPath}
+	if v.Device == "" {
+		v.Device, _ = d.Hostname()
+	}
+	set, ok, err := d.Vault.Current()
+	if err != nil {
+		return nil, err
+	}
+	v.SetUp, v.Bucket, v.Region = ok, set.Bucket, set.Region
+	list, err := d.items(params{})
+	if err != nil {
+		return nil, err
+	}
+	l := list.(ItemsView)
+	v.Problems = l.Problems
+	for _, it := range l.Items {
+		if it.State != "removed" {
+			v.Items++
+		}
+	}
+	v.Pending = d.Engine.PendingCount()
+	return v, nil
+}
+
+func (d *Desk) update() UpdateView {
+	if d.Update == nil {
+		return UpdateView{}
+	}
+	return updateOf(d.Update())
+}
+
+func (d *Desk) items(params) (any, error) {
+	items, problems, err := d.Items.List()
+	if err != nil {
+		return nil, err
+	}
+	out := ItemsView{Items: []ItemView{}, Problems: []ProblemView{}}
+	for _, it := range items {
+		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}}
+		for _, l := range it.Locations {
+			v.Locations = append(v.Locations, string(l))
+		}
+		out.Items = append(out.Items, v)
+	}
+	for _, p := range problems {
+		out.Problems = append(out.Problems, ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p)})
+	}
+	return out, nil
+}
+
+func (d *Desk) addItem(p params) (any, error) {
+	if _, err := d.Items.Add(p.Name); err != nil || p.Path == "" {
+		return nil, err
+	}
+	_, err := d.Items.SetLocation(p.Name, p.Path)
+	return nil, err
+}
+
+func (d *Desk) pending(params) (any, error) {
+	rep, err := d.Engine.PendingChoices()
+	if err != nil {
+		return nil, err
+	}
+	return pendingOf(rep), nil
+}
+
+// await は、参加か置き場所の指定の後に、いまの操作に関わる項目を保管庫と比べ終えるまで、30 秒まで待ちます（INV-0307）。
+func (d *Desk) await(p params) (any, error) {
+	rep, err := d.Engine.AwaitChoices(itemNames(p.Names), d.Sleep)
+	if err != nil {
+		return nil, err
+	}
+	out := pendingOf(rep)
+	if len(out.Waiting) > 0 {
+		out.Later = "比べ終わったら、違いがあればタスクトレイの tomonari の「選ぶのを待っている項目」から選べます"
+	}
+	return out, nil
+}
+
+func itemNames(names []string) []rapp.ItemName {
+	var out []rapp.ItemName
+	for _, n := range names {
+		out = append(out, rapp.ItemName(n))
+	}
+	return out
+}
+
+// shown は、選び待ちの一覧を見せたことを写しに返します。
+func (d *Desk) shown(p params) (any, error) {
+	return nil, d.Engine.MarkPendingShown(itemNames(p.Names)...)
+}
+
+func (d *Desk) choose(p params) (any, error) {
+	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite})
+}
+
+func (d *Desk) versions(p params) (any, error) {
+	vs, err := d.Engine.Versions(p.Name)
+	return versionsOf(vs), err
+}
+
+func (d *Desk) devices(params) (any, error) {
+	ds, err := d.Engine.Devices()
+	if err != nil {
+		return nil, err
+	}
+	out := []DeviceView{}
+	for _, v := range ds {
+		out = append(out, DeviceView{Name: v.Name, Self: v.Self, LastFull: timeOf(v.LastFull)})
+	}
+	return out, nil
+}
+
+// setup は、合言葉を写しの口へそのまま渡します。ここには残しません（INV-0302）。
+func (d *Desk) setup(p params) (any, error) {
+	return nil, d.Vault.Setup(rapp.Settings{Bucket: p.Bucket, Region: p.Region}, rapp.Passphrase(p.Passphrase), rapp.Passphrase(p.Again))
+}
+
+func (d *Desk) join(p params) (any, error) {
+	name, err := d.Engine.DeviceName(p.Name, d.Hostname)
+	if err != nil {
+		return nil, err
+	}
+	return nil, d.Engine.Join(name)
+}
+
+// OpenLog は、常駐が書いているログを開きます（REQ-0010-12）。
+func (d *Desk) OpenLog() error { return d.OpenFile(d.LogPath) }
