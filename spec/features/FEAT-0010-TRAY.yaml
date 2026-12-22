@@ -15,7 +15,7 @@ requirements:
   - id: REQ-0010-03-ICON
     ears: 同期の様子が変わったことに常駐が気づいたとき、システムは 5 秒以内に、外された・選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・記載の形の誤り・加わっていない・動いている、の順で最初に当たるアイコンを示し、当たるものすべてと理由をメニューに出さなければならない。どれにも当たらないとき（動き出してまだ何も確かめていないとき）は、「動いている」のアイコンで「始めています」と出す
     rationale: 人から聞いた：様子はトレイで分かるようにし、気づいてから 5 秒以内に出す。直しにくい順に示し、示さなかったものはメニューに出す（E2E-0013・QLT-0005）
-    touches: { context: desktop, elements: [Tray, INV-0304-ICON-FOLLOWS-HEALTH, POL-0301-ICON-PRIORITY], flows: [FLOW-0004-SYNC-HEALTH] }
+    touches: { context: desktop, elements: [Tray, INV-0304-ICON-FOLLOWS-HEALTH, INV-0308-UPDATE-VIEW, POL-0301-ICON-PRIORITY], flows: [FLOW-0004-SYNC-HEALTH] }
   - id: REQ-0010-04-NOTICED
     ears: つながりが切れた・つながり直したとき、またはつながっている PC で、ほかの PC から外されたこと・記載の形の誤り・別の端末のコマンドでの参加とやめたことが起きたとき、システムは 1 分以内に気づいて様子に入れなければならない
     rationale: 人から聞いた：切れてから気づくまでは 1 分以内（E2E-0016）。AI が決めた：トレイに出すもとの変化に、いつまでも気づかないことが無いようにする（E2E-0027）
@@ -68,7 +68,7 @@ acceptance:
   - { id: AC-0010-13-REMOVED, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、トレイが出ている", when: "PC A から PC B を外す", then: "外した記録が置かれてから 1 分以内に、PC B の様子に「外された」が入り、同期が止まる" }
   - { id: AC-0010-14-BAD-ENTRY, requirement: REQ-0010-04-NOTICED, given: "PC B がつながっていて、項目 a の置き場所は PC B に無い", when: "a の記載が誤った形になって PC B に届く", then: "届いてから 1 分以内に、PC B の様子に「記載の形の誤り」が入り、直ると外れる" }
   - { id: AC-0010-15-LEAVE-TERMINAL, requirement: REQ-0010-04-NOTICED, given: "トレイが出ている", when: "別の端末のコマンドで参加をやめる", then: "1 分以内に様子が「加わっていない」になり、同期と自動アップデートが止まり、トレイは残る" }
-  - { id: AC-0010-30-OFFLINE-NOTICED, requirement: REQ-0010-04-NOTICED, given: "つながっていて、トレイが出ている", when: "保管庫と知らせの応答が返らない形でつながりを切り、2 分後に戻す", then: "切ってから 1 分以内に「つながっていない」が立ち、戻してから 1 分以内に外れる" }
+  - { id: AC-0010-30-OFFLINE-NOTICED, requirement: REQ-0010-04-NOTICED, given: "つながっていて、トレイが出ている", when: "保管庫と知らせの応答が返らない形でつながりを切り、2 分後に戻す。何もしていないときと、設定ファイルの中身を送っている途中のそれぞれで行う", then: "どちらも、切ってから 1 分以内に「つながっていない」が立ち、戻してから 1 分以内に外れる" }
   - { id: AC-0010-16-QUIT, requirement: REQ-0010-05-QUIT, given: "PC B で同期している", when: "トレイを終了し、その後 PC A で a を書き換える", then: "常駐のプロセスが終わり、アイコンが消え、PC B の a は変わらない" }
   - { id: AC-0010-17-QUIT-REPLACING, requirement: REQ-0010-05-QUIT, given: "実行ファイルを入れ替えている途中である", when: "トレイを終了する", then: "置き換えて起動し直すか元に戻し終えてから終わり、決まった場所に実行ファイルがある" }
   - { id: AC-0010-18-ALL-OPS, requirement: REQ-0010-06-SAME-RULES, given: "端末のコマンドの操作の一覧（画面を開くこと自体と、常駐・版の表示・自動アップデートを止める指定を除く）", when: "画面が呼べる操作の一覧と照らす", then: "どの操作も画面から呼べる" }

@@ -37,7 +37,7 @@ requirements:
     rationale: AI が決めた：利用者が変えていないファイルは、失うものが無い（E2E-0003）
     touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, POL-0103-RECONCILE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0008-09-MIGRATE
-    ears: 前の tomonari の版が止めたままのぶつかりか、比べる時刻の無い版を見つけたとき、システムは新しい方で解き（比べる時刻の無い版は S3 が置いた時刻で比べる）、選ばれなかった中身を残して知らせなければならない
+    ears: 前の tomonari の版が止めたままのぶつかり（保管庫とそろったことのある項目のもの。そろったことの無い項目は REQ-0009-01 のとおり選ばせる）か、比べる時刻の無い版を見つけたとき、システムは新しい方で解き（比べる時刻の無い版は S3 が置いた時刻で比べる）、選ばれなかった中身を残して知らせなければならない
     rationale: AI が決めた：前の版から入れ替わった PC で、選び方の無い止まったファイルが残らないようにする（spec/detail/strategy.md）
     touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0125-COMPARE-TIME], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0008-10-NEWEST-ENTRY
@@ -77,8 +77,8 @@ acceptance:
   - { id: AC-0008-23-NO-NOTIFY, requirement: REQ-0008-07-NOTIFY-LOSER, given: "PC A と PC B がつながっていて a がそろっている", when: "PC A で a を書き換え、PC B に届いた後、PC B で a を書き換える", then: "どちらの PC でも通知は頼まれない" }
   - { id: AC-0008-24-NOTE-CRASH, requirement: REQ-0008-07-NOTIFY-LOSER, given: "PC B の a の書き換えが、PC A の版を時刻で置き換える", when: "保管庫の版を置き換えた直後に PC B の常駐を落とし、もう一度動かす", then: "PC A で通知が 1 回頼まれる" }
   - { id: AC-0008-25-UNCHANGED-DELETED, requirement: REQ-0008-08-UNCHANGED-OLD, given: "PC B が 10 日止まっていて、その間に PC A で a を消した。PC B の a は変えていない", when: "PC B の常駐を動かす", then: "1 分以内に PC B の a が無くなり、通知は頼まれず、上書きされた版は増えない" }
-  - { id: AC-0008-26-MIGRATE-STOPPED, requirement: REQ-0008-09-MIGRATE, given: "前の tomonari の版の状態のファイルに、a がぶつかりで止まっていることが残っている", when: "新しい版の常駐を動かし、停止が解ける", then: "a は新しい方の中身にそろい、選ばれなかった中身は上書きされた版として戻せ、変更が負けた PC で通知が 1 回頼まれ、止まった記録は残らない" }
-  - { id: AC-0008-27-MIGRATE-QUEUE, requirement: REQ-0008-09-MIGRATE, given: "前の tomonari の版の状態のファイルに、10:00 に書き換えた a の送り待ちがあり、保管庫には 9:50 に置かれた、比べる時刻の無い別の版がある", when: "新しい版の常駐を動かし、停止が解ける", then: "両方の PC の a が 10:00 の中身になる" }
+  - { id: AC-0008-26-MIGRATE-STOPPED, requirement: REQ-0008-09-MIGRATE, given: "前の tomonari の版の状態のファイルに、前にそろっていた a がぶつかりで止まっていることが残っている", when: "新しい版の常駐を動かし、停止が解ける", then: "a は新しい方の中身にそろい、選ばれなかった中身は上書きされた版として戻せ、変更が負けた PC で通知が 1 回頼まれ、止まった記録は残らない" }
+  - { id: AC-0008-27-MIGRATE-QUEUE, requirement: REQ-0008-09-MIGRATE, given: "前の tomonari の版の状態のファイルに、前にそろっていて 10:00 に書き換えた a の送り待ちがあり、保管庫には 9:50 に置かれた、比べる時刻の無い別の版がある", when: "新しい版の常駐を動かし、停止が解ける", then: "両方の PC の a が 10:00 の中身になる" }
   - { id: AC-0008-28-REMOVE-NEWER, requirement: REQ-0008-10-NEWEST-ENTRY, given: "項目 a を両方の PC で同期していて、PC B がネットから切れている", when: "PC B で 10:00 に a を書き換え、PC A で 10:05 に a を外し、PC B をつなぐ", then: "a は外れたままで、保管庫に a の設定ファイルの版が残らず、PC B の置き場所には書き換えた中身が残り、PC B で「同期をやめた」という通知が 1 回頼まれる" }
   - { id: AC-0008-29-EDIT-NEWER, requirement: REQ-0008-10-NEWEST-ENTRY, given: "AC-0008-28 と同じ", when: "PC A で 10:00 に a を外し、PC B で 10:05 に a を書き換え、PC B をつなぐ", then: "1 分以内に、両方の一覧で a が使う状態に戻り、PC A の a が PC B の中身になり、PC A の前の中身は上書きされた版として戻せ、PC A で上書きの通知が 1 回だけ頼まれ、選び待ちにはならない" }
   - { id: AC-0008-30-EDIT-NEWER-FIRST, requirement: REQ-0008-10-NEWEST-ENTRY, given: "PC A がネットから切れていて、PC A で 10:00 に a を外した", when: "PC B で 10:05 に a を書き換えて送り終えてから、PC A をつなぐ", then: "AC-0008-29 と同じ結果になり、PC B の版は保管庫から消えない" }
@@ -86,7 +86,7 @@ acceptance:
   - { id: AC-0008-32-DELETE-NEWER, requirement: REQ-0008-10-NEWEST-ENTRY, given: "PC B がネットから切れているが常駐は動いている", when: "PC A で 10:00 に a を外し、PC B で 10:05 に a を消し、PC B をつなぐ", then: "a が一覧に戻って両方の置き場所から無くなり、PC A の中身は消す前の版として戻せ、PC A で通知が 1 回頼まれる" }
   - { id: AC-0008-33-REMOVE-TWICE, requirement: REQ-0008-10-NEWEST-ENTRY, given: "PC A と PC B がネットから切れている", when: "PC A で 10:00 に a を外し、PC B で 10:01 に a を外してから 10:02 に足し直し、両方をつなぐ", then: "止まらずに、両方の PC で a が使う状態にそろう" }
   - { id: AC-0008-34-RELIST-SAME, requirement: REQ-0008-11-RELIST, given: "PC A と PC B の a が同じ中身のまま、a を外して保管庫が空になった", when: "a を足し直し、その後に PC C を加えて a の置き場所を指定する", then: "PC C の a が同じ中身になり、どの PC でも選び待ちにも通知にもならない" }
-  - { id: AC-0008-35-RELIST-OLD-FIRST, requirement: REQ-0008-11-RELIST, given: "PC A は a の古い中身（1 日）、PC B は新しい中身（2 日）でそろったまま、a が外され、足し直された。PC B は止まっている", when: "PC A が先につながって古い中身を送り、その後に PC B の常駐を動かす", then: "両方の a が PC B の新しい中身になり、PC A の古い中身は変えたものではないので、どちらの PC でも通知は頼まれない" }
-  - { id: AC-0008-36-RELIST-DELETED, requirement: REQ-0008-11-RELIST, given: "PC B で 10:05 に a を消し、それを受け取っていない PC A が 10:10 に a を外した。PC A には古い a が残っている", when: "11:00 に a を足し直し、両方をつなぐ", then: "両方の置き場所で a は無いままになり、PC A の古い a は消す前の版として戻せる" }
+  - { id: AC-0008-35-RELIST-OLD-FIRST, requirement: REQ-0008-11-RELIST, given: "PC A は a の古い中身（1 日）、PC B は新しい中身（2 日）でそろったまま、a が PC B で外され、足し直された。その後に PC B は止まった", when: "PC A が先につながって古い中身を送り、その後に PC B の常駐を動かす", then: "両方の a が PC B の新しい中身になり、PC A の古い中身は変えたものではないので、どちらの PC でも通知は頼まれない" }
+  - { id: AC-0008-36-RELIST-DELETED, requirement: REQ-0008-11-RELIST, given: "PC B で 10:05 に a を消し、それを受け取っていない PC A が 10:10 に a を外した。PC A には古い a が残っている", when: "11:00 に a を足し直し、両方をつなぐ", then: "両方の置き場所で a は無いままになり、PC A の古い a は消す前の版として戻せ、自分で外した項目の中身が消えたので PC A で通知が 1 回頼まれる" }
   - { id: AC-0008-37-RELIST-MISSING, requirement: REQ-0008-11-RELIST, given: "a を外した後に、PC A の a のファイルを手で消した", when: "a を足し直す", then: "PC B の a は消えず、PC A に PC B の中身が写る" }
   - { id: AC-0008-38-REMOVE-CUT, requirement: REQ-0008-11-RELIST, given: "PC A で a を外し、保管庫の中身を消し始めた", when: "消している途中で PC A を止め、PC B の新しい書き換えで a が一覧に戻る", then: "どの PC でも選び待ちにならず、両方の a が PC B の中身になる" }
