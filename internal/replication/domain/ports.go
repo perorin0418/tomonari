@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"context"
+	"errors"
+	"time"
+)
 
 // VaultObject は保管庫に置かれた 1 つの中身です（中身は暗号化されたバイト列）。
 type VaultObject struct {
@@ -27,6 +31,17 @@ type Vault interface {
 	EnsureExpiryRules(rules map[string]int) error
 }
 
+// InterruptibleVault は、呼び出しを途中でやめられる保管庫です。
+type InterruptibleVault interface {
+	Vault
+	// WithContext は、ctx が終わると呼び出しをやめる保管庫を返します。ctx の期限が来たときは ErrOffline で、
+	// つながっているのに応答が無かったのなら ErrNoAnswer でもあります。
+	WithContext(ctx context.Context) Vault
+}
+
+// ErrNoAnswer は、保管庫につながったのに、期限までに応答が無かったことを表します。
+var ErrNoAnswer = errors.New("保管庫の応答がありません")
+
 // Notices は、保管庫の変更の知らせ（SNS から PC ごとの SQS キューへ）です。
 type Notices interface {
 	EnsureTopicAndBucketNotification() error // 無ければ作る。ほかの知らせの設定は消さない
@@ -36,6 +51,13 @@ type Notices interface {
 	Unsubscribe(subRef string) error
 	Receive(queueRef string, wait time.Duration) (keys []string, err error) // キューが無ければ ErrQueueMissing
 	QueueExists(queueRef string) (bool, error)
+}
+
+// InterruptibleNotices は、呼び出しを途中でやめられる知らせです。
+type InterruptibleNotices interface {
+	Notices
+	// WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
+	WithContext(ctx context.Context) Notices
 }
 
 // Cipher は、合言葉から作った鍵による暗号化と、保管庫での名前の作り方です。
@@ -77,7 +99,7 @@ type LocalFS interface {
 // Clock は時計です（試験では差し替えます）。
 type Clock interface{ Now() time.Time }
 
-// Autostart は、常駐をログイン時に自動で起動する登録です（REQ-0006-05）。
+// Autostart は、常駐をすぐに起動し、ログイン時にも自動で起動する登録です（REQ-0006-05）。
 type Autostart interface {
 	Register() error
 	Unregister() error

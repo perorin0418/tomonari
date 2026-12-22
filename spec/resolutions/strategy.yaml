@@ -49,11 +49,11 @@ entries:
       by: ai-panel
       at: "2026-12-21T04:30:30Z"
       via: panel
-    - key: S4:sec-e2e-FLOW-0004-SYNC-HEALTH
+    - key: S4:sec-e2e-FLOW-0005-UPDATE-ROLLOUT
       rule: S4
-      title: 流れ FLOW-0004-SYNC-HEALTH（この PC の同期の様子を、トレイのアイコンに届ける）の通しの約束 3 件は、この内容でよいですか。
+      title: 流れ FLOW-0005-UPDATE-ROLLOUT（新しい版に入れ替えた PC の求める版の印を、ほかの PC の入れ替えに届ける）の通しの約束 6 件は、この内容でよいですか。
       how: accepted
-      note: E2E-0016 に一時停止中の例外が入り、E2E-0014 に残った印を取り消す道が入ったので、人の答えをすべて通しの約束で受けています。（skeptic-1。5 体ともよいとした）
+      note: E2E の中身は前回から変わっていません。carries の FileVersion は仮の値で、戻す手順が strategy.md に書いてあるので、戦術設計で戻す前提で受け入れます。（skeptic-2。5 体ともよいとした）
       by: ai-panel
-      at: "2026-12-21T12:45:21Z"
+      at: "2026-12-21T15:24:48Z"
       via: panel

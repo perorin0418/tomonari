@@ -28,17 +28,17 @@ goals:
     threshold: { max: 0 }
     relates_to: [E2E-0008-RESTORE]
     rationale: 人から聞いた：30 日を過ぎたら自動で消す。AI が決めた：S3 の期限切れの削除は日単位で行われ遅れることがあるので、2 日の遅れまでを許す
-  - id: QLT-0005-TRAY-DELAY
-    statement: replication がこの PC の同期の様子の変化に気づいてから 5 秒以内に、トレイのアイコンが今の様子を示す
-    measured_by: 1 台の試験の場で、replication が同期の様子の変化を知らせた時刻（つながりの失敗を起こす・ほかの PC から外す・項目の記載を壊す）と、desktop がアイコンの様子を決め直した時刻の差（同じ時計で測る）。アイコンが画面に出ることは視野外で、Windows の PC で手で確かめる
-    unit: 秒
-    threshold: { max: 5 }
-    relates_to: [E2E-0013-HEALTH-SHOWN]
-    rationale: 人から聞いた（STORY-0002-GUI-TRAY）：様子が変わってからトレイのアイコンに出るまで、5 秒を超えると困る（同じ PC の中で届くまでの 5 秒とそろえる）。5 秒は tomonari が気づいてから数える
-  - id: QLT-0006-OFFLINE-NOTICE
-    statement: ネットのつながりが切れてから 1 分以内に、replication が「つながっていない」と気づく
-    measured_by: 1 台の試験の場で、保管庫と知らせの差し替えを「つながらない」に切り替えた時刻と、replication が同期の様子を「つながっていない」にした時刻の差（同じ時計で測る）
+  - id: QLT-0007-ROLLOUT-HOUR
+    statement: 確かめに通る新しい版をリリースに置いてから 1 時間以内に、E2E-0021 の条件に当たる（自分向けの実行ファイルがあり、自動アップデートを止めていない）動いていてつながっているすべての PC がその版で動く
+    measured_by: 試験の場で、試験用に差し替えたリリースの置き場にリリースを公開した時刻と、各 PC が新しい版で動き出した時刻の差の最大（同じ時計で測る）
+    unit: 分
+    threshold: { max: 60 }
+    relates_to: [E2E-0021-ROLLOUT-WITHIN-HOUR]
+    rationale: 人から聞いた（STORY-0003）：GitHub のリリースに新しい版を置いてから 1 時間以内に全 PC が入れ替わってほしい
+  - id: QLT-0008-MIXED-MINUTE
+    statement: 求める版の印が置かれてから 1 分以内に、印より古い版の PC が同期を止める（入れ替え待ちの停止）
+    measured_by: 試験の場で、印を置いた時刻と、古い版の PC が送り・取り込み・同じ PC の中の写しを止めた時刻の差（同じ時計で測る）
     unit: 秒
     threshold: { max: 60 }
-    relates_to: [E2E-0016-OFFLINE-NOTICED]
-    rationale: 人から聞いた（STORY-0002-GUI-TRAY）：ネットが切れてから気づくまでは 1 分以内（別の PC へ届く 1 分とそろえる）
+    relates_to: [E2E-0022-NO-MIXED-VERSION]
+    rationale: 人から聞いた（STORY-0003）：1 分以内の混在は許す

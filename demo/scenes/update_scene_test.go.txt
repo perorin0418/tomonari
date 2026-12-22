@@ -1,0 +1,57 @@
+// 自動アップデートの場面の出力を作ります。自動アップデートの試験の場（2 台の PC・差し替えた S3 と GitHub・進められる時計）を使うので、
+// internal/update/infrastructure/ に update_scene_test.go として写し、go test -run TestScene -v ./internal/update/infrastructure で動かします。
+package infrastructure_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/update/presentation"
+)
+
+func TestScene(t *testing.T) {
+	var out strings.Builder
+	say := func(f string, a ...any) { fmt.Fprintf(&out, f+"\n", a...) }
+	status := func(p *pc) {
+		var b bytes.Buffer
+		if err := (&presentation.CLI{Store: p.mem, Alive: func() bool { return true }, Out: &b}).Status(); err != nil {
+			t.Fatal(err)
+		}
+		say("[%s] $ tomonari status\n%s", p.Name, strings.TrimRight(b.String(), "\n"))
+	}
+	w := newWorld(t)
+	w.publish("v1.0.0")
+	w.setMark("v1.0.0")
+	desk := w.joined("desk", "v1.0.0").boot()
+	w.run(12 * time.Minute)
+	laptop := w.joined("laptop", "v1.0.0").boot()
+	w.run(time.Minute)
+
+	say("=== rollout")
+	status(laptop)
+	w.publish("v1.1.0")
+	say("（GitHub のリリースに v1.1.0 を置いた。PC では何も打たない）")
+	took, ok := w.until(time.Hour, func() bool { return desk.version() == "v1.1.0" && w.mark() == "v1.1.0" })
+	say("（%s 後）desk が v1.1.0 に入れ替わり、ほかの PC に知らせた（%v）", took, ok)
+	took, ok = w.until(time.Hour, func() bool { return laptop.version() == "v1.1.0" && laptop.syncs() })
+	say("（その %s 後。0.5 秒刻みで計測）laptop も v1.1.0 に入れ替わり、同期を再開した（%v）", took, ok)
+	status(laptop)
+
+	say("=== failed")
+	laptop.inst.TrialErr = errors.New("動かない")
+	w.publish("v1.2.0")
+	w.until(time.Hour, func() bool { return desk.version() == "v1.2.0" && w.mark() == "v1.2.0" && laptop.mem.m.Failed != nil })
+	say("（v1.2.0 を置いたが、laptop では新しい実行ファイルが動かない）")
+	say("laptop で頼まれたデスクトップ通知：%s", laptop.notes.Bodies[len(laptop.notes.Bodies)-1])
+	say("laptop で設定ファイルを書き換えても、どこにも写らない（%v）", laptop.stopped())
+	w.run(time.Second)
+	status(laptop)
+	laptop.inst.TrialErr = nil
+	took, ok = w.until(time.Hour, func() bool { return laptop.version() == "v1.2.0" && !laptop.Engine.Gate().Held })
+	say("（原因が無くなって %s 後）laptop も自分でやり直して v1.2.0 になり、同期を再開した（%v）", took, ok)
+	fmt.Print(out.String())
+}

@@ -15,6 +15,7 @@ import (
 type memFS struct {
 	files      map[string][]byte
 	unreadable map[string]bool
+	full       bool // 書けない
 }
 
 func (m *memFS) List(dir string) ([]string, error) {
@@ -34,6 +35,9 @@ func (m *memFS) Read(p string) ([]byte, error) {
 	return m.files[p], nil
 }
 func (m *memFS) Write(p string, b []byte) error {
+	if m.full {
+		return errors.New("no space left on device")
+	}
 	m.files[p] = append([]byte(nil), b...)
 	return nil
 }
@@ -349,5 +353,63 @@ func TestAC_0001_16_BadNameRemedy(t *testing.T) {
 	t.Logf("実際: 案内=%q", r)
 	if strings.Contains(r, "item add") || !strings.Contains(r, "a b") {
 		t.Fatal("ファイル名が決まりに合わない記載に、効かない直し方を案内しました")
+	}
+}
+
+// INV-0008（決まった書き方でない正しい記載は、中身を変えずに決まった書き方へ書き直し、通知しない）
+func TestRewriteCanonical(t *testing.T) {
+	for _, removed := range []bool{false, true} {
+		s, fs, nt := newService()
+		want := string(domain.ItemEntry{Name: "a", Removed: domain.RemovedMark(removed)}.Encode())
+		fs.files[path.Join(dir, "a")] = []byte(strings.ReplaceAll(want, "\n", "\r\n"))
+		items, problems, err := s.Reload()
+		got := string(fs.files[path.Join(dir, "a")])
+		t.Logf("実際: 外した印=%v → 記載=%q、状態=%+v、誤り=%v・%v、通知=%d", removed, got, items, problems, err, len(nt.n))
+		if err != nil || got != want || len(problems) != 0 || len(nt.n) != 0 || len(items) != 1 || (items[0].State == domain.Removed) != removed {
+			t.Fatal("決まった書き方に書き直されません")
+		}
+	}
+}
+
+// INV-0008（書き直せないときは、記載の誤りとは別の案内を出す。外した項目を足し直させない）
+func TestRewriteFails(t *testing.T) {
+	s, fs, _ := newService()
+	fs.files[path.Join(dir, "a")] = []byte(strings.ReplaceAll(string(domain.ItemEntry{Name: "a", Removed: true}.Encode()), "\n", "\r\n"))
+	fs.full = true
+	_, problems, err := s.Reload()
+	if err != nil || len(problems) != 1 {
+		t.Fatalf("誤り=%v、状態の表示=%+v", err, problems)
+	}
+	r := application.Remedy(problems[0])
+	t.Logf("実際: 理由=%q、案内=%q", problems[0].Reason, r)
+	if strings.Contains(r, "item add") || !strings.Contains(r, "書き込めるように") {
+		t.Fatal("外した項目を足し直す案内を出しました")
+	}
+}
+
+type brokenMemory struct{}
+
+func (brokenMemory) Notified() (map[string]string, error) { return map[string]string{}, nil }
+func (brokenMemory) SetNotified(map[string]string) error {
+	return errors.New("no space left on device")
+}
+
+// INV-0007・E2E-0012（通知の覚えを書けなくても、通知は 1 回だけで、ほかの項目は使い続ける）
+func TestNotifyOnceWithoutMemory(t *testing.T) {
+	s, fs, nt := newService()
+	s.Memory = brokenMemory{}
+	_, _ = s.Add("b")
+	fs.files[path.Join(dir, "a")] = []byte(strings.ReplaceAll(string(domain.ItemEntry{Name: "a"}.Encode()), "\n", "\r\n"))
+	fs.full = true
+	var items []domain.SyncItem
+	var err error
+	for i := 0; i < 3; i++ {
+		if items, _, err = s.Reload(); err != nil {
+			break
+		}
+	}
+	t.Logf("実際: 誤り=%v、項目=%+v、通知=%q", err, items, nt.n)
+	if err != nil || len(items) != 2 || items[1].State != domain.Listed || len(nt.n) != 1 {
+		t.Fatal("ほかの項目が止まったか、何度も通知しました")
 	}
 }

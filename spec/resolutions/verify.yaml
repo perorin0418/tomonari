@@ -17,3 +17,11 @@ entries:
       by: ai-panel
       at: "2026-12-21T10:02:34Z"
       via: panel
+    - key: V10:verify-receipt
+      rule: V10
+      title: 合格した受入基準のうち 2 件は、テストが確かめた実際の値を記録していません。何を確かめて合格としたかを辿れません。
+      how: accepted
+      note: AC-0007-14 と AC-0007-82 は、視野の中のテストの「実際:」の値が受領証に残っており、欠けているのは視野の外の cmd/tomonari/main_test.go の出力を道具が記録しない分だけで、確かめの抜けではないから、このままでよい（5 体とも同じ判断）
+      by: ai-panel
+      at: "2026-12-22T02:24:13Z"
+      via: panel

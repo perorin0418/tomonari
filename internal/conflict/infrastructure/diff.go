@@ -28,7 +28,7 @@ func UnifiedDiff(aName, bName string, a, b domain.FileVersion) string {
 	at, aok := Describe(a)
 	bt, bok := Describe(b)
 	if !aok || !bok {
-		return fmt.Sprintf("--- %s\n+++ %s\n- %s\n+ %s\n", aName, bName, at, bt)
+		return fmt.Sprintf("--- %s\n+++ %s\n%s%s", aName, bName, prefixed("- ", at), prefixed("+ ", bt))
 	}
 	al, bl := splitLines(at), splitLines(bt)
 	ops := lcsOps(al, bl)
@@ -81,12 +81,31 @@ func UnifiedDiff(aName, bName string, a, b domain.FileVersion) string {
 	return sb.String()
 }
 
+// prefixed は、すべての行の頭に mark を付けます。
+func prefixed(mark, s string) string {
+	var sb strings.Builder
+	for _, l := range strings.Split(strings.TrimSuffix(s, "\n"), "\n") {
+		sb.WriteString(mark + l + "\n")
+	}
+	return sb.String()
+}
+
+// noNewline は、末尾に改行が無いことを示す行です。末尾の改行だけが違う版も、違いとして示すために付けます。
+const noNewline = "\n\\ （ファイルの末尾に改行がありません）"
+
 func splitLines(s string) []string {
 	if s == "" {
 		return nil
 	}
-	s = strings.TrimSuffix(s, "\n")
-	return strings.Split(s, "\n")
+	body, ok := strings.CutSuffix(s, "\n")
+	if !ok {
+		body = s
+	}
+	lines := strings.Split(body, "\n")
+	if !ok {
+		lines[len(lines)-1] += noNewline
+	}
+	return lines
 }
 
 type op struct {
@@ -169,7 +188,7 @@ func Show(c domain.Conflict) string {
 
 func placeLabel(p string) string {
 	if p == rdomain.PlaceVault {
-		return "保管庫（ほかの PC が送った版）"
+		return "保管庫の版"
 	}
 	return p
 }

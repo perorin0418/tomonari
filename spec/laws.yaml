@@ -25,6 +25,14 @@ laws:
       predicate: imports_external
       object: { target: "golang.org/x/crypto/**" }
     rationale: 同期の一覧は暗号に触れない（spec/detail/strategy.md の受け持ちの分け方）
+  - id: LAW-0006-CONFLICT-NO-CRYPTO
+    title: ぶつかりの解決は暗号の部品を使わない
+    forbid:
+      kind: relation
+      subject: { context: conflict }
+      predicate: imports_external
+      object: { target: "golang.org/x/crypto/**" }
+    rationale: 同期の暗号と鍵は写しだけが持つ（spec/detail/strategy.md の受け持ちの分け方）
   - id: LAW-0007-DOMAIN-NO-EXTERNAL
     title: domain 層は外のモジュールを使わない（github.com）
     forbid:
@@ -122,44 +130,54 @@ laws:
       subject: { context: desktop }
       predicate: imports_external
       object: { target: "crypto/**" }
-    rationale: LAW-0019 と同じ
-  - id: LAW-0021-DESKTOP-NO-STD-CRYPTO-ROOT
-    title: デスクトップの操作は標準の暗号の部品を使わない（crypto）
+    rationale: 同期の暗号と鍵は写しだけが持つ
+  - id: LAW-0030-UPDATE-NO-AWS
+    title: 自動アップデートは AWS の部品を使わない
     forbid:
       kind: relation
-      subject: { context: desktop }
+      subject: { context: update }
       predicate: imports_external
-      object: { target: "crypto" }
-    rationale: LAW-0020 と同じ（crypto/** に crypto 自体が当たらない場合に備える）
-  - id: LAW-0022-DESKTOP-NO-REPLICATION-DOMAIN
-    title: デスクトップの操作は、写しの domain 層を直接使わない
+      object: { target: "github.com/aws/**" }
+    rationale: 保管庫を読み書きするのは replication だけで、update は REL-0006 の口を使う（spec/detail/strategy.md の update の受け持ち）
+    question: 自動アップデートが保管庫に直接触れる理由は何ですか。replication の口で足りない事情がありますか
+  - id: LAW-0031-NO-REVERSE-UPDATE
+    title: 写しは自動アップデートに依存しない
     forbid:
       kind: relation
-      subject: { context: desktop }
+      subject: { context: replication }
       predicate: depends_on
-      object: { context: replication, layer: domain }
-    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari-tray で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
-  - id: LAW-0023-DESKTOP-NO-REPLICATION-INFRA
-    title: デスクトップの操作は、写しの infrastructure 層を直接使わない
+      object: { context: update }
+    rationale: REL-0006 は写しが公開の口を開く上流で、依存は update から replication への一方向
+    question: 写しが自動アップデートを呼ぶ必要があったのはなぜですか。公開の口とイベントで足りない事情がありますか
+  - id: LAW-0032-SYNCSET-NO-UPDATE
+    title: 同期の一覧は自動アップデートに依存しない
     forbid:
       kind: relation
-      subject: { context: desktop }
+      subject: { context: syncset }
       predicate: depends_on
-      object: { context: replication, layer: infrastructure }
-    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari-tray で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
-  - id: LAW-0024-DESKTOP-NO-SYNCSET-DOMAIN
-    title: デスクトップの操作は、同期の一覧の domain 層を直接使わない
+      object: { context: update }
+    rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0033-CONFLICT-NO-UPDATE
+    title: ぶつかりの解決は自動アップデートに依存しない
     forbid:
       kind: relation
-      subject: { context: desktop }
+      subject: { context: conflict }
       predicate: depends_on
-      object: { context: syncset, layer: domain }
-    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari-tray で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
-  - id: LAW-0025-DESKTOP-NO-SYNCSET-INFRA
-    title: デスクトップの操作は、同期の一覧の infrastructure 層を直接使わない
+      object: { context: update }
+    rationale: ぶつかりの解決と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
+  - id: LAW-0034-UPDATE-NO-CONFLICT
+    title: 自動アップデートはぶつかりの解決に依存しない
     forbid:
       kind: relation
-      subject: { context: desktop }
+      subject: { context: update }
       predicate: depends_on
-      object: { context: syncset, layer: infrastructure }
-    rationale: desktop は上流の application 層の口だけを呼び、上流の型は自分の値オブジェクトに写して受け取る。部品の組み立ては cmd/tomonari-tray で行う（spec/detail/strategy.md の「desktop の受け持ち」「法則」）
+      object: { context: conflict }
+    rationale: 通知の部品は update の infrastructure に自分で持つ（spec/detail/strategy.md）
+  - id: LAW-0035-UPDATE-NO-SYNCSET
+    title: 自動アップデートは同期の一覧に依存しない
+    forbid:
+      kind: relation
+      subject: { context: update }
+      predicate: depends_on
+      object: { context: syncset }
+    rationale: 同期の一覧と自動アップデートの間に関係は無い（spec/strategic/context-map.yaml）
