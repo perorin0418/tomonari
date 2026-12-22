@@ -57,7 +57,7 @@ func (i TrayIcon) Label() string {
 	case IconOffline:
 		return "つながっていません"
 	case IconUpdateHeld:
-		return "新しい版に入れ替わるのを待っています"
+		return "同期を止めています" // 理由（版の確かめ・入れ替え待ち・失敗）は、文で添える
 	case IconLeavePending:
 		return "やめたことを書くのを待っています"
 	case IconBadEntry:

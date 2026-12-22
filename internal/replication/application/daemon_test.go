@@ -14,4 +14,9 @@ func TestSlept(t *testing.T) {
 	if awake || asleep {
 		t.Fatal("スリープしていないのに、スリープしたとしました")
 	}
+	night, adjusted := sleptFor(8*time.Hour, 500*time.Millisecond), sleptFor(3*time.Second, 500*time.Millisecond)
+	t.Logf("実際: 8 時間のスリープ=%v、時計の 3 秒の直し=%v", night, adjusted)
+	if !night || adjusted {
+		t.Fatal("スリープを見分けられません")
+	}
 }

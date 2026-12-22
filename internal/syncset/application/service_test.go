@@ -350,7 +350,7 @@ func TestAC_0001_15_UnreadableFileKeepsOthers(t *testing.T) {
 // AC-0001-16-BAD-ENTRY-NAME（直し方の案内）
 func TestAC_0001_16_BadNameRemedy(t *testing.T) {
 	p := application.Problem{FileName: "a b", Kind: application.BadFileName}
-	r := application.Remedy(p)
+	r := application.Remedy(p, false) + application.Remedy(p, true)
 	t.Logf("実際: 案内=%q", r)
 	if strings.Contains(r, "item add") || !strings.Contains(r, "a b") {
 		t.Fatal("ファイル名が決まりに合わない記載に、効かない直し方を案内しました")
@@ -381,7 +381,7 @@ func TestRewriteFails(t *testing.T) {
 	if err != nil || len(problems) != 1 {
 		t.Fatalf("誤り=%v、状態の表示=%+v", err, problems)
 	}
-	r := application.Remedy(problems[0])
+	r := application.Remedy(problems[0], false) + application.Remedy(problems[0], true)
 	t.Logf("実際: 理由=%q、案内=%q", problems[0].Reason, r)
 	if strings.Contains(r, "item add") || !strings.Contains(r, "書き込めるように") {
 		t.Fatal("外した項目を足し直す案内を出しました")

@@ -5,6 +5,7 @@ package infrastructure
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -78,7 +79,7 @@ func (l LocationFile) Load() (*domain.DeviceLocations, error) {
 	}
 	var raw map[string][]string
 	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("この PC の置き場所を覚えるファイル %s が壊れていて読めないので、同期を止めています。別の場所へ移してから、置き場所を指定し直してください（%w）", l.Path, err)
 	}
 	names := make([]string, 0, len(raw))
 	for n := range raw {
@@ -149,7 +150,18 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 // writeAtomicAt は、別名で書いてから置き換えます。mod が空でなければ、更新時刻をそれにします。
 func writeAtomicAt(path string, data []byte, mode os.FileMode, mod time.Time) error {
 	tmp := filepath.Join(filepath.Dir(path), "~"+filepath.Base(path)+"~")
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync() // 電源が落ちても、空のファイルに置き換わらないように
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
 		return err
 	}
 	if !mod.IsZero() {

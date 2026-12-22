@@ -122,3 +122,33 @@ func TestAC_0010_06_TerminalUsage(t *testing.T) {
 		t.Fatal("使い方を示すだけになっていません")
 	}
 }
+
+// AC-0009-38（入口のつなぎ：置き場所の指定を外したことが、写しの覚えに届く）
+func TestUnsetLocationReachesState(t *testing.T) {
+	t.Setenv("TOMONARI_HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "a.txt")
+	if err := run([]string{"item", "add", "a", file}); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := rinfra.DefaultPaths()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &rinfra.StateFile{Path: paths.State()}
+	st := rapp.NewState()
+	st.Replicas["config-file|a"] = &rdomain.ReplicaFile{Kind: rdomain.ConfigFile, Name: "a", State: rdomain.Syncing, Places: map[string]*rdomain.Place{file: {}}}
+	if err := store.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"item", "unset-location", "a", file}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := (&rinfra.StateFile{Path: paths.State()}).Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("実際: 残った置き場所の覚え=%v", got.Replicas["config-file|a"].Places)
+	if len(got.Replicas["config-file|a"].Places) != 0 {
+		t.Fatal("外したことが、写しの覚えに届きません")
+	}
+}

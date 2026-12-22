@@ -367,3 +367,67 @@ func TestRemovedWhileDownloading(t *testing.T) {
 		w.want(len(p.gh.Downloads) == 1 && versionOf(p.inst.exe) == "v1.0.0" && len(p.inst.staged) == 0 && st.Failed == "" && st.Progress == uapp.NotJoinedProgress && p.notes.Count() == notes, "入れ替えたか、失敗と知らせました")
 	}
 }
+
+// REQ-0010-05（同期が止まるのを待つ間や、取ってきている間に終了を頼まれたら、入れ替えを始めずに終わる）
+func TestQuitBeforeReplacing(t *testing.T) {
+	w, p := synced(t, "v1.0.0")
+	inside, resume := make(chan struct{}), make(chan struct{})
+	p.gh.OnDownload = func() { p.gh.OnDownload = nil; close(inside); <-resume }
+	w.publish("v1.1.0")
+	w.w.Clock.Advance(uapp.CheckInterval)
+	ctx, cancel := context.WithCancel(context.Background())
+	ended, sent := make(chan error, 1), make(chan struct{})
+	go func() {
+		ended <- p.u.Run(ctx, func(context.Context) error { <-sent; return nil }) // 見回りは、送りが長引いてすぐには戻らない
+	}()
+	<-inside
+	cancel()
+	time.Sleep(100 * time.Millisecond)
+	close(resume)
+	time.Sleep(time.Second)
+	close(sent)
+	<-ended
+	t.Logf("実際: 実行ファイル=%q、起動し直した回数=%d、残った別名=%q、失敗の記録=%v、知らせ=%d", p.inst.exe, p.inst.Restarts, p.inst.staged, p.mem.m.Failed, p.notes.Count())
+	w.want(versionOf(p.inst.exe) == "v1.0.0" && p.inst.Restarts == 0 && len(p.inst.staged) == 0 && p.mem.m.Failed == nil && p.notes.Count() == 0, "終了を選んだ後に入れ替えました")
+}
+
+// INV-0501（印の書き直しを待つ間に自分の版が取り下げられたら、印を上げ直さない）
+func TestNoRaiseAfterWithdrawn(t *testing.T) {
+	w := newWorld(t)
+	w.publish("v1.1.0", "v1.2.0")
+	w.setMark("v1.1.0")
+	c := w.joined("C", "v1.2.0").boot()
+	w.run(5 * time.Second)
+	w.want(w.mark() == "v1.2.0", "準備：印を上げていません")
+	c.Trouble.PutErr = func(key string) error {
+		if key == w.markKey() {
+			return errDenied
+		}
+		return nil
+	}
+	w.setMark("v1.1.0")
+	w.run(time.Minute)
+	kept := w.releases[:0:0]
+	for _, r := range w.releases {
+		if r.Version.String() != "v1.2.0" {
+			kept = append(kept, r)
+		}
+	}
+	w.releases = kept
+	w.run(uapp.CheckInterval + time.Minute)
+	c.Trouble.PutErr = nil
+	w.run(2 * time.Minute)
+	t.Logf("実際: 書けるようになった後の印=%s", w.mark())
+	w.want(w.mark() == "v1.1.0", "取り下げられた版で印を上げ直しました")
+}
+
+// INV-0506・REQ-0010-10（加わっていない間も、引数で自動アップデートを止めていることを示す）
+func TestDisabledShownBeforeJoin(t *testing.T) {
+	w := newWorld(t)
+	p := w.newPC("A", "v1.0.0")
+	p.disabled = true
+	p.boot()
+	w.run(2 * time.Second)
+	t.Logf("実際: 進み具合=%s、添え書き=%s", p.status().Progress, p.status().Note)
+	w.want(p.status().Progress == uapp.NotJoinedProgress && strings.Contains(p.status().Note, "自動アップデートを止めて"), "止めていることを示しません")
+}

@@ -80,7 +80,7 @@ type design struct {
 	fill       color.NRGBA
 }
 
-// designOf は、アイコンの絵です。色の見分けが付きにくい人にも分かるように、外の形か印の形を、種類ごとに変えます（REQ-0010-02）。
+// designOf は、アイコンの絵です。色の見分けが付きにくい人にも分かるように、外の形か印の形を、種類ごとに変えます（REQ-0010-03）。
 func designOf(icon domain.TrayIcon) design {
 	const w = 0.13
 	switch icon {

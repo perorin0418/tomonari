@@ -89,6 +89,9 @@ func (c *CLI) Leave(yes bool) error {
 			return nil
 		}
 		err = c.Engine.Leave(true)
+	} else if errors.Is(err, application.ErrLeaveOffline) {
+		// 失うものは無いので、尋ねずにやめる
+		err = c.Engine.Leave(true)
 	}
 	if err != nil {
 		return err
@@ -137,7 +140,7 @@ func (c *CLI) RemoveDevice(name string) error {
 
 // Versions は、戻せる版の一覧を示します（REQ-0004-05）。
 func (c *CLI) Versions(item string) error {
-	vs, err := c.Engine.Versions(item)
+	vs, err := c.Engine.Versions(domain.ItemName(item))
 	if err != nil {
 		return err
 	}
@@ -166,7 +169,7 @@ func when(t time.Time) string {
 
 // Restore は、消したか上書きされた版を戻します（REQ-0004-01）。version を選ばずに戻せないときは、一覧を示します。
 func (c *CLI) Restore(item, version string) error {
-	err := c.Engine.Restore(item, version)
+	err := c.Engine.Restore(domain.ItemName(item), version)
 	var choose application.ErrChooseVersion
 	if errors.As(err, &choose) {
 		c.printVersions(choose.Versions)

@@ -1,6 +1,7 @@
 package application
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -113,6 +114,12 @@ type Engine struct {
 	markFailSince    time.Time           // 続いている読み出しの誤りの、はじめの読み取りを始めた時刻
 	lastMarkOK       time.Time           // 最後に印を読み出せた時刻
 	markFound        *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
+	ending           context.Context     // 常駐の終わりの合図（常駐が動いている間だけ）
+	connFailed       bool                // 加わっているのに、保管庫の部品を作れなかった
+	missed           bool                // この回に、比べられなかった項目がある
+	noticeErr        error               // 知らせだけを受け取れない理由（権限など）
+	noticeSince      time.Time           // それが始まった時刻
+	lastLeaveTry     time.Time           // やめたことを保管庫に書こうとした時刻
 	watching         *markGuard          // 保管庫とのやり取りの見張り
 	wrapped          domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
 	callNotices      domain.Notices      // 替えている間の、打ち切れる知らせ
@@ -177,7 +184,7 @@ func (e *Engine) begin() (done func(), err error) {
 	e.updateSkew()
 	if e.st.PendingLeave && e.st.Membership.State != domain.Joined && !e.joining && e.Cipher != nil {
 		// やめたことの書き込みが PC の中に残っている：つながっていれば、どのコマンドからでも書く（INV-0122）。
-		_ = e.finishPendingLeave()
+		_ = e.retryPendingLeave()
 	}
 	return func() {
 		e.unguard()
@@ -374,13 +381,30 @@ type notReady struct{ error }
 
 // TickWith は、受け取った知らせを渡して見回りを 1 回行い、同期の様子が変わっていれば知らせます。
 func (e *Engine) TickWith(r Received) error {
+	if r.Done {
+		e.mu.Lock()
+		if r.Err == nil || errors.Is(r.Err, domain.ErrOffline) || errors.Is(r.Err, domain.ErrQueueMissing) {
+			e.noticeErr, e.noticeSince = nil, time.Time{}
+		} else {
+			if e.noticeErr == nil {
+				e.noticeSince = e.Clock.Now()
+			}
+			e.noticeErr = r.Err
+		}
+		e.mu.Unlock()
+	}
 	err := e.reconnect()
-	if err != nil && e.Vault == nil {
+	if errors.Is(err, errStillNotReady) {
+		e.publishHealth()
+		return nil // 理由は、失敗したときに示してある
+	}
+	broken := err != nil && (e.Vault == nil || e.Joined()) // 加わっているのに部品か鍵を確かめられない：古い鍵で書かない
+	if broken {
 		e.mu.Lock()
 		e.wentOffline(notReady{err})
 		e.mu.Unlock()
 	}
-	if e.Vault != nil {
+	if e.Vault != nil && !broken {
 		err = errors.Join(err, e.tick(r))
 	}
 	e.publishHealth()
@@ -416,7 +440,7 @@ func (e *Engine) tickMark(r Received) (*domain.RequiredVersionChanged, error) {
 		return nil, nil
 	}
 	var reason domain.MarkReason
-	connected := r.Done && (r.Err == nil || errors.Is(r.Err, domain.ErrQueueMissing))
+	connected := r.Done && !errors.Is(r.Err, domain.ErrOffline) // 権限などで断られたのも、つながってはいる
 	switch {
 	case !e.started:
 		reason = domain.MarkStarted
@@ -469,7 +493,7 @@ func (e *Engine) tickSync(r Received) error {
 	m := e.st.Membership
 	if m.State != domain.Joined {
 		if e.st.PendingLeave {
-			return e.finishPendingLeave()
+			return e.retryPendingLeave()
 		}
 		return nil // 加わっていない・やめた PC は、同じ PC の中も写さない（AC-0006-22）
 	}
@@ -494,6 +518,7 @@ func (e *Engine) tickSync(r Received) error {
 	e.guard(true)
 	now := e.Clock.Now()
 	var keys []string
+	var refused error
 	full := false
 	if r.Done {
 		switch {
@@ -504,14 +529,15 @@ func (e *Engine) tickSync(r Received) error {
 				return rerr
 			}
 			e.needQueue = true
-		case r.Err != nil:
-			return r.Err
 		default:
 			if !e.online && !e.HoldForUpdate {
 				full = true // つながり直した（動き出したときを含む）
 				e.online = true
 			}
 			keys = r.Keys
+			if refused = r.Err; refused != nil {
+				e.needFull = true // 知らせだけを受け取れない（権限など）：1 分ごとの突き合わせで変更を拾う（POL-0106）
+			}
 		}
 	}
 	if (e.needQueue || m.SubRef == "") && (e.online || errors.Is(r.Err, domain.ErrQueueMissing)) {
@@ -534,10 +560,13 @@ func (e *Engine) tickSync(r Received) error {
 		e.lastLocalPoll = now
 	}
 	err = e.run(keys, full, localDue)
-	if full && e.online && (err == nil || isLocalRead(err)) {
+	switch {
+	case e.missed || err != nil && !isLocalRead(err):
+		e.needFull = true // 途中で終わった：受け取った知らせはキューからもう消えているので、突き合わせで拾い直す
+	case full && e.online && e.noticeErr == nil:
 		e.needFull = false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
 	}
-	return err
+	return errors.Join(err, refused)
 }
 
 // restoreQueue は、無くなったキューと購読を元に戻します。戻せなくても同期は続け、戻るまでは 1 分ごとの突き合わせで変更を拾います。
@@ -577,6 +606,7 @@ func (e *Engine) FullReconcile() error {
 
 // run は、見回りを 1 回行います。項目の記載を先にそろえ、残った記載に従って設定ファイルを写します（POL-0101）。
 func (e *Engine) run(keys []string, full, localDue bool) error {
+	e.missed = false
 	if full && e.online {
 		if removed, err := e.checkRemoved(); err != nil {
 			if !errors.Is(err, domain.ErrOffline) {
@@ -630,8 +660,11 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		err := e.handleConfig(t, string(it.State), noticed[e.objectKey(domain.ConfigFile, name)], full, localDue)
 		if isLocalRead(err) {
 			unread = errors.Join(unread, fmt.Errorf("%s を読めません：%w", name, err))
-		} else if err != nil {
+		} else if errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline) {
 			return err
+		} else if err != nil {
+			e.missed = true // 保管庫の中身が壊れている・一時的な誤りなど：ほかの項目は写し続ける
+			unread = errors.Join(unread, fmt.Errorf("%s を保管庫と比べられません：%w", name, err))
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）

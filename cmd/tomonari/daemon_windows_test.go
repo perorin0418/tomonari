@@ -61,6 +61,9 @@ func TestDaemonOnWindows(t *testing.T) {
 
 	// 終わるよう頼むと、常駐を終えてから、プロセスも終わる（AC-0010-16）。
 	if err := windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(first.Process.Pid)); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("CI で、終わるよう頼めません：", err)
+		}
 		t.Skip("終わるよう頼めない環境です：", err)
 	}
 	select {

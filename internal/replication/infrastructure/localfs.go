@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -101,6 +102,7 @@ type StateFile struct {
 	Path string
 	mu   sync.Mutex
 	seen fileStamp
+	last [32]byte // 最後に読み書きした中身の指紋
 }
 
 type fileStamp struct {
@@ -140,7 +142,7 @@ func (s *StateFile) Load() (*application.State, error) {
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, err
 	}
-	s.seen = stampOf(s.Path)
+	s.seen, s.last = stampOf(s.Path), sha256.Sum256(b)
 	if len(st.Legacy) > 0 && st.LegacySavedAt.IsZero() {
 		st.LegacySavedAt = s.seen.mod // 前の版では、このときまでファイルがあったとみなす（INV-0126）
 	}
@@ -155,6 +157,10 @@ func (s *StateFile) Save(st *application.State) error {
 	if err != nil {
 		return err
 	}
+	sum := sha256.Sum256(b)
+	if sum == s.last && s.seen != (fileStamp{}) && stampOf(s.Path) == s.seen {
+		return nil // 何も変わっていない：見回りのたびに書かない（INV-0126）
+	}
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return err
 	}
@@ -165,7 +171,7 @@ func (s *StateFile) Save(st *application.State) error {
 	if err := os.Rename(tmp, s.Path); err != nil {
 		return err
 	}
-	s.seen = stampOf(s.Path)
+	s.seen, s.last = stampOf(s.Path), sum
 	return nil
 }
 

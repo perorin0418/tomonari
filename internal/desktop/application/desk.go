@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
@@ -54,12 +55,12 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"item list":           (*Desk).items,
 	"item add":            (*Desk).addItem,
 	"item remove":         func(d *Desk, p params) (any, error) { _, err := d.Items.Remove(p.Name); return nil, err },
-	"item set-location":   func(d *Desk, p params) (any, error) { _, err := d.Items.SetLocation(p.Name, p.Path); return nil, err },
+	"item set-location":   (*Desk).setLocation,
 	"item unset-location": func(d *Desk, p params) (any, error) { _, err := d.Items.UnsetLocation(p.Name, p.Path); return nil, err },
 	"pending":             (*Desk).pending,
 	"choose":              (*Desk).choose,
 	"versions":            (*Desk).versions,
-	"restore":             func(d *Desk, p params) (any, error) { return nil, d.Engine.Restore(p.Name, p.Version) },
+	"restore":             func(d *Desk, p params) (any, error) { return nil, d.Engine.Restore(rapp.ItemName(p.Name), p.Version) },
 	"devices":             (*Desk).devices,
 	"remove-device":       func(d *Desk, p params) (any, error) { return nil, d.Engine.RemoveOther(p.Name) },
 	"leave":               func(d *Desk, p params) (any, error) { return nil, d.Engine.Leave(p.Yes) },
@@ -101,21 +102,22 @@ func (d *Desk) status(params) (any, error) {
 	h := healthOf(d.Engine.Health())
 	m := d.Engine.Membership()
 	v := StatusView{Icon: h.Icon(), Title: h.Icon().Label(), Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
-		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, Log: d.LogPath}
+		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, List: []ItemView{}, Troubles: []string{}, Log: d.LogPath}
 	if v.Device == "" {
 		v.Device, _ = d.Hostname()
 	}
 	set, ok, err := d.Vault.Current()
 	if err != nil {
-		return nil, err
+		v.Troubles = append(v.Troubles, "保管庫の設定を読めません。設定を入れ直してください（"+err.Error()+"）") // 画面から直せるよう、残りは見せる
 	}
 	v.SetUp, v.Bucket, v.Region = ok, set.Bucket, set.Region
 	list, err := d.items(params{})
 	if err != nil {
-		return nil, err
+		v.Troubles = append(v.Troubles, err.Error())
+		list = ItemsView{Problems: []ProblemView{}}
 	}
 	l := list.(ItemsView)
-	v.Problems, v.List = l.Problems, []ItemView{}
+	v.Problems = l.Problems
 	for _, it := range l.Items {
 		if it.State != "removed" {
 			v.Items++
@@ -125,7 +127,7 @@ func (d *Desk) status(params) (any, error) {
 			}
 		}
 	}
-	v.Pending = d.Engine.PendingCount()
+	v.Pending = len(d.Engine.PendingNames())
 	return v, nil
 }
 
@@ -142,25 +144,39 @@ func (d *Desk) items(params) (any, error) {
 		return nil, err
 	}
 	out := ItemsView{Items: []ItemView{}, Problems: []ProblemView{}}
+	pending, fixable := d.Engine.PendingNames(), map[domain.ItemName]bool{}
+	for _, p := range problems {
+		if p.Fixable() {
+			fixable[domain.ItemName(p.Item)] = true
+		}
+	}
 	for _, it := range items {
-		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}}
+		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)]}
 		for _, l := range it.Locations {
 			v.Locations = append(v.Locations, string(l))
 		}
 		out.Items = append(out.Items, v)
 	}
 	for _, p := range problems {
-		out.Problems = append(out.Problems, ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p)})
+		out.Problems = append(out.Problems, ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p, true)})
 	}
 	return out, nil
 }
 
 func (d *Desk) addItem(p params) (any, error) {
 	if _, err := d.Items.Add(p.Name); err != nil || p.Path == "" {
-		return nil, err
+		return ItemAdded{}, err
 	}
-	_, err := d.Items.SetLocation(p.Name, p.Path)
-	return nil, err
+	if _, err := d.Items.SetLocation(p.Name, p.Path); err != nil {
+		return ItemAdded{Refused: err.Error()}, nil // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
+	}
+	return ItemAdded{}, nil
+}
+
+// setLocation は、置き場所を指定し、項目が一覧から外されていればそれも返します（外れている間は同期しない）。
+func (d *Desk) setLocation(p params) (any, error) {
+	ev, err := d.Items.SetLocation(p.Name, p.Path)
+	return ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State)}, err
 }
 
 func (d *Desk) pending(params) (any, error) {
@@ -210,13 +226,13 @@ func (d *Desk) choose(p params) (any, error) {
 }
 
 func (d *Desk) versions(p params) (any, error) {
-	vs, err := d.Engine.Versions(p.Name)
+	vs, err := d.Engine.Versions(rapp.ItemName(p.Name))
 	return versionsOf(vs), err
 }
 
 // version は、前の版の中身と、いまの共有の中身との違いを返します。
 func (d *Desk) version(p params) (any, error) {
-	old, now, err := d.Engine.CompareVersion(p.Name, p.Version)
+	old, now, err := d.Engine.CompareVersion(rapp.ItemName(p.Name), p.Version)
 	if err != nil {
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package application
 import (
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -35,7 +36,7 @@ type Connection struct {
 var (
 	ErrNotSetUp          = errors.New("まだ設定していません。tomonari setup --bucket <バケット> --region <リージョン> を打ってください")
 	ErrDaemonRunning     = errors.New("常駐はもう動いています")
-	ErrOtherVault        = errors.New("この PC は、いまの保管庫で同期に加わっています。ほかの保管庫につなぎ替えるには、先に参加をやめてください（端末では tomonari leave、画面では「PC」のページ）")
+	ErrOtherVault        = errors.New("この PC は、いまの保管庫で同期に加わっています。ほかの保管庫につなぎ替えるには、先に参加をやめてください（端末では tomonari leave、画面では「同期している PC」のページ）")
 	ErrHalfSettings      = errors.New("--bucket と --region の両方を指定してください")
 	ErrEmptyPassphrase   = errors.New("合言葉が空です。ほかの PC でも同じ合言葉を入れるので、覚えられるものにしてください")
 	ErrConfirmPassphrase = errors.New("この保管庫を初めて使います。合言葉を打ち間違えると後で困るので、確かめのため、もう一度入れてください")
@@ -47,11 +48,14 @@ type VaultSetup struct {
 	Engine *Engine
 	Opener Opener
 
+	mu     sync.Mutex // 常駐の Connect と、画面の Setup が、同時に部品を作らないため
 	opened *KeyService
 	openID string
 }
 
 func (s *VaultSetup) open(set Settings) (*KeyService, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.opened != nil && s.openID == set.id() {
 		return s.opened, nil
 	}
@@ -155,7 +159,11 @@ func (e *Engine) use(c *Connection) {
 	e.online, e.wrapped, e.callNotices = false, nil, nil
 }
 
-// reconnect は、加わっていない間と、加わったことに気づいたときに、保管庫の設定が変わっていれば部品を作り直します
+// errStillNotReady は、保管庫を使う部品をまだ作れず、次にやり直すのを待っていることを表します。
+var errStillNotReady = errors.New("保管庫を使う準備を、やり直すのを待っています")
+
+// reconnect は、加わっていない間と、加わったことに気づいたときに、保管庫の設定が変わっていれば部品を作り直します。
+// 加わっているのに部品を作れなければ、間隔を空けてやり直し続けます
 // （画面か別の端末で設定して加わったことを、常駐を起動し直さずに使うため。POL-0108）。
 func (e *Engine) reconnect() error {
 	if e.Reconnect == nil {
@@ -166,18 +174,41 @@ func (e *Engine) reconnect() error {
 		return err
 	}
 	joined, id, now := e.st.Membership.State == domain.Joined, e.connID, e.Clock.Now()
-	due := joined && !e.connJoined || !joined && now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
+	// 加わったと気づいたときは、同じ保管庫でも、別の端末で合言葉を変えて加え直したかもしれないので、鍵を読み直す。
+	turned := joined && !e.connJoined
+	ready := e.Vault != nil && e.Cipher != nil
+	due := turned || (!joined || !ready || e.connFailed) && now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
+	fresh := turned || joined && e.connFailed || !ready
 	if due {
-		e.lastConn = now
+		e.lastConn, e.connFailed = now, false
 	}
-	e.connJoined = joined && (e.connJoined || due)
+	e.connJoined = joined
+	same := func(c *Connection) bool {
+		return ready && c.ID == id && c.Cipher != nil && c.Cipher.ObjectName("same", "key") == e.Cipher.ObjectName("same", "key")
+	}
+	failed := e.connFailed
 	done()
 	if !due {
+		if joined && (failed || !ready) {
+			return errStillNotReady
+		}
 		return nil
 	}
+	if fresh {
+		id = ""
+	}
 	c, err := e.Reconnect(id)
-	if err != nil || c == nil {
+	if err == nil && c == nil && joined && !ready {
+		err = domain.ErrNotVerified // 鍵を読めない：動いているとは言わず、理由を示してやり直す
+	}
+	if err != nil {
+		e.mu.Lock()
+		e.connFailed = joined
+		e.mu.Unlock()
 		return err
+	}
+	if c == nil || same(c) {
+		return nil
 	}
 	e.use(c)
 	return nil

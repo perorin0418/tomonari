@@ -190,23 +190,28 @@ async function statusPage(root, alive) {
 
 const logButton = () => h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く");
 
+const troubles = (s) => s.troubles.map((t) => note(t, "error"));
+
 function statusCards(s) {
-  if (s.icon === "not-joined") return [welcomeCard(s), s.problems.length ? problemsCard(s.problems) : "", updateCard(s), h("div", { class: "row" }, logButton())];
+  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems) : "", updateCard(s), h("div", { class: "row" }, logButton())];
   const next = [];
   if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
   else if (s.pending > 0) next.push(h("button", { class: "primary", onclick: () => go("pending") }, `どちらを使うか選ぶ（${s.pending} 件）`));
   else if (s.items === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "同期する項目を足す"));
   else if (s.placed === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "置き場所を指定する"));
   if (s.icon === "offline") next.push(h("button", { onclick: () => go("settings") }, "設定を確かめる"));
-  const cards = [
+  const said = summary(s), lines = s.lines.filter((l) => l !== s.title).map((l) => h("li", {}, l));
+  const cards = [...troubles(s),
     h("section", { class: "card" },
       h("div", { class: "hero" }, stateIcon(s.icon),
-        h("div", {}, h("h2", {}, s.title), summary(s), h("ul", {}, s.lines.filter((l) => l !== s.title).map((l) => h("li", {}, l))), h("div", { class: "row" }, next, logButton())))),
+        h("div", {}, h("h2", {}, s.title), said, s.update.failed && h("p", { class: "sub" }, "tomonari の新しい版への入れ替えに失敗しています（詳しくは下の「自動アップデート」）。"),
+          lines.length > 0 && (said && s.icon !== "ok" ? h("details", { class: "lines" }, h("summary", {}, "詳しい状態"), h("ul", {}, lines)) : h("ul", {}, lines)),
+          h("div", { class: "row" }, next, logButton())))),
   ];
   if (s.problems.length) cards.push(problemsCard(s.problems));
   if (s.joined) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" },
-      fact("この PC の名前", s.device), fact("同期する項目", `${s.items} 件`), fact("送り待ち", `${s.queue} 件`),
+      fact("この PC の名前", s.device), fact("この PC で同期する項目", `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
       fact("最後にすべてを確かめた時刻", s.lastFull ? when(s.lastFull) : "まだ"))));
     if (s.list.length) cards.push(listCard(s.list));
   }
@@ -230,7 +235,9 @@ function summary(s) {
 const listCard = (list) => h("section", { class: "card" },
   h("header", {}, h("h2", {}, "同期する項目"), h("button", { class: "quiet", onclick: () => go("items") }, "項目を編集する")),
   h("ul", { class: "list tight" }, list.map((it) => h("li", {}, h("div", { class: "pair" }, h("h3", {}, it.name),
-    it.locations.length ? h("div", {}, it.locations.map((l) => h("code", {}, l))) : h("span", { class: "sub small" }, "この PC では置き場所が未定"))))));
+    it.locations.length ? h("div", {}, it.locations.map((l) => h("code", {}, l))) : h("span", { class: "sub small" }, "この PC では置き場所が未定"),
+    it.pending ? pendingTag() : it.locations.length ? "" : h("button", { class: "quiet", "aria-label": `${it.name} の置き場所を指定する`, onclick: () => go("items", { place: it.name }) }, "置き場所を指定する"))))));
+const pendingTag = () => h("button", { class: "tag wait", onclick: () => go("pending") }, "選び待ち");
 
 function welcomeCard(s) {
   const step = (title, text) => h("li", {}, h("h3", {}, title), h("p", { class: "sub" }, text));
@@ -277,7 +284,7 @@ async function itemsPage(root, alive) {
   remember(s);
   if (!s.joined) root.append(note("この PC はまだ同期に加わっていません。項目と置き場所は先に決めておけて、加わると同期が始まります。"));
 
-  const box = h("div", {});
+  const box = h("div", {}), notice = h("div", {}); // notice は、一覧を描き直しても残す案内
   const name = h("input", { id: "add-name", autocomplete: "off", spellcheck: "false", placeholder: "claude-md", required: true, maxlength: 100 });
   const path = pathField({ "aria-label": "この PC での置き場所" });
   const button = h("button", { class: "primary", type: "submit" }, "足す");
@@ -286,10 +293,11 @@ async function itemsPage(root, alive) {
       e.preventDefault();
       act(button, box, async () => {
         const n = name.value.trim(), p = cleanPath(path.input.value);
-        await call("item add", { name: n, path: p });
+        const added = await call("item add", { name: n, path: p });
         name.value = path.input.value = "";
         toast(`${n} を足しました`);
-        if (p) await compare([n], box);
+        if (added.refused) notice.replaceChildren(note(`${n} は一覧に足しました。置き場所は指定できていません：${added.refused}`, "warn"));
+        else if (p) await compare([n], notice);
         await draw();
       });
     },
@@ -298,7 +306,7 @@ async function itemsPage(root, alive) {
     h("div", { class: "row" }, button), box);
   const list = h("div", { class: "page" });
   const adding = h("details", {}, h("summary", { class: "h2" }, "項目を足す"), form);
-  root.append(list, h("section", { class: "card" }, adding));
+  root.append(notice, list, h("section", { class: "card" }, adding));
 
   async function draw() {
     const v = await call("item list");
@@ -307,19 +315,30 @@ async function itemsPage(root, alive) {
     if (!on.length) adding.open = true;
     list.replaceChildren(
       v.problems.length ? problemsCard(v.problems) : "",
-      h("section", { class: "card" }, h("header", {}, h("h2", {}, "一覧"), h("span", { class: "sub" }, `${on.length} 件`)),
-        on.length ? h("ul", { class: "list" }, on.map((it) => itemRow(it, draw))) : empty("まだ項目がありません", h("p", {}, "下の欄で、同期したい設定ファイルに名前を付けて足してください。"))),
+      h("section", { class: "card" }, h("header", {}, h("h2", {}, `一覧（${on.length} 件）`), h("button", { onclick: () => { adding.open = true; name.focus(); } }, "項目を足す")),
+        on.length ? h("ul", { class: "list" }, on.map((it) => itemRow(it, draw, notice))) : empty("まだ項目がありません", h("p", {}, "下の欄で、同期したい設定ファイルに名前を付けて足してください。"))),
       off.length ? h("section", { class: "card" }, h("details", {}, h("summary", {}, `一覧から外した項目（${off.length} 件）`),
         h("ul", { class: "list" }, off.map((it) => {
           const err = h("div", {});
           const again = h("button", { class: "quiet", onclick: () => act(again, err, async () => { await call("item add", { name: it.name }); toast(`${it.name} をもう一度足しました`); await draw(); }) }, "もう一度足す");
-          return h("li", {}, h("div", { class: "item-head" }, h("h3", {}, it.name), h("span", { class: "tag off" }, "外した"), h("span", { class: "end" }, again)), err);
+          return h("li", {}, h("div", { class: "item-head" }, h("h3", {}, it.name), h("span", { class: "tag off" }, "外した"), h("span", { class: "end" }, again)), placeRows(it, err, draw), err);
         })))) : "");
   }
   await draw();
 }
 
-function itemRow(it, redraw) {
+// placeRows は、この PC での置き場所と、指定を外すボタン。
+const placeRows = (it, err, redraw) => it.locations.map((l) => {
+  const off = h("button", {
+    class: "quiet", "aria-label": `置き場所 ${l} の指定を外す`, onclick: async () => {
+      if (await confirmBox({ title: "置き場所の指定を外しますか", body: `${l}\n\nこの PC では、このファイルを同期しなくなります。ファイルは消えません。`, yes: "指定を外す" }))
+        act(off, err, async () => { await call("item unset-location", { name: it.name, path: l }); toast("置き場所の指定を外しました"); await redraw(); });
+    },
+  }, "この置き場所を外す");
+  return h("div", { class: "loc" }, h("code", {}, l), off);
+});
+
+function itemRow(it, redraw, notice) {
   const err = h("div", {}), adding = h("form", { hidden: true });
   const path = pathField({ required: true, "aria-label": `${it.name} の置き場所` });
   const save = h("button", { class: "primary", type: "submit" }, "指定する");
@@ -327,33 +346,29 @@ function itemRow(it, redraw) {
   adding.addEventListener("submit", (e) => {
     e.preventDefault();
     act(save, err, async () => {
-      await call("item set-location", { name: it.name, path: cleanPath(path.input.value) });
+      const now = await call("item set-location", { name: it.name, path: cleanPath(path.input.value) });
       toast(`${it.name} の置き場所を指定しました`);
-      await compare([it.name], err);
+      if (now.state === "removed") notice.replaceChildren(note(`${it.name} は、ほかの PC で一覧から外されています。もう一度足すまで、同期しません。`, "warn"));
+      else await compare([it.name], notice);
       await redraw();
     });
   });
   const none = !it.locations.length;
-  const more = h("button", { class: none ? "primary" : "quiet", onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) path.input.focus(); } }, none ? "置き場所を指定する" : "置き場所を足す");
+  const more = h("button", { class: none ? "" : "quiet", onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) path.input.focus(); } }, none ? "置き場所を指定する" : "置き場所を足す");
+  const fix = h("button", { onclick: () => act(fix, err, async () => { await call("item add", { name: it.name }); toast(`${it.name} の記載を直しました`); await redraw(); }) }, "正しい記載に直す");
   const drop = h("button", {
     class: "quiet danger", onclick: async () => {
       if (await confirmBox({ title: `${it.name} を一覧から外しますか`, body: "すべての PC で、この項目の同期が止まります。どの PC のファイルも消えません。\n\n保管庫の中身は消え、前の版には戻せなくなります。", yes: "一覧から外す", danger: true }))
         act(drop, err, async () => { await call("item remove", { name: it.name }); toast(`${it.name} を一覧から外しました`); await redraw(); });
     },
   }, "全 PC の一覧から外す");
+  if (none && params.place === it.name) { adding.hidden = false; params.place = ""; setTimeout(() => path.input.focus()); }
   return h("li", {},
     h("div", { class: "item-head" }, h("h3", {}, it.name),
-      it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
-      h("span", { class: "end" }, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"), drop)),
-    it.locations.length ? it.locations.map((l) => {
-      const off = h("button", {
-        class: "quiet", "aria-label": `置き場所 ${l} の指定を外す`, onclick: async () => {
-          if (await confirmBox({ title: "置き場所の指定を外しますか", body: `${l}\n\nこの PC では、このファイルを同期しなくなります。ファイルは消えません。`, yes: "指定を外す" }))
-            act(off, err, async () => { await call("item unset-location", { name: it.name, path: l }); toast("置き場所の指定を外しました"); await redraw(); });
-        },
-      }, "この置き場所を外す");
-      return h("div", { class: "loc" }, h("code", {}, l), off);
-    }) : h("p", { class: "sub small" }, "この PC での置き場所を指定すると、この PC でも同期します。"),
+      it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.pending ? pendingTag() : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
+      h("span", { class: "end" }, it.fixable && fix, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"),
+        h("details", { class: "more" }, h("summary", { "aria-label": `${it.name} のほかの操作`, title: "ほかの操作" }, "…"), drop))),
+    it.locations.length ? placeRows(it, err, redraw) : h("p", { class: "sub small" }, "この PC での置き場所を指定すると、この PC でも同期します。"),
     adding, err);
 }
 
@@ -382,7 +397,11 @@ async function pendingPage(root, alive) {
   let first = params.rep;
   async function draw(message) {
     if (!first) body.replaceChildren(busy("読み込んでいます"));
-    const rep = first || await call("pending");
+    let rep;
+    try { rep = first || await call("pending"); } catch (e) {
+      if (alive()) body.replaceChildren(note(e.message, "error"), h("div", { class: "row" }, h("button", { onclick: () => draw() }, "もう一度読み込む")));
+      return;
+    }
     first = null;
     if (!alive()) return;
     body.replaceChildren(message ? note(message, "warn") : "",
@@ -431,8 +450,8 @@ function pendingCard(it, redraw) {
   const side = (s, who, label, args, what, then) => {
     const b = h("button", { class: "primary", disabled: !known, onclick: () => choose(b, args, what) }, label);
     const state = s.exists && s.at ? `更新 ${when(s.at)}${s.maker ? `（${s.maker} で作成）` : ""}` : s.state;
-    return h("div", { class: "choice" }, h("div", { class: "who" }, who, known && s.exists && s.at && Date.parse(s.at) === newest && h("span", { class: "tag" }, "新しい")),
-      s.location && h("code", {}, s.location), h("p", { class: "sub small" }, state), h("p", { class: "small then" }, then), b);
+    return h("div", { class: "choice" }, h("div", { class: "who" }, h("i", { class: s.location ? "mine" : "ours", "aria-hidden": "true" }), who, known && s.exists && s.at && Date.parse(s.at) === newest && h("span", { class: "tag" }, "新しい")),
+      h("code", {}, s.location || "保管庫"), h("p", { class: "sub small" }, state), h("p", { class: "small then" }, then), b);
   };
   return h("section", { class: "card" }, h("header", {}, h("h2", {}, it.name)), h("p", {}, it.why),
     !known && note("保管庫につながっていないので、共有の中身をまだ見られません。つながると、ここで選べるようになります。", "warn"),
@@ -445,15 +464,18 @@ function pendingCard(it, redraw) {
     err, it.locals.map((l) => compareView(l, it.shared, it.locals.length > 1)));
 }
 
-const diffLines = (diff, title) => h("div", { class: "code", tabindex: 0, role: "region", "aria-label": title }, diff.replace(/\n$/, "").split("\n").slice(2).map((l, i) =>
+// cap は、多すぎる行を切り詰める（数万行を一度に並べると、画面が固まるため）。
+const maxLines = 2000;
+const cap = (lines) => lines.length > maxLines ? [...lines.slice(0, maxLines), `  （残りの ${lines.length - maxLines} 行は省きました）`] : lines;
+const diffLines = (diff, title) => h("div", { class: "code", tabindex: 0, role: "region", "aria-label": title }, cap(diff.replace(/\n$/, "").split("\n").slice(2)).map((l, i) =>
   l.startsWith("@@") ? i > 0 && h("span", { class: "hunk" }, "…") // 行の番号は見せず、離れた所だけ印を出す
     : h("span", { class: l[0] === "+" ? "add" : l[0] === "-" ? "del" : "" }, h("i", {}, l[0] || " "), l.slice(1))));
-const textLines = (text) => h("div", { class: "code", tabindex: 0 }, (text || "（空）").split("\n").map((l) => h("span", {}, l || " ")));
+const textLines = (text) => h("div", { class: "code", tabindex: 0 }, cap((text || "（空）").split("\n")).map((l) => h("span", {}, l || " ")));
 
 function compareView(local, shared, named) {
   const title = named ? `違い：${local.location}` : "違い";
   if (local.binary || shared.binary) return h("p", { class: "sub small" }, "文字のファイルではないので、違いは表示できません。更新の時刻で選んでください。");
-  if (local.diff) return h("details", { open: true }, h("summary", {}, title + "（赤い − はこの PC だけ、緑の ＋ は共有だけの行）"), diffLines(local.diff, title));
+  if (local.diff) return h("details", { open: true }, h("summary", {}, title + "（青い − はこの PC だけ、橙の ＋ は共有だけの行）"), h("div", { class: "sides" }, diffLines(local.diff, title)));
   if (!shared.known) return h("details", {}, h("summary", {}, "この PC の中身"), textLines(local.text));
   return "";
 }
@@ -498,8 +520,8 @@ async function restorePage(root, alive) {
           }
           seen.hidden = !seen.hidden;
           look.setAttribute("aria-expanded", String(!seen.hidden));
-        }) }, "中身を見る");
-        return [h("tr", {}, h("td", {}, b.kind), h("td", { class: "nowrap" }, when(b.at)), h("td", { class: "nowrap" }, when(b.expires)), h("td", {}, b.maker), h("td", { class: "num nowrap" }, size(b.size)), h("td", {}, h("div", { class: "ends" }, look, back))), seen];
+        }).then(() => { look.textContent = seen.hidden ? "中身を見る" : "閉じる"; }) }, "中身を見る");
+        return [h("tr", { class: "version" }, h("td", {}, b.kind), h("td", { class: "nowrap when" }, when(b.at)), h("td", { class: "nowrap", "data-name": "期限 " }, when(b.expires)), h("td", { "data-name": "作った PC " }, b.maker), h("td", { class: "num nowrap" }, size(b.size)), h("td", { class: "do" }, h("div", { class: "ends" }, look, back))), seen];
       })))));
   }
   await draw();
@@ -508,17 +530,19 @@ async function restorePage(root, alive) {
 // ---- PC ----
 async function devicesPage(root, alive) {
   root.append(head("同期している PC", "この PC たちの設定ファイルが、同じ中身に保たれます。"));
-  const err = h("div", {}), list = h("div", {});
-  root.append(h("section", { class: "card" }, err, list));
+  const err = h("div", {}), list = h("div", {}), more = h("div", {});
+  root.append(h("section", { class: "card" }, err, list), more);
   async function draw() {
     list.replaceChildren(busy("読み込んでいます"));
     const s = await call("status");
     if (!alive()) return;
     remember(s);
+    more.replaceChildren(s.joined ? anotherCard(s) : "");
     if (!s.joined) { list.replaceChildren(empty("この PC は同期に加わっていません", h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"))); return; }
     let ds;
     try { ds = await call("devices"); } catch (e) { list.replaceChildren(note(e.message, "error")); ds = [{ name: s.device, self: true }]; }
     if (!alive()) return;
+    ds.sort((a, b) => (b.self === true) - (a.self === true));
     list.append(h("ul", { class: "list" }, ds.map((d) => {
       const b = d.self
         ? h("button", { class: "quiet danger", onclick: () => leave(b, err, draw) }, "参加をやめる")
@@ -537,13 +561,26 @@ async function devicesPage(root, alive) {
   await draw();
 }
 
+const anotherCard = (s) => h("section", { class: "card" }, h("h2", {}, "別の PC を加えるには"),
+  h("ol", { class: "how" },
+    h("li", {}, h("h3", {}, "tomonari を入れる"), h("p", { class: "sub" }, "加えたい PC に tomonari.exe を置いて開くと、タスクトレイにアイコンが出ます（Linux では端末のコマンドで加えます）。")),
+    h("li", {}, h("h3", {}, "同じ保管庫につなぐ"), h("p", { class: "sub" }, "設定のページに、下のバケットとリージョン、この PC と同じ合言葉を入れます。")),
+    h("li", {}, h("h3", {}, "名前を付けて加える"), h("p", { class: "sub" }, "項目ごとに、その PC での置き場所を指定すると、同期が始まります。"))),
+  h("dl", { class: "facts" }, h("div", {}, h("dt", {}, "バケット"), h("dd", {}, h("code", {}, s.bucket))), h("div", {}, h("dt", {}, "リージョン"), h("dd", {}, h("code", {}, s.region)))));
+
 // leave は、参加をやめる。送れない変更が残っていれば、件数を示してもう一度確かめる。
 async function leave(button, err, redraw) {
   if (!await confirmBox({ title: "この PC の参加をやめますか", body: "この PC の同期と自動アップデートが止まります。ファイルは消えません。タスクトレイのアイコンは残り、いつでも加え直せます。", yes: "参加をやめる", danger: true })) return;
   await act(button, err, async () => {
     try { await call("leave"); } catch (e) {
+      if (e.ask === "leave-offline") {
+        if (!await confirmBox({ title: "保管庫につながっていません", body: `${e.message}。\n\nこの PC の同期は、すぐに止まります。`, yes: "参加をやめる", danger: true })) return;
+        await call("leave", { yes: true });
+        toast("参加をやめました");
+        return redraw();
+      }
       if (e.ask !== "queue") throw e;
-      if (!await confirmBox({ title: `送り終えていない変更が ${e.count} 件あります`, body: "いま参加をやめると、この変更はほかの PC に届きません（この PC のファイルには残ります）。", yes: "変更を送らずにやめる", danger: true })) return;
+      if (!await confirmBox({ title: `送り終えていない変更が ${e.count} 件あります`, body: "保管庫につながらないので、まだ送れていません。いま参加をやめると、この変更はほかの PC に届きません（この PC のファイルには残ります）。", yes: "変更を送らずにやめる", danger: true })) return;
       await call("leave", { yes: true });
     }
     toast("参加をやめました");
@@ -557,12 +594,13 @@ async function settingsPage(root, alive) {
   if (!alive()) return;
   remember(s);
   root.append(head(s.joined ? "設定" : "この PC を同期に加える", s.joined ? "" : "保管庫（S3 のバケット）につないでから、この PC に名前を付けて加えます。"));
+  root.append(...troubles(s));
   const vault = vaultCard(s, () => go("settings"));
   if (s.joined) {
     root.append(
       h("section", { class: "card" }, h("h2", {}, "この PC"), h("dl", { class: "facts" }, fact("名前", s.device), fact("バケット", s.bucket), fact("リージョン", s.region)),
         h("p", { class: "sub small" }, "参加をやめるには「同期している PC」のページを使います。")),
-      h("section", { class: "card" }, h("details", {}, h("summary", {}, "保管庫の設定を入れ直す"), vault)));
+      h("section", { class: "card" }, h("details", {}, h("summary", { class: "h2" }, "保管庫の設定を入れ直す"), vault)));
   } else {
     root.append(h("div", { class: "steps" },
       h("section", { class: "card" }, h("header", {}, h("h2", {}, "1. 保管庫につなぐ"), s.setUp && h("span", { class: "tag" }, "済み")),
@@ -629,7 +667,11 @@ function joinCard(s) {
         act(button, err, async () => {
           await call("join", { name: name.value.trim() });
           toast("この PC を同期に加えました");
-          if (!await compare([], err)) return;
+          const mine = turn;
+          if (!await compare([], err)) {
+            if (mine === turn) go("items", { hint: "この PC を同期に加えました。\n" + err.textContent }); // 比べ終わっていない：案内を引き継ぐ
+            return;
+          }
           const now = await call("status");
           if (now.placed > 0) go("status", { toast: "この PC を同期に加えました" });
           else go("items", { hint: "同期に加わりました。次に、この PC での置き場所を指定してください。" });

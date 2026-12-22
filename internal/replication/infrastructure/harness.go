@@ -121,7 +121,7 @@ func (w *World) NewDevice(name string) *Device {
 		},
 		BadEntries: d.List.HasBadEntry,
 	}
-	d.List.OnUnset = func(name string) error { return d.Engine.PlacesChanged(domain.ItemName(name)) }
+	d.List.TellUnset(func(name string) error { return d.Engine.PlacesChanged(domain.ItemName(name)) })
 	d.Settings = &MemorySettings{Keys: d.Keys}
 	d.Vault = &application.VaultSetup{Engine: d.Engine, Opener: d.Settings}
 	w.Devices = append(w.Devices, d)

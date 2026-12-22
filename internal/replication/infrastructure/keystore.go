@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -41,13 +42,21 @@ type KeyStore struct {
 
 // Load は鍵を読みます。無ければ domain.ErrNotFound です。
 func (k KeyStore) Load() ([]byte, error) {
+	var ring error // OS の仕組みが答えない理由（鍵が無いことは除く）
 	if k.Keyring != nil {
-		if s, err := k.Keyring.Get(k.Service, k.User); err == nil {
+		s, err := k.Keyring.Get(k.Service, k.User)
+		if err == nil {
 			return base64.StdEncoding.DecodeString(s)
+		}
+		if !errors.Is(err, keyring.ErrNotFound) {
+			ring = err
 		}
 	}
 	b, err := os.ReadFile(k.FilePath)
 	if errors.Is(err, fs.ErrNotExist) {
+		if ring != nil {
+			return nil, fmt.Errorf("%w（OS の資格情報の保管を読めません：%v）", domain.ErrNotFound, ring)
+		}
 		return nil, domain.ErrNotFound
 	}
 	if err != nil {
@@ -61,6 +70,7 @@ func (k KeyStore) Save(key []byte) error {
 	enc := base64.StdEncoding.EncodeToString(key)
 	if k.Keyring != nil {
 		if err := k.Keyring.Set(k.Service, k.User, enc); err == nil {
+			_ = os.Remove(k.FilePath) // 前にファイルへ保管した古い鍵を、後で読まないように
 			return nil
 		}
 	}

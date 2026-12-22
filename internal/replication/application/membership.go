@@ -15,6 +15,9 @@ import (
 // ErrNameTaken は、PC の名前がほかの PC に使われていることを表します（AC-0006-15）。
 var ErrNameTaken = errors.New("その PC の名前はほかの PC が使っています。--name でほかの名前を指定してください")
 
+// ErrLeaveOffline は、送り待ちは無いが、やめたことを今は保管庫に書けないことを表します（続けるなら、つながってから書く。INV-0122）。
+var ErrLeaveOffline = errors.New("保管庫につながらないので、やめたことは、つながったときに保管庫へ書きます")
+
 // ErrPendingQueue は、送り待ちがあって送れないことを表します（AC-0006-10）。
 type ErrPendingQueue struct{ Count int }
 
@@ -372,7 +375,7 @@ func (e *Engine) Leave(force bool) error {
 		}
 		if errors.Is(err, domain.ErrOffline) {
 			if !force {
-				return ErrPendingQueue{Count: 0}
+				return ErrLeaveOffline
 			}
 			e.st.Membership.State = domain.Left
 			e.st.PendingLeave = true
@@ -397,6 +400,16 @@ func (e *Engine) Leave(force bool) error {
 		return e.Autostart.Unregister()
 	}
 	return nil
+}
+
+// retryPendingLeave は、10 秒に 1 回まで、やめたことの書き込みをやり直します（応答の無い回線で、操作のたびに待たせないため。POL-0106）。
+func (e *Engine) retryPendingLeave() error {
+	now := e.Clock.Now()
+	if !e.lastLeaveTry.IsZero() && now.Sub(e.lastLeaveTry) < 10*time.Second {
+		return nil
+	}
+	e.lastLeaveTry = now
+	return e.finishPendingLeave()
 }
 
 // finishPendingLeave は、PC の中に残したやめたことの書き込みを保管庫に書きます（AC-0006-18）。

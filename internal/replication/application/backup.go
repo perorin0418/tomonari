@@ -165,10 +165,10 @@ func (e *Engine) sendQueue(t target) error {
 }
 
 // resendQueues は、送れずに残った中身と知らせを送り直します。選び待ちと形の誤った項目の分は送りません。
-func (e *Engine) resendQueues() error {
+func (e *Engine) resendQueues() error { // 選び待ちと形の誤りの間も、残すと決めた負けた中身は送る（INV-0105）
 	for k, q := range e.st.Queue {
 		rf := e.st.Replicas[k]
-		if q.Kind != domain.ConfigFile || rf != nil && rf.State != domain.Syncing && rf.State != domain.Untracked {
+		if q.Kind != domain.ConfigFile || rf != nil && !e.sendable(rf, k) {
 			continue
 		}
 		if rf != nil && rf.State == domain.Untracked && e.hasTentative(k) {
@@ -270,16 +270,21 @@ func (e *Engine) readNotes(noticed map[string]bool, full bool) error {
 	return nil
 }
 
+// sendable は、送り待ちの負けた中身を、いま送ってよいかです。書けたかを確かめる途中のものは、写しているときか、
+// 置き場所がもう無いときだけ片付けられます。
+func (e *Engine) sendable(rf *domain.ReplicaFile, k string) bool {
+	return rf.State == domain.Syncing || rf.State == domain.Untracked || !e.hasTentative(k)
+}
+
 // pendingCount は、送り待ちの件数です。選び待ちのファイルは、選ぶまで送らないので数えません。
 // 項目の記載は、中身が変わったものだけを数えます（設定ファイルの変更を映しただけのものは、設定ファイルの方で数える）。
 func (e *Engine) pendingCount() int {
 	n := 0
 	for k, rf := range e.st.Replicas {
-		if rf.State == domain.Untracked && e.st.Queue[k] != nil {
-			n++ // 置き場所を外した項目の、残すと決めた負けた中身
-			continue
-		}
 		if rf.State != domain.Syncing {
+			if e.st.Queue[k] != nil && e.sendable(rf, k) {
+				n++ // 置き場所を外した・選び待ち・形の誤りの項目の、残すと決めた負けた中身
+			}
 			continue
 		}
 		unsent := rf.Unsent != nil && !(rf.Kind == domain.ItemEntry && rf.Unsent.Resent)
@@ -491,7 +496,7 @@ func (e *Engine) restorable(name domain.ItemName) (usable []storedBackup, expire
 }
 
 // Versions は、30 日以内に戻せる版を、新しい順に返します（REQ-0004-05）。
-func (e *Engine) Versions(rawName string) ([]BackupView, error) {
+func (e *Engine) Versions(name domain.ItemName) ([]BackupView, error) {
 	done, err := e.begin()
 	if err != nil {
 		return nil, err
@@ -503,7 +508,7 @@ func (e *Engine) Versions(rawName string) ([]BackupView, error) {
 	if e.Cipher == nil {
 		return nil, domain.ErrNotVerified
 	}
-	bs, _, err := e.restorable(domain.ItemName(rawName))
+	bs, _, err := e.restorable(name)
 	if err != nil {
 		return nil, err
 	}
@@ -519,7 +524,7 @@ func viewsOf(bs []storedBackup) []BackupView {
 }
 
 // CompareVersion は、戻せる版の中身と、いまの共有の中身を返します。どちらも変えません。
-func (e *Engine) CompareVersion(rawName, id string) (old, now PendingSide, err error) {
+func (e *Engine) CompareVersion(name domain.ItemName, id string) (old, now PendingSide, err error) {
 	done, err := e.begin()
 	if err != nil {
 		return old, now, err
@@ -531,7 +536,6 @@ func (e *Engine) CompareVersion(rawName, id string) (old, now PendingSide, err e
 	if e.Cipher == nil {
 		return old, now, domain.ErrNotVerified
 	}
-	name := domain.ItemName(rawName)
 	bs, _, err := e.restorable(name)
 	if err != nil {
 		return old, now, err
@@ -539,7 +543,7 @@ func (e *Engine) CompareVersion(rawName, id string) (old, now PendingSide, err e
 	for _, b := range bs {
 		if id != "" && b.id() == id {
 			v, err := e.getVault(domain.ConfigFile, name)
-			return PendingSide{Exists: true, Content: b.Content, Maker: b.Maker, At: b.DeletedAt}, e.sharedSide(v), err
+			return PendingSide{Exists: true, Content: b.Content, Maker: b.Maker}, e.sharedSide(v), err
 		}
 	}
 	return old, now, fmt.Errorf("%s：%w", name, ErrNoBackup)
@@ -554,7 +558,7 @@ func (ErrChooseVersion) Error() string {
 
 // Restore は、消したか上書きされた版を、新しい変更として戻します（REQ-0004・INV-0108）。
 // version が空なら、消してあればいちばん新しい消す前の版を戻し、消していなければ、版を選ぶよう ErrChooseVersion を返します。
-func (e *Engine) Restore(rawName, version string) error {
+func (e *Engine) Restore(name domain.ItemName, version string) error {
 	done, err := e.begin()
 	if err != nil {
 		return err
@@ -566,7 +570,6 @@ func (e *Engine) Restore(rawName, version string) error {
 	if err := e.refuse(); err != nil {
 		return err
 	}
-	name := domain.ItemName(rawName)
 	it, err := e.listedItem(name)
 	if err != nil {
 		return err

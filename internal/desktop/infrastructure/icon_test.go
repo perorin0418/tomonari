@@ -8,7 +8,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/desktop/infrastructure"
 )
 
-// アイコンは、色を見分けられなくても区別できるように、いちばん小さい大きさでも形が違うことを確かめる（REQ-0010-02）。
+// アイコンは、色を見分けられなくても区別できるように、いちばん小さい大きさでも形が違うことを確かめる（REQ-0010-03）。
 func TestIconsDifferByShape(t *testing.T) {
 	const size = 16
 	gray := map[domain.TrayIcon][]int{}

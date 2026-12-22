@@ -82,6 +82,7 @@ type StatusView struct {
 	Bucket   string          `json:"bucket"`
 	Region   string          `json:"region"`
 	Log      string          `json:"log"`
+	Troubles []string        `json:"troubles"` // 読めなかったもの（設定・置き場所のファイル）
 }
 
 // ProblemView は、項目の記載の誤りです。
@@ -98,6 +99,13 @@ type ItemView struct {
 	Name      domain.ItemName `json:"name"`
 	State     string          `json:"state"` // listed・removed・invalid
 	Locations []string        `json:"locations"`
+	Pending   bool            `json:"pending"` // どちらを使うか選ぶのを待っている
+	Fixable   bool            `json:"fixable"` // 記載が誤っていて、足し直せば直る
+}
+
+// ItemAdded は、項目を足した結果です。置き場所だけが断られたときは、その理由を添えます（項目は足されている）。
+type ItemAdded struct {
+	Refused string `json:"refused,omitempty"`
 }
 
 // ItemsView は、同期の一覧です。

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/perorin0418/tomonari/internal/syncset/application"
+	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // CLI は、同期の一覧のコマンドです。
@@ -32,7 +33,7 @@ func (c *CLI) Add(name string, locations []string) error {
 	}
 	fmt.Fprintf(c.Out, "項目 %s を一覧に足しました（状態: %s）。ほかの PC にも 1 分以内に届きます。\n", ev.ItemName, label(string(ev.State)))
 	for _, l := range locations {
-		if err := c.setLocation(name, l); err != nil {
+		if _, err := c.setLocation(name, l); err != nil {
 			return err
 		}
 	}
@@ -54,18 +55,24 @@ func (c *CLI) Remove(name string) error {
 
 // SetLocation は、この PC での置き場所を指定し、共有の中身と違えば選ばせます。
 func (c *CLI) SetLocation(name, path string) error {
-	if err := c.setLocation(name, path); err != nil {
+	listed, err := c.setLocation(name, path)
+	if err != nil || !listed {
 		return err
 	}
 	return c.compare(name)
 }
 
-func (c *CLI) setLocation(name, path string) error {
-	if _, err := c.Service.SetLocation(name, path); err != nil {
-		return err
+func (c *CLI) setLocation(name, path string) (listed bool, err error) {
+	ev, err := c.Service.SetLocation(name, path)
+	if err != nil {
+		return false, err
 	}
 	fmt.Fprintf(c.Out, "項目 %s の、この PC での置き場所に %s を指定しました（ほかの PC へは写しません）。\n", name, path)
-	return nil
+	if ev.State == domain.Removed {
+		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s でもう一度足すまで同期しません。\n", name, name)
+		return false, nil
+	}
+	return true, nil
 }
 
 // UnsetLocation は、この PC での置き場所の指定を外します。
@@ -120,7 +127,7 @@ func (c *CLI) printProblems(problems []application.Problem) error {
 		if p.Kind == application.NotRewritten {
 			head = "記載を書き直せません"
 		}
-		fmt.Fprintf(c.Out, "%s: %s：%s（この項目は写していません。%s）\n", head, name, p.Reason, application.Remedy(p))
+		fmt.Fprintf(c.Out, "%s: %s：%s（この項目は写していません。%s）\n", head, name, p.Reason, application.Remedy(p, false))
 	}
 	return nil
 }

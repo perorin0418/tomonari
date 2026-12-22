@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -271,7 +272,7 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	})
 	s.until("一覧", func() bool { return strings.Contains(s.eval("document.body.innerText"), "claude-settings") })
 	s.shot("04-joined")
-	s.eval(`(()=>{const li=[...document.querySelectorAll('.list>li')].find(l=>l.querySelector('h3').textContent==='claude-md'),f=li.querySelector('form');f.querySelector('input').value='"` + claude + `"';f.requestSubmit();})()`)
+	s.eval(`(()=>{const li=[...document.querySelectorAll('.list>li')].find(l=>l.querySelector('h3').textContent==='claude-md'),f=li.querySelector('form');f.querySelector('input').value=` + strconv.Quote(claude) + `;f.requestSubmit();})()`)
 	s.until("選び待ち", func() bool { return s.eval("document.querySelectorAll('.choice').length") == "2" })
 	diff := s.eval("document.querySelector('.code').innerText")
 	s.shot("05-pending")
@@ -315,6 +316,28 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	t.Logf("実際: 画面の部品のファイル=%d 個、合言葉のあるもの=%v", files, left)
 	if files == 0 || len(left) != 0 {
 		t.Fatal("合言葉が残っているか、確かめられません")
+	}
+}
+
+// 画面で置き場所を指定して 30 秒で比べ終わらなかったとき、理由と案内が、一覧を描き直した後も残っている（AC-0010-23・INV-0307）。
+func TestScreenKeepsGuidance(t *testing.T) {
+	w, _, d := joined(t)
+	d.Tolerant = true
+	d.Write(claude, local)
+	d.Offline()
+	w.Settle()
+	s := open(t, w, d, application.PageStatus)
+	s.until("最初の画面", func() bool { return s.count("status") >= 2 })
+	s.eval("go('items')")
+	s.until("一覧", func() bool { return s.eval("document.querySelectorAll('.list>li').length") == "3" })
+	lists := s.count("item list")
+	s.eval(`(()=>{const li=[...document.querySelectorAll('.list>li')].find(l=>l.querySelector('h3').textContent==='claude-md'),f=li.querySelector('form');f.querySelector('input').value=` + strconv.Quote(claude) + `;f.requestSubmit();})()`)
+	s.until("描き直し", func() bool { return s.count("item list") > lists })
+	time.Sleep(500 * time.Millisecond)
+	text := s.eval("[...document.querySelectorAll('.note')].map(e=>e.innerText).join(' / ')")
+	t.Logf("実際: 残った案内=%s", text)
+	if !strings.Contains(text, "保管庫につながっていない") || !strings.Contains(text, "タスクトレイ") {
+		t.Fatal("理由と案内が残っていません")
 	}
 }
 
@@ -363,6 +386,9 @@ func TestScreenShots(t *testing.T) {
 	s.eval("go('items')")
 	s.until("項目", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "gitconfig") })
 	s.shot("13-narrow-items")
+	s.eval("go('restore')")
+	s.until("狭い窓の前の版", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "上書き") })
+	s.shot("15-narrow-restore")
 	s.resize(1040, 720)
 	s.mu.Lock()
 	d.Offline()
@@ -375,9 +401,15 @@ func TestScreenShots(t *testing.T) {
 	s.eval("go('status')")
 	s.until("切断", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "失敗") })
 	s.shot("14-offline")
+	// 暗い配色（OS の設定の代わりに、決まりの当たる条件を外す）。
+	s.eval("for(const r of document.styleSheets[0].cssRules)if(r.media&&r.media.mediaText.includes('dark'))r.media.mediaText='all'")
+	s.shot("16-dark-offline")
+	s.eval("go('restore')")
+	s.until("暗い配色の前の版", func() bool { return strings.Contains(s.eval("document.getElementById('main').innerText"), "項目") })
+	s.shot("17-dark-restore")
 }
 
-// AC-0010-02・AC-0010-03（本物のタスクトレイで、すべてのアイコンを出して、終わる）
+// REQ-0010-03・REQ-0010-05（本物のタスクトレイで、すべてのアイコンを出して、終わる）
 func TestTrayOnWindows(t *testing.T) {
 	runtime.LockOSThread()
 	w, _, d := joined(t)

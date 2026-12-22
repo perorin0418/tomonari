@@ -351,20 +351,20 @@ func (e *Engine) chosen(rf *domain.ReplicaFile, locals []localState) error {
 	return nil
 }
 
-// PendingCount は、選び待ちの項目の数です（保管庫には触れない）。
-func (e *Engine) PendingCount() int {
+// PendingNames は、選び待ちの項目の名前です（保管庫には触れない）。
+func (e *Engine) PendingNames() []domain.ItemName {
 	done, err := e.begin()
 	if err != nil {
-		return 0
+		return nil
 	}
 	defer done()
-	n := 0
+	var out []domain.ItemName
 	for _, rf := range e.st.Replicas {
 		if rf.Pending != nil {
-			n++
+			out = append(out, rf.Name)
 		}
 	}
-	return n
+	return out
 }
 
 // LastFull は、保管庫の全体といちばん新しく突き合わせた時刻です。

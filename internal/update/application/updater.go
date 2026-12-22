@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/update/domain"
@@ -29,6 +30,7 @@ type Config struct {
 	Store    MemoryStore
 	Now      func() time.Time
 	OnError  func(error)
+	Tray     bool // 知らせの案内を、端末のコマンドではなく、タスクトレイの画面の言葉で書くか
 }
 
 // Updater は、常駐の中で自動アップデートを進めます。
@@ -60,12 +62,12 @@ type Updater struct {
 	nextConfirm time.Time
 	raise       bool // 動いている途中で、下がった印を上げ直す
 	nextRaise   time.Time
-	reason      string    // held の理由の文
-	failed      string    // 入れ替えに失敗した版
-	notices     []string  // まだ頼んでいない通知
-	closing     bool      // 常駐を終えるところ
-	paused      bool      // 同期に加わっていないので、止めている
-	saveFailed  time.Time // 覚えを書けない誤りを、最後に知らせた時刻
+	reason      string      // held の理由の文
+	failed      string      // 入れ替えに失敗した版
+	notices     []string    // まだ頼んでいない通知
+	closing     atomic.Bool // 常駐を終えるところ（mu を待たずに立てる）
+	paused      bool        // 同期に加わっていないので、止めている
+	saveFailed  time.Time   // 覚えを書けない誤りを、最後に知らせた時刻
 
 	done chan struct{}
 }
@@ -338,6 +340,9 @@ func (u *Updater) status() Status {
 	}
 	if st := u.rollout.State(); u.paused || !u.active() && st != domain.Restarting && st != domain.Restarted {
 		s.Progress = NotJoinedProgress
+		if u.Disabled {
+			s.Note = "自動アップデートを止めて動かしているので、加わっても入れ替えない" // INV-0506
+		}
 		return s
 	}
 	switch u.rollout.State() {
@@ -429,6 +434,11 @@ func (u *Updater) stepOnce() bool {
 		u.confirm()
 		return true
 	case st == domain.Running && u.raise && !now.Before(u.nextRaise):
+		if u.judge() != domain.VerdictRaise {
+			u.raise = false // やり直しを待つ間に、自分の版が取り下げられた：資格の無い版で上げ直さない（INV-0501）
+			u.mu.Unlock()
+			return true
+		}
 		u.nextRaise = now.Add(10 * time.Second)
 		base, seq := u.mark, u.markSeq
 		u.mu.Unlock()
@@ -631,7 +641,7 @@ func (u *Updater) replace() {
 
 	err := u.prepare(rel)
 	u.mu.Lock()
-	if u.closing || !u.active() {
+	if u.closing.Load() || !u.active() {
 		u.mu.Unlock()
 		u.Install.Discard()
 		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう始めず、失敗ともしない
@@ -654,7 +664,7 @@ func (u *Updater) replace() {
 		u.Install.Discard()
 		return
 	}
-	if u.closing || !u.active() {
+	if u.closing.Load() || !u.active() {
 		u.mu.Unlock()
 		u.Install.Discard()
 		return // 加わっていない・常駐が終わるところ：名前を付け替えている途中で終わらないよう、始めない
@@ -673,6 +683,10 @@ func (u *Updater) replace() {
 		u.Install.Discard()
 		u.report(err)
 		u.fail(rel.Version, domain.ErrReplace) // 同期を止められないうちは置き換えない
+		return
+	}
+	if u.closing.Load() {
+		u.Install.Discard() // 同期が止まるのを待つ間に、終了を頼まれた：まだ置き換えていないので、始めずに終わる
 		return
 	}
 	if err := u.Install.Swap(); err != nil {
@@ -762,7 +776,11 @@ func (u *Updater) failLocked(v domain.AppVersion, reason error) {
 	}
 	u.mem.Notified = append(u.mem.Notified, v.String())
 	u.save() // 通知した覚えを先に書く（通知した直後に落ちても、2 回目を出さない）
-	u.notices = append(u.notices, fmt.Sprintf("%s：%s。同期を止めています。tomonari status で確かめてください", v, ev.Reason))
+	where := "tomonari status"
+	if u.Tray {
+		where = "タスクトレイの tomonari の画面の「状態」"
+	}
+	u.notices = append(u.notices, fmt.Sprintf("%s：%s。同期を止めています。%s で確かめてください", v, ev.Reason, where))
 }
 
 // notify は、ためた通知を頼みます。同期を止めるよう頼んだ後に、ロックを放して呼びます（通知の命令が遅くても、常駐を待たせないため）。
@@ -780,6 +798,6 @@ func (u *Updater) notify() {
 func (u *Updater) Close() (replacing bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.closing = true
+	u.closing.Store(true)
 	return u.rollout.State() == domain.Restarting
 }

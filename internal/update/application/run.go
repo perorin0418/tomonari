@@ -34,6 +34,8 @@ func (u *Updater) Run(ctx context.Context, daemon func(context.Context) error) e
 			}
 		}
 	}()
+	// 終了を頼まれたら、見回りが終わるのを待たずに、新しい入れ替えを始めないようにする。
+	defer context.AfterFunc(ctx, func() { u.closing.Store(true) })()
 	err := daemon(ctx)
 	close(stop)
 	if u.Close() {

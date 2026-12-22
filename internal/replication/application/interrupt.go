@@ -51,7 +51,11 @@ func (e *Engine) guard(daemon bool) {
 	if !ok || !e.HoldForUpdate || e.Cipher == nil || e.watching != nil {
 		return
 	}
-	call, cut := context.WithCancel(context.Background())
+	base := e.ending
+	if base == nil {
+		base = context.Background()
+	}
+	call, cut := context.WithCancel(base) // 常駐を終えるときも打ち切る（送り待ちは残り、次に動き出したときに送る）
 	watch, stop := context.WithCancel(context.Background())
 	g := &markGuard{
 		now: e.Clock.Now, last: e.st.Mark, daemon: daemon, cut: cut, stop: stop, done: make(chan struct{}),
@@ -131,6 +135,10 @@ func (e *Engine) unguard() {
 	if g.gotMark {
 		e.markRetryAt = time.Time{} // 読み出せた：次の見回りですぐに読み、イベントを出す
 		e.lastMarkOK = g.okAt
+	}
+	if e.ending != nil && e.ending.Err() != nil {
+		e.resumeAfterCut() // 終わるところ：つながりが切れたとは数えない
+		return
 	}
 	switch g.cause {
 	case cutChanged:

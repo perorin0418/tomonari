@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
+	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
 
@@ -293,4 +296,48 @@ func TestVersionContentAndUnseenChoice(t *testing.T) {
 	t.Logf("実際: つながっていない間=%v、つながった後に見せ直す前=%v（%v）", off["error"], unseen["error"], unseen["ask"])
 	check(t, off["ok"] == false && off["ask"] == nil && strings.Contains(off["error"].(string), "つながっていない"), "つながっていない理由が示されません")
 	check(t, unseen["ok"] == false && unseen["ask"] == "stale" && !a.Has(L1, "mine"), "見せていない共有の中身を置き換えました")
+}
+
+// REQ-0010-06（置き場所だけが断られたときは、項目は足せたことと、断った理由の両方を返す。外された項目への指定は、そのことを返す）
+func TestAddItemPartly(t *testing.T) {
+	_, _, p := joining(t)
+	r := p.do("item add", map[string]any{"name": "new", "path": "relative.txt"}).(map[string]any)
+	p.do("item remove", map[string]any{"name": "new"})
+	set := p.do("item set-location", map[string]any{"name": "new", "path": L2}).(map[string]any)
+	var locs any
+	for _, it := range p.do("item list", nil).(map[string]any)["items"].([]any) {
+		if m := it.(map[string]any); m["name"] == "new" {
+			locs = m["locations"]
+		}
+	}
+	t.Logf("実際: 断った理由=%v、一覧の状態=%q、外した項目への指定=%v、外した項目の置き場所=%v", r["refused"], p.ItemState("new"), set["state"], locs)
+	check(t, strings.Contains(fmt.Sprint(r["refused"]), "絶対パス") && set["state"] == "removed" && len(locs.([]any)) == 1, "足せたことか、断った理由が分かりません")
+}
+
+// brokenLocations は、壊れて読めない置き場所のファイルです。
+type brokenLocations struct{ ssapp.LocationStore }
+
+func (brokenLocations) Load() (*ssdomain.DeviceLocations, error) {
+	return nil, errors.New("置き場所を覚えるファイルが壊れています")
+}
+
+// REQ-0010-06・INV-0301（設定か置き場所のファイルを読めなくても、状態の残りと理由を返し、画面から直せるようにする）
+func TestStatusWithBrokenFiles(t *testing.T) {
+	w, _, p := joining(t)
+	p.Tolerant = true
+	p.List.Locations = brokenLocations{p.List.Locations}
+	w.Settle()
+	s := p.do("status", nil).(map[string]any)
+	t.Logf("実際: 読めなかったもの=%v、参加=%v、アイコン=%v", s["troubles"], s["joined"], s["icon"])
+	check(t, len(s["troubles"].([]any)) == 1 && s["joined"] == true && s["icon"] == string(domain.IconBadEntry), "理由が示されないか、動いているのままです")
+}
+
+// REQ-0006-02（送り待ちが無いままつながらないときは、件数ではなく、つながらないことを示して確かめる）
+func TestLeaveOffline(t *testing.T) {
+	w, _, p := joining(t)
+	p.Offline()
+	w.Settle()
+	r := p.call("leave", nil)
+	t.Logf("実際: 尋ね方=%v、文=%v", r["ask"], r["error"])
+	check(t, r["ask"] == "leave-offline" && strings.Contains(fmt.Sprint(r["error"]), "保管庫につながらない"), "つながらないことを示しません")
 }

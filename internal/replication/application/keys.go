@@ -2,6 +2,7 @@ package application
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 )
@@ -97,6 +98,9 @@ func (k *KeyService) ensureShared() error {
 func (k *KeyService) Load() (domain.Cipher, error) {
 	key, err := k.Store.Load()
 	if errors.Is(err, domain.ErrNotFound) {
+		if err != domain.ErrNotFound { // OS の仕組みが答えない：理由も示す
+			return nil, fmt.Errorf("%w：%v", domain.ErrNotVerified, err)
+		}
 		return nil, domain.ErrNotVerified
 	}
 	if err != nil {

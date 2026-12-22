@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -109,7 +110,34 @@ type op struct {
 	line string
 }
 
+// maxDiffCells は、行の対応を調べる表の大きさの上限です。画面は常駐の中で差分を作るので、大きなファイルでメモリを使い切らないためです。
+const maxDiffCells = 4_000_000
+
+// lcsOps は、行ごとの違いを求めます。前後の同じ行を除いても大きすぎるときは、残りを「全部消して全部足す」とします。
 func lcsOps(a, b []string) []op {
+	var head, tail []op
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		head = append(head, op{' ', a[0]})
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		tail = append(tail, op{' ', a[len(a)-1]})
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	slices.Reverse(tail)
+	if len(a)*len(b) > maxDiffCells {
+		for _, l := range a {
+			head = append(head, op{'-', l})
+		}
+		for _, l := range b {
+			head = append(head, op{'+', l})
+		}
+		return append(head, tail...)
+	}
+	return append(append(head, lcsTable(a, b)...), tail...)
+}
+
+func lcsTable(a, b []string) []op {
 	n, m := len(a), len(b)
 	dp := make([][]int, n+1)
 	for i := range dp {

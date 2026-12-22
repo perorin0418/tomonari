@@ -117,6 +117,7 @@ func build() (*app, error) {
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
 		RealPath:  ssinfra.RealPath,
 		Platform:  platform(),
+		Tray:      trayAvailable,
 		Lock:      rinfra.FileLock(paths.Lock()),
 		Refuse:    func() error { return rapp.RefuseIfHeld(&rinfra.StateFile{Path: paths.State()}) },
 	}
@@ -137,7 +138,7 @@ func build() (*app, error) {
 		},
 		BadEntries: a.list.HasBadEntry,
 	}
-	a.list.OnUnset = func(name string) error { return a.engine.PlacesChanged(rdomain.ItemName(name)) }
+	a.list.TellUnset(func(name string) error { return a.engine.PlacesChanged(rdomain.ItemName(name)) })
 	a.vault = &rapp.VaultSetup{Engine: a.engine, Opener: rinfra.SettingsFile{Paths: paths, Ring: rinfra.SystemKeyring{}}}
 	return a, nil
 }
@@ -273,7 +274,7 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 		Host: uinfra.EngineHost{Engine: a.engine}, Active: a.engine.Joined, Releases: uinfra.NewGitHub(),
 		Install:  &uinfra.Installer{Exe: exe, Ask: ask},
 		Notifier: uinfra.DesktopNotifier{}, Store: uinfra.MemoryFile{Path: a.paths.Update()},
-		Now: time.Now, OnError: onError,
+		Now: time.Now, OnError: onError, Tray: trayAvailable,
 	})
 	if err != nil {
 		return nil, err

@@ -24,7 +24,7 @@ func goTo(w *rinfra.World, h, m int) {
 // versions は、戻せる版を「種類:中身の持ち主」の形で並べます。
 func versions(t *testing.T, d *rinfra.Device, name string) []application.BackupView {
 	t.Helper()
-	vs, err := d.Engine.Versions(name)
+	vs, err := d.Engine.Versions(domain.ItemName(name))
 	if err != nil {
 		t.Fatal("版の一覧を見られません：", err)
 	}

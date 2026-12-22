@@ -24,9 +24,11 @@ type Daemon struct {
 
 // Run は、ctx が終わるまで常駐します。
 func (d *Daemon) Run(ctx context.Context) error {
+	d.Engine.endWith(ctx)
+	defer d.Engine.endWith(nil)
 	got := make(chan Received, 16)
 	go func() {
-		poll := LongPollWait
+		poll, last := LongPollWait, ""
 		for ctx.Err() == nil {
 			n, q := d.Engine.receiver()
 			if q == "" {
@@ -36,6 +38,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 				case <-time.After(2 * time.Second):
 				}
 				continue
+			}
+			if q != last {
+				poll, last = 0, q // キューができた直後：待たずに受け取り、すぐに同期を始める（加わった人を画面の前で待たせない）
 			}
 			keys, err := n.Receive(q, poll)
 			poll = LongPollWait
@@ -88,7 +93,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 			d.Engine.disconnected() // スリープから戻った：つながり直したとして、送る前に印を確かめる（POL-0142）
 		}
 		last = now
-		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil {
+		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil && ctx.Err() == nil {
 			d.OnError(err)
 		}
 		if !d.Stay && d.Engine.finished() {
@@ -97,11 +102,21 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 }
 
+// endWith は、常駐の終わりの合図を覚えます。長引くやり取りを、終わるときに打ち切るためです。
+func (e *Engine) endWith(ctx context.Context) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.ending = ctx
+}
+
 // slept は、前の見回りから今までに PC がスリープしていたかを返します。
 // Go の経過時間はスリープのあいだ進まないので、時計の進みとの差で見分けます。
 func slept(last, now time.Time) bool {
-	return now.Round(0).Sub(last.Round(0))-now.Sub(last) > 5*time.Second
+	return sleptFor(now.Round(0).Sub(last.Round(0)), now.Sub(last))
 }
+
+// sleptFor は、時計の進み（wall）が、経過時間（elapsed）より 5 秒を超えて大きいかです。
+func sleptFor(wall, elapsed time.Duration) bool { return wall-elapsed > 5*time.Second }
 
 // disconnected は、つながりが切れたものとして扱わせます。次に受け取れたときに、つながり直したことになります。
 func (e *Engine) disconnected() {

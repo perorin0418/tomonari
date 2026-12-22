@@ -2,6 +2,7 @@ package application
 
 import (
 	"errors"
+	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 )
@@ -69,6 +70,9 @@ func (e *Engine) Health() domain.SyncHealth {
 	return h
 }
 
+// noticeErrAfter は、知らせだけを受け取れない誤りを示すまでの長さです（すぐに直る誤りでは示さない）。
+const noticeErrAfter = 30 * time.Second
+
 // publishHealth は、つながりの様子を覚え、同期の様子の印のどれかが変わっていれば知らせます。
 func (e *Engine) publishHealth() {
 	done, err := e.begin()
@@ -76,6 +80,8 @@ func (e *Engine) publishHealth() {
 		return
 	}
 	switch {
+	case e.online && e.noticeErr != nil && e.Clock.Now().Sub(e.noticeSince) >= noticeErrAfter:
+		e.st.Link, e.linkErr = Link{Offline: true, Text: "ほかの PC の変更の知らせを受け取れない（1 分ごとに確かめて同期しています。AWS の権限を確かめてください）"}, nil
 	case e.online:
 		e.st.Link, e.linkErr = Link{}, nil
 	case e.linkErr != nil:
