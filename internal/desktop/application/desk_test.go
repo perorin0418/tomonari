@@ -344,6 +344,7 @@ func (brokenConfig) Settings() (rapp.Settings, bool, error) {
 func TestSetupAgainWithBrokenConfig(t *testing.T) {
 	_, _, p := joining(t)
 	good := p.Vault.Opener
+	p.Settings.Saved = rapp.Settings{} // 入れ直しで残ったことが分かるように
 	p.Vault.Opener = brokenConfig{good}
 	s := p.do("status", nil).(map[string]any)
 	p.do("setup", map[string]any{"bucket": "tomonari-test", "region": "ap-northeast-1", "passphrase": pass})
@@ -361,4 +362,42 @@ func TestLeaveOffline(t *testing.T) {
 	r := p.call("leave", nil)
 	t.Logf("実際: 尋ね方=%v、文=%v", r["ask"], r["error"])
 	check(t, r["ask"] == "leave-offline" && strings.Contains(fmt.Sprint(r["error"]), "保管庫につながらない"), "つながらないことを示しません")
+}
+
+// otherVault は、設定が壊れていて、別の保管庫につながる口です。
+type otherVault struct {
+	brokenConfig
+	keys *rapp.KeyService
+}
+
+func (o otherVault) Open(rapp.Settings) (*rapp.KeyService, error) { return o.keys, nil }
+
+// REQ-0006-03（加わったまま設定が壊れたときに、別の保管庫を入れたら、何も書かずに断る）
+func TestSetupOtherVaultWithBrokenConfig(t *testing.T) {
+	for _, used := range []bool{false, true} { // 空のバケット・同じ合言葉の別の保管庫
+		_, _, p := joining(t)
+		w2 := world()
+		other := w2.NewDevice("other")
+		if used {
+			other = w2.AddDevice("other", pass)
+		}
+		writes := w2.Cloud.Writes
+		p.Vault.Opener = otherVault{brokenConfig{p.Vault.Opener}, other.Keys}
+		r := p.call("setup", map[string]any{"bucket": "wrong", "region": "ap-northeast-1", "passphrase": pass, "again": pass})
+		t.Logf("実際: 使われている保管庫=%v → 答え=%v、書き込み=%d", used, r["error"], w2.Cloud.Writes-writes)
+		check(t, r["ok"] != true && strings.Contains(fmt.Sprint(r["error"]), "ほかの保管庫") && w2.Cloud.Writes == writes, "別の保管庫につながりました")
+	}
+}
+
+// POL-0301（同じアイコンでも、知らせだけを受け取れないことと、つながっていないことは、吹き出しで見分けられる）
+func TestTitleForNoticesOnly(t *testing.T) {
+	tray := domain.NewTray()
+	down := domain.SyncHealth{Running: true, Offline: true, OfflineText: "保管庫につながっていない"}
+	part := domain.SyncHealth{Running: true, Offline: true, NoticesOnly: true, OfflineText: "知らせを受け取れない"}
+	if err := tray.Start(down); err != nil {
+		t.Fatal(err)
+	}
+	changed := tray.Observe(part)
+	t.Logf("実際: 見出し=%q → %q、出し直す=%v、文=%q", down.Title(), part.Title(), changed, part.Lines())
+	check(t, changed && down.Icon() == part.Icon() && part.Title() != down.Title() && !strings.Contains(strings.Join(part.Lines(), ""), "つながっていません"), "見分けられません")
 }

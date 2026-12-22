@@ -88,7 +88,9 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	case set.Bucket == "" || set.Region == "":
 		return ErrHalfSettings
 	}
-	if cur, ok, err := s.Opener.Settings(); err == nil && ok && cur.id() != set.id() && s.Engine.Membership().State == domain.Joined {
+	joined := s.Engine.Membership().State == domain.Joined
+	cur, ok, curErr := s.Opener.Settings()
+	if joined && curErr == nil && ok && cur.id() != set.id() {
 		return ErrOtherVault
 	}
 	if strings.TrimSpace(string(pass)) == "" {
@@ -97,6 +99,11 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	k, err := s.open(set)
 	if err != nil {
 		return err
+	}
+	if joined && curErr != nil { // 前の設定が壊れて比べられない：何か書く前に、中身で確かめる
+		if err := s.sameVault(k, pass); err != nil {
+			return err
+		}
 	}
 	if _, err := k.Vault.Get(CheckKey); errors.Is(err, domain.ErrNotFound) {
 		if again == "" {
@@ -114,6 +121,41 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 		return err
 	}
 	s.Engine.use(&Connection{ID: set.id(), Vault: k.Vault, Notices: k.Notices, Cipher: c})
+	return nil
+}
+
+// sameVault は、k の保管庫が、この PC の加わっている保管庫かを、PC の一覧にある自分の記録（か、外された記録）で確かめます。
+func (s *VaultSetup) sameVault(k *KeyService, pass domain.Passphrase) error {
+	salt, err := k.Vault.Get(SaltKey)
+	if errors.Is(err, domain.ErrNotFound) {
+		return ErrOtherVault // まだだれも使っていない保管庫
+	}
+	if err != nil {
+		return err
+	}
+	check, err := k.Vault.Get(CheckKey)
+	if err != nil {
+		return err
+	}
+	c, _, err := k.Factory.Derive(string(pass), salt.Data)
+	if err != nil {
+		return err
+	}
+	if plain, err := c.Open(check.Data); err != nil || string(plain) != CheckPlaintext {
+		return ErrWrongPassphrase
+	}
+	m := s.Engine.Membership()
+	in := &Engine{Vault: k.Vault, Cipher: c}
+	if d, _, err := in.readDevice(in.deviceKey(m.Name)); err == nil && d.DeviceID == m.DeviceID {
+		return nil
+	} else if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	if _, err := k.Vault.Get(in.removedKey(m.DeviceID)); errors.Is(err, domain.ErrNotFound) {
+		return ErrOtherVault
+	} else if err != nil {
+		return err
+	}
 	return nil
 }
 

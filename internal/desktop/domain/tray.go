@@ -57,7 +57,7 @@ func (t *Tray) Observe(h SyncHealth) (changed bool) {
 	if t.state != Running {
 		return false
 	}
-	changed = h.Icon() != t.health.Icon()
+	changed = h.Icon() != t.health.Icon() || h.Title() != t.health.Title() // 同じアイコンでも、吹き出しの文が変われば出し直す
 	t.health = h
 	return changed
 }

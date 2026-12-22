@@ -149,8 +149,9 @@ func (e *Engine) PendingChoices() (PendingReport, error) {
 				rep.Waiting = append(rep.Waiting, WaitingItem{Name: t.name, Reason: "ファイルを読めません：" + err.Error(), Stuck: true})
 				continue
 			}
-			if err != nil {
-				return rep, err
+			if err != nil { // この項目だけ：ほかの選び待ちは選べる
+				rep.Waiting = append(rep.Waiting, WaitingItem{Name: t.name, Reason: "保管庫の中身と比べられません：" + err.Error(), Stuck: true})
+				continue
 			}
 			rep.Items = append(rep.Items, p)
 			if !e.uncompared(rf, t) {

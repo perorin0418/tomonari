@@ -86,7 +86,9 @@ func (e *Engine) comparing(names []domain.ItemName) (bool, error) {
 		if string(it.State) != "listed" || len(t.locs) == 0 || len(names) > 0 && !slices.Contains(names, t.name) {
 			continue
 		}
-		if _, bad := e.st.Unreadable[string(t.name)]; !bad && e.uncompared(e.st.Replicas[replicaKey(t.kind, t.name)], t) {
+		_, unread := e.st.Unreadable[string(t.name)]
+		_, broken := e.st.Broken[string(t.name)]
+		if !unread && !broken && e.uncompared(e.st.Replicas[replicaKey(t.kind, t.name)], t) {
 			return true, nil
 		}
 	}

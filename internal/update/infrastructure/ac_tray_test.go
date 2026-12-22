@@ -446,3 +446,32 @@ func TestQuitWhileWaitingForHold(t *testing.T) {
 	t.Logf("実際: 待つ間に終了した=%v、実行ファイル=%q、起動し直した回数=%d、失敗の記録=%v、端末のコマンドを断る理由=%v", reached, p.inst.exe, p.inst.Restarts, p.mem.m.Failed, refused)
 	w.want(reached && versionOf(p.inst.exe) == "v1.0.0" && p.inst.Restarts == 0 && len(p.inst.staged) == 0 && p.mem.m.Failed == nil && refused == nil, "終了を選んだ後に入れ替えたか、止めたままにしました")
 }
+
+// INV-0502（入れ替えをやめて終わる間に、ほかの PC が印を上げていたら、停止を戻さない。古い版のまま端末から書かせないため）
+func TestQuitWhileMarkRises(t *testing.T) {
+	for _, late := range []bool{false, true} { // 印のイベントが、停止を戻す前に届く・後に届く
+		w, p := synced(t, "v1.0.0")
+		ctx, cancel := context.WithCancel(context.Background())
+		ticked := make(chan struct{})
+		p.onHold = func() {
+			w.setMark("v1.1.0")
+			w.w.Clock.Advance(rapp.MarkRecheckInterval)
+			go func() {
+				if late {
+					time.Sleep(300 * time.Millisecond)
+				}
+				_ = p.Engine.Tick(true) // 印を読み、イベントを渡す（入れ替えの側が手を放すまで待つ）
+				close(ticked)
+			}()
+			time.Sleep(100 * time.Millisecond)
+			cancel()
+			time.Sleep(50 * time.Millisecond)
+		}
+		w.publish("v1.1.0")
+		w.w.Clock.Advance(uapp.CheckInterval)
+		_ = p.u.Run(ctx, func(ctx context.Context) error { <-ctx.Done(); <-ticked; return nil })
+		refused := rapp.RefuseIfHeld(p.Engine.Store)
+		t.Logf("実際: 後に届く=%v、実行ファイル=%q、端末のコマンドを断る理由=%v", late, p.inst.exe, refused)
+		w.want(versionOf(p.inst.exe) == "v1.0.0" && refused != nil, "印より古い版のまま、停止を戻しました")
+	}
+}

@@ -65,6 +65,7 @@ type Updater struct {
 	reason      string      // held の理由の文
 	failed      string      // 入れ替えに失敗した版
 	notices     []string    // まだ頼んでいない通知
+	aborted     bool        // 終了を頼まれて、始めた入れ替えをやめた
 	closing     atomic.Bool // 常駐を終えるところ（mu を待たずに立てる）
 	paused      bool        // 同期に加わっていないので、止めている
 	saveFailed  time.Time   // 覚えを書けない誤りを、最後に知らせた時刻
@@ -130,6 +131,28 @@ func (u *Updater) OnMark(ev MarkEvent) {
 	}
 	u.setMark(ev.Mark)
 	u.follow()
+	if u.aborted && !u.maySync() {
+		u.report(u.Host.RequestHold(u.rollout.RefuseReason())) // 解いた後に、上がった印が届いた：古い版のまま書かせない（INV-0502）
+	}
+}
+
+// maySync は、今の印のもとで、この版のまま同期してよいかです。
+func (u *Updater) maySync() bool {
+	switch u.judge() {
+	case domain.VerdictSame, domain.VerdictRaise, domain.VerdictUnqualified:
+		return true
+	}
+	return false
+}
+
+// giveUp は、まだ置き換えていない入れ替えをやめて終わるときに、自分が頼んだ停止を戻します。印より古ければ戻しません。
+func (u *Updater) giveUp() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.aborted = true
+	if u.maySync() {
+		u.report(u.Host.RequestRelease(u.holdNumber))
+	}
 }
 
 func (u *Updater) setMark(m Mark) {
@@ -689,7 +712,7 @@ func (u *Updater) replace() {
 	if u.closing.Load() {
 		u.Install.Discard() // 同期が止まるのを待つ間に、終了を頼まれた：まだ置き換えていないので、始めずに終わる
 		if syncing {        // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
-			u.report(u.Host.RequestRelease(u.holdNumber))
+			u.giveUp()
 		}
 		return
 	}

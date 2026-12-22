@@ -297,6 +297,7 @@ async function itemsPage(root, alive) {
         const added = await call("item add", { name: n, path: p });
         name.value = path.input.value = "";
         toast(`${n} を足しました`);
+        notice.replaceChildren();
         if (added.refused) notice.replaceChildren(note(`${n} は一覧に足しました。置き場所は指定できていません：${added.refused}`, "warn"));
         else if (p) await compare([n], notice);
         await draw();

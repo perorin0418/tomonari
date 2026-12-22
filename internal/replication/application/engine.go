@@ -116,6 +116,7 @@ type Engine struct {
 	markFound        *domain.VersionMark // 見張りが見つけて、まだイベントを出していない、変わった印
 	ending           context.Context     // 常駐の終わりの合図（常駐が動いている間だけ）
 	connFailed       bool                // 加わっているのに、保管庫の部品を作れなかった
+	chasing          bool                // 誤りの後の拾い直しを続けている（突き合わせが最後まで済むまで）
 	retrying         bool                // この回の突き合わせは、誤りの後の拾い直し（重い片付けは間引く）
 	lastChores       time.Time           // 突き合わせの後の片付けを最後にした時刻
 	missed           bool                // この回に、比べられなかった項目がある
@@ -561,13 +562,14 @@ func (e *Engine) tickSync(r Received) error {
 	if localDue {
 		e.lastLocalPoll = now
 	}
-	e.retrying = full && (e.missed || e.noticeErr != nil)
+	e.retrying = full && (e.chasing || e.noticeErr != nil)
 	err = e.run(keys, full, localDue)
 	switch {
 	case e.missed || err != nil && !isLocalRead(err):
+		e.chasing = true
 		e.needFull = true // 途中で終わった：受け取った知らせはキューからもう消えているので、突き合わせで拾い直す
 	case full && e.online && e.noticeErr == nil:
-		e.needFull = false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
+		e.needFull, e.chasing = false, false // 読めないファイルは unread に覚えたので、全体の突き合わせは繰り返さない
 	}
 	return errors.Join(err, refused)
 }
@@ -673,7 +675,14 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 	for _, it := range items {
 		name := domain.ItemName(it.Name)
 		t := configTarget(it)
+		badEntry, online := badEntries[domain.ItemName(e.entryFiles[name])], e.online
+		if badEntry != nil {
+			e.online = false // 記載を確かめられないうちは、同じ PC の中だけを写す（外された項目を保管庫に戻さないため。INV-0103）
+		}
 		err := e.handleConfig(t, string(it.State), noticed[e.objectKey(domain.ConfigFile, name)], full, localDue)
+		if badEntry != nil {
+			e.online = online
+		}
 		if isLocalRead(err) {
 			unread = errors.Join(unread, fmt.Errorf("%s を読めません：%w", name, err))
 		} else if errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline) {
@@ -685,8 +694,8 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		} else if e.online && noticed[e.objectKey(domain.ConfigFile, name)] {
 			delete(e.st.Broken, string(name))
 		}
-		if why := badEntries[domain.ItemName(e.entryFiles[name])]; why != nil {
-			e.broken(name, why)
+		if badEntry != nil {
+			e.broken(name, badEntry)
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）
@@ -723,6 +732,9 @@ func (e *Engine) Troubles() []string {
 		return nil
 	}
 	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return nil
+	}
 	var out []string
 	for n, why := range e.st.Broken {
 		out = append(out, n+" を保管庫の中身と比べられないので、同期できていません（ほかの項目は続けています）："+why)
@@ -822,8 +834,13 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) (map[domain.Ite
 				e.wentOffline(err)
 				break
 			}
-			if err != nil {
+			if errors.Is(err, domain.ErrRemoved) {
 				return bad, err
+			}
+			if err != nil {
+				e.missed = true // この PC がまだ知らない記載：名前は分からないが、ほかの項目は続ける
+				bad["（この PC に届いていないもの）"] = err
+				continue
 			}
 			var env envelope
 			if err := e.openJSON(obj.Data, &env); err != nil || env.Kind != domain.ItemEntry || !safeEntryFile(string(env.Name)) {

@@ -320,7 +320,7 @@ func (e *Engine) resetForRejoin() error {
 			rf.Place(l).Missing = true
 		}
 	}
-	e.st.Unreadable = map[string]string{}
+	e.st.Unreadable, e.st.Broken = map[string]string{}, nil
 	e.asked = nil
 	e.st.Queue = map[string]*QueueEntry{}
 	e.st.Observed = map[string]Observation{}

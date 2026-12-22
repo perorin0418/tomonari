@@ -187,9 +187,12 @@ func TestRetryDoesNotRereadBackups(t *testing.T) {
 		return nil
 	}
 	a.Write(L1, "v4")
-	w.Step(20 * time.Minute)
-	t.Logf("実際: 20 分の間に、残した版を読んだ回数=%d", reads)
-	check(t, reads <= 4, "残した版を、1 分ごとに読み直しています")
+	for range 20 {
+		w.Step(time.Minute) // 見回りの間隔を保つ
+	}
+	kept, _ := b.Engine.Vault.List("b/")
+	t.Logf("実際: 残した版=%d 個、20 分の間に読んだ回数=%d", len(kept), reads)
+	check(t, len(kept) > 0 && reads <= 4, "残した版を、1 分ごとに読み直しています")
 }
 
 // INV-0126（何も変わっていないのに、状態のファイルを見回りのたびに書かない）
@@ -423,4 +426,90 @@ func TestKeyringTrouble(t *testing.T) {
 	_, left := os.Stat(ks.FilePath)
 	t.Logf("実際: 誤り=%v、ファイルの鍵=%q、入れ直した後のファイル=%v", err, fallback, left)
 	check(t, errors.Is(err, domain.ErrNotVerified) && strings.Contains(err.Error(), "答えない") && string(fallback) == "old" && errors.Is(left, os.ErrNotExist), "理由を示さないか、古い鍵が残っています")
+}
+
+// fullDisk は、書けないことがある状態の置き場所です。
+type fullDisk struct {
+	application.StateStore
+	full bool
+}
+
+func (f *fullDisk) Save(s *application.State) error {
+	if f.full {
+		return errors.New("空きがありません")
+	}
+	return f.StateStore.Save(s)
+}
+
+// AC-0009-38（外したことを状態に残せないうちは、同じ場所を指定し直せない。続けて写していたものと取り違えないため）
+func TestUnsetNotSaved(t *testing.T) {
+	_, _, b := twoPCs(t)
+	disk := &fullDisk{StateStore: b.Engine.Store, full: true}
+	b.Engine.Store, b.Stopped = disk, true
+	_, unset := b.List.UnsetLocation("a", L1)
+	refused := b.SetLocation("a", L1)
+	disk.full = false
+	again := b.SetLocation("a", L1)
+	t.Logf("実際: 外す=%v、残せないうちの指定=%v、残せた後の指定=%v", unset, refused, again)
+	check(t, unset == nil && refused != nil && again == nil, "伝わっていないのに、指定できました")
+}
+
+// INV-0127（選び待ちの 1 つの共有の中身を読めなくても、ほかの選び待ちは選べる。やめたら、読めない項目の文は残らない）
+func TestPendingWithOneBroken(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.Tolerant = true
+	a.AddItem("z", L2)
+	a.Write(L2, "z1")
+	w.Settle()
+	const p1, p2 = "/home/u/p1", "/home/u/p2"
+	b.Write(p1, "mine-a")
+	b.Write(p2, "mine-z")
+	_ = b.SetLocation("a", p1)
+	_ = b.SetLocation("z", p2)
+	w.Settle()
+	both := b.IsPending("a") && b.IsPending("z")
+	bad := "f/" + string(b.Engine.Cipher.ObjectName("config", "a"))
+	b.Trouble.GetErr = func(key string) error {
+		if key == bad {
+			return errors.New("復号できない")
+		}
+		return nil
+	}
+	rep, err := b.Engine.PendingChoices()
+	chose := b.ChooseShared("z")
+	start := w.Clock.Now()
+	await, _ := b.Engine.AwaitChoices([]domain.ItemName{"z"}, w.Step)
+	_ = b.Engine.FullReconcile()
+	shown := len(b.Engine.Troubles())
+	b.Trouble.GetErr = nil
+	_ = b.Engine.Leave(true)
+	t.Logf("実際: 両方が選び待ち=%v、誤り=%v、選べるもの=%d 件、読めないもの=%+v、選んだ結果=%v、z を待った長さ=%s（%d 件）、示した文=%d → やめた後=%d", both, err, len(rep.Items), rep.Waiting, chose, w.Clock.Now().Sub(start), len(await.Waiting), shown, len(b.Engine.Troubles()))
+	check(t, both && err == nil && len(rep.Items) == 1 && rep.Items[0].Name == "z" && len(rep.Waiting) == 1 && rep.Waiting[0].Stuck && chose == nil && len(b.Engine.Troubles()) == 0, "1 つの誤りで、ほかも選べません")
+}
+
+// INV-0103・POL-0105（記載を読めない間は、ほかの PC が外した項目の中身を、保管庫に戻さない）
+func TestRemovedItemNotSentBackWhileEntryBroken(t *testing.T) {
+	w, a, b := twoPCs(t)
+	b.Tolerant = true
+	b.Trouble.GetErr = func(key string) error {
+		if strings.HasPrefix(key, "e/") {
+			return errors.New("503 Slow Down")
+		}
+		return nil
+	}
+	if _, err := a.List.Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	back := 0
+	for range 10 {
+		w.Step(30 * time.Second)
+		if keys, _ := a.Engine.Vault.List("f/"); len(keys) > 0 {
+			back++
+		}
+	}
+	b.Trouble.GetErr = nil
+	w.Step(75 * time.Second)
+	t.Logf("実際: 保管庫に戻っていた回数=%d、直った後の b の状態=%q、b のファイル=%q", back, b.ItemState("a"), mustRead(b, L1))
+	check(t, back == 0 && b.ItemState("a") == "removed" && b.Has(L1, "v1"), "外した項目の中身が、保管庫に戻りました")
 }

@@ -311,13 +311,13 @@ func (e *Engine) fullHousekeeping() error {
 	now := e.Clock.Now()
 	chores := !e.retrying || now.Sub(e.lastChores) >= ExpiryInterval
 	if chores {
+		e.lastChores = now // 片付けが誤りで終わっても間引く
 		if err := e.expireOld(); err != nil {
 			return err
 		}
 		if err := e.cleanupQueues(); err != nil {
 			return err
 		}
-		e.lastChores = now
 	}
 	shared, err := e.Vault.List(prefixShared)
 	if err != nil {

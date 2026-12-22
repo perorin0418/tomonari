@@ -83,7 +83,7 @@ func (t *Tray) Start() error {
 
 func (t *Tray) show() {
 	i := t.tray.Icon()
-	label := i.Label()
+	label := t.tray.Health().Title()
 	if i == domain.IconOK && !t.tray.Health().Running {
 		label = "始めています"
 	}
