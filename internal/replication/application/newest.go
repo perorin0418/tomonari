@@ -111,11 +111,16 @@ func (e *Engine) touchEntry(name domain.ItemName, at time.Time) {
 	}
 }
 
+// errNotSettled は、書きかけなので、次の見回りまで比べるのを待つことを表します。
+var errNotSettled = errors.New("書きかけのファイル")
+
 // reconcile は、1 つのファイルを、そろった版・保管庫の版と比べて写します（INV-0101）。
 func (e *Engine) reconcile(t target, needVault bool) error {
 	k := replicaKey(t.kind, t.name)
 	err := e.tryReconcile(t, needVault || e.unread[k])
 	switch {
+	case errors.Is(err, errNotSettled):
+		return nil // まだ比べていないので、読めなかったことの覚えも残す
 	case isLocalRead(err):
 		if e.unread == nil {
 			e.unread = map[string]bool{}
@@ -180,7 +185,7 @@ func (e *Engine) reconcileConfig(t target, needVault bool) error {
 		c := e.classify(rf, ls)
 		if (c == changed || c == fresh) && !ls.settled {
 			e.again = true
-			return nil // 書きかけは写さない（INV-0104）
+			return errNotSettled // 書きかけは写さない（INV-0104）
 		}
 		compared = compared && rf.Place(ls.loc).Compared
 		if c == changed || c == fresh || c == empty && rf.Relisted {

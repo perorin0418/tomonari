@@ -4,49 +4,73 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"syscall"
 	"unsafe"
 
-	"github.com/wailsapp/go-webview2/pkg/webview2"
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
 
 	"github.com/perorin0418/tomonari/internal/desktop/application"
 )
 
-// ここは、画面の部品（WebView2）の呼び出しです。go-webview2 からは、部品を読み込む口と、関数の並び・イベントの受け口の型だけを使い、
-// 呼び出しは自分で書きます。go-webview2 の edge は誤りが起きると実行ファイルごと終わり（同期も止まる）、webview2 の生成された
-// 呼び出しは文字列を受け取れないためです（v1.0.23 のソースで確かめた）。どの呼び出しも、部品を作ったスレッドの上で行います。
+// 使う関数の番号（WebView2.idl の並び）。
+const (
+	envCreateController = 3
+	envCreateResponse   = 4
 
-// comError は、部品の呼び出しの結果（HRESULT）を誤りに置き換えます。
-func comError(what string, hr uintptr) error {
-	if int32(hr) >= 0 {
-		return nil
-	}
-	return fmt.Errorf("画面の部品の %s に失敗：0x%08x", what, uint32(hr))
-}
+	controllerPutVisible = 4
+	controllerPutBounds  = 6
+	controllerMoveFocus  = 12
+	controllerMoved      = 23
+	controllerClose      = 24
+	controllerGetView    = 25
 
-// comSink は、イベントの受け口が持つ参照の数え方です。受け口は webView が持ち続けるので、数えません。
-type comSink struct{}
+	viewGetSettings  = 3
+	viewNavigate     = 5
+	viewOnNavigating = 7
+	viewOnPermission = 23
+	viewOnFailed     = 25
+	viewPost         = 33
+	viewOnMessage    = 34
+	viewOnNewWindow  = 44
+	viewOnResource   = 55
+	viewAddFilter    = 57
 
-func (comSink) QueryInterface(_, _ uintptr) uintptr { return 0x80004002 } // E_NOINTERFACE
-func (comSink) AddRef() uintptr                     { return 1 }
-func (comSink) Release() uintptr                    { return 1 }
+	navigationURI = 3
+	navigationPut = 8 // 移るのをやめるか
+	newWindowPut  = 6 // 扱い済みにするか
+	permissionPut = 7
+	messageSource = 3
+	messageText   = 5
+	resourceGet   = 3
+	resourcePut   = 5
+	requestURI    = 3
 
-// webView は、窓 1 つの中の画面の部品です。
+	settingsPutDialogs     = 8
+	settingsPutStatusBar   = 10
+	settingsPutDevTools    = 12
+	settingsPutMenus       = 14
+	settingsPutHostObjects = 16
+	settingsPutKeys        = 24 // ここから下は ICoreWebView2Settings4（前の版の並びの後ろに続く）
+	settingsGetPassword    = 25
+	settingsPutPassword    = 26
+	settingsGetAutofill    = 27
+	settingsPutAutofill    = 28
+)
+
+// settings4 は、ICoreWebView2Settings4 の識別です。
+var settings4 = windows.GUID{Data1: 0xcb56846c, Data2: 0x4168, Data3: 0x4d53, Data4: [8]byte{0xb0, 0x4f, 0x03, 0xb6, 0xd6, 0x79, 0x6f, 0xf2}}
+
+// webView は、窓 1 つの中の画面の部品です。どの呼び出しも、窓のスレッドの上で行います。
 type webView struct {
-	comSink
 	hwnd    windows.HWND
 	serve   func(uri string) (body []byte, status int, headers string)
 	message func(source, text string)
-	ready   func(error) // 画面を開けたか、開けなかったかを 1 回だけ返す
+	ready   func(error) // 画面を開けたか、開けなかったかを返す
 	failed  func()      // 画面の部品のプロセスが終わった
 
-	env        *webview2.ICoreWebView2Environment
-	controller *webview2.ICoreWebView2Controller
-	view       *webview2.ICoreWebView2
-	url        string
-	keep       []any // 部品へ渡した受け口（渡している間、片付けられないように持つ）
+	env, controller, view *com
+	url                   string
+	keep                  []*sink // 部品へ渡した受け口（渡している間、片付けられないように持つ）
 }
 
 // runtimeVersion は、WebView2 の実行環境の版です。無ければ ErrNoWebView です。
@@ -67,69 +91,57 @@ func (w *webView) start(dataDir, url string) error {
 	return webviewloader.CreateCoreWebView2EnvironmentWithOptions(w, webviewloader.WithUserDataFolder(dataDir), webviewloader.WithLanguage("ja"))
 }
 
+func (w *webView) sink(f func(a, b uintptr)) uintptr {
+	s := newSink(f)
+	w.keep = append(w.keep, s)
+	return uintptr(unsafe.Pointer(s))
+}
+
 // EnvironmentCompleted は、実行環境を作り終えたときに呼ばれます。
 func (w *webView) EnvironmentCompleted(code webviewloader.HRESULT, env *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT {
 	if env == nil {
-		w.ready(comError("用意", uintptr(uint32(code))))
+		w.ready(errors.Join(comError("用意", uintptr(uint32(code))), errors.New("画面の部品を用意できませんでした")))
 		return 0
 	}
-	w.env = (*webview2.ICoreWebView2Environment)(unsafe.Pointer(env))
-	w.env.Vtbl.AddRef.Call(uintptr(unsafe.Pointer(w.env)))
-	h := webview2.NewICoreWebView2CreateCoreWebView2ControllerCompletedHandler(w)
-	w.keep = append(w.keep, h)
-	hr, _, _ := w.env.Vtbl.CreateCoreWebView2Controller.Call(uintptr(unsafe.Pointer(w.env)), uintptr(w.hwnd), uintptr(unsafe.Pointer(h)))
+	w.env = (*com)(unsafe.Pointer(env))
+	w.env.call(comAddRef)
+	hr := w.env.call(envCreateController, uintptr(w.hwnd), w.sink(func(code, controller uintptr) {
+		if controller == 0 {
+			w.ready(errors.Join(comError("作成", code), errors.New("画面の部品を作れませんでした")))
+			return
+		}
+		w.controller = asCom(controller)
+		w.controller.call(comAddRef)
+		w.ready(w.setUp())
+	}))
 	if err := comError("作成", hr); err != nil {
 		w.ready(err)
 	}
 	return 0
 }
 
-// CreateCoreWebView2ControllerCompleted は、窓の中に部品を作り終えたときに呼ばれます。
-func (w *webView) CreateCoreWebView2ControllerCompleted(code uintptr, c *webview2.ICoreWebView2Controller) uintptr {
-	if c == nil {
-		w.ready(errors.Join(comError("作成", code), errors.New("画面の部品を作れませんでした")))
-		return 0
-	}
-	c.Vtbl.AddRef.Call(uintptr(unsafe.Pointer(c)))
-	w.controller = c
-	w.ready(w.setUp())
-	return 0
-}
-
 // setUp は、設定を当て、イベントを受け取り、画面の中身を開きます。設定を 1 つでも当てられなければ、開きません（INV-0302）。
 func (w *webView) setUp() error {
-	this := uintptr(unsafe.Pointer(w.controller))
-	hr, _, _ := w.controller.Vtbl.GetCoreWebView2.Call(this, uintptr(unsafe.Pointer(&w.view)))
-	if err := comError("取り出し", hr); err != nil {
+	if err := comError("取り出し", w.controller.call(controllerGetView, uintptr(unsafe.Pointer(&w.view)))); err != nil {
 		return err
 	}
 	if err := w.settings(application.Settings()); err != nil {
 		return err
 	}
-	view, v := uintptr(unsafe.Pointer(w.view)), w.view.Vtbl
-	navigating := webview2.NewICoreWebView2NavigationStartingEventHandler(w)
-	opening := webview2.NewICoreWebView2NewWindowRequestedEventHandler(w)
-	permission := webview2.NewICoreWebView2PermissionRequestedEventHandler(w)
-	received := webview2.NewICoreWebView2WebMessageReceivedEventHandler(w)
-	resource := webview2.NewICoreWebView2WebResourceRequestedEventHandler(w)
-	failing := webview2.NewICoreWebView2ProcessFailedEventHandler(w)
-	w.keep = append(w.keep, navigating, opening, permission, received, resource, failing)
-	var token webview2.EventRegistrationToken
-	t := uintptr(unsafe.Pointer(&token))
 	for _, s := range []struct {
 		what string
-		add  webview2.ComProc
-		h    unsafe.Pointer
+		add  int
+		f    func(sender, args uintptr)
 	}{
-		{"移る先の見張り", v.AddNavigationStarting, unsafe.Pointer(navigating)},
-		{"新しい窓の見張り", v.AddNewWindowRequested, unsafe.Pointer(opening)},
-		{"許可の見張り", v.AddPermissionRequested, unsafe.Pointer(permission)},
-		{"操作の受け取り", v.AddWebMessageReceived, unsafe.Pointer(received)},
-		{"中身の受け渡し", v.AddWebResourceRequested, unsafe.Pointer(resource)},
-		{"終わりの見張り", v.AddProcessFailed, unsafe.Pointer(failing)},
+		{"移る先の見張り", viewOnNavigating, w.navigating},
+		{"新しい窓の見張り", viewOnNewWindow, func(_, a uintptr) { asCom(a).call(newWindowPut, 1) }}, // 開かせない
+		{"許可の見張り", viewOnPermission, func(_, a uintptr) { asCom(a).call(permissionPut, 2) }}, // 2 は断る（カメラや位置など）
+		{"操作の受け取り", viewOnMessage, func(_, a uintptr) { w.message(asCom(a).text(messageSource), asCom(a).text(messageText)) }},
+		{"中身の受け渡し", viewOnResource, w.resource},
+		{"終わりの見張り", viewOnFailed, func(_, _ uintptr) { w.failed() }},
 	} {
-		hr, _, _ := s.add.Call(view, uintptr(s.h), t)
-		if err := comError(s.what, hr); err != nil {
+		var token int64
+		if err := comError(s.what, w.view.call(s.add, w.sink(s.f), uintptr(unsafe.Pointer(&token)))); err != nil {
 			return err
 		}
 	}
@@ -137,12 +149,11 @@ func (w *webView) setUp() error {
 	if err != nil {
 		return err
 	}
-	hr, _, _ = v.AddWebResourceRequestedFilter.Call(view, uintptr(unsafe.Pointer(filter)), 0) // 0 はすべての種類
-	if err := comError("中身の受け渡し", hr); err != nil {
+	if err := comError("中身の受け渡し", w.view.call(viewAddFilter, uintptr(unsafe.Pointer(filter)), 0)); err != nil { // 0 はすべての種類
 		return err
 	}
 	w.resize()
-	w.controller.Vtbl.PutIsVisible.Call(this, 1)
+	w.controller.call(controllerPutVisible, 1)
 	return w.navigate(w.url)
 }
 
@@ -153,59 +164,38 @@ func boolArg(b bool) uintptr {
 	return 0
 }
 
-// 設定の型は、後の版が前の版の関数の並びの後ろに足す形です。go-webview2 の型は後の版の分しか持たないので、番号で呼びます。
-const (
-	putAcceleratorKeys  = 24 // ICoreWebView2Settings3
-	getPasswordAutosave = 25 // ICoreWebView2Settings4
-	putPasswordAutosave = 26
-	getAutofill         = 27
-	putAutofill         = 28
-)
-
-// settings は、画面の部品の設定を当て、当たったかを読み返します。
+// settings は、画面の部品の設定を当て、合言葉に関わるものは当たったかを読み返します。
 func (w *webView) settings(want application.ScreenSettings) error {
-	var s *webview2.ICoreWebView2Settings
-	hr, _, _ := w.view.Vtbl.GetSettings.Call(uintptr(unsafe.Pointer(w.view)), uintptr(unsafe.Pointer(&s)))
-	if err := comError("設定の取り出し", hr); err != nil {
+	var base, s *com
+	if err := comError("設定の取り出し", w.view.call(viewGetSettings, uintptr(unsafe.Pointer(&base)))); err != nil {
 		return err
 	}
-	this := uintptr(unsafe.Pointer(s))
-	defer s.Vtbl.Release.Call(this)
-	for _, p := range []struct {
-		put webview2.ComProc
-		on  bool
-	}{
-		{s.Vtbl.PutAreDevToolsEnabled, want.DevTools},
-		{s.Vtbl.PutAreDefaultContextMenusEnabled, want.ContextMenus},
-		{s.Vtbl.PutAreDefaultScriptDialogsEnabled, false},
-		{s.Vtbl.PutAreHostObjectsAllowed, false},
-		{s.Vtbl.PutIsStatusBarEnabled, false},
-	} {
-		hr, _, _ := p.put.Call(this, boolArg(p.on))
-		if err := comError("設定", hr); err != nil {
-			return err
-		}
-	}
-	var s4 unsafe.Pointer
-	iid := webview2.NewGUID("{cb56846c-4168-4d53-b04f-03b6d6796ff2}") // ICoreWebView2Settings4
-	hr, _, _ = s.Vtbl.QueryInterface.Call(this, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&s4)))
+	defer base.release()
+	hr := base.call(comQuery, uintptr(unsafe.Pointer(&settings4)), uintptr(unsafe.Pointer(&s)))
 	if err := comError("設定（合言葉の保存と自動入力を切る）", hr); err != nil {
 		return err
 	}
-	table := *(**[putAutofill + 1]webview2.ComProc)(s4)
-	defer table[2].Call(uintptr(s4))
-	table[putAcceleratorKeys].Call(uintptr(s4), 0)
+	defer s.release()
 	for _, p := range []struct {
-		put, get int
-		on       bool
-	}{{putPasswordAutosave, getPasswordAutosave, want.PasswordAutosave}, {putAutofill, getAutofill, want.Autofill}} {
-		hr, _, _ := table[p.put].Call(uintptr(s4), boolArg(p.on))
-		got := int32(-1)
-		hr2, _, _ := table[p.get].Call(uintptr(s4), uintptr(unsafe.Pointer(&got)))
-		if err := errors.Join(comError("設定", hr), comError("設定の読み返し", hr2)); err != nil {
+		put int
+		on  bool
+	}{
+		{settingsPutDevTools, want.DevTools}, {settingsPutMenus, want.ContextMenus}, {settingsPutDialogs, false}, {settingsPutHostObjects, false},
+		{settingsPutStatusBar, false}, {settingsPutKeys, false}, {settingsPutPassword, want.PasswordAutosave}, {settingsPutAutofill, want.Autofill},
+	} {
+		if err := comError("設定", s.call(p.put, boolArg(p.on))); err != nil {
 			return err
 		}
-		if (got != 0) != p.on {
+	}
+	for _, p := range []struct {
+		get  int
+		want bool
+	}{{settingsGetPassword, want.PasswordAutosave}, {settingsGetAutofill, want.Autofill}} {
+		got := int32(-1)
+		if err := comError("設定の読み返し", s.call(p.get, uintptr(unsafe.Pointer(&got)))); err != nil {
+			return err
+		}
+		if (got != 0) != p.want {
 			return errors.New("合言葉の保存と自動入力を切れないので、画面を開きません")
 		}
 	}
@@ -217,8 +207,7 @@ func (w *webView) navigate(url string) error {
 	if err != nil {
 		return err
 	}
-	hr, _, _ := w.view.Vtbl.Navigate.Call(uintptr(unsafe.Pointer(w.view)), uintptr(unsafe.Pointer(p)))
-	return comError("画面の読み込み", hr)
+	return comError("画面の読み込み", w.view.call(viewNavigate, uintptr(unsafe.Pointer(p))))
 }
 
 // post は、画面へ文を送ります。
@@ -230,128 +219,79 @@ func (w *webView) post(text string) error {
 	if err != nil {
 		return err
 	}
-	hr, _, _ := w.view.Vtbl.PostWebMessageAsString.Call(uintptr(unsafe.Pointer(w.view)), uintptr(unsafe.Pointer(p)))
-	return comError("画面への答え", hr)
+	return comError("画面への答え", w.view.call(viewPost, uintptr(unsafe.Pointer(p))))
 }
+
+type rect struct{ Left, Top, Right, Bottom int32 }
 
 // resize は、部品を窓の大きさに合わせます。
 func (w *webView) resize() {
 	if w.controller == nil {
 		return
 	}
-	var r webview2.RECT
+	var r rect
 	procGetClientRect.Call(uintptr(w.hwnd), uintptr(unsafe.Pointer(&r)))
-	this := uintptr(unsafe.Pointer(w.controller))
 	if runtime.GOARCH == "arm64" { // 16 バイトの値は、arm64 ではレジスター 2 つ、amd64 ではアドレスで渡す決まり
 		words := (*[2]uintptr)(unsafe.Pointer(&r))
-		w.controller.Vtbl.PutBounds.Call(this, words[0], words[1])
+		w.controller.call(controllerPutBounds, words[0], words[1])
 		return
 	}
-	w.controller.Vtbl.PutBounds.Call(this, uintptr(unsafe.Pointer(&r)))
+	w.controller.call(controllerPutBounds, uintptr(unsafe.Pointer(&r)))
 }
 
 func (w *webView) moved() {
 	if w.controller != nil {
-		w.controller.Vtbl.NotifyParentWindowPositionChanged.Call(uintptr(unsafe.Pointer(w.controller)))
+		w.controller.call(controllerMoved)
 	}
 }
 
 func (w *webView) focus() {
 	if w.controller != nil {
-		w.controller.Vtbl.MoveFocus.Call(uintptr(unsafe.Pointer(w.controller)), 0)
+		w.controller.call(controllerMoveFocus, 0)
 	}
 }
 
 // close は、部品を片付けます。合言葉を入れた画面も、ここで無くなります。
 func (w *webView) close() {
-	if w.view != nil {
-		w.view.Vtbl.Release.Call(uintptr(unsafe.Pointer(w.view)))
-	}
+	w.view.release()
 	if w.controller != nil {
-		w.controller.Vtbl.Close.Call(uintptr(unsafe.Pointer(w.controller)))
-		w.controller.Vtbl.Release.Call(uintptr(unsafe.Pointer(w.controller)))
+		w.controller.call(controllerClose)
+		w.controller.release()
 	}
-	if w.env != nil {
-		w.env.Vtbl.Release.Call(uintptr(unsafe.Pointer(w.env)))
-	}
+	w.env.release()
 	w.view, w.controller, w.env = nil, nil, nil
 }
 
-// comString は、文字列を返す呼び出し（this, LPWSTR*）の結果を読みます。
-func comString(proc webview2.ComProc, this unsafe.Pointer) string {
-	var p *uint16
-	if hr, _, _ := proc.Call(uintptr(this), uintptr(unsafe.Pointer(&p))); int32(hr) < 0 || p == nil {
-		return ""
+// navigating は、画面の中身のほかへ移るのを止めます（AC-0010-21）。
+func (w *webView) navigating(_, a uintptr) {
+	if !application.AllowNavigation(asCom(a).text(navigationURI)) {
+		asCom(a).call(navigationPut, 1)
 	}
-	defer windows.CoTaskMemFree(unsafe.Pointer(p))
-	return windows.UTF16PtrToString(p)
 }
 
-// NavigationStarting は、画面の中身のほかへ移るのを止めます（AC-0010-21）。
-func (w *webView) NavigationStarting(_ *webview2.ICoreWebView2, a *webview2.ICoreWebView2NavigationStartingEventArgs) uintptr {
-	if !application.AllowNavigation(comString(a.Vtbl.GetUri, unsafe.Pointer(a))) {
-		a.Vtbl.PutCancel.Call(uintptr(unsafe.Pointer(a)), 1)
+// resource は、画面の中身（実行ファイルに埋め込んだファイル）を返します。ネットには出ません。
+func (w *webView) resource(_, a uintptr) {
+	var req, res *com
+	if hr := asCom(a).call(resourceGet, uintptr(unsafe.Pointer(&req))); int32(hr) < 0 || req == nil {
+		return
 	}
-	return 0
-}
-
-// NewWindowRequested は、新しい窓を開かせません。
-func (w *webView) NewWindowRequested(_ *webview2.ICoreWebView2, a *webview2.ICoreWebView2NewWindowRequestedEventArgs) uintptr {
-	a.Vtbl.PutHandled.Call(uintptr(unsafe.Pointer(a)), 1)
-	return 0
-}
-
-// PermissionRequested は、カメラや位置などの許可をすべて断ります。
-func (w *webView) PermissionRequested(_ *webview2.ICoreWebView2, a *webview2.ICoreWebView2PermissionRequestedEventArgs) uintptr {
-	a.Vtbl.PutState.Call(uintptr(unsafe.Pointer(a)), 2) // 2 は断る
-	return 0
-}
-
-// WebMessageReceived は、画面からの操作を受け取ります。
-func (w *webView) WebMessageReceived(_ *webview2.ICoreWebView2, a *webview2.ICoreWebView2WebMessageReceivedEventArgs) uintptr {
-	source, text := comString(a.Vtbl.GetSource, unsafe.Pointer(a)), comString(a.Vtbl.TryGetWebMessageAsString, unsafe.Pointer(a))
-	w.message(source, text)
-	return 0
-}
-
-// WebResourceRequested は、画面の中身（実行ファイルに埋め込んだファイル）を返します。ネットには出ません。
-func (w *webView) WebResourceRequested(_ *webview2.ICoreWebView2, a *webview2.ICoreWebView2WebResourceRequestedEventArgs) uintptr {
-	var req *webview2.ICoreWebView2WebResourceRequest
-	if hr, _, _ := a.Vtbl.GetRequest.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(&req))); int32(hr) < 0 || req == nil {
-		return 0
-	}
-	defer req.Vtbl.Release.Call(uintptr(unsafe.Pointer(req)))
-	body, status, headers := w.serve(comString(req.Vtbl.GetUri, unsafe.Pointer(req)))
+	defer req.release()
+	body, status, headers := w.serve(req.text(requestURI))
 	stream := uintptr(0)
 	if len(body) > 0 {
 		stream, _, _ = procSHCreateMemStream.Call(uintptr(unsafe.Pointer(&body[0])), uintptr(len(body)))
 	}
+	if stream != 0 {
+		defer asCom(stream).release()
+	}
 	reason, _ := windows.UTF16PtrFromString("OK")
 	head, err := windows.UTF16PtrFromString(headers)
 	if err != nil {
-		return 0
+		return
 	}
-	var res *webview2.ICoreWebView2WebResourceResponse
-	w.env.Vtbl.CreateWebResourceResponse.Call(uintptr(unsafe.Pointer(w.env)), stream, uintptr(status),
-		uintptr(unsafe.Pointer(reason)), uintptr(unsafe.Pointer(head)), uintptr(unsafe.Pointer(&res)))
-	if stream != 0 {
-		releaseUnknown(stream)
-	}
+	w.env.call(envCreateResponse, stream, uintptr(status), uintptr(unsafe.Pointer(reason)), uintptr(unsafe.Pointer(head)), uintptr(unsafe.Pointer(&res)))
 	if res != nil {
-		a.Vtbl.PutResponse.Call(uintptr(unsafe.Pointer(a)), uintptr(unsafe.Pointer(res)))
-		res.Vtbl.Release.Call(uintptr(unsafe.Pointer(res)))
+		asCom(a).call(resourcePut, uintptr(unsafe.Pointer(res)))
+		res.release()
 	}
-	return 0
-}
-
-// releaseUnknown は、部品（IUnknown）を手放します。
-func releaseUnknown(p uintptr) {
-	table := **(**[3]uintptr)(unsafe.Pointer(&p))
-	_, _, _ = syscall.SyscallN(table[2], p)
-}
-
-// ProcessFailed は、画面の部品のプロセスが終わったことを受けて、窓を閉じます（開き直せば使える）。
-func (w *webView) ProcessFailed(_ *webview2.ICoreWebView2, _ *webview2.ICoreWebView2ProcessFailedEventArgs) uintptr {
-	w.failed()
-	return 0
 }

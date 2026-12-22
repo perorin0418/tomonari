@@ -12,7 +12,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/wailsapp/go-webview2/pkg/webview2"
 	"golang.org/x/sys/windows"
 
 	"github.com/perorin0418/tomonari/internal/desktop/application"
@@ -107,28 +106,18 @@ func (s *screen) on(f func(*webView)) {
 	<-done
 }
 
-type evaluated struct {
-	comSink
-	got chan string
-}
-
-// ExecuteScriptCompleted は、画面で動かした文の答えを受け取ります。
-func (e *evaluated) ExecuteScriptCompleted(_ uintptr, result *uint16) uintptr {
-	e.got <- windows.UTF16PtrToString(result)
-	return 0
-}
-
 // eval は、画面の中で JavaScript を動かして、答えの JSON を返します。
 func (s *screen) eval(js string) string {
 	s.t.Helper()
-	e := &evaluated{got: make(chan string, 1)}
-	h := newScriptHandler(e)
+	got := make(chan string, 1)
+	h := newSink(func(_, result uintptr) {
+		got <- windows.UTF16PtrToString(*(**uint16)(unsafe.Pointer(&result)))
+	})
 	s.on(func(w *webView) {
-		p := windows.StringToUTF16Ptr(js)
-		w.view.Vtbl.ExecuteScript.Call(uintptr(unsafe.Pointer(w.view)), uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(h)))
+		w.view.call(29, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(js))), uintptr(unsafe.Pointer(h))) // ExecuteScript
 	})
 	select {
-	case r := <-e.got:
+	case r := <-got:
 		runtime.KeepAlive(h)
 		return r
 	case <-time.After(20 * time.Second):
@@ -136,31 +125,6 @@ func (s *screen) eval(js string) string {
 		return ""
 	}
 }
-
-// go-webview2 の受け口の型は、答えの文字列を string で受け取る形になっていて使えないので、ここで作る。
-type scriptHandler struct {
-	table *[4]uintptr
-	impl  *evaluated
-}
-
-var scriptTable = [4]uintptr{
-	windows.NewCallback(func(this *scriptHandler, _, _ uintptr) uintptr { return 0x80004002 }),
-	windows.NewCallback(func(this *scriptHandler) uintptr { return 1 }),
-	windows.NewCallback(func(this *scriptHandler) uintptr { return 1 }),
-	windows.NewCallback(func(this *scriptHandler, code uintptr, result *uint16) uintptr {
-		return this.impl.ExecuteScriptCompleted(code, result)
-	}),
-}
-
-func newScriptHandler(e *evaluated) *scriptHandler { return &scriptHandler{&scriptTable, e} }
-
-type captured struct {
-	comSink
-	done chan uintptr
-}
-
-// CapturePreviewCompleted は、写しを撮り終えたことを受け取ります。
-func (c *captured) CapturePreviewCompleted(code uintptr) uintptr { c.done <- code; return 0 }
 
 var procSHCreateStreamOnFileEx = shlwapi.NewProc("SHCreateStreamOnFileEx")
 
@@ -174,28 +138,28 @@ func (s *screen) shot(name string) {
 		s.t.Fatal(err)
 	}
 	time.Sleep(700 * time.Millisecond) // 描き終わるのを待つ
-	c := &captured{done: make(chan uintptr, 1)}
-	h := webview2.NewICoreWebView2CapturePreviewCompletedHandler(c)
+	done := make(chan uintptr, 1)
+	h := newSink(func(code, _ uintptr) { done <- code })
 	var stream uintptr
 	s.on(func(w *webView) {
 		p := windows.StringToUTF16Ptr(filepath.Join(dir, name+".png"))
 		procSHCreateStreamOnFileEx.Call(uintptr(unsafe.Pointer(p)), 0x1001, 0x80, 1, 0, uintptr(unsafe.Pointer(&stream)))
 		if stream != 0 {
-			w.view.Vtbl.CapturePreview.Call(uintptr(unsafe.Pointer(w.view)), 0, stream, uintptr(unsafe.Pointer(h)))
+			w.view.call(30, 0, stream, uintptr(unsafe.Pointer(h))) // CapturePreview
 		}
 	})
 	if stream == 0 {
 		s.t.Fatal("写しのファイルを作れません")
 	}
 	select {
-	case code := <-c.done:
+	case code := <-done:
 		if err := comError("写し", code); err != nil {
 			s.t.Error(err)
 		}
 	case <-time.After(20 * time.Second):
 		s.t.Error("写しを撮れません：", name)
 	}
-	s.on(func(*webView) { releaseUnknown(stream) })
+	s.on(func(*webView) { asCom(stream).release() })
 	runtime.KeepAlive(h)
 }
 
