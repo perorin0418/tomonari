@@ -1,0 +1,64 @@
+# 端末の出力は、試験の場（差し替えた S3・SNS・SQS と進められる時計）で製品のコードを動かしたもの（go run ./demo/scenes）。
+# 画面は、GitHub Actions の Windows で本物の窓を動かして撮った写し（TestScreenShots・TestScreenJoinAndChoose）。
+# 自動アップデートの出力は、demo/scenes/update_scene_test.go.txt を試験の場で動かしたもの。
+format: "sdh/demo@1"
+kind: "product"
+title: "tomonari　設定ファイルを、どの PC でも同じに"
+summary: "PC を何台も使う開発者が、設定ファイルを手で写す手間と、写し漏れから解放されます。"
+say: "トモナリ。設定ファイルを、どのピーシーでも同じに。ピーシーを何台も使う開発者が、設定ファイルを手で写す手間と、写し漏れから解放されます。"
+chapters:
+  - story: "STORY-0001-CONFIG-SYNC"
+    title: "設定ファイルを、どこでも同じに"
+    narration: "PC を何台も使っていると、設定を直すたびに、ほかの PC へ手で写していました。写し忘れると、PC ごとに動きが変わってしまいます。"
+    say: "ピーシーを何台も使っていると、設定を直すたびに、ほかのピーシーへ手で写していました。写し忘れると、ピーシーごとに動きが変わってしまいます。"
+  - story: "STORY-0002-GUI-TRAY"
+    title: "コマンドを、覚えなくていい"
+    narration: "同期はできても、操作のたびにコマンドを思い出す必要がありました。うまく動いているのかも、見ただけでは分かりませんでした。"
+    say: "同期はできても、操作のたびにコマンドを思い出す必要がありました。うまく動いているのかも、見ただけでは分かりませんでした。"
+  - story: "STORY-0003-AUTO-UPDATE"
+    title: "新しい版も、自動で"
+    narration: "もう 1 つ困っていたのが、道具そのものの入れ替えです。新しい版が出るたびに、PC の数だけ手で入れ替えていました。"
+    say: "もう1つ困っていたのが、道具そのものの入れ替えです。新しい版が出るたびに、ピーシーの数だけ手で入れ替えていました。"
+scenes:
+  - title: "tomonari とは"
+    narration: "tomonari は、設定ファイルを、使っているすべての PC で同じ中身に保つ道具です。Claude Code の指示書のような、毎日使う設定ファイルに使います。"
+    say: "トモナリは、設定ファイルを、使っているすべてのピーシーで同じなかみに保つ道具です。クロードコードの指示書のような、毎日使う設定ファイルに使います。"
+    points: ["使うのは、PC を何台も使う開発者", "同期するファイルは自分で選ぶ"]
+    screen:
+      kind: "html"
+      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ok\"><b>デスクの PC</b>CLAUDE.md</div><span class=\"a\">⇄</span><div class=\"b \"><b>tomonari</b>変わったら届ける</div><span class=\"a\">⇄</span><div class=\"b ok\"><b>ノート PC</b>CLAUDE.md</div></div>"
+      caption: "2 台の PC の同じ設定ファイルを、tomonari がつないでいる図"
+  - from:
+      story: "STORY-0001-CONFIG-SYNC"
+      scene: 4
+  - from:
+      story: "STORY-0001-CONFIG-SYNC"
+      scene: 6
+    mood: "bright"
+  - from:
+      story: "STORY-0001-CONFIG-SYNC"
+      scene: 8
+  - from:
+      story: "STORY-0002-GUI-TRAY"
+      scene: 3
+  - from:
+      story: "STORY-0002-GUI-TRAY"
+      scene: 6
+  - from:
+      story: "STORY-0002-GUI-TRAY"
+      scene: 7
+  - from:
+      story: "STORY-0003-AUTO-UPDATE"
+      scene: 3
+  - from:
+      story: "STORY-0003-AUTO-UPDATE"
+      scene: 5
+  - title: "写さない、覚えない、入れ替えない"
+    mood: "bright"
+    narration: "設定ファイルは保存するだけでそろい、操作は画面ででき、新しい版も自動で行き渡ります。ただ、本物の AWS や、ふだん使う PC での確かめは、これからです。"
+    say: "設定ファイルは保存するだけでそろい、操作は画面ででき、新しい版も自動で行き渡ります。ただ、本物のエーダブリューエスや、ふだん使うピーシーでの確かめは、これからです。"
+    points: ["保存するだけで、どの PC でも同じ設定"]
+    screen:
+      kind: "html"
+      body: "<style>.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top}.t th{background:#eef2f0}.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7}.y li{color:#b45309}</style><table class=\"t\"><tr><th>これまで</th><th>今</th></tr><tr><td>設定を直すたびに、ほかの PC へ手で写す</td><td>保存するだけで届く</td></tr><tr><td>コマンドを思い出して打つ</td><td>Windows では、画面とアイコンで済む</td></tr><tr><td>新しい版を、PC ごとに入れ替える</td><td>配布ページに置くだけ</td></tr></table><ul class=\"y\"><li>まだ：出力は試験の場で動かしたもの、画面は自動の試験用の Windows で撮ったもの。本物の AWS・GitHub の配布ページ・ふだん使う PC では確かめていない</li><li>まだ：同期に加わったまま設定のファイルが無くなり、別の置き場所を入れると、別の保管庫につながりうる</li></ul>"
+      caption: "これまでと今の比べ"

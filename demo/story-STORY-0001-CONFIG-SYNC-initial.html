@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="sdh demo">
+<meta name="sdh-demo-digest" content="73c3d0da3309901a">
+<title>tomonari のお披露目</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#1d1d1b;--mute:#6b6a64;--card:#fff;--line:#dedbd2;--accent:#2f6f5e;--accent2:#c2673a;--term:#1c1f24;--termfg:#d8dee9}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#ecebe6;--mute:#a19f97;--card:#202226;--line:#34363b;--accent:#6cc2a6;--accent2:#e39a6f;--term:#0f1114}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
+.stage{position:relative;height:calc(100% - 56px);overflow:hidden}
+.slide{position:absolute;inset:0;padding:clamp(16px,4vw,48px);display:flex;flex-direction:column;gap:16px;opacity:0;transform:translateX(40px);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
+.slide.on{opacity:1;transform:none;pointer-events:auto}
+.slide.off{transform:translateX(-40px)}
+.title-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
+.kind{color:var(--accent);font-weight:700;letter-spacing:.08em;margin:0}
+h1{font-size:clamp(28px,5vw,52px);margin:.2em 0;line-height:1.25}
+.story{font-size:clamp(16px,2.2vw,22px);line-height:1.8;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
+.summary{color:var(--mute);font-size:clamp(15px,1.8vw,19px);line-height:1.8}
+.on .story,.on .summary,.on h1{animation:rise .8s ease both}
+.on .story{animation-delay:.6s}.on .summary{animation-delay:.3s}
+.title-slide .summary{color:var(--fg);font-size:clamp(17px,2.4vw,24px)}
+.title-slide .story{font-size:clamp(14px,1.7vw,17px);color:var(--mute)}
+.ask{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--accent2);margin-bottom:2px}
+.chapter-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
+.chapter-slide .kind{color:var(--accent2)}
+.problem{font-size:clamp(18px,2.6vw,26px);line-height:1.7;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
+.more{color:var(--mute);font-size:14px}.more a{color:var(--accent)}
+.on .problem{animation:rise .8s ease both .3s}.on .more{animation:rise .8s ease both .7s}
+.chap{font-size:13px;font-weight:700;color:var(--accent2);border:1px solid var(--accent2);border-radius:12px;padding:1px 10px;flex:none}
+header{display:flex;align-items:center;gap:12px}
+.no{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;flex:none}
+h2{margin:0;font-size:clamp(20px,3vw,30px)}
+.body{flex:1;min-height:0;display:flex;gap:24px;align-items:stretch}
+.pair{flex:2;display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:0}
+.screen{flex:2;margin:0;display:flex;flex-direction:column;min-height:0;position:relative}
+.pair .screen{flex:none;height:100%}
+.tag{position:absolute;top:-10px;left:12px;z-index:2;background:var(--accent2);color:#fff;font-size:13px;font-weight:700;padding:2px 10px;border-radius:12px}
+.pair .screen:last-child .tag{background:var(--accent)}
+.win{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.on .win{animation:pop .7s cubic-bezier(.2,.8,.2,1) both .15s}
+.bar{height:28px;flex:none;display:flex;gap:6px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line)}
+.bar i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.win iframe{flex:1;width:100%;border:0;background:#fff}
+.win img{flex:1;min-height:0;width:100%;object-fit:contain;background:#fff}
+.term{background:var(--term);border-color:#000}
+.term .bar{border-color:#2a2e35}
+.term pre{margin:0;padding:14px 16px;color:var(--termfg);font:14px/1.6 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap}
+.ln{display:block;opacity:0}
+.on .ln{animation:type .35s steps(12) both;animation-delay:calc(.4s + var(--i)*.18s)}
+.ln.cmd{color:#a3e6c8}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+.points{flex:1;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;justify-content:center;min-width:200px}
+.points li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;line-height:1.6;opacity:0}
+.on .points li{animation:rise .6s ease both;animation-delay:calc(.8s + var(--j)*.35s)}
+.cap{margin:0;font-size:clamp(15px,2vw,20px);line-height:1.7;background:rgba(0,0,0,.72);color:#fff;padding:10px 16px;border-radius:8px;align-self:center;max-width:min(1000px,100%)}
+.controls{height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;border-top:1px solid var(--line);background:var(--card)}
+.controls button{font:inherit;font-size:14px;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+.controls button:hover{border-color:var(--accent)}
+.controls button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.slide .points li,.slide .win{cursor:pointer}
+.slide .points li.hit{border-left-color:var(--accent2);background:var(--bg)}
+.progress{flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .4s ease}
+.pos{color:var(--mute);font-size:13px;min-width:54px;text-align:right}
+.credit{color:var(--mute);font-size:12px;white-space:nowrap}
+@media (max-width:760px){.credit{display:none}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes type{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+@media (max-width:760px){.body{flex-direction:column}.pair{grid-template-columns:1fr}.points{min-width:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ln,.points li{opacity:1}}
+</style>
+</head>
+<body>
+<main class="stage" id="stage"><section class="slide title-slide" data-ms="5000" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/ea31c3d805b8ecc2.mp3"><p class="kind">ストーリーのデモ（初期版）</p><h1>tomonari のお披露目</h1><p class="summary">Claude Code などの設定ファイルが、同じ PC の中でも別の PC の間でも、自動で同じ中身にそろうようになりました。</p><p class="story"><span class="ask">頼まれたこと</span><b>複数の場所や複数の PC で Claude Code などを使う開発者</b>として、<b>複数の箇所にある Claude Code などの設定ファイルを、同じ PC の中でも、別の PC の間でも同期したい</b>。<br>なぜなら、どの場所・PC で作業しても同じ設定で使え、設定を変えるたびにほかの場所へ手で写す手間と、写し漏れによる食い違いを無くせるから。</p></section><section class="slide" data-ms="12320" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/182ef6e56f601e97.mp3"><header><span class="no">1</span><h2>一覧に足す</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln cmd" style="--i:0">$ tomonari item add claude-md /home/u/.claude/CLAUDE.md</span><span class="ln out" style="--i:1">項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。</span><span class="ln out" style="--i:2">項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。</span><span class="ln cmd" style="--i:3">$ tomonari item add &quot;設定 ファイル&quot;</span><span class="ln out" style="--i:4">tomonari: 項目の名前は、英数字・-・_・. だけの 1〜100 文字で指定してください（使えない文字 '設'）</span><span class="ln cmd" style="--i:5">$ tomonari item set-location claude-md .claude/CLAUDE.md</span><span class="ln out" style="--i:6">tomonari: 置き場所は絶対パスで指定してください（例：/home/u/.claude/CLAUDE.md、C:\Users\u\.claude\CLAUDE.md）：&quot;.claude/CLAUDE.md&quot;</span><span class="ln cmd" style="--i:7">$ tomonari item list</span><span class="ln out" style="--i:8">claude-md  [同期する]</span><span class="ln out" style="--i:9">    /home/u/.claude/CLAUDE.md</span></pre></div><figcaption>実際に tomonari を打った出力</figcaption></figure><ul class="points"><li style="--j:0">名前と置き場所で指定する</li><li style="--j:1">誤りは直し方を添えて示す</li></ul></div><p class="cap">同期したい設定ファイルに名前を付けて一覧に足し、この PC での置き場所を指定します。名前や置き場所が決まりに合わなければ、直し方が示されます。</p></section><section class="slide" data-ms="10080" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/5f4c41424414bccb.mp3"><header><span class="no">2</span><h2>別の PC にも届く</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">[desk] $ tomonari item add claude-md /home/u/.claude/CLAUDE.md</span><span class="ln out" style="--i:1">項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。</span><span class="ln out" style="--i:2">項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。</span><span class="ln out" style="--i:3">[laptop] $ tomonari item set-location claude-md /home/u/.claude/CLAUDE.md</span><span class="ln out" style="--i:4">項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。</span><span class="ln out" style="--i:5">（500ms 後）laptop の /home/u/.claude/CLAUDE.md：</span><span class="ln out" style="--i:6"># 共通の指示</span><span class="ln out" style="--i:7">- 回答は日本語</span><span class="ln out" style="--i:8">[desk] CLAUDE.md に「- 3 行で要約する」を書き足して保存</span><span class="ln out" style="--i:9">（2s 後）laptop の CLAUDE.md：</span><span class="ln out" style="--i:10"># 共通の指示</span><span class="ln out" style="--i:11">- 回答は日本語</span><span class="ln out" style="--i:12">- 3 行で要約する</span></pre></div><figcaption>2 台の PC を試験の場で動かした出力</figcaption></figure><ul class="points"><li style="--j:0">1 分以内に届く（試験の場では 2 秒）</li><li style="--j:1">中身はバイト単位で同じ</li></ul></div><p class="cap">デスクの PC で CLAUDE.md を書き換えると、ノート PC の同じ設定ファイルが数秒で同じ中身になります。</p></section><section class="slide" data-ms="12480" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/4fc63b21cc235d63.mp3"><header><span class="no">3</span><h2>同じ PC の中でも写す</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">[desk] $ tomonari item set-location claude-md /mnt/c/Users/u/.claude/CLAUDE.md</span><span class="ln out" style="--i:1">項目 claude-md の、この PC での置き場所に /mnt/c/Users/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。</span><span class="ln out" style="--i:2">[desk]（ネットが切れている）Windows 側の CLAUDE.md に「- 図は HTML で作る」を書き足して保存</span><span class="ln out" style="--i:3">（2s 後）WSL 側 /home/u/.claude/CLAUDE.md にも同じ中身が写った。送り待ち 1 件</span><span class="ln out" style="--i:4">ネットがつながってから 2s 後、laptop にも届いた</span></pre></div><figcaption>WSL 側と Windows 側の置き場所</figcaption></figure><ul class="points"><li style="--j:0">同じ PC の中は 5 秒以内</li><li style="--j:1">切れている間は送り待ちにためる</li></ul></div><p class="cap">同じ PC の WSL 側と Windows 側の設定ファイルも、ネットが切れていても数秒でそろいます。つながったら、ほかの PC へも送ります。</p></section><section class="slide" data-ms="10720" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/19197ededb612576.mp3"><header><span class="no">4</span><h2>ぶつかったら止めて選ぶ</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">desk と laptop が、それぞれネットの切れた間に、同じ CLAUDE.md の最後の行を別々に書き足した</span><span class="ln out" style="--i:1">laptop で頼まれたデスクトップ通知：tomonari：ぶつかりで止めました：claude-md（設定ファイル）は、置き場所と保管庫で中身が食い違うので、上書きせずに止めました。tomonari conflicts で差分を見て選んでください</span><span class="ln out" style="--i:2">[laptop] $ tomonari conflicts</span><span class="ln out" style="--i:3">■ claude-md（設定ファイル）</span><span class="ln out" style="--i:4">  識別: claude-md|config-file|base:v13:h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2</span><span class="ln out" style="--i:5">  止めた時刻: 2026-01-05 09:00:47</span><span class="ln out" style="--i:6">  [1] /home/u/.claude/CLAUDE.md（110 バイト）  版 h:50e2d9656355</span><span class="ln out" style="--i:7">  [2] 保管庫（ほかの PC が送った版）（104 バイト）  版 h:e92f0a0423da</span><span class="ln out" style="--i:8">&nbsp;</span><span class="ln out" style="--i:9">--- [1] /home/u/.claude/CLAUDE.md</span><span class="ln out" style="--i:10">+++ [2] 保管庫（ほかの PC が送った版）</span><span class="ln out" style="--i:11">@@ -2,4 +2,4 @@</span><span class="ln out" style="--i:12"> - 回答は日本語</span><span class="ln out" style="--i:13"> - 3 行で要約する</span><span class="ln out" style="--i:14"> - 図は HTML で作る</span><span class="ln out" style="--i:15">-- 箇条書きを使う</span><span class="ln out" style="--i:16">+- 敬語で書く</span><span class="ln out" style="--i:17">&nbsp;</span><span class="ln out" style="--i:18">  見た版の印: h:50e2d96563554a9e3b120ba7010c7c12610a9c959e61d825420ca2698986e3b2,h:e92f0a0423da72f59372c7f003212d42e4ada4b1e07cddf49af739ea3004fc5a</span><span class="ln out" style="--i:19">  選ぶには: tomonari resolve claude-md --seen &lt;見た版の印&gt; と、--pick &lt;番号&gt;・--merged &lt;手で合わせたファイル&gt;・--delete のどれか</span><span class="ln out" style="--i:20">[laptop] $ tomonari resolve claude-md --seen &lt;見た版の印&gt; --merged merged.md</span><span class="ln out" style="--i:21">claude-md のぶつかりを解きました。選んだ結果は、すべての置き場所に 1 分以内に届きます。</span><span class="ln out" style="--i:22">（500ms 後）desk の CLAUDE.md：</span><span class="ln out" style="--i:23"># 共通の指示</span><span class="ln out" style="--i:24">- 回答は日本語</span><span class="ln out" style="--i:25">- 3 行で要約する</span><span class="ln out" style="--i:26">- 図は HTML で作る</span><span class="ln out" style="--i:27">- 敬語で書く</span><span class="ln out" style="--i:28">- 箇条書きを使う</span></pre></div><figcaption>ぶつかりの一覧と差分、選ぶ</figcaption></figure><ul class="points"><li style="--j:0">勝手に上書きしない</li><li style="--j:1">通知は 1 回</li><li style="--j:2">選んだ結果が全 PC に届く</li></ul></div><p class="cap">2 台で同じファイルを別々に変えると、上書きせずに止めて知らせます。差分を見て、どちらかの版か、手で合わせた中身を選びます。</p></section><section class="slide" data-ms="9600" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/f6a1494d94a15f57.mp3"><header><span class="no">5</span><h2>消しても 30 日は戻せる</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">[desk] CLAUDE.md を消した</span><span class="ln out" style="--i:1">laptop の CLAUDE.md も無くなった</span><span class="ln out" style="--i:2">（10 日後）</span><span class="ln out" style="--i:3">[laptop] $ tomonari restore claude-md</span><span class="ln out" style="--i:4">claude-md を消す前の版に戻しました。ほかの PC にも 1 分以内に届きます。</span><span class="ln out" style="--i:5">（500ms 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った</span></pre></div><figcaption>消して、10 日後に戻す</figcaption></figure><ul class="points"><li style="--j:0">消したことも届く</li><li style="--j:1">30 日以内なら戻せる</li></ul></div><p class="cap">設定ファイルを消すと、ほかの PC からも消えますが、消す前の版が 30 日残り、コマンド 1 つで戻せます。</p></section><section class="slide" data-ms="10720" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/0b6504795216d77b.mp3"><header><span class="no">6</span><h2>保管庫の中身は読めない</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">e/14182becc059096b84ae88fd5314c00981cbc574de50eaa4e435aeca519cdf8b  （181 バイト、先頭 0448392fab0075a11216e9ba…）</span><span class="ln out" style="--i:1">f/1bf80ef0732e3b538491e3a7dd1d272a1d5b5acc84f5fb5dc6e58374d93e53cd  （290 バイト、先頭 3b71983f5fa8b828919a1897…）</span><span class="ln out" style="--i:2">保管庫を平文で探す「claude-md」→ 見つかった=false</span><span class="ln out" style="--i:3">保管庫を平文で探す「回答は日本語」→ 見つかった=false</span><span class="ln out" style="--i:4">保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false</span></pre></div><figcaption>保管庫に置かれた中身</figcaption></figure><ul class="points"><li style="--j:0">合言葉は保管庫にも置かない</li><li style="--j:1">名前も暗号化した値</li></ul></div><p class="cap">S3 に置く中身・名前・置き場所は、合言葉から作った鍵で暗号化します。保管庫を見ても、設定の中身も項目の名前も分かりません。</p></section><section class="slide" data-ms="9920" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/49975e66d2d97cd5.mp3"><header><span class="no">7</span><h2>無くした PC を外す</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">[desk] $ tomonari remove-device laptop</span><span class="ln out" style="--i:1">PC「laptop」の参加をやめさせました。その PC が動き出しても、加え直すまで同期しません。</span><span class="ln out" style="--i:2">[desk] $ tomonari devices</span><span class="ln out" style="--i:3">PC の名前                   保管庫の全体といちばん新しく突き合わせた時刻</span><span class="ln out" style="--i:4">desk                     2026-01-15 09:00  ← この PC</span><span class="ln out" style="--i:5">[laptop] $ tomonari status</span><span class="ln out" style="--i:6">参加: ほかの PC から外されました。同期を止めています。もう一度使うには tomonari join を打ってください。</span><span class="ln out" style="--i:7">保管庫の全体と突き合わせた時刻: 2026-01-15 09:00:58</span></pre></div><figcaption>PC を外し、外された PC の状態を見る</figcaption></figure><ul class="points"><li style="--j:0">別の PC から外せる</li><li style="--j:1">外された PC は止まる</li></ul></div><p class="cap">無くした PC は、別の PC から同期を外せます。外された PC は、電源を入れても加え直すまで何も書きません。</p></section><section class="slide" data-ms="13920" data-audio="audio/story-STORY-0001-CONFIG-SYNC-initial/eb153f9358c42056.mp3"><header><span class="no">8</span><h2>これで困りごとが解けたか</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="" loading="lazy" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}&lt;/style&gt;&lt;style&gt;ul{font-size:1.1em;line-height:1.8}li.ng{color:#b45309}&lt;/style&gt;&lt;ul&gt;&lt;li&gt;受入基準 106 件がすべて自動テストで合格（Linux と Windows）&lt;/li&gt;&lt;li&gt;同じ PC の中は 5 秒以内、別の PC へは 1 分以内（試験の場で計測）&lt;/li&gt;&lt;li class=ng&gt;まだ：本物の AWS（S3・SNS・SQS）を相手にした動作の確かめ（利用者のバケットで行う）&lt;/li&gt;&lt;li class=ng&gt;まだ：デスクトップ通知・ログイン時の自動起動を、実際の Linux・Windows で確かめる&lt;/li&gt;&lt;/ul&gt;"></iframe></div><figcaption>できたことと、まだのこと</figcaption></figure><ul class="points"><li style="--j:0">手で写す手間と写し漏れが無くなる</li><li style="--j:1">まだ：本物の S3・SNS・SQS での確かめ</li><li style="--j:2">まだ：デスクトップ通知と自動起動を実機で確かめる</li></ul></div><p class="cap">どの PC のどの場所でも、設定ファイルが自動で同じ中身にそろい、写し漏れや上書きの心配がなくなりました。ただし、本物の AWS での動作は、まだ確かめていません。</p></section></main>
+<nav class="controls" aria-label="再生">
+<button id="prev" title="前へ（←）">◀</button>
+<button id="play" title="再生・一時停止（Space）">▶ 再生</button>
+<button id="next" title="次へ（→）">▶▶</button>
+<button id="voice" title="読み上げ（VOICEVOX）">◉ 読み上げ：入</button>
+<button id="snd" title="場面が替わるときなどに短い音を鳴らす" aria-pressed="true">♪ 音</button>
+<div class="progress"><div id="bar"></div></div>
+<span class="pos" id="pos">1 / 9</span>
+<span class="credit">音声：VOICEVOX:四国めたん</span>
+</nav>
+<script>
+(function(){
+  var slides=[].slice.call(document.querySelectorAll('.slide')),i=0,playing=false,timer=null,voice=true,audio=new Audio();
+  var bar=document.getElementById('bar'),pos=document.getElementById('pos'),play=document.getElementById('play'),vbtn=document.getElementById('voice'),sbtn=document.getElementById('snd');
+  // 効果音（Web Audio の短い音）。設計書の図と同じ設定（sdh-snd）を覚えて共有する
+  var SND=true,AC=null;try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){}
+  function tone(f,d,type,vol,dl){if(!SND)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();var t=AC.currentTime+(dl||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.07,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+0.05)}catch(e){}}
+  var FX={tick:function(){tone(1046,0.07,'sine',0.04)},step:function(k){tone(392*Math.pow(2,(k%8)/5),0.22,'triangle',0.07)},start:function(){tone(523,0.18,'sine',0.06);tone(784,0.22,'sine',0.06,0.1)},end:function(){tone(659,0.3,'sine',0.07);tone(784,0.3,'sine',0.07,0.12);tone(1047,0.5,'sine',0.07,0.24)}};
+  function syncSnd(){sbtn.setAttribute('aria-pressed',SND);sbtn.textContent=SND?'♪ 音：入':'♪ 音：切'}
+  sbtn.onclick=function(){SND=!SND;try{localStorage.setItem('sdh-snd',SND?'1':'0')}catch(e){}syncSnd();FX.tick()};syncSnd();
+  // 要点や画面を押すと、そこを光らせる（クリックで確かめながら見られる）
+  document.addEventListener('click',function(e){var li=e.target.closest&&e.target.closest('.slide.on .points li,.slide.on .win');if(!li)return;li.classList.remove('hit');void li.offsetWidth;li.classList.add('hit');FX.tick()});
+  var last=-1;
+  function show(n){
+    i=Math.max(0,Math.min(slides.length-1,n));
+    if(i!==last){FX.step(i);last=i}
+    slides.forEach(function(s,k){s.classList.toggle('on',k===i);s.classList.toggle('off',k<i)});
+    bar.style.width=(slides.length>1?i/(slides.length-1)*100:100)+'%';
+    pos.textContent=(i+1)+' / '+slides.length;
+    if(playing)run();
+  }
+  // gen: 再生の世代。読み上げの後の待ち（setTimeout）や play() の失敗は stop() で止まらないので、
+  // 古い世代の done() が後から呼ばれても進まないようにする（2 ページ一気に進むのを防ぐ）
+  var gen=0;
+  function stop(){gen++;clearTimeout(timer);timer=null;audio.onended=audio.onerror=null;audio.pause()}
+  function run(){
+    stop();
+    var my=gen,s=slides[i],ms=+s.dataset.ms||5000,src=s.dataset.audio,spoken=!(voice&&src),waited=false,fired=false;
+    function done(){if(my!==gen||fired||!(spoken&&waited))return;fired=true;if(i<slides.length-1)show(i+1);else{toggle(false);FX.end()}}
+    timer=setTimeout(function(){waited=true;done()},ms);
+    if(!spoken){
+      audio.onended=audio.onerror=function(){spoken=true;setTimeout(done,500)};
+      audio.src=src;audio.currentTime=0;
+      var p=audio.play();if(p&&p.catch)p.catch(function(){spoken=true;done()});
+    }
+  }
+  function toggle(on){playing=on;play.textContent=on?'❚❚ 一時停止':'▶ 再生';if(on)run();else stop()}
+  document.getElementById('prev').onclick=function(){show(i-1)};
+  document.getElementById('next').onclick=function(){show(i+1)};
+  play.onclick=function(){if(!playing&&i===slides.length-1)show(0);if(!playing)FX.start();else FX.tick();toggle(!playing)};
+  vbtn.onclick=function(){voice=!voice;vbtn.textContent=voice?'◉ 読み上げ：入':'○ 読み上げ：切';if(playing)run()};
+  if(!slides.some(function(s){return s.dataset.audio})){vbtn.textContent='○ 音声なし（字幕だけ）';vbtn.disabled=true}
+  document.addEventListener('keydown',function(e){
+    if(e.key==='ArrowRight')show(i+1);else if(e.key==='ArrowLeft')show(i-1);else if(e.key===' '){e.preventDefault();play.onclick()}
+  });
+  SND=false;show(0);try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){SND=true}
+})();
+</script>
+</body>
+</html>

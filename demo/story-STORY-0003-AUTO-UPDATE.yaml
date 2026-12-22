@@ -1,0 +1,94 @@
+# 自動アップデートの出力は、demo/scenes/update_scene_test.go.txt を試験の場で動かしたもの。
+format: "sdh/demo@1"
+kind: "story"
+story: "STORY-0003-AUTO-UPDATE"
+title: "新しい版を、全部の PC へ自動で"
+summary: "PC ごとに手で入れ替えていた tomonari が、新しい版を 1 か所に置くだけで、全部の PC で入れ替わります。"
+say: "新しい版を、全部のピーシーへ自動で。ピーシーごとに手で入れ替えていたトモナリが、新しい版を1か所に置くだけで、全部のピーシーで入れ替わります。"
+scenes:
+  - title: "tomonari とは"
+    narration: "tomonari は、設定ファイルを、使っているすべての PC で同じ中身に保つ道具です。そのため、どの PC でも裏で動き続けています。"
+    say: "トモナリは、設定ファイルを、使っているすべてのピーシーで同じなかみに保つ道具です。そのため、どのピーシーでも裏で動き続けています。"
+    points: ["PC ごとに 1 つずつ動く", "全部の PC が互いに受け渡す"]
+    screen:
+      kind: "html"
+      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b \"><b>デスクの PC</b>tomonari</div><span class=\"a\">⇄</span><div class=\"b \"><b>ノート PC</b>tomonari</div></div>"
+      caption: "それぞれの PC で tomonari が動いている図"
+  - title: "これまでは、1 台ずつ入れ替えていた"
+    mood: "worried"
+    narration: "困るのが、新しい版が出たときです。PC の数だけ手で入れ替える必要があり、忘れた PC があると、古い版と新しい版で同期の動きが食い違います。"
+    say: "困るのが、新しい版が出たときです。ピーシーの数だけ手で入れ替える必要があり、忘れたピーシーがあると、古い版と新しい版で同期の動きが食い違います。"
+    points: ["PC の数だけ手間がかかる", "版が混ざると、動きが食い違う"]
+    screen:
+      kind: "html"
+      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ok\"><b>デスクの PC</b>新しい版</div><span class=\"a\">≠</span><div class=\"b ng\"><b>ノート PC（入れ替え忘れ）</b>古い版のまま</div></div>"
+      caption: "入れ替え忘れた PC と版が食い違っている図"
+  - title: "置くだけで、全部の PC が入れ替わる"
+    mood: "strong"
+    narration: "今は、新しい版を、GitHub の配布ページに置くだけです。気づいた PC から入れ替わり、ほかの PC にも知らせます。"
+    say: "今は、新しい版を、ギットハブの配布ページに置くだけです。気づいたピーシーから入れ替わり、ほかのピーシーにも知らせます。"
+    points: ["各 PC が 30 分ごとに見に行く", "取ってきた中身を確かめてから入れ替える"]
+    screen:
+      kind: "terminal"
+      body: |-
+        （GitHub のリリースに v1.1.0 を置いた。PC では何も打たない）
+        （17m10.5s 後）desk が v1.1.0 に入れ替わり、ほかの PC に知らせた
+        （その 0s 後。0.5 秒刻みで計測）laptop も v1.1.0 に入れ替わり、同期を再開した
+      caption: "配布ページに v1.1.0 を置いた後の記録。約 17 分後にデスクが気づき、続けてノート PC も入れ替わった"
+  - title: "入れ替わったら、そのまま続く"
+    narration: "入れ替わった PC は、自分で起動し直して、同期の続きを始めます。確かめると、新しい版になっています。"
+    say: "入れ替わったピーシーは、自分で起動し直して、同期の続きを始めます。確かめると、新しい版になっています。"
+    points: ["起動し直す操作は要らない", "今の版は、いつでも見られる"]
+    screen:
+      kind: "terminal"
+      body: |-
+        [laptop] $ tomonari status
+        自動アップデート:
+          今の版: v1.1.0
+          求める版の印: v1.1.0
+          進み具合: 同期している
+      caption: "ノート PC の状態。今の版も、そろえる版も v1.1.0 になっている"
+  - title: "失敗したら、止めて知らせる"
+    mood: "serious"
+    narration: "では、入れ替えに失敗したらどうなるでしょう。古い版のまま動き続けると食い違うので、その PC だけ同期を止めて、知らせます。"
+    say: "では、入れ替えに失敗したらどうなるでしょう。古い版のまま動き続けると食い違うので、そのピーシーだけ同期を止めて、知らせます。"
+    points: ["デスクトップの通知で分かる", "ほかの PC は止まらない"]
+    screen:
+      kind: "terminal"
+      body: |-
+        （v1.2.0 を置いたが、laptop では新しい実行ファイルが動かない）
+        laptop で頼まれたデスクトップ通知：tomonari を新しい版に入れ替えられません：v1.2.0：試しに動かせない。同期を止めています。tomonari status で確かめてください
+        laptop で設定ファイルを書き換えても、どこにも写らない
+      caption: "ノート PC で v1.2.0 が動かなかったときの記録。通知が出て、同期が止まっている"
+  - title: "理由も、見れば分かる"
+    mood: "normal"
+    narration: "状態を見ると、どの版で失敗して、なぜ止まっているかが出ます。"
+    points: ["失敗した版が分かる", "止めている理由が分かる"]
+    screen:
+      kind: "terminal"
+      body: |-
+        [laptop] $ tomonari status
+        自動アップデート:
+          今の版: v1.1.0
+          求める版の印: v1.2.0
+          進み具合: 入れ替え待ちで止めている
+          入れ替えに失敗した版: v1.2.0
+          止めている理由: 試しに動かせない
+      caption: "止まっているノート PC の状態。失敗した版は v1.2.0、理由は「試しに動かせない」"
+  - title: "原因が無くなれば、自分で直る"
+    mood: "bright"
+    narration: "その後も、自分でやり直し続けます。原因が無くなれば入れ替わり、同期も再開します。"
+    points: ["10 分ごとにやり直す", "同期も自動で再開する"]
+    screen:
+      kind: "terminal"
+      body: "（原因が無くなって 9m49.5s 後）laptop も自分でやり直して v1.2.0 になり、同期を再開した"
+      caption: "原因が無くなって約 10 分後、ノート PC が v1.2.0 になり、同期を再開した記録"
+  - title: "もう、1 台ずつ入れ替えなくていい"
+    mood: "gentle"
+    narration: "新しい版は、置くだけで全部の PC に行き渡ります。ただ、この仕組みの無い古い版からは、最初の 1 回だけ手で入れ替えます。本物の配布ページからの入れ替えは、これから確かめます。"
+    say: "新しい版は、置くだけで全部のピーシーに行き渡ります。ただ、この仕組みの無い古い版からは、最初の1回だけ手で入れ替えます。本物の配布ページからの入れ替えは、これから確かめます。"
+    points: ["新しい版は、1 時間以内に全部の PC へ"]
+    screen:
+      kind: "html"
+      body: "<style>.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top}.t th{background:#eef2f0}.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7}.y li{color:#b45309}</style><table class=\"t\"><tr><th>これまで</th><th>今</th></tr><tr><td>PC の数だけ、手で入れ替える</td><td>配布ページに置くだけ</td></tr><tr><td>入れ替え忘れた PC と、動きが食い違う</td><td>入れ替えられない PC は、止まって知らせる</td></tr></table><ul class=\"y\"><li>まだ：ここまでの出力は、配布ページと時計を差し替えた試験の場で動かしたもの。本物の GitHub からの入れ替えは確かめていない</li><li>まだ：この仕組みの無い古い版からは、最初の 1 回だけ手で入れ替える</li></ul>"
+      caption: "これまでと今の比べ"
