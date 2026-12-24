@@ -163,5 +163,50 @@ func main() {
 	w.Settle()
 	laptop.run("", "status")
 
+	section("list")
+	const git = "/home/u/.gitconfig"
+	desk.Write(git, "[user]\n\tname = u\n")
+	desk.run("", "item", "add", "gitconfig", git)
+	w.Settle()
+	desk.run("", "item", "list")
+
+	section("later")
+	third.Write(git, "[user]\n\tname = tablet\n")
+	third.run("\n", "item", "set-location", "gitconfig", git)
+	third.run("", "pending")
+	third.run("", "choose", "gitconfig", "--shared")
+	took, _ = w.Until(time.Minute, func() bool { return third.Has(git, "[user]\n\tname = u\n") })
+	say("（%s 後）tablet の .gitconfig が、共有の中身になった", took)
+
+	section("unset")
+	desk.run("", "item", "unset-location", "claude-md", second)
+	desk.Write(second, text+"- ここだけの指示\n")
+	w.Step(time.Minute)
+	say("[desk] %s に「- ここだけの指示」を書き足して保存（1 分後）", second)
+	say("%s にも書かれた=%v、tablet にも書かれた=%v", md, !desk.Has(md, text), !third.Has(md, text))
+
+	section("remove")
+	desk.run("", "item", "remove", "gitconfig")
+	w.Step(time.Minute)
+	say("（1 分後）.gitconfig が残っている：desk=%v、tablet=%v", !desk.Missing(git), !third.Missing(git))
+	desk.run("", "item", "list")
+
+	section("leave")
+	third.run("", "leave")
+	say("tablet の CLAUDE.md が残っている=%v", !third.Missing(md))
+	desk.run("", "devices")
+	desk.run("", "status")
+
+	section("first")
+	w2 := rinfra.NewWorld()
+	first := wire(w2, w2.NewDevice("desk"))
+	cli := &rpres.CLI{Engine: first.Engine, Vault: first.Vault, Sleep: w2.Step, Out: &out, NoInput: true, Hostname: func() (string, error) { return "desk", nil },
+		ReadSecret: func(p string) (string, error) { say("%s", p); return "my-passphrase", nil }}
+	say("[desk] $ tomonari setup --bucket my-tomonari-bucket --region ap-northeast-1")
+	if err := cli.Run("setup", []string{"--bucket", "my-tomonari-bucket", "--region", "ap-northeast-1"}); err != nil {
+		say("tomonari: %v", err)
+	}
+	first.run("", "join")
+
 	fmt.Print(out.String())
 }
