@@ -11,15 +11,16 @@
 @media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#ecebe6;--mute:#a19f97;--card:#202226;--line:#34363b;--accent:#6cc2a6;--accent2:#e39a6f;--term:#0f1114}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
-.stage{position:relative;height:calc(100% - 56px);overflow:hidden}
-.slide{position:absolute;inset:0;padding:clamp(16px,4vw,48px);display:flex;flex-direction:column;gap:16px;opacity:0;transform:translateX(40px);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
+body{display:flex;flex-direction:column}
+.stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.slide{position:absolute;inset:0;padding:clamp(12px,2.4vw,30px) clamp(16px,3.4vw,44px);display:flex;flex-direction:column;gap:16px;opacity:0;transform:translateX(40px);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
 .slide.on{opacity:1;transform:none;pointer-events:auto}
 .slide.off{transform:translateX(-40px)}
 .title-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
 .kind{color:var(--accent);font-weight:700;letter-spacing:.08em;margin:0}
 h1{font-size:clamp(28px,5vw,52px);margin:.2em 0;line-height:1.25}
 .story{font-size:clamp(16px,2.2vw,22px);line-height:1.8;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
-.summary{color:var(--mute);font-size:clamp(15px,1.8vw,19px);line-height:1.8}
+.summary{word-break:auto-phrase;color:var(--mute);font-size:clamp(15px,1.8vw,19px);line-height:1.8}
 .on .story,.on .summary,.on h1{animation:rise .8s ease both}
 .on .story{animation-delay:.6s}.on .summary{animation-delay:.3s}
 .title-slide .summary{color:var(--fg);font-size:clamp(17px,2.4vw,24px)}
@@ -27,6 +28,9 @@ h1{font-size:clamp(28px,5vw,52px);margin:.2em 0;line-height:1.25}
 .ask{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--accent2);margin-bottom:2px}
 .chapter-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
 .chapter-slide .kind{color:var(--accent2)}
+.ln.step{display:block;margin:.7em 0 .2em;padding:2px 8px;border-left:3px solid #7fb3e6;background:rgba(127,179,230,.14);color:#cfe3f7;font-weight:700}.ln.step:first-child{margin-top:0}
+.toc-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}.toc-slide .kind{color:var(--accent2)}
+.toc{list-style:none;padding:0;margin:.6em 0 0;display:grid;gap:14px;font-size:clamp(18px,2.6vw,26px)}.toc li{display:flex;align-items:center;gap:14px}.on .toc li{animation:rise .6s ease both}.on .toc li:nth-child(2){animation-delay:.2s}.on .toc li:nth-child(3){animation-delay:.4s}.on .toc li:nth-child(n+4){animation-delay:.6s}
 .problem{font-size:clamp(18px,2.6vw,26px);line-height:1.7;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
 .more{color:var(--mute);font-size:14px}.more a{color:var(--accent)}
 .on .problem{animation:rise .8s ease both .3s}.on .more{animation:rise .8s ease both .7s}
@@ -45,94 +49,183 @@ h2{margin:0;font-size:clamp(20px,3vw,30px)}
 .bar{height:28px;flex:none;display:flex;gap:6px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line)}
 .bar i{width:10px;height:10px;border-radius:50%;background:var(--line)}
 .win iframe{flex:1;width:100%;border:0;background:#fff}
-.win img{flex:1;min-height:0;width:100%;object-fit:contain;background:#fff}
 .term{background:var(--term);border-color:#000}
 .term .bar{border-color:#2a2e35}
-.term pre{margin:0;padding:14px 16px;color:var(--termfg);font:14px/1.6 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap}
+.term pre{flex:1;min-height:0;margin:0;padding:14px 16px;color:var(--termfg);font:clamp(14px,1.5vw,17px)/1.6 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap}
 .ln{display:block;opacity:0}
-.on .ln{animation:type .35s steps(12) both;animation-delay:calc(.4s + var(--i)*.18s)}
+.on .ln{animation:type .3s steps(12) both;animation-delay:calc(.2s + var(--i)*.05s)}
 .ln.cmd{color:#a3e6c8}
 figcaption{color:var(--mute);font-size:14px;margin-top:8px}
-.points{flex:1;margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;justify-content:center;min-width:200px}
+.points{flex:0 0 clamp(200px,23%,290px);margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;justify-content:center;min-height:0;overflow-y:auto}
+.body:not(:has(.screen)) .points{flex:1}
 .points li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;line-height:1.6;opacity:0}
 .on .points li{animation:rise .6s ease both;animation-delay:calc(.8s + var(--j)*.35s)}
-.cap{margin:0;font-size:clamp(15px,2vw,20px);line-height:1.7;background:rgba(0,0,0,.72);color:#fff;padding:10px 16px;border-radius:8px;align-self:center;max-width:min(1000px,100%)}
-.controls{height:56px;display:flex;align-items:center;gap:8px;padding:0 16px;border-top:1px solid var(--line);background:var(--card)}
+/* 字幕：今話しているセリフだけを出す。高さを決めておき、セリフが替わっても画面が動かないようにする */
+.talk{flex:none;background:#24262b;color:#fff;padding:10px clamp(14px,3vw,40px) 8px;display:flex;flex-direction:column;gap:6px;align-items:center}
+.cap{margin:0;width:100%;max-width:1000px;min-height:3.2em;display:flex;align-items:center;justify-content:center;text-align:center;text-wrap:balance;word-break:auto-phrase;font-size:clamp(17px,2.1vw,23px);line-height:1.6}
+.cap.in{animation:cue .25s ease both}
+.cues{display:flex;gap:6px;align-items:center;min-height:14px;color:#b9bdc6;font-size:12px}
+.cues button{width:22px;height:14px;padding:4px 0;border:0;background:none;cursor:pointer}
+.cues button::before{content:"";display:block;height:6px;border-radius:3px;background:#5a5e68}
+.cues button.past::before{background:#9aa0ab}.cues button.now::before{background:#ffb347}
+.sen{display:block}
+.sen,.toc li{transition:opacity .25s}.dim .sen,.toc.dim li{opacity:.4!important}.dim .sen.now,.toc.dim li.now{opacity:1!important}
+.term.dim .ln{opacity:.5!important;transition:opacity .25s}.term.dim .ln.now{opacity:1!important;background:rgba(255,179,71,.18);box-shadow:-3px 0 0 #ffb347}
+.spot{position:absolute;border:3px solid #e08a00;border-radius:8px;box-shadow:0 0 0 9999px rgba(20,22,26,.42);pointer-events:none;transition:all .3s ease}
+.shot{position:relative;flex:1;min-height:0;overflow:hidden;background:#fff}.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:all .35s ease}
+.controls{flex:none;min-height:56px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line);background:var(--card)}
 .controls button{font:inherit;font-size:14px;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
 .controls button:hover{border-color:var(--accent)}
+.controls button:disabled{opacity:.4;cursor:default}
+#play{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;min-width:8.5em}
 .controls button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
 .slide .points li,.slide .win{cursor:pointer}
 .slide .points li.hit{border-left-color:var(--accent2);background:var(--bg)}
-.progress{flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.progress{flex:1;min-width:60px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
 .progress div{height:100%;width:0;background:var(--accent);transition:width .4s ease}
 .pos{color:var(--mute);font-size:13px;min-width:54px;text-align:right}
 .credit{color:var(--mute);font-size:12px;white-space:nowrap}
 @media (max-width:760px){.credit{display:none}}
+@keyframes cue{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes type{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
-@media (max-width:760px){.body{flex-direction:column}.pair{grid-template-columns:1fr}.points{min-width:0}}
+/* 狭い画面：図の下に要点を並べる。スライドは縦にはみ出させず、図を枠に合わせて縮める */
+@media (max-width:760px){.slide{gap:10px}.body{flex-direction:column;gap:8px}.screen{flex:1 1 0}.pair{flex:1 1 0;grid-template-columns:1fr;grid-template-rows:1fr 1fr}.points{flex:none;gap:4px;overflow:visible}.points li{padding:4px 10px;font-size:13px}figcaption{margin-top:4px;font-size:12px}.controls .w{display:none}#play{min-width:7em}}
+@media (max-height:480px){.slide{gap:8px}.points li{padding:4px 10px;font-size:13px}.cap{min-height:1.6em;font-size:16px}.controls .w{display:none}figcaption{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ln,.points li{opacity:1}}
-</style>
+.pz{display:inline-block;width:.75em;height:.85em;border:solid currentColor;border-width:0 .25em;vertical-align:-.06em;margin-right:.15em}</style>
 </head>
 <body>
-<main class="stage" id="stage"><section class="slide title-slide" data-ms="5000" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/5d46d8ef9c587fd9.mp3"><p class="kind">ストーリーのデモ（初期版）</p><h1>tomonari の画面のお披露目</h1><p class="summary">Windows のタスクトレイの tomonari から、参加・項目の追加・違いの選択・復元まで、すべて画面でできるようになりました。</p><p class="story"><span class="ask">頼まれたこと</span><b>Windows で tomonari を使う開発者</b>として、<b>タスクトレイに常駐する tomonari から、GUI で同期の設定（項目の追加・置き場所の指定など）や join・状態の確認などを行いたい</b>。<br>なぜなら、コマンドを覚えずに操作でき、同期の様子もトレイですぐ分かるから。</p></section><section class="slide" data-ms="11520" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/e601b56de107ba96.mp3"><header><span class="no">1</span><h2>初めて開く</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/first.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">コマンドを覚えなくてよい</li><li style="--j:1">用意するものも先に分かる</li></ul></div><p class="cap">tomonari.exe を開くと、タスクトレイにアイコンが出ます。画面を開くと、何ができるかと、始めるまでの 3 つの手順が出ます。</p></section><section class="slide" data-ms="9760" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/c83ebddcbb36bf75.mp3"><header><span class="no">2</span><h2>保管庫につなぐ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/join.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">合言葉は画面にも PC にも残らない</li><li style="--j:1">次の手順は、つながると開く</li></ul></div><p class="cap">バケットとリージョンと合言葉を入れると、保管庫につながります。続けて、この PC に名前を付けて同期に加えます。</p></section><section class="slide" data-ms="8960" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/4a551a3a98d63153.mp3"><header><span class="no">3</span><h2>置き場所を決める</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/joined.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">ファイルを選ぶ窓でも指定できる</li><li style="--j:1">項目を足すのも外すのも、このページ</li></ul></div><p class="cap">加わると、ほかの PC で足した項目が一覧に出ます。項目ごとに、この PC での置き場所を指定します。</p></section><section class="slide" data-ms="10400" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/6149ed467bdc81f1.mp3"><header><span class="no">4</span><h2>違うファイルがあったら、選ぶ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/pending.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">違う行が色で分かる</li><li style="--j:1">選ぶと何が置き換わるかが書いてある</li></ul></div><p class="cap">この PC に違う中身のファイルがあれば、勝手に置き換えず、違いを並べて尋ねます。選ばなかった方も、30 日間戻せます。</p></section><section class="slide" data-ms="8160" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/9608030a84d98c8f.mp3"><header><span class="no">5</span><h2>ふだんの様子</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/ok.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">何件を同じに保っているか</li><li style="--j:1">送り待ちの数と、tomonari の版</li></ul></div><p class="cap">同期できているか、どのファイルを同期しているか、いつ確かめたかが、1 つの画面で分かります。</p></section><section class="slide" data-ms="9920" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/c295365b274bc3f4.mp3"><header><span class="no">6</span><h2>アイコンで分かる</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="" loading="lazy" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}&lt;/style&gt;&lt;style&gt;.tr{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px}.tr div{display:flex;gap:12px;align-items:center}&lt;/style&gt;&lt;div class=&quot;tr&quot;&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#0b7a5b&quot;/&gt;&lt;path d=&quot;M22 36h38M78 68H40&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;path d=&quot;M58 17l27 19-27 19zM42 49L15 68l27 19z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期しています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;48&quot; fill=&quot;#c62828&quot;/&gt;&lt;path d=&quot;M32 32l36 36M68 32L32 68&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;ほかの PC から外されています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#d85a00&quot;/&gt;&lt;path d=&quot;M50 82V56L26 30M50 56l24-26&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;path d=&quot;M13 17l29 3-25 26zM87 17l-29 3 25 26z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;選ぶのを待っている項目があります&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;40&quot; stroke-width=&quot;14&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;path d=&quot;M23 77l54-54&quot; stroke-width=&quot;14&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;つながっていません&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#1e62c9&quot;/&gt;&lt;path d=&quot;M28 25h15v50H28zM57 25h15v50H57z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期を止めています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;48&quot; fill=&quot;#7b3fb5&quot;/&gt;&lt;circle cx=&quot;25&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;circle cx=&quot;75&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;やめたことを書くのを待っています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;path d=&quot;M50 2l49 93H1z&quot; fill=&quot;#b98200&quot;/&gt;&lt;path d=&quot;M44 36h12v32H44zM44 75h12v12H44z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期する項目に、直しが要るものがあります&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;42&quot; stroke-width=&quot;11&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;path d=&quot;M50 30v40M30 50h40&quot; stroke-width=&quot;12&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期に加わっていません&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;"></iframe></div><figcaption>アイコンの絵と、その意味</figcaption></figure><ul class="points"><li style="--j:0">様子は 8 種類</li><li style="--j:1">理由はメニューの文で分かる</li></ul></div><p class="cap">画面を開かなくても、タスクトレイのアイコンの色と形で、同期の様子が分かります。直しにくいことほど優先して出します。</p></section><section class="slide" data-ms="10560" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/0c1641803b55db03.mp3"><header><span class="no">7</span><h2>両方の PC で書き換えたら</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">laptop が、ネットの切れた間に「- 箇条書きを使う」を書き足した</span><span class="ln out" style="--i:1">10 分後、desk も、ネットの切れた間に「- 敬語で書く」を書き足した</span><span class="ln out" style="--i:2">つながって 500ms 後：新しい方（desk の中身）に両方がそろった</span><span class="ln out" style="--i:3">desk に出たデスクトップの知らせ：0 件</span><span class="ln out" style="--i:4">laptop に出たデスクトップの知らせ：1 件</span><span class="ln out" style="--i:5">  tomonari：新しい方で上書きしました：claude-md は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます</span><span class="ln out" style="--i:6">[laptop] $ tomonari versions claude-md</span><span class="ln out" style="--i:7">版         種類               時刻              戻せる期限        大きさ    作った PC</span><span class="ln out" style="--i:8">b1789f2bb1 上書きされた版     2026-01-05 09:10  2026-02-04 09:10  110       laptop</span><span class="ln out" style="--i:9">戻すには: tomonari restore claude-md --version &lt;版&gt;</span></pre></div><figcaption>試験の場（差し替えた S3 と時計）で、製品のコードを動かした出力</figcaption></figure><ul class="points"><li style="--j:0">新しい方を使う</li><li style="--j:1">古い方は 30 日間残る</li></ul></div><p class="cap">ネットが切れている間に 2 台で別々に書き換えても、止まりません。新しい方にそろえ、上書きされた PC にだけ知らせます。</p></section><section class="slide" data-ms="8480" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/ce9311851a2521ce.mp3"><header><span class="no">8</span><h2>前の版に戻す</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/restore-content.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">中身は、押したときだけ見せる</li><li style="--j:1">戻すと、全 PC に届く</li></ul></div><p class="cap">上書きされた中身も、消した中身も、30 日間戻せます。戻す前に、いまの中身との違いを見られます。</p></section><section class="slide" data-ms="9440" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/2cfebd5ea6c62f29.mp3"><header><span class="no">9</span><h2>つながらないとき</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/offline.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">同じ PC の中の写しは続く</li><li style="--j:1">何を確かめればよいかへ進める</li></ul></div><p class="cap">保管庫につながらなくても、ファイルはそのまま使えます。変更が何件待っているかを示し、つながりしだい送ります。</p></section><section class="slide" data-ms="14240" data-audio="audio/story-STORY-0002-GUI-TRAY-initial/4cd14445a7dbf1ec.mp3"><header><span class="no">10</span><h2>できたこと、これから確かめること</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><img src="assets/initial/STORY-0002-GUI-TRAY/devices.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">困りごとだった「コマンドを覚える」が要らなくなった</li><li style="--j:1">確かめていないこと：ログイン時の自動起動、エクスプローラーから開いたとき、本物の AWS での認証の失敗</li></ul></div><p class="cap">コマンドを覚えなくても、画面からすべての操作ができ、様子はアイコンで分かります。実際の PC での自動起動と、トレイのアイコンの見え方は、まだ人の目で確かめていません。</p></section></main>
+<main class="stage" id="stage"><section class="slide title-slide" data-lines="[{&quot;t&quot;:&quot;tomonari の画面のお披露目。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/b5c54165f3fa69ad.mp3&quot;,&quot;ms&quot;:2550,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;Windows のタスクトレイの tomonari から、参加・項目の追加・違いの選択・復元まで、すべて画面でできるようになりました。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/f6af78fca1ce0b41.mp3&quot;,&quot;ms&quot;:9600,&quot;x&quot;:0,&quot;f&quot;:&quot;s:0&quot;}]"><p class="kind">要望ごとの紹介（最初に作ったときの版）</p><h1>tomonari の画面のお披露目</h1><p class="summary"><span class="sen">Windows のタスクトレイの tomonari から、参加・項目の追加・違いの選択・復元まで、すべて画面でできるようになりました。</span></p></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;tomonari.exe を開くと、タスクトレイにアイコンが出ます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/80e4cf07377e6f81.mp3&quot;,&quot;ms&quot;:4950,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;画面を開くと、何ができるかと、始めるまでの 3 つの手順が出ます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/695f00c454aafe95.mp3&quot;,&quot;ms&quot;:4650,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">1</span><h2>初めて開く</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/first.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">コマンドを覚えなくてよい</li><li style="--j:1">用意するものも先に分かる</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;バケットとリージョンと合言葉を入れると、保管庫につながります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/878ead254f74ee10.mp3&quot;,&quot;ms&quot;:4650,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;続けて、この PC に名前を付けて同期に加えます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/dec4d85e0d605a0f.mp3&quot;,&quot;ms&quot;:3450,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">2</span><h2>保管庫につなぐ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/join.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">合言葉は画面にも PC にも残らない</li><li style="--j:1">次の手順は、つながると開く</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;加わると、ほかの PC で足した項目が一覧に出ます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/09f9ec52490e75d8.mp3&quot;,&quot;ms&quot;:3600,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;項目ごとに、この PC での置き場所を指定します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/435fe850d87c2723.mp3&quot;,&quot;ms&quot;:3450,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">3</span><h2>置き場所を決める</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/joined.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">ファイルを選ぶ窓でも指定できる</li><li style="--j:1">項目を足すのも外すのも、このページ</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;この PC に違う中身のファイルがあれば、勝手に置き換えず、違いを並べて尋ねます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/9a108ee35f7e4a9a.mp3&quot;,&quot;ms&quot;:5850,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;選ばなかった方も、30 日間戻せます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/6cee1096fe26ff8e.mp3&quot;,&quot;ms&quot;:2700,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">4</span><h2>違うファイルがあったら、選ぶ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/pending.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">違う行が色で分かる</li><li style="--j:1">選ぶと何が置き換わるかが書いてある</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;同期できているか、どのファイルを同期しているか、いつ確かめたかが、1 つの画面で分かります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/2f5a3829d473a31e.mp3&quot;,&quot;ms&quot;:6750,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">5</span><h2>ふだんの様子</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/ok.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">何件を同じに保っているか</li><li style="--j:1">送り待ちの数と、tomonari の版</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;画面を開かなくても、タスクトレイのアイコンの色と形で、同期の様子が分かります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/ff68f21571336c98.mp3&quot;,&quot;ms&quot;:5850,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;直しにくいことほど優先して出します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/2445d39c27568679.mp3&quot;,&quot;ms&quot;:2700,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">6</span><h2>アイコンで分かる</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="allow-same-origin" tabindex="-1" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}[data-k]{transition:opacity .25s,box-shadow .25s}.sdh-dim [data-k]{opacity:.45}.sdh-dim [data-k].sdh-f,.sdh-dim [data-k].sdh-f [data-k],.sdh-dim [data-k].sdh-p{opacity:1}[data-k].sdh-f{box-shadow:0 0 0 3px #e08a00;border-radius:8px}&lt;/style&gt;&lt;style&gt;.tr{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px}.tr div{display:flex;gap:12px;align-items:center}&lt;/style&gt;&lt;div class=&quot;tr&quot;&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#0b7a5b&quot;/&gt;&lt;path d=&quot;M22 36h38M78 68H40&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;path d=&quot;M58 17l27 19-27 19zM42 49L15 68l27 19z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期しています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;48&quot; fill=&quot;#c62828&quot;/&gt;&lt;path d=&quot;M32 32l36 36M68 32L32 68&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;ほかの PC から外されています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#d85a00&quot;/&gt;&lt;path d=&quot;M50 82V56L26 30M50 56l24-26&quot; fill=&quot;none&quot; stroke=&quot;#fff&quot; stroke-width=&quot;12&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;/&gt;&lt;path d=&quot;M13 17l29 3-25 26zM87 17l-29 3 25 26z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;選ぶのを待っている項目があります&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;40&quot; stroke-width=&quot;14&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;path d=&quot;M23 77l54-54&quot; stroke-width=&quot;14&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;つながっていません&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;rect x=&quot;2&quot; y=&quot;2&quot; width=&quot;96&quot; height=&quot;96&quot; rx=&quot;24&quot; fill=&quot;#1e62c9&quot;/&gt;&lt;path d=&quot;M28 25h15v50H28zM57 25h15v50H57z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期を止めています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;48&quot; fill=&quot;#7b3fb5&quot;/&gt;&lt;circle cx=&quot;25&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;circle cx=&quot;75&quot; cy=&quot;50&quot; r=&quot;8.5&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;やめたことを書くのを待っています&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;path d=&quot;M50 2l49 93H1z&quot; fill=&quot;#b98200&quot;/&gt;&lt;path d=&quot;M44 36h12v32H44zM44 75h12v12H44z&quot; fill=&quot;#fff&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期する項目に、直しが要るものがあります&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;svg viewBox=&quot;0 0 100 100&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;&lt;circle cx=&quot;50&quot; cy=&quot;50&quot; r=&quot;42&quot; stroke-width=&quot;11&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;path d=&quot;M50 30v40M30 50h40&quot; stroke-width=&quot;12&quot; fill=&quot;none&quot; stroke=&quot;#757b82&quot; stroke-linecap=&quot;round&quot;/&gt;&lt;/svg&gt;&lt;span&gt;同期に加わっていません&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;"></iframe></div><figcaption>アイコンの絵と、その意味</figcaption></figure><ul class="points"><li style="--j:0">様子は 8 種類</li><li style="--j:1">理由はメニューの文で分かる</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;ネットが切れている間に 2 台で別々に書き換えても、止まりません。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/d709ad1642461b5e.mp3&quot;,&quot;ms&quot;:4650,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;新しい方にそろえ、上書きされた PC にだけ知らせます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/ae7693458ec11c50.mp3&quot;,&quot;ms&quot;:3900,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">7</span><h2>両方の PC で書き換えたら</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln out" style="--i:0">laptop が、ネットの切れた間に「- 箇条書きを使う」を書き足した</span><span class="ln out" style="--i:1">10 分後、desk も、ネットの切れた間に「- 敬語で書く」を書き足した</span><span class="ln out" style="--i:2">つながって 500ms 後：新しい方（desk の中身）に両方がそろった</span><span class="ln out" style="--i:3">desk に出たデスクトップの知らせ：0 件</span><span class="ln out" style="--i:4">laptop に出たデスクトップの知らせ：1 件</span><span class="ln out" style="--i:5">  tomonari：新しい方で上書きしました：claude-md は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます</span><span class="ln cmd" style="--i:6">[laptop] $ tomonari versions claude-md</span><span class="ln out" style="--i:7">版         種類               時刻              戻せる期限        大きさ    作った PC</span><span class="ln out" style="--i:8">b1789f2bb1 上書きされた版     2026-01-05 09:10  2026-02-04 09:10  110       laptop</span><span class="ln out" style="--i:9">戻すには: tomonari restore claude-md --version &lt;版&gt;</span></pre></div><figcaption>試験の場（差し替えた S3 と時計）で、製品のコードを動かした出力</figcaption></figure><ul class="points"><li style="--j:0">新しい方を使う</li><li style="--j:1">古い方は 30 日間残る</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;上書きされた中身も、消した中身も、30 日間戻せます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/b75eb678ef8de1b5.mp3&quot;,&quot;ms&quot;:3900,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;戻す前に、いまの中身との違いを見られます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/2012b3c46599e3d3.mp3&quot;,&quot;ms&quot;:3150,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">8</span><h2>前の版に戻す</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/restore-content.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">中身は、押したときだけ見せる</li><li style="--j:1">戻すと、全 PC に届く</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;保管庫につながらなくても、ファイルはそのまま使えます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/490f3c1aee76fcf8.mp3&quot;,&quot;ms&quot;:4050,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;変更が何件待っているかを示し、つながりしだい送ります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/d8fddc371a6edb82.mp3&quot;,&quot;ms&quot;:4050,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">9</span><h2>つながらないとき</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/offline.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">同じ PC の中の写しは続く</li><li style="--j:1">何を確かめればよいかへ進める</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;コマンドを覚えなくても、画面からすべての操作ができ、様子はアイコンで分かります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/3731c02d9b00ccde.mp3&quot;,&quot;ms&quot;:6000,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;実際の PC での自動起動と、トレイのアイコンの見え方は、まだ人の目で確かめていません。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0002-GUI-TRAY-initial/2a0465347dfa0f38.mp3&quot;,&quot;ms&quot;:6300,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">10</span><h2>できたこと、これから確かめること</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/initial/STORY-0002-GUI-TRAY/devices.png" alt="本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）"></div></div><figcaption>本物の Windows の上で動かした画面（試験の場なので、パスと時刻は試験の値）</figcaption></figure><ul class="points"><li style="--j:0">困りごとだった「コマンドを覚える」が要らなくなった</li><li style="--j:1">確かめていないこと：ログイン時の自動起動、エクスプローラーから開いたとき、本物の AWS での認証の失敗</li></ul></div></section></main>
+<section class="talk" aria-label="字幕"><p class="cap" id="cap" aria-live="polite"></p><div class="cues" id="cues"></div></section>
 <nav class="controls" aria-label="再生">
-<button id="prev" title="前へ（←）">◀</button>
-<button id="play" title="再生・一時停止（Space）">▶ 再生</button>
-<button id="next" title="次へ（→）">▶▶</button>
-<button id="voice" title="読み上げ（VOICEVOX）">◉ 読み上げ：入</button>
-<button id="snd" title="場面が替わるときなどに短い音を鳴らす" aria-pressed="true">♪ 音</button>
+<button id="sprev" title="前のスライド（↑・PageUp）" aria-label="前のスライド">|◀<span class="w"> 前のスライド</span></button>
+<button id="prev" title="前のセリフ（←）" aria-label="前のセリフ">◀<span class="w"> 前のセリフ</span></button>
+<button id="play" title="再生・一時停止（Space）。一時停止した所から再開します">▶ 再生</button>
+<button id="next" title="次のセリフ（→）" aria-label="次のセリフ"><span class="w">次のセリフ </span>▶</button>
+<button id="snext" title="次のスライド（↓・PageDown）" aria-label="次のスライド"><span class="w">次のスライド </span>▶|</button>
+<button id="voice" title="読み上げ（VOICEVOX）">◉ 読み上げ：オン</button>
+<button id="snd" title="スライドが替わるときなどに短い音を鳴らす" aria-pressed="true">♪ 音</button>
 <div class="progress"><div id="bar"></div></div>
 <span class="pos" id="pos">1 / 11</span>
 <span class="credit">音声：VOICEVOX:四国めたん</span>
 </nav>
+<audio id="au" preload="auto"></audio>
 <script>
 (function(){
-  var slides=[].slice.call(document.querySelectorAll('.slide')),i=0,playing=false,timer=null,voice=true,audio=new Audio();
+  var $=function(x){return document.getElementById(x)},slides=[].slice.call(document.querySelectorAll('.slide')),voice=true,audio=$('au');
+  var L=slides.map(function(s){return JSON.parse(s.dataset.lines||'[]')});
   var bar=document.getElementById('bar'),pos=document.getElementById('pos'),play=document.getElementById('play'),vbtn=document.getElementById('voice'),sbtn=document.getElementById('snd');
-  // 効果音（Web Audio の短い音）。設計書の図と同じ設定（sdh-snd）を覚えて共有する
+  // 効果音（Web Audio の短い音）。設計資料の図と同じ設定（sdh-snd）を覚えて共有する
   var SND=true,AC=null;try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){}
   function tone(f,d,type,vol,dl){if(!SND)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();var t=AC.currentTime+(dl||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.07,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+0.05)}catch(e){}}
-  var FX={tick:function(){tone(1046,0.07,'sine',0.04)},step:function(k){tone(392*Math.pow(2,(k%8)/5),0.22,'triangle',0.07)},start:function(){tone(523,0.18,'sine',0.06);tone(784,0.22,'sine',0.06,0.1)},end:function(){tone(659,0.3,'sine',0.07);tone(784,0.3,'sine',0.07,0.12);tone(1047,0.5,'sine',0.07,0.24)}};
-  function syncSnd(){sbtn.setAttribute('aria-pressed',SND);sbtn.textContent=SND?'♪ 音：入':'♪ 音：切'}
+  var FX={tick:function(){tone(1046,0.07,'sine',0.04)},step:function(k){tone(392*Math.pow(2,(k%8)/5),0.22,'triangle',0.05)},start:function(){tone(523,0.18,'sine',0.06);tone(784,0.22,'sine',0.06,0.1)},end:function(){tone(659,0.3,'sine',0.07);tone(784,0.3,'sine',0.07,0.12);tone(1047,0.5,'sine',0.07,0.24)}};
+  function syncSnd(){sbtn.setAttribute('aria-pressed',SND);sbtn.textContent=SND?'♪ 効果音：オン':'♪ 効果音：オフ'}
   sbtn.onclick=function(){SND=!SND;try{localStorage.setItem('sdh-snd',SND?'1':'0')}catch(e){}syncSnd();FX.tick()};syncSnd();
   // 要点や画面を押すと、そこを光らせる（クリックで確かめながら見られる）
-  document.addEventListener('click',function(e){var li=e.target.closest&&e.target.closest('.slide.on .points li,.slide.on .win');if(!li)return;li.classList.remove('hit');void li.offsetWidth;li.classList.add('hit');FX.tick()});
-  var last=-1;
-  function show(n){
-    i=Math.max(0,Math.min(slides.length-1,n));
-    if(i!==last){FX.step(i);last=i}
+  document.addEventListener('click',function(e){var li=e.target.closest&&e.target.closest('.slide.on .points li,.slide.on .win');if(!li)return;li.classList.remove('hit');void li.offsetWidth;li.classList.add('hit')});
+  // ---- 再生 ----
+  // i：スライド、j：セリフ。1 つのセリフは「話す（talk）→ 間（gap）」の順に進む。
+  // mode：stop（止まっている）・play（続けて進む）・once（手で送ったので、そのセリフだけ話す）
+  // 一時停止は、音声なら再生の位置を、待ち時間なら残りを覚えておき、そこから再開する。
+  var GAP=350,TURN=900,i=0,j=0,mode='stop',phase='talk',timer=null,left=0,t0=0,cb=null,loaded=false;
+  function line(){return L[i][j]||{t:'',a:'',ms:1200,x:0,f:''}}
+  function wait(ms,f){clearTimeout(timer);cb=f;left=ms;t0=Date.now();timer=setTimeout(function(){timer=null;cb=null;f()},ms)}
+  function halt(){if(timer){clearTimeout(timer);timer=null;left=Math.max(0,left-(Date.now()-t0))}audio.pause()}
+  function setMode(m){mode=m;play.innerHTML=m==='stop'?'▶ 再生':'<i class="pz"></i> 一時停止'}
+  // セリフの頭に置く（まだ話さない）
+  function put(si,li){
+    halt();cb=null;phase='talk';loaded=false;
+    var ns=Math.max(0,Math.min(slides.length-1,si)),turn=ns!==i;i=ns;j=Math.max(0,Math.min(L[i].length-1,li));
+    if(turn)FX.step(i);
     slides.forEach(function(s,k){s.classList.toggle('on',k===i);s.classList.toggle('off',k<i)});
     bar.style.width=(slides.length>1?i/(slides.length-1)*100:100)+'%';
-    pos.textContent=(i+1)+' / '+slides.length;
-    if(playing)run();
+    pos.textContent='スライド '+(i+1)+' / '+slides.length;
+    var c=$('cap');c.textContent=line().t;c.classList.remove('in');void c.offsetWidth;c.classList.add('in');
+    cues();point();
+    $('sprev').disabled=i===0;$('prev').disabled=i===0&&j===0;$('snext').disabled=i===slides.length-1;$('next').disabled=i===slides.length-1&&j===L[i].length-1;
   }
-  // gen: 再生の世代。読み上げの後の待ち（setTimeout）や play() の失敗は stop() で止まらないので、
-  // 古い世代の done() が後から呼ばれても進まないようにする（2 ページ一気に進むのを防ぐ）
-  var gen=0;
-  function stop(){gen++;clearTimeout(timer);timer=null;audio.onended=audio.onerror=null;audio.pause()}
-  function run(){
-    stop();
-    var my=gen,s=slides[i],ms=+s.dataset.ms||5000,src=s.dataset.audio,spoken=!(voice&&src),waited=false,fired=false;
-    function done(){if(my!==gen||fired||!(spoken&&waited))return;fired=true;if(i<slides.length-1)show(i+1);else{toggle(false);FX.end()}}
-    timer=setTimeout(function(){waited=true;done()},ms);
-    if(!spoken){
-      audio.onended=audio.onerror=function(){spoken=true;setTimeout(done,500)};
-      audio.src=src;audio.currentTime=0;
-      var p=audio.play();if(p&&p.catch)p.catch(function(){spoken=true;done()});
-    }
+  function cues(){var q=$('cues');q.textContent='';if(L[i].length<2)return;L[i].forEach(function(l,k){var b=document.createElement('button');b.type='button';b.className=k<j?'past':k===j?'now':'';b.title='セリフ '+(k+1)+'：'+l.t;b.setAttribute('aria-label',b.title);b.onclick=function(){jump(i,k)};q.appendChild(b)});var n=document.createElement('span');n.textContent='セリフ '+(j+1)+' / '+L[i].length;q.appendChild(n)}
+  // 話す（続きがあれば続きから）
+  function talk(){
+    if(phase==='gap'){wait(left,after);return}
+    if(cb&&!loaded){wait(left,cb);return}
+    var l=line();
+    if(!(voice&&l.a)){wait(l.ms,spoke);return}
+    if(!loaded){audio.src=l.a;loaded=true}
+    audio.onended=audio.onerror=function(){loaded=false;spoke()};
+    var at=i+':'+j,p=audio.play();
+    if(p&&p.catch)p.catch(function(e){if(at!==i+':'+j||mode==='stop'||(e&&e.name==='AbortError'))return;if(e&&e.name==='NotAllowedError'){setMode('stop');blocked(true);return}loaded=false;wait(line().ms,spoke)});
   }
-  function toggle(on){playing=on;play.textContent=on?'❚❚ 一時停止':'▶ 再生';if(on)run();else stop()}
-  document.getElementById('prev').onclick=function(){show(i-1)};
-  document.getElementById('next').onclick=function(){show(i+1)};
-  play.onclick=function(){if(!playing&&i===slides.length-1)show(0);if(!playing)FX.start();else FX.tick();toggle(!playing)};
-  vbtn.onclick=function(){voice=!voice;vbtn.textContent=voice?'◉ 読み上げ：入':'○ 読み上げ：切';if(playing)run()};
-  if(!slides.some(function(s){return s.dataset.audio})){vbtn.textContent='○ 音声なし（字幕だけ）';vbtn.disabled=true}
-  document.addEventListener('keydown',function(e){
-    if(e.key==='ArrowRight')show(i+1);else if(e.key==='ArrowLeft')show(i-1);else if(e.key===' '){e.preventDefault();play.onclick()}
-  });
-  SND=false;show(0);try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){SND=true}
+  function spoke(){phase='gap';if(mode==='once'){phase='gap';left=0;setMode('stop');return}wait((j===L[i].length-1?TURN:GAP)+(line().x||0),after)}
+  function after(){
+    if(j<L[i].length-1){put(i,j+1);talk()}
+    else if(i<slides.length-1){put(i+1,0);talk()}
+    else{setMode('stop');phase='end';FX.end()}
+  }
+  function start(){blocked(false);if(phase==='end')put(0,0);setMode('play');talk()}
+  function pause(){halt();setMode('stop')}
+  // 手で送る：再生中ならそこから続け、止まっていれば、そのセリフだけ話す（次へは進まない）
+  function jump(si,li){var m=mode;put(si,li);blocked(false);if(m!=='play'&&!voice){setMode('stop');return}setMode(m==='play'?'play':'once');talk()}
+  function next(){if(j<L[i].length-1)jump(i,j+1);else if(i<slides.length-1)jump(i+1,0)}
+  function prev(){if(j>0)jump(i,j-1);else if(i>0)jump(i-1,L[i-1].length-1)}
+  function slide(d){var n=i+d;if(d<0&&j>0)n=i;if(n>=0&&n<slides.length)jump(n,0)}
+  // ---- 今話している所を強調する ----
+  function docOf(f){try{return f.contentDocument}catch(e){return null}}
+  function point(){
+    var s=slides[i],f=line().f,ks=f?f.split(/\s+/):[];
+    s.querySelectorAll('.now').forEach(function(x){x.classList.remove('now')});
+    s.querySelectorAll('.dim').forEach(function(x){x.classList.remove('dim')});
+    s.querySelectorAll('.spot').forEach(function(x){x.remove()});
+    var m=/^(s|li):(\d+)$/.exec(f);
+    if(m){var box=s.querySelector(m[1]==='s'?'.summary':'.toc'),el=box&&box.children[+m[2]];if(el){box.classList.add('dim');el.classList.add('now')}return}
+    var w=[].slice.call(s.querySelectorAll('.win')).pop();if(!w)return;
+    if(w.classList.contains('term')){if(!ks.length)return;w.classList.add('dim');var ln=w.querySelectorAll('.ln'),first=null;ks.forEach(function(k){var r=k.split('-');for(var n=+r[0];n<=+(r[1]||r[0]);n++)if(ln[n-1]){ln[n-1].classList.add('now');first=first||ln[n-1]}});if(first)first.scrollIntoView({block:'nearest'});return}
+    var fr=w.querySelector('iframe');
+    if(fr){var d=docOf(fr);if(!d||!d.body)return;d.body.classList.toggle('sdh-dim',!!ks.length);d.querySelectorAll('.sdh-f,.sdh-p').forEach(function(x){x.classList.remove('sdh-f','sdh-p')});ks.forEach(function(k){d.querySelectorAll('[data-k="'+k+'"]').forEach(function(x,n){x.classList.add('sdh-f');for(var p=x.parentElement;p;p=p.parentElement)if(p.dataset&&p.dataset.k)p.classList.add('sdh-p');if(!n&&x.scrollIntoView)x.scrollIntoView({block:'nearest'})})});return}
+    var im=w.querySelector('.shot img');
+    if(!im||!im.naturalWidth)return;
+    // 画面の写真は、強調する所があれば、そこを拡大して見せる（無ければ全体を見せる）
+    var B=im.parentElement,bw=B.clientWidth,bh=B.clientHeight,k=Math.min(bw/im.naturalWidth,bh/im.naturalHeight),v=ks.length?ks[0].split(',').map(Number):null,z=1;
+    if(v)z=Math.max(1,Math.min(2.2,.9*bw/(im.naturalWidth*k*v[2]/100),.86*bh/(im.naturalHeight*k*v[3]/100)));
+    var W=im.naturalWidth*k*z,H=im.naturalHeight*k*z,at=function(all,box,mid){return all<=box?(box-all)/2:Math.min(0,Math.max(box-all,box/2-mid))};
+    var X=at(W,bw,v?W*(v[0]+v[2]/2)/100:0),Y=at(H,bh,v?H*(v[1]+v[3]/2)/100:0);
+    im.style.cssText='left:'+X+'px;top:'+Y+'px;width:'+W+'px;height:'+H+'px';
+    if(v){var e=document.createElement('div');e.className='spot';e.style.cssText='left:'+(X+W*v[0]/100)+'px;top:'+(Y+H*v[1]/100)+'px;width:'+W*v[2]/100+'px;height:'+H*v[3]/100+'px';B.appendChild(e)}
+  }
+  // 図と端末の文字を、枠に収まるいちばん大きい大きさにする（はみ出さず、余りも少なくする）
+  function fit(){
+    document.querySelectorAll('.win iframe').forEach(function(f){var d=docOf(f);if(!d||!d.body||!f.clientHeight)return;var b=d.body,z=Math.max(.7,Math.min(1.7,f.clientWidth/600)); /* 幅の割に大きくしすぎると、図の文が細かく折れる */
+      var over=function(){return b.getBoundingClientRect().height>f.clientHeight+1||d.documentElement.scrollWidth>f.clientWidth+1};
+      for(b.style.zoom=z;z>.4&&over();){z-=.05;b.style.zoom=z}});
+    document.querySelectorAll('.term pre').forEach(function(p){if(!p.clientHeight)return;var table=[].slice.call(p.querySelectorAll('.ln')).filter(function(l){return/\S {2,}\S/.test(l.textContent)});
+      // 空白で桁をそろえた行（一覧表）は、途中で折れると読めないので、折れない大きさまで下げる
+      var torn=function(){return table.some(function(l){return l.getClientRects().length>1||l.getBoundingClientRect().height>2.4*parseFloat(getComputedStyle(l).fontSize)})};
+      for(var n=21;n>=10;n-=.5){p.style.fontSize=n+'px';if(p.scrollHeight<=p.clientHeight+1&&!torn())break}});
+  }
+  document.querySelectorAll('.win iframe').forEach(function(f){f.addEventListener('load',function(){fit();point()});var d=docOf(f);if(d)d.addEventListener('keydown',key)});
+  document.querySelectorAll('.shot img').forEach(function(m){m.addEventListener('load',point)});
+  window.addEventListener('resize',function(){fit();point()});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fit();point()});
+  // ブラウザーが音声の自動再生を止めたとき：止まった理由と、押すボタンを画面に出す（押せば、そこから続く）
+  var note=null;
+  function blocked(on){if(on&&!note){note=document.createElement('div');note.setAttribute('role','status');note.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);max-width:92%;background:#fff3df;color:#5a3300;border:1px solid #e0b060;border-radius:8px;padding:10px 14px;font-size:15px;z-index:9;box-shadow:0 2px 8px rgba(0,0,0,.15)';note.textContent='ブラウザーが、音声の自動の再生を止めました。下の「▶ 再生」を押すと、始まります。';document.body.appendChild(note);play.style.outline='3px solid #e08a00'}else if(!on&&note){note.remove();note=null;play.style.outline=''}}
+  $('prev').onclick=prev;$('next').onclick=next;$('sprev').onclick=function(){slide(-1)};$('snext').onclick=function(){slide(1)};
+  play.onclick=function(){if(mode==='stop')start();else pause()};
+  vbtn.onclick=function(){voice=!voice;vbtn.textContent=voice?'◉ 読み上げ：オン':'○ 読み上げ：オフ';var m=mode;if(m!=='stop'&&phase==='talk'){put(i,j);if(m==='play'){setMode(m);talk()}else setMode('stop')}};
+  if(!L.some(function(x){return x.some(function(l){return l.a})})){vbtn.textContent='○ 音声なし（字幕だけ）';vbtn.disabled=true}
+  function key(e){
+    if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName||''))return;
+    var k=e.key,f=k==='ArrowRight'?(e.shiftKey?function(){slide(1)}:next):k==='ArrowLeft'?(e.shiftKey?function(){slide(-1)}:prev):k==='ArrowDown'||k==='PageDown'?function(){slide(1)}:k==='ArrowUp'||k==='PageUp'?function(){slide(-1)}:k===' '?play.onclick:null;
+    if(f){e.preventDefault();f()}
+  }
+  document.addEventListener('keydown',key);
+  // デモのページ（sdh explain）の中で開いているときは、章の「詳しく見る」で、ページの木の選択も移す
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.more a');if(!a||window.parent===window)return;e.preventDefault();try{window.parent.postMessage({sdhDemo:a.getAttribute('href')},'*')}catch(x){location.href=a.href}});
+  // デモのページ（sdh explain）で紹介を押したとき：最初から再生する
+  window.addEventListener('message',function(e){var d=e.data;if(d&&d.sdhPlay){put(0,0);window.focus();start()}});
+  SND=false;put(0,0);fit();try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){SND=true}
 })();
 </script>
 </body>

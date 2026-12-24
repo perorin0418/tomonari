@@ -1,94 +1,238 @@
-# 画面は、GitHub Actions の Windows で本物の窓を動かして撮った写し（TestScreenShots・TestScreenJoinAndChoose）。
+# 画面は、GitHub Actions の Windows で本物のウィンドウを動かして撮ったスクリーンショット（TestScreenShots・TestScreenJoinAndChoose）。
 format: "sdh/demo@1"
 kind: "story"
 story: "STORY-0002-GUI-TRAY"
-title: "コマンドを覚えなくても、画面で同期"
-summary: "コマンドを覚えないと使えなかった tomonari を、Windows の画面とタスクトレイだけで使えるようにしました。"
-say: "コマンドを覚えなくても、画面で同期。コマンドを覚えないと使えなかったトモナリを、ウィンドウズの画面とタスクトレイだけで使えるようにしました。"
+title: "タスクトレイと GUI での操作"
+summary: "tomonari はコマンドだけで操作していたので、使うたびに書き方を調べる必要があり、同期が停止していても気づけませんでした。今は、Windows の画面とタスクトレイから操作でき、状態もアイコンで分かります。"
+readings:
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "Claude Code", say: "クロードコード" }
+  - { word: "CLAUDE.md", say: "クロードエムディー" }
+  - { word: "Windows", say: "ウィンドウズ" }
+  - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "2 台", say: "にだい" }
+  - { word: "desk", say: "デスク" }
+  - { word: "laptop", say: "ラップトップ" }
+  - { word: "choose", say: "チューズ" }
 scenes:
   - title: "tomonari とは"
-    narration: "tomonari は、設定ファイルを、使っているすべての PC で同じ中身に保つ道具です。Windows では、タスクトレイ、つまり画面の右下のアイコンの並びに入って、裏で動きます。"
-    say: "トモナリは、設定ファイルを、使っているすべてのピーシーで同じなかみに保つ道具です。ウィンドウズでは、タスクトレイ、つまり画面の右下のアイコンの並びに入って、裏で動きます。"
-    points: ["設定ファイルを自動でそろえる", "PC を何台も使う開発者のための道具"]
-    screen:
-      kind: "image"
-      src: "assets/ok.png"
-      caption: "状態のページ。「同期しています」と出て、その下に同期するファイルが並ぶ"
-  - title: "これまでは、コマンドが頼りだった"
-    mood: "worried"
-    narration: "これまでは、何をするにも、コマンドを思い出して打つ必要がありました。裏で動いているので、うまく同期できているのかも、見ただけでは分かりません。"
-    points: ["加わるのも、ファイルを足すのもコマンド", "様子を見るのもコマンド"]
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "たとえば、AI ツールの Claude Code に渡す指示を書いた、CLAUDE.md というファイルに使います。", focus: "desk note" }
+      - { text: "Windows では、画面の右下にアイコンが並ぶ場所、つまりタスクトレイで動きます。", focus: "tom" }
+    points: ["PC を何台も使う開発者が使います", "Windows のタスクトレイで動きます"]
     screen:
       kind: "html"
-      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ng\"><b>操作</b>コマンドを思い出して打つ</div><div class=\"b ng\"><b>様子</b>コマンドで聞かないと分からない</div></div>"
-      caption: "これまで困っていた 2 つのこと"
-  - title: "開くと、始め方が分かる"
-    narration: "では、初めて開いてみます。何ができる道具かと、始めるまでの 3 つの手順が出ます。"
-    say: "では、初めて開いてみます。何ができる道具かと、始めるまでの3つの手順が出ます。"
-    points: ["手順は 3 つ", "用意するものも先に分かる"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b><code>CLAUDE.md</code></div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b " data-k="tom"><b>tomonari</b>タスクトレイで<br>動く</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>ノート PC</b><code>CLAUDE.md</code></div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、ファイルを同じ内容にそろえること</div>
+      caption: "2 台の Windows の PC で、同じ設定ファイルを tomonari が同期する図。どちらの PC でも、タスクトレイにアイコンが出る"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "これまでの tomonari は、文字で命令を入力する、コマンドだけで操作していました。" }
+      - { text: "ファイルを追加するときも、PC を追加するときも、コマンドの書き方を調べる必要がありました。", focus: "op" }
+      - { text: "また、tomonari は画面を出さずに動くので、同期が停止していても気づけませんでした。", focus: "st" }
+      - { text: "そこで、Windows の画面とタスクトレイから操作できるようにしました。" }
+    points: ["操作のたびに、コマンドを調べていました", "同期が停止していても、気づけませんでした"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k="op"><b>操作するとき</b>コマンドを調べて入力する<br><code>tomonari item set-location …</code></div>
+        <div class="b ng" data-k="st"><b>状態を知りたいとき</b>コマンドを実行するまで分からない<br><code>tomonari status</code></div></div>
+      caption: "これまで困っていた 2 つのこと。操作の方法と、状態の確認の方法"
+  - title: "画面を開く"
+    lines:
+      - { text: "では、始めてみます。tomonari.exe をダブルクリックすると、タスクトレイにアイコンが出ます。" }
+      - { text: "そのアイコンをクリックすると、この画面が開きます。" }
+      - { text: "まん中に、始めるまでの 3 つの手順が並んでいます。", focus: "24.4,27.9,70.3,16.9" }
+      - { text: "その下に、用意するものが書いてあります。S3 は、ファイルをアップロードしておく AWS のサービスです。", focus: "24.4,45.8,64.5,4.7" }
+      - { text: "緑のボタンを押すと、最初の設定に進みます。", focus: "24.9,45.8,64.5,12.0" }
+      - { text: "左側のメニューから、ほかのページにも移れます。", focus: "0.8,9.1,18.8,36.0" }
+    points: ["アイコンをクリックすると、画面が開きます", "用意するものが、始める前に分かります"]
     screen:
       kind: "image"
       src: "assets/first.png"
-      caption: "初めて開いた画面。3 つの手順と「この PC を同期に加える」のボタンがある"
-  - title: "入れるのは、置き場所と合言葉"
-    mood: "normal"
-    narration: "まず、保管庫、つまり設定ファイルを預けておく S3 の場所と、合言葉を入れます。続けて PC に名前を付けると、同期に加わります。"
-    say: "まず、保管庫、つまり設定ファイルを預けておくエススリーの場所と、合言葉を入れます。続けてピーシーに名前を付けると、同期に加わります。"
-    points: ["合言葉は画面に残らない", "次の手順は、つながると開く"]
+      caption: "初めて開いた画面。上に 3 つの手順、その下に「この PC を同期に加える」のボタンがある"
+  - title: "PC を同期に参加させる"
+    lines:
+      - { text: "ボタンを押すと、参加の画面に変わります。" }
+      - { text: "まず、バケットとリージョン、つまり S3 のどこに保存するかを入力します。", focus: "24.9,32.6,68.9,10.0" }
+      - { text: "次に、パスフレーズを決めて入力します。画面では「合言葉」と表示されています。", focus: "24.9,44.1,68.4,12.9" }
+      - { text: "ファイルは、このパスフレーズで暗号化してから送信されます。忘れると、保存した内容は読めなくなります。", focus: "24.9,44.1,68.4,12.9" }
+      - { text: "「つなぐ」を押して接続できたら、下の欄で PC に名前を付けます。これで参加できます。", focus: "23.4,58.1,72.1,26.7" }
+    points: ["入力するのは、S3 の場所とパスフレーズと PC の名前です", "すべての PC で、同じパスフレーズを使います"]
     screen:
       kind: "image"
       src: "assets/join.png"
-      caption: "参加の画面。保管庫につなぐ欄と、この PC に付ける名前の欄が並ぶ"
-  - title: "ファイルの置き場所を決める"
-    mood: "gentle"
-    narration: "加わると、ほかの PC で使っているファイルの一覧が出ます。使いたいものに、この PC での置き場所を決めます。"
-    say: "加わると、ほかのピーシーで使っているファイルの一覧が出ます。使いたいものに、このピーシーでの置き場所を決めます。"
-    points: ["足すのも外すのも、このページ", "ファイルを選ぶ窓からも決められる"]
+      caption: "参加の画面。上にストレージへ接続するための欄、下に PC に名前を付けるための欄がある"
+  - title: "同期するファイルを選ぶ"
+    lines:
+      - { text: "参加すると、「同期する項目」のページが開きます。項目とは、名前を付けて登録したファイルのことです。" }
+      - { text: "ほかの PC で登録された項目が、3 件並んでいます。", focus: "24.4,36.7,43.0,38.2" }
+      - { text: "使いたい項目のボタンを押して、この PC での保存場所を指定すると、同期が始まります。", focus: "24.4,36.4,69.3,10.3" }
+      - { text: "保存場所は「参照」ボタンを押してファイルを選びます。指定した後は、解除するボタンも表示されます。" }
+      - { text: "右上の「項目を足す」からは、新しいファイルを登録できます。", focus: "24.4,28.8,69.3,6.8" }
+      - { text: "項目の右端の「…」からは、すべての PC の一覧から項目を削除できます。削除した項目は、もう一度追加できます。", focus: "68.4,36.4,25.4,6.8" }
+    points: ["保存場所は、PC ごとに指定します", "項目の追加も削除も、このページでできます"]
     screen:
       kind: "image"
       src: "assets/joined.png"
-      caption: "加わった直後の画面。ほかの PC で足したファイルが、一覧に並んでいる"
-  - title: "違うファイルがあれば、先に聞いてくれる"
-    mood: "strong"
-    narration: "ここで心配なのが、手元にあるファイルです。中身が違えば、勝手に置き換えません。違いを並べて、どちらを使うかを聞きます。"
-    say: "ここで心配なのが、手元にあるファイルです。なかみが違えば、勝手に置き換えません。違いを並べて、どちらを使うかを聞きます。"
-    points: ["違う行が色で分かる", "選ばなかった方も 30 日間戻せる"]
+      caption: "参加した直後の画面。ほかの PC で登録された 3 つのファイルが並び、それぞれに保存場所を指定するボタンがある"
+  - title: "内容が違うファイルがあるとき"
+    lines:
+      - { text: "保存場所に、内容の違うファイルが元からあると、同期したときにどちらかの内容が消えてしまいます。" }
+      - { text: "そこで、同期する前に「選び待ち」のページが開き、どちらを使うかを選べます。" }
+      - { text: "左がこの PC のファイル、右がほかの PC と共有している内容です。更新日時も分かります。", focus: "25.2,28.8,68.6,28.8" }
+      - { text: "下には、違う行が表示されます。青がこの PC だけの行、オレンジが共有している内容だけの行です。", focus: "25.2,64.6,68.6,34.7" }
+      - { text: "使うほうの緑のボタンを押すと、同期が始まります。", focus: "26.9,49.3,48.3,6.5" }
+      - { text: "選ばなかった内容も、30 日間は復元できます。", focus: "24.9,59.3,32.7,3.5" }
+    points: ["選ぶまで、そのファイルは上書きされません", "選ばなかった内容も、30 日間は復元できます"]
     screen:
       kind: "image"
       src: "assets/pending.png"
-      caption: "選び待ちの画面。この PC の中身と共有の中身が左右に並び、下に違う行が青と橙で出ている"
-  - title: "様子は、アイコンで分かる"
-    mood: "bright"
-    narration: "使い始めたら、画面を開く必要もありません。タスクトレイのアイコンの色と形で、うまくいっているかが分かります。"
-    points: ["様子は 8 種類", "理由は、アイコンを押すと出る文で分かる"]
+      caption: "選択待ちの画面。左にこの PC の内容、右に共有している内容、下に違う行が色分けで表示されている"
+  - title: "同期の状態を確認する"
+    lines:
+      - { text: "同期が始まったら、「状態」のページで動きを確認できます。" }
+      - { text: "いちばん上に「同期しています」と表示されています。正しく動いている状態です。", focus: "24.4,12.6,69.3,10.0" }
+      - { text: "その下に、PC の名前、同期している件数、まだ送信していない件数が並びます。", focus: "24.4,37.0,68.4,8.5" }
+      - { text: "さらに下に、項目ごとに、この PC での保存場所が表示されます。", focus: "24.4,59.9,68.9,21.4" }
+      - { text: "うまく動かないときは、「ログを開く」から詳しい記録を見られます。", focus: "24.4,12.6,54.7,18.2" }
+    points: ["同期しているかが、ひと目で分かります", "まだ送信していない変更の件数も分かります"]
+    screen:
+      kind: "image"
+      src: "assets/ok.png"
+      caption: "状態のページ。「同期しています」と表示され、PC の名前、同期している件数、項目の一覧が並ぶ"
+  - title: "タスクトレイのアイコンで確認する"
+    lines:
+      - { text: "画面を開かなくても、タスクトレイのアイコンの色と形で、状態が分かります。" }
+      - { text: "緑のアイコンなら、同期しています。", focus: "ok" }
+      - { text: "オレンジは、どちらの内容を使うかの選択を待っています。", focus: "choose" }
+      - { text: "灰色の輪に斜めの線は、インターネットかストレージに接続できていない状態です。", focus: "offline" }
+      - { text: "青は、新しいバージョンへの更新を待つ間、同期を停止している状態です。", focus: "hold" }
+      - { text: "赤は、ほかの PC から登録を解除されたことを示します。黄色は項目の登録の誤りで、画面に直し方が出ます。", focus: "removed fix" }
+      - { text: "灰色のプラスは、まだ参加していない状態です。紫は、参加をやめたことを送信できるまで待っています。", focus: "out leaving" }
+      - { text: "アイコンを右クリックすると、理由が文で表示されます。画面やログを開くことも、終了することもできます。" }
+    points: ["状態は、8 種類のアイコンで分かります", "右クリックすると、理由が表示されます"]
     screen:
       kind: "html"
-      body: "<style>.tr{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px}.tr div{display:flex;gap:12px;align-items:center}</style><div class=\"tr\"><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#0b7a5b\"/><path d=\"M22 36h38M78 68H40\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M58 17l27 19-27 19zM42 49L15 68l27 19z\" fill=\"#fff\"/></svg><span>同期しています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#c62828\"/><path d=\"M32 32l36 36M68 32L32 68\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg><span>ほかの PC から外されています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#d85a00\"/><path d=\"M50 82V56L26 30M50 56l24-26\" fill=\"none\" stroke=\"#fff\" stroke-width=\"12\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M13 17l29 3-25 26zM87 17l-29 3 25 26z\" fill=\"#fff\"/></svg><span>選ぶのを待っている項目があります</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"40\" stroke-width=\"14\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/><path d=\"M23 77l54-54\" stroke-width=\"14\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/></svg><span>つながっていません</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><rect x=\"2\" y=\"2\" width=\"96\" height=\"96\" rx=\"24\" fill=\"#1e62c9\"/><path d=\"M28 25h15v50H28zM57 25h15v50H57z\" fill=\"#fff\"/></svg><span>同期を止めています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#7b3fb5\"/><circle cx=\"25\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/><circle cx=\"50\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/><circle cx=\"75\" cy=\"50\" r=\"8.5\" fill=\"#fff\"/></svg><span>やめたことを書くのを待っています</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><path d=\"M50 2l49 93H1z\" fill=\"#b98200\"/><path d=\"M44 36h12v32H44zM44 75h12v12H44z\" fill=\"#fff\"/></svg><span>同期する項目に、直しが要るものがあります</span></div><div><svg viewBox=\"0 0 100 100\" width=\"40\" height=\"40\"><circle cx=\"50\" cy=\"50\" r=\"42\" stroke-width=\"11\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/><path d=\"M50 30v40M30 50h40\" stroke-width=\"12\" fill=\"none\" stroke=\"#757b82\" stroke-linecap=\"round\"/></svg><span>同期に加わっていません</span></div></div>"
-      caption: "タスクトレイに出る 8 種類のアイコンと、その意味"
-  - title: "前の中身にも、画面から戻せる"
-    mood: "gentle"
-    narration: "上書きされたり、消してしまったりした中身も、30 日間は画面から戻せます。戻す前に、いまの中身との違いを見られます。"
-    say: "上書きされたり、消してしまったりしたなかみも、30日間は画面から戻せます。戻す前に、いまのなかみとの違いを見られます。"
-    points: ["中身は、押したときだけ見せる", "戻すと、全部の PC に届く"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <style>.tr{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;padding:18px;background:#fff;color:#17201c;font-size:15px}.tr div{display:flex;gap:12px;align-items:center}.tr svg{flex:none}@media (max-width:560px){.tr{gap:10px 12px;font-size:13px}}</style><div class="tr">
+        <div data-k="ok"><svg viewBox="0 0 100 100" width="40" height="40"><rect x="2" y="2" width="96" height="96" rx="24" fill="#0b7a5b"/><path d="M22 36h38M78 68H40" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M58 17l27 19-27 19zM42 49L15 68l27 19z" fill="#fff"/></svg><span>同期しています</span></div>
+        <div data-k="removed"><svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="48" fill="#c62828"/><path d="M32 32l36 36M68 32L32 68" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg><span>ほかの PC から外されています</span></div>
+        <div data-k="choose"><svg viewBox="0 0 100 100" width="40" height="40"><rect x="2" y="2" width="96" height="96" rx="24" fill="#d85a00"/><path d="M50 82V56L26 30M50 56l24-26" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 17l29 3-25 26zM87 17l-29 3 25 26z" fill="#fff"/></svg><span>選ぶのを待っている項目があります</span></div>
+        <div data-k="offline"><svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="40" stroke-width="14" fill="none" stroke="#757b82" stroke-linecap="round"/><path d="M23 77l54-54" stroke-width="14" fill="none" stroke="#757b82" stroke-linecap="round"/></svg><span>つながっていません</span></div>
+        <div data-k="hold"><svg viewBox="0 0 100 100" width="40" height="40"><rect x="2" y="2" width="96" height="96" rx="24" fill="#1e62c9"/><path d="M28 25h15v50H28zM57 25h15v50H57z" fill="#fff"/></svg><span>同期を止めています</span></div>
+        <div data-k="leaving"><svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="48" fill="#7b3fb5"/><circle cx="25" cy="50" r="8.5" fill="#fff"/><circle cx="50" cy="50" r="8.5" fill="#fff"/><circle cx="75" cy="50" r="8.5" fill="#fff"/></svg><span>やめたことを書くのを待っています</span></div>
+        <div data-k="fix"><svg viewBox="0 0 100 100" width="40" height="40"><path d="M50 2l49 93H1z" fill="#b98200"/><path d="M44 36h12v32H44zM44 75h12v12H44z" fill="#fff"/></svg><span>同期する項目に、直しが要るものがあります</span></div>
+        <div data-k="out"><svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="42" stroke-width="11" fill="none" stroke="#757b82" stroke-linecap="round"/><path d="M50 30v40M30 50h40" stroke-width="12" fill="none" stroke="#757b82" stroke-linecap="round"/></svg><span>同期に加わっていません</span></div>
+        </div>
+      caption: "タスクトレイに出る 8 種類のアイコンと、それぞれの意味"
+  - title: "以前の内容に復元する"
+    lines:
+      - { text: "間違えて上書きや削除をしたときは、「前の版に戻す」のページで復元できます。" }
+      - { text: "まず、復元したい項目を選びます。", focus: "24.9,17.9,68.9,9.7" }
+      - { text: "上書きされた日時、復元できる期限、編集した PC の名前が、1 件ずつ並びます。", focus: "24.9,30.1,54.7,11.7" }
+      - { text: "「中身を見る」を押すと、今の内容との違いが表示されます。", focus: "24.9,42.6,68.9,33.2" }
+      - { text: "赤が、復元するとなくなる行です。緑が、復元すると追加される行です。", focus: "25.2,56.1,68.6,17.9" }
+      - { text: "「戻す」を押すと、すべての PC がこの内容に復元されます。", focus: "24.4,35.2,69.5,7.3" }
+    points: ["30 日以内の内容を復元できます", "復元する前に、今の内容との違いを確認できます"]
     screen:
       kind: "image"
       src: "assets/restore-content.png"
-      caption: "前の版に戻す画面。選んだ版の中身を開いて見ているところ"
-  - title: "無くした PC も、ここから外せる"
-    mood: "normal"
-    narration: "同期している PC の一覧もあります。無くした PC は、ここから外せます。"
-    say: "同期しているピーシーの一覧もあります。無くしたピーシーは、ここから外せます。"
-    points: ["手元に無い PC も外せる", "PC の足し方も書いてある"]
+      caption: "以前のバージョンに復元する画面。上書きされた 3 件が並び、いちばん上の内容を開いて、今との違いを表示している"
+  - title: "同期している PC を管理する"
+    lines:
+      - { text: "「同期している PC」のページには、参加しているすべての PC が並びます。" }
+      - { text: "この例では、laptop と desk の 2 台が参加しています。", focus: "24.4,17.3,68.9,24.4" }
+      - { text: "なくした PC は、「外す」を押すと登録を解除でき、その PC の同期が停止します。", focus: "24.4,30.2,69.5,10.9" }
+      - { text: "いま使っている PC の同期をやめるときは、「参加をやめる」を押します。", focus: "24.4,17.0,69.5,10.9" }
+      - { text: "下には、別の PC を追加する手順が書いてあります。", focus: "24.4,47.9,68.9,35.2" }
+    points: ["なくした PC の登録を、ほかの PC から解除できます", "PC を追加する手順も、ここで確認できます"]
     screen:
       kind: "image"
       src: "assets/devices.png"
-      caption: "同期している PC の画面。laptop と desk が並び、desk の横に「外す」がある"
-  - title: "コマンドを、覚えなくていい"
-    mood: "bright"
-    narration: "参加から復元まで、画面だけでできます。様子も、アイコンを見れば分かります。ただ、ふだん使う PC での自動の起動と、アイコンの見え方は、これから確かめます。"
-    say: "参加から復元まで、画面だけでできます。様子も、アイコンを見れば分かります。ただ、ふだん使うピーシーでの自動の起動と、アイコンの見え方は、これから確かめます。"
-    points: ["操作は画面で、様子はアイコンで"]
+      caption: "同期している PC のページ。laptop と desk が並び、右に登録を解除するボタンがある。下は PC を追加する手順"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "PC の参加、ファイルの追加、復元まで、すべて画面のボタンで操作できるようになりました。", focus: "r1" }
+      - { text: "同期しているかどうかは、タスクトレイのアイコンを見れば分かります。", focus: "r2" }
+      - { text: "ただし、ここまでの画面は、自動テスト用の Windows で動かしたものです。", focus: "y1" }
+      - { text: "ふだん使う PC での自動起動とアイコンの見え方は、まだ確認していません。", focus: "y1" }
+      - { text: "本物の AWS への接続も、これから確認します。", focus: "y2" }
+    points: ["操作は画面で、状態はアイコンで確認できます"]
     screen:
       kind: "html"
-      body: "<style>.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top}.t th{background:#eef2f0}.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7}.y li{color:#b45309}</style><table class=\"t\"><tr><th>これまで</th><th>今</th></tr><tr><td>コマンドを思い出して打つ</td><td>画面で選んで押す</td></tr><tr><td>同期できているか、聞かないと分からない</td><td>タスクトレイのアイコンで分かる</td></tr></table><ul class=\"y\"><li>まだ：画面は、自動の試験用の Windows で撮ったもの。ふだん使う PC での、ログイン時の起動とアイコンの見え方は確かめていない</li><li>まだ：本物の AWS につないだ確かめ</li></ul>"
-      caption: "これまでと今の比べ"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t" data-k="tbl"><tr><th>これまで</th><th>今</th></tr>
+        <tr data-k="r1"><td>コマンドを調べて入力する</td><td>画面のボタンで操作する</td></tr>
+        <tr data-k="r2"><td>コマンドを実行するまで、状態が分からない</td><td>タスクトレイのアイコンで分かる</td></tr></table>
+        <ul class="y" data-k="yet"><li data-k="y1">画面は、自動テスト用の Windows で動かして撮影しました。ふだん使う PC での、ログイン時の自動起動とアイコンの見え方は、まだ確認していません</li><li data-k="y2">本物の AWS への接続は、まだ確認していません</li></ul></div>
+      caption: "これまでと今の比較表。下は、まだ確認できていないこと"

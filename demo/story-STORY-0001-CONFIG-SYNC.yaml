@@ -1,147 +1,503 @@
-# 端末の出力は、試験の場（差し替えた S3・SNS・SQS と進められる時計）で製品のコードを動かしたもの（go run ./demo/scenes）。
+# 端末の出力と、図の中の時間・文・ファイル名は、テスト環境（模擬した S3・SNS・SQS と、進められる時計）で製品のコードを動かした結果（go run ./demo/scenes）。
 format: "sdh/demo@1"
 kind: "story"
 story: "STORY-0001-CONFIG-SYNC"
-title: "設定ファイルを、どの PC でも同じに"
-summary: "PC を何台も使う開発者が、設定ファイルを手で写す手間と、写し漏れから解放されます。"
-say: "設定ファイルを、どのピーシーでも同じに。ピーシーを何台も使う開発者が、設定ファイルを手で写す手間と、写し漏れから解放されます。"
+title: "設定ファイルの同期"
+summary: "PC を何台も使うと、設定ファイルを直すたびに、ほかの PC へ手でコピーする必要があり、忘れると PC ごとに設定が食い違っていました。tomonari を使うと、保存するだけですべての PC に反映されます。"
+readings:
+  - { word: "version", say: "バージョン" }
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "Claude Code", say: "クロードコード" }
+  - { word: "CLAUDE.md", say: "クロードエムディー" }
+  - { word: "claude-md", say: "クロードエムディー" }
+  - { word: ".gitconfig", say: "ギットコンフィグ" }
+  - { word: "gitconfig", say: "ギットコンフィグ" }
+  - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "2 台", say: "にだい" }
+  - { word: "1 台", say: "いちだい" }
+  - { word: "desk", say: "デスク" }
+  - { word: "laptop", say: "ラップトップ" }
+  - { word: "setup", say: "セットアップ" }
+  - { word: "join", say: "ジョイン" }
+  - { word: "leave", say: "リーブ" }
+  - { word: "status", say: "ステータス" }
+  - { word: "versions", say: "バージョンズ" }
+  - { word: "restore", say: "リストア" }
+  - { word: "pending", say: "ペンディング" }
+  - { word: "choose", say: "チューズ" }
 scenes:
   - title: "tomonari とは"
-    narration: "tomonari は、設定ファイルを、使っているすべての PC で同じ中身に保つ道具です。Claude Code の指示書のような、毎日使う設定ファイルに使います。"
-    say: "トモナリは、設定ファイルを、使っているすべてのピーシーで同じなかみに保つ道具です。クロードコードの指示書のような、毎日使う設定ファイルに使います。"
-    points: ["使うのは、PC を何台も使う開発者", "同期するファイルは自分で選ぶ"]
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "たとえば、AI ツールの Claude Code に渡す指示を書いた CLAUDE.md というファイルに使います。", focus: "desk note" }
+      - { text: "PC の間は、AWS のファイル保存サービスである S3 を通してやり取りします。", focus: "s3" }
+      - { text: "PC を何台も使う開発者が、自分で選んだファイルを同期します。" }
+    points: ["PC を何台も使う開発者が使います", "同期するファイルは自分で選びます"]
     screen:
       kind: "html"
-      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ok\"><b>デスクの PC</b>CLAUDE.md</div><span class=\"a\">⇄</span><div class=\"b \"><b>tomonari</b>変わったら届ける</div><span class=\"a\">⇄</span><div class=\"b ok\"><b>ノート PC</b>CLAUDE.md</div></div>"
-      caption: "2 台の PC の同じ設定ファイルを、tomonari がつないでいる図"
-  - title: "これまでは、手で写していた"
-    mood: "worried"
-    narration: "これまでは、設定を 1 か所直すたびに、ほかの場所や PC へ手で写していました。写し忘れると、PC ごとに違う設定で動いてしまいます。"
-    say: "これまでは、設定を1か所直すたびに、ほかの場所やピーシーへ手で写していました。写し忘れると、ピーシーごとに違う設定で動いてしまいます。"
-    points: ["直すたびに写す手間", "写し漏れによる食い違い"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b><code>CLAUDE.md</code></div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b " data-k="s3"><b>AWS の S3</b>暗号化したデータ</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>ノート PC</b><code>CLAUDE.md</code></div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、ファイルを同じ内容にそろえること</div>
+      caption: "デスクトップ PC とノート PC にある同じ設定ファイルを、tomonari が S3 を通して同期する図"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "設定ファイルは PC ごとに保存されるので、1 台で直しても、ほかの PC は古いままです。" }
+      - { text: "たとえば、デスクトップ PC で「3 行で要約する」という指示を 1 行追加します。", focus: "desk" }
+      - { text: "ほかの PC でも使うには、直すたびに、手でコピーする必要がありました。" }
+      - { text: "コピーを忘れると、ノート PC の設定だけが古くなり、同じツールでも動きが変わってしまいます。", focus: "note" }
+    points: ["設定を直すたびに、手でコピーする手間がかかります", "コピーを忘れると、PC ごとに設定が食い違います"]
     screen:
       kind: "html"
-      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ok\"><b>デスクの PC</b>日本語で答える<br>3 行で要約する</div><span class=\"a\">≠</span><div class=\"b ng\"><b>ノート PC（写し忘れ）</b>日本語で答える</div></div>"
-      caption: "デスクの PC だけに 1 行足され、ノート PC と食い違っている図"
-  - title: "まず、同期するファイルを決める"
-    narration: "そこで、同期したいファイルに名前を付けて、置き場所を教えます。ほかの PC では、その PC での置き場所を教えるだけです。"
-    say: "そこで、同期したいファイルに名前を付けて、置き場所を教えます。ほかのピーシーでは、そのピーシーでの置き場所を教えるだけです。"
-    points: ["名前は全部の PC で共通", "置き場所は PC ごとに決められる"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b>回答は日本語<br><span class="n">3 行で要約する</span></div>
+        <span class="a"><i>→</i>手でコピー</span>
+        <div class="b ng" data-k="note"><b>ノート PC（コピー忘れ）</b>回答は日本語</div></div>
+      caption: "デスクトップ PC だけに 1 行追加され、コピーを忘れたノート PC には追加されていない図"
+  - title: "PC を同期に参加させる"
+    lines:
+      - { text: "では、最初の設定から見ていきます。PC ごとに 1 回だけ行います。" }
+      - { text: "まず setup コマンドで、ストレージ、つまりファイルをアップロードしておく S3 のバケットを指定します。", focus: "2" }
+      - { text: "ここで、自分で決めたパスフレーズを入力します。画面では「合言葉」と表示されます。", focus: "3-4" }
+      - { text: "次に join コマンドを実行すると、この PC が同期に参加します。", focus: "8-9" }
+      - { text: "tomonari は、次からログインしたときに自動で起動します。" }
+    points: ["最初の設定は、PC ごとに 1 回だけです", "パスフレーズは、すべての PC で同じものを使います"]
     screen:
       kind: "terminal"
       body: |-
+        【1. ストレージに接続するコマンドと結果】
+        [desk] $ tomonari setup --bucket my-tomonari-bucket --region ap-northeast-1
+        合言葉:
+        確かめのため、もう一度:
+        合言葉を確かめ、この PC に鍵を保管しました（合言葉は保管庫にも PC にも置いていません）。
+        続けて tomonari join で、この PC を同期に加えてください。
+        【2. PC を同期に参加させるコマンドと結果】
+        [desk] $ tomonari join
+        この PC を「desk」として同期に加えました。常駐は、ログイン時に自動で起動するよう登録しました。
+        共有の中身と比べています（長くても 30 秒）...
+        違うファイルはありません。同期を始めています。
+      caption: "1 台目の PC で setup と join を実行した結果。最後に「同期を始めています」と出ている"
+  - title: "同期するファイルを登録する"
+    lines:
+      - { text: "続いて、同期するファイルを登録します。" }
+      - { text: "item add コマンドに、ファイルに付ける名前と、保存場所を書きます。", focus: "2" }
+      - { text: "登録したファイルを「項目」と呼びます。この claude-md という名前は、すべての PC で共通です。", focus: "4" }
+      - { text: "保存場所のほうは、この PC だけの設定です。", focus: "5" }
+      - { text: "自分で登録したファイルだけが同期されます。" }
+    points: ["名前は、すべての PC で共通です", "保存場所は、PC ごとに決められます"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. 登録するコマンド】
         [desk] $ tomonari item add claude-md /home/u/.claude/CLAUDE.md
+        【結果】
         項目 claude-md を一覧に足しました（状態: 同期する）。ほかの PC にも 1 分以内に届きます。
         項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。
         共有の中身と比べています（長くても 30 秒）...
         違うファイルはありません。同期を始めています。
+      caption: "デスクトップ PC で、CLAUDE.md を claude-md という名前で登録した結果"
+  - title: "ほかの PC でも使えるようにする"
+    lines:
+      - { text: "ほかの PC では、その PC での保存場所を指定します。" }
+      - { text: "ノート PC で、item set-location コマンドに、同じ名前の claude-md と保存場所を書きます。", focus: "2" }
+      - { text: "結果に「同期を始めています」と表示されました。", focus: "6" }
+      - { text: "ノート PC のファイルを開くと、デスクトップ PC で書いた内容が入っています。", focus: "8-9" }
+    points: ["ほかの PC では、保存場所を指定するだけです"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. ノート PC で保存場所を指定するコマンド】
         [laptop] $ tomonari item set-location claude-md /home/u/.claude/CLAUDE.md
+        【結果】
         項目 claude-md の、この PC での置き場所に /home/u/.claude/CLAUDE.md を指定しました（ほかの PC へは写しません）。
         共有の中身と比べています（長くても 30 秒）...
         違うファイルはありません。同期を始めています。
-        （0s 後）laptop の /home/u/.claude/CLAUDE.md：
+        【2. ノート PC の CLAUDE.md の内容】
         # 共通の指示
         - 回答は日本語
-      caption: "デスクで claude-md という名前を付け、ノート PC で置き場所を決めたところ。最後に、届いた中身が出ている"
-  - title: "保存するだけで、別の PC に届く"
-    mood: "strong"
-    narration: "あとは、いつもどおり保存するだけです。デスクで足した 1 行が、数秒でノート PC にも届きます。"
-    say: "あとは、いつもどおり保存するだけです。デスクで足した1行が、数秒でノートパソコンにも届きます。"
-    points: ["打つコマンドは無い", "別の PC へは 1 分以内"]
+      caption: "ノート PC で保存場所を指定した結果。その下は、同期されたファイルを開いた内容"
+  - title: "保存すると、ほかの PC に反映される"
+    lines:
+      - { text: "準備ができたので、ファイルを編集してみます。" }
+      - { text: "左のデスクトップ PC で、CLAUDE.md に「3 行で要約する」という行を追加して、保存しました。", focus: "desk" }
+      - { text: "すると、右のノート PC の CLAUDE.md にも、1.5 秒後に同じ行が反映されました。", focus: "note" }
+      - { text: "いつもどおり保存するだけで、ほかの PC に 1 分以内に反映されます。" }
+    points: ["ファイルを保存するだけで同期されます", "ほかの PC には 1 分以内に反映されます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b># 共通の指示<br>- 回答は日本語<br><span class="n">- 3 行で要約する</span></div>
+        <span class="a"><i>→</i>1.5 秒後</span>
+        <div class="b ok" data-k="note"><b>ノート PC</b># 共通の指示<br>- 回答は日本語<br><span class="n">- 3 行で要約する</span></div></div>
+      caption: "左のデスクトップ PC で 1 行追加して保存し、1.5 秒後に右のノート PC に反映された図"
+  - title: "同じ PC の中でも同期する"
+    lines:
+      - { text: "1 台の PC の中で、同じ設定ファイルを 2 か所に置くこともできます。" }
+      - { text: "item set-location コマンドで、2 か所目の保存場所を追加しておきます。" }
+      - { text: "インターネットに接続していない間に、追加した場所のファイルに 1 行追加しました。", focus: "a" }
+      - { text: "同じ PC の中では、オフラインでも、1.5 秒後に元の場所のファイルへ反映されました。", focus: "b" }
+      - { text: "オンラインに戻ると、たまっていた変更が送信され、0.5 秒後にノート PC にも反映されました。", focus: "c" }
+    points: ["同じ PC の中では、オフラインでも同期されます", "オフラインの間の変更は、接続したときに送信されます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="a"><b>オフラインの PC</b><code>work/CLAUDE.md</code><br><span class="n">- 図は HTML で作る</span></div>
+        <span class="a"><i>→</i>1.5 秒後</span>
+        <div class="b ok" data-k="b"><b>同じ PC の別の場所</b><code>.claude/CLAUDE.md</code><br><span class="n">- 図は HTML で作る</span></div>
+        <span class="a"><i>→</i>接続して<br>0.5 秒後</span>
+        <div class="b ok" data-k="c"><b>ノート PC</b><code>CLAUDE.md</code><br><span class="n">- 図は HTML で作る</span></div></div>
+      caption: "オフラインのデスクトップ PC の中で 2 か所のファイルが同期され、オンラインに戻った後にノート PC に反映された図"
+  - title: "2 台で別々に編集したとき"
+    lines:
+      - { text: "では、2 台で別々に編集すると、どうなるでしょうか。" }
+      - { text: "オフラインの間に、まずノート PC で「箇条書きを使う」という行を追加しました。", focus: "note" }
+      - { text: "その 10 分後に、デスクトップ PC で「敬語で書く」という行を追加しました。", focus: "desk" }
+      - { text: "2 台が接続されると、2 台とも、後で編集したデスクトップ PC の内容になりました。", focus: "both" }
+      - { text: "上書きされたノート PC の画面には、デスクトップ通知が出て、利用者に復元の方法を案内します。", focus: "msg" }
+      - { text: "上書きされる前の内容は、30 日間保存されます。" }
+    points: ["後で編集した内容が使われます", "上書きされた PC の画面に、通知が出ます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k="note"><b>ノート PC</b>先に編集<br>- 箇条書きを使う</div>
+        <span class="a"><i>→</i>10 分後</span>
+        <div class="b ok" data-k="desk"><b>デスクトップ PC</b>後で編集<br>- 敬語で書く</div>
+        <span class="a"><i>→</i>接続して<br>0.5 秒後</span>
+        <div class="b ok" data-k="both"><b>2 台とも</b><span class="n">- 敬語で書く</span></div></div><div class="m" data-k="msg"><b>ノート PC の画面に出たデスクトップ通知</b><br>新しい方で上書きしました：claude-md は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます</div>
+      caption: "ノート PC の後にデスクトップ PC で編集し、2 台ともデスクトップ PC の内容になった図。下は、ノート PC に出た通知の文"
+  - title: "上書きされた内容を探して復元する"
+    lines:
+      - { text: "上書きされる前の内容は、次のコマンドで探せます。" }
+      - { text: "versions コマンドに、項目の名前を書きます。", focus: "2" }
+      - { text: "さきほど上書きされたノート PC の内容が、1 件表示されました。いつまで復元できるかも分かります。", focus: "5" }
+      - { text: "左端の番号を restore コマンドに書くと、そのバージョンに復元できます。", focus: "6" }
+    points: ["上書きされた日時と、復元できる期限が分かります", "バージョンを選んで復元できます"]
     screen:
       kind: "terminal"
       body: |-
-        [desk] CLAUDE.md に「- 3 行で要約する」を書き足して保存
-        （1.5s 後）laptop の CLAUDE.md：
-        # 共通の指示
-        - 回答は日本語
-        - 3 行で要約する
-      caption: "ノート PC の CLAUDE.md。デスクで足した「3 行で要約する」が、1.5 秒後に届いている"
-  - title: "同じ PC の中でも、そろう"
-    narration: "1 台の PC の中で、同じ設定を別々の場所に置いていても、そろいます。ネットが切れていても写り、つながるとほかの PC にも届きます。"
-    say: "1台のピーシーの中で、同じ設定を別々の場所に置いていても、そろいます。ネットが切れていても写り、つながるとほかのピーシーにも届きます。"
-    points: ["同じ PC の中は 5 秒以内", "切れている間の変更は、ためておいて送る"]
+        【1. 復元できるバージョンを一覧表示するコマンド】
+        [laptop] $ tomonari versions claude-md
+        【結果】
+        版         種類               時刻              戻せる期限        大きさ    作った PC
+        cb1291a60e 上書きされた版     2026-01-05 09:10  2026-02-04 09:10  110       laptop
+        戻すには: tomonari restore claude-md --version <版>
+      caption: "ノート PC で、復元できるバージョンの一覧を表示した結果。上書きされた内容が 1 件ある"
+  - title: "参加する PC に、内容の違うファイルがあるとき"
+    lines:
+      - { text: "3 台目として、タブレット PC を追加します。その PC には、内容の違う CLAUDE.md が元からありました。" }
+      - { text: "そのまま同期すると、どちらかの内容が消えてしまいます。そこで tomonari は、利用者に確認します。" }
+      - { text: "まず、この PC のファイルと、ほかの PC と共有している内容の、更新日時が並びます。", focus: "3-4" }
+      - { text: "次に、違う行が表示されます。マイナスがこの PC だけの行、プラスが共有している内容だけの行です。", focus: "8-14" }
+      - { text: "最後の質問に s と入力して、共有している内容を選びました。", focus: "15" }
+      - { text: "選ばなかった内容も、30 日間は復元できます。" }
+    points: ["選ぶ前に、内容の違いを確認できます", "選ばなかった内容も、30 日間は復元できます"]
     screen:
       kind: "terminal"
       body: |-
-        [desk] $ tomonari item set-location claude-md /home/u/work/CLAUDE.md
-        項目 claude-md の、この PC での置き場所に /home/u/work/CLAUDE.md を指定しました（ほかの PC へは写しません）。
-        共有の中身と比べています（長くても 30 秒）...
-        違うファイルはありません。同期を始めています。
-        [desk]（ネットが切れている）/home/u/work/CLAUDE.md に「- 図は HTML で作る」を書き足して保存
-        （1.5s 後）/home/u/.claude/CLAUDE.md にも同じ中身が写った。送り待ち 1 件
-        ネットがつながってから 500ms 後、laptop にも届いた
-      caption: "デスクの 2 つ目の置き場所を足し、ネットを切ったまま書き換えたところ。もう 1 つの場所にも写っている"
-  - title: "両方で書き換えても、止まらない"
-    mood: "strong"
-    narration: "では、2 台で別々に書き換えたらどうなるでしょう。新しい方にそろえて、上書きされた PC にだけ知らせます。"
-    say: "では、にだいで別々に書き換えたらどうなるでしょう。新しい方にそろえて、上書きされたピーシーにだけ知らせます。"
-    points: ["新しい方を使う", "上書きされた中身は 30 日間残る"]
+        【保存場所を指定したときに表示される質問】
+        ■ claude-md：この PC のファイルが、共有の中身と違います。どちらを使うかを選んでください
+          [1] この PC の /home/u/.claude/CLAUDE.md（更新 2026-01-05 09:10:36）
+          [s] 共有の中身（更新 2026-01-05 09:10:25、desk で作った中身）
+        --- /home/u/.claude/CLAUDE.md
+        +++ 共有の中身
+        @@ -1,2 +1,5 @@
+        -# この PC だけの指示
+        -- 英語で答える
+        +# 共通の指示
+        +- 回答は日本語
+        +- 3 行で要約する
+        +- 図は HTML で作る
+        +- 敬語で書く
+        claude-md は、どれを使いますか？ [1 / s / 後で選ぶなら Enter]: claude-md は、共有の中身にそろえました。この PC にあった中身は、30 日間 tomonari versions claude-md で戻せます。
+      caption: "タブレット PC に元からあったファイルと、同期中の内容の違いを表示し、どちらを使うかを尋ねている結果"
+  - title: "どちらを使うかを、後で選ぶ"
+    lines:
+      - { text: "すぐに決められないときは、選ばずに Enter キーを押すと、後で選べます。" }
+      - { text: "pending コマンドを実行すると、選択待ちの項目と、内容の違いがもう一度表示されます。", focus: "2" }
+      - { text: "この例では、.gitconfig という別の設定ファイルの、名前の行が違っています。", focus: "10-11" }
+      - { text: "決まったら、choose コマンドで選びます。ここでは、共有している内容を選びました。", focus: "13-14" }
+      - { text: "この PC の内容を選ぶこともできます。選ぶまで、その項目は同期されません。" }
+    points: ["選択待ちの間、ほかの項目の同期は続きます", "どちらの内容も選べます"]
     screen:
       kind: "terminal"
       body: |-
-        laptop が、ネットの切れた間に「- 箇条書きを使う」を書き足した
-        10 分後、desk も、ネットの切れた間に「- 敬語で書く」を書き足した
-        つながって 500ms 後：新しい方（desk の中身）に両方がそろった
-        desk に出たデスクトップの知らせ：0 件
-        laptop に出たデスクトップの知らせ：1 件
-          tomonari：新しい方で上書きしました：claude-md は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます
-      caption: "ノート PC に出た知らせ。後から書いたデスクの中身にそろい、元の中身の戻し方が書いてある"
-  - title: "消してしまっても、戻せる"
-    mood: "gentle"
-    narration: "うっかり消しても、30 日以内なら戻せます。1 台で戻すと、全部の PC に戻ります。"
-    say: "うっかり消しても、30日以内なら戻せます。1台で戻すと、全部のピーシーに戻ります。"
-    points: ["消したことも、ほかの PC に届く", "コマンド 1 つで戻る"]
+        【1. 選択待ちの項目を確認するコマンド】
+        [tablet] $ tomonari pending
+        ■ gitconfig：この PC のファイルが、共有の中身と違います。どちらを使うかを選んでください
+          [1] この PC の /home/u/.gitconfig（更新 2026-01-15 09:11:00）
+          [s] 共有の中身（更新 2026-01-15 09:10:49、desk で作った中身）
+        --- /home/u/.gitconfig
+        +++ 共有の中身
+        @@ -1,2 +1,2 @@
+         [user]
+        -    name = tablet
+        +    name = u
+        【2. 共有している内容を選ぶコマンドと結果】
+        [tablet] $ tomonari choose gitconfig --shared
+        gitconfig は、共有の中身にそろえました。この PC にあった中身は、30 日間 tomonari versions gitconfig で戻せます。
+      caption: "後で選ぶことにした項目を、pending で確認し、choose で共有している内容を選んだ結果"
+  - title: "削除したファイルを復元する"
+    lines:
+      - { text: "ファイルを削除すると、ほかの PC からも削除されます。" }
+      - { text: "ここでは、デスクトップ PC で、CLAUDE.md を誤って削除してしまいました。", focus: "del" }
+      - { text: "10 日後、ノート PC で restore コマンドを実行しました。", focus: "res cmd" }
+      - { text: "すると、0.5 秒後に、2 台ともファイルが削除前の内容に復元されました。", focus: "both" }
+      - { text: "復元できるのは、削除してから 30 日以内です。" }
+    points: ["削除も、ほかの PC に反映されます", "30 日以内なら、コマンド 1 つで復元できます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k="del"><b>デスクトップ PC</b>CLAUDE.md を削除<br>ノート PC からも削除される</div>
+        <span class="a"><i>→</i>10 日後</span>
+        <div class="b ok" data-k="res"><b>ノート PC</b>復元するコマンドを実行</div>
+        <span class="a"><i>→</i>0.5 秒後</span>
+        <div class="b ok" data-k="both"><b>2 台とも</b><span class="n">CLAUDE.md が復元された</span></div></div><div class="m" data-k="cmd"><b>ノート PC で実行したコマンドと結果</b><br><code>$ tomonari restore claude-md</code><br>claude-md を前の版に戻しました。ほかの PC にも 1 分以内に届きます。</div>
+      caption: "デスクトップ PC で削除したファイルを、10 日後にノート PC で復元した図。下は、実行したコマンドと結果"
+  - title: "1 か所だけ同期をやめる"
+    lines:
+      - { text: "ある保存場所だけ、同期をやめたいこともあります。" }
+      - { text: "item unset-location コマンドに、項目の名前と、同期をやめる保存場所を書きます。", focus: "2" }
+      - { text: "結果のとおり、その場所のファイルは残ります。", focus: "4" }
+      - { text: "この後、そのファイルに 1 行追加しても、ほかの場所や PC には反映されませんでした。" }
+    points: ["ファイルを残したまま、同期だけをやめられます"]
     screen:
       kind: "terminal"
       body: |-
-        [desk] CLAUDE.md を消した
-        laptop の CLAUDE.md も無くなった
-        （10 日後）
-        [laptop] $ tomonari restore claude-md
-        claude-md を前の版に戻しました。ほかの PC にも 1 分以内に届きます。
-        （500ms 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った
-      caption: "10 日前に消した CLAUDE.md を、ノート PC で戻したところ。デスクにも戻っている"
-  - title: "預けた中身は、のぞかれない"
-    mood: "serious"
-    narration: "PC の間の受け渡しには、保管庫、つまり自分で用意した S3 の置き場所を使います。中身も名前も暗号にしてから預けるので、のぞかれても読めません。"
-    say: "ピーシーの間の受け渡しには、保管庫、つまり自分で用意したエススリーの置き場所を使います。なかみも名前も暗号にしてから預けるので、のぞかれても読めません。"
-    points: ["暗号の鍵は、自分で決めた合言葉から作る", "合言葉は保管庫に置かない"]
+        【1. 保存場所の登録を解除するコマンド】
+        [desk] $ tomonari item unset-location claude-md /home/u/work/CLAUDE.md
+        【結果】
+        項目 claude-md から置き場所 /home/u/work/CLAUDE.md を外しました。ファイルはそのまま残ります。
+      caption: "2 か所目の保存場所の登録を解除した結果。ファイルは残っている"
+  - title: "同期する一覧から削除する"
+    lines:
+      - { text: "すべての PC で同期をやめるときは、一覧から項目を削除します。" }
+      - { text: "item remove コマンドに、項目の名前を書きます。", focus: "2" }
+      - { text: "各 PC のファイルは残り、ストレージに保存した内容は削除されます。", focus: "3" }
+      - { text: "ストレージから削除されるので、この項目の以前の内容は復元できなくなります。" }
+      - { text: "item list コマンドで一覧を見ると、gitconfig に、同期をやめたことを示す「外した」が付いています。", focus: "8" }
+    points: ["すべての PC で、その項目の同期が終わります", "各 PC のファイルは残ります"]
     screen:
       kind: "terminal"
       body: |-
-        f/b6c031ea99fa3b5472d3727a737e9f44bea07f685c5989b969e5d999b4918224  （422 バイト、先頭 c959f0ec7c5e9c414bbc4b76…）
-        e/71438ac8c6030e90e8c0174ef53c7c261d887f2ec9cb8420e29665fe57011939  （345 バイト、先頭 d5e30d1cc76c2f8aa4ba6a90…）
-        保管庫を平文で探す「claude-md」→ 見つかった=false
-        保管庫を平文で探す「回答は日本語」→ 見つかった=false
-        保管庫を平文で探す「/home/u/.claude/CLAUDE.md」→ 見つかった=false
-      caption: "保管庫に置かれた 2 つのファイル。名前も中身も読めない文字になり、元の言葉で探しても見つからない"
-  - title: "無くした PC は、外せる"
-    mood: "normal"
-    narration: "ノート PC を無くしたときは、別の PC から同期を外せます。外された PC は、もう一度加えるまで同期しません。"
-    say: "ノートパソコンを無くしたときは、別のピーシーから同期を外せます。外されたピーシーは、もう一度加えるまで同期しません。"
-    points: ["手元に無い PC も外せる", "外された PC には理由が出る"]
+        【1. 項目を一覧から削除するコマンドと結果】
+        [desk] $ tomonari item remove gitconfig
+        項目 gitconfig を一覧から外しました。各 PC のファイルはそのまま残り、保管庫からは消えます。
+        【2. 一覧を表示するコマンドと結果】
+        [desk] $ tomonari item list
+        claude-md  [同期する]
+            /home/u/.claude/CLAUDE.md
+        gitconfig  [外した]
+            /home/u/.gitconfig
+      caption: ".gitconfig の項目を一覧から削除した結果と、削除した後の一覧"
+  - title: "ストレージの内容は暗号化される"
+    lines:
+      - { text: "設定ファイルをインターネットに置くと、ほかの人に読まれないかが心配になります。" }
+      - { text: "これは、ストレージに実際に保存された 2 つのファイルです。", focus: "tbl" }
+      - { text: "tomonari は、ファイルの名前も内容も、送信する前に PC の中で暗号化します。" }
+      - { text: "項目の名前、書いた文章、保存場所で検索しても、1 件も見つかりませんでした。", focus: "find" }
+      - { text: "暗号化の鍵は、最初に決めたパスフレーズから作ります。パスフレーズは、ストレージには保存しません。" }
+    points: ["ファイルの名前も内容も暗号化されます", "パスフレーズを忘れると、保存した内容は読めなくなります"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t" data-k="tbl"><tr><th>ストレージでのファイル名</th><th>内容の先頭</th></tr><tr data-k="v0"><td><code>f/ad30f550ab8fcd381c2af3b39b80adf3ec2751073402e82a2fed627536fbf211</code></td><td>7f9f64e4030d484474e3c173…</td></tr><tr data-k="v1"><td><code>e/1238477d96bade967be81f19f5658f781adac2154f61c352696190fd8ec570db</code></td><td>5ab2e100b35bd527c0098069…</td></tr></table><div class="m" data-k="find" style="margin:14px 0 0"><b>元の言葉で検索した結果</b><ul style="margin:4px 0 0;padding-left:1.3em"><li>「claude-md」：見つからない</li><li>「回答は日本語」：見つからない</li><li>「/home/u/.claude/CLAUDE.md」：見つからない</li></ul></div></div>
+      caption: "S3 に保存された 2 つのファイル。名前も内容も暗号化され、元の言葉で検索しても見つからない"
+  - title: "なくした PC の登録を解除する"
+    lines:
+      - { text: "ノート PC をなくしたときは、ほかの PC から登録を解除できます。" }
+      - { text: "デスクトップ PC で、remove-device コマンドに、なくした PC の名前を書きます。", focus: "2-3" }
+      - { text: "devices コマンドで一覧を見ると、laptop がなくなっています。", focus: "5-8" }
+      - { text: "登録を解除されたノート PC は、起動しても同期せず、その理由を表示します。", focus: "11" }
+      - { text: "もう一度 join コマンドで参加させるまで、同期は停止したままです。" }
+    points: ["その PC が手もとになくても解除できます", "解除された PC は、同期を停止します"]
     screen:
       kind: "terminal"
       body: |-
+        【1. デスクトップ PC で登録を解除するコマンドと結果】
         [desk] $ tomonari remove-device laptop
         PC「laptop」の参加をやめさせました。その PC が動き出しても、加え直すまで同期しません。
+        【2. 残っている PC を一覧表示するコマンドと結果】
         [desk] $ tomonari devices
         PC の名前                保管庫の全体といちばん新しく突き合わせた時刻
         desk                     2026-01-15 09:10  ← この PC
         tablet                   2026-01-15 09:10
+        【3. ノート PC で状態を表示するコマンドと結果】
         [laptop] $ tomonari status
         参加: ほかの PC から外されました。同期を止めています。もう一度使うには tomonari join を打ってください。
-        様子: ほかの PC から外されました。もう一度使うには、加え直してください
-        様子: 常駐は動いています
+      caption: "デスクトップ PC から laptop の登録を解除した結果と、解除された laptop で表示した状態"
+  - title: "この PC の同期をやめる"
+    lines:
+      - { text: "使わなくなる PC では、その PC で参加をやめられます。" }
+      - { text: "leave コマンドを実行するだけです。", focus: "2" }
+      - { text: "結果のとおり、この PC のファイルはそのまま残ります。", focus: "4" }
+      - { text: "ほかの PC どうしの同期は、そのまま続きます。" }
+    points: ["ファイルを残したまま、参加をやめられます"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. この PC の参加をやめるコマンド】
+        [tablet] $ tomonari leave
+        【結果】
+        参加をやめました。この PC のファイルはそのまま残っています。
+      caption: "タブレット PC で同期への参加をやめた結果"
+  - title: "同期の状態を確認する"
+    lines:
+      - { text: "tomonari は画面を出さずに動いているので、状態はコマンドで確認します。" }
+      - { text: "status コマンドを実行します。", focus: "2" }
+      - { text: "1 行目に、この PC が参加していることと、PC の名前が表示されます。", focus: "4" }
+      - { text: "2 行目の「同期しています」が、正しく動いている状態です。", focus: "5" }
+      - { text: "最後の行は、ストレージ全体と最後に照合した時刻です。", focus: "6" }
+    points: ["コマンド 1 つで、同期できているかが分かります"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. 状態を表示するコマンド】
+        [desk] $ tomonari status
+        【結果】
+        参加: 加わっています（PC の名前: desk）
+        様子: 同期しています
         保管庫の全体と突き合わせた時刻: 2026-01-15 09:10:38
-      caption: "デスクから laptop を外したところ。下は、外された laptop の状態"
-  - title: "もう、手で写さなくていい"
-    mood: "bright"
-    narration: "どの PC で作業しても、同じ設定で使えます。手で写す手間も、写し漏れも、もうありません。ただ、本物の AWS につないだ確かめは、これからです。"
-    say: "どのピーシーで作業しても、同じ設定で使えます。手で写す手間も、写し漏れも、もうありません。ただ、本物のエーダブリューエスにつないだ確かめは、これからです。"
-    points: ["設定を直したら、保存するだけ"]
+      caption: "デスクトップ PC の状態。同期していることと、最後に照合した時刻が表示されている"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "設定を直すたびにしていた手でのコピーは、保存するだけで済むようになりました。", focus: "r1" }
+      - { text: "コピー忘れによる食い違いがなくなり、どの PC でも同じ設定で作業できます。", focus: "r2" }
+      - { text: "間違えて上書きや削除をしても、30 日以内なら復元できます。", focus: "r3" }
+      - { text: "ただし、ここまでの結果はテスト環境で動かしたもので、本物の AWS では、まだ確認していません。", focus: "y1" }
+      - { text: "また、保存場所のある外付けドライブを取り外すと、削除と見なされるので、注意が必要です。", focus: "y2" }
+    points: ["設定ファイルを直したら、保存するだけです"]
     screen:
       kind: "html"
-      body: "<style>.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top}.t th{background:#eef2f0}.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7}.y li{color:#b45309}</style><table class=\"t\"><tr><th>これまで</th><th>今</th></tr><tr><td>直すたびに、ほかの場所や PC へ手で写す</td><td>保存するだけで、全部の場所に届く</td></tr><tr><td>写し忘れて、PC ごとに動きが変わる</td><td>どの PC でも同じ中身</td></tr><tr><td>上書きや消し間違いは、取り返せない</td><td>30 日間は戻せる</td></tr></table><ul class=\"y\"><li>まだ：ここまでの出力は、S3 と時計を差し替えた試験の場で動かしたもの。本物の AWS では確かめていない</li><li>まだ：置き場所のある外付けドライブを外すと、消したものとして扱い、ほかの PC からも消える（30 日間は戻せる）</li></ul>"
-      caption: "これまでと今の比べ"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t" data-k="tbl"><tr><th>これまで</th><th>今</th></tr>
+        <tr data-k="r1"><td>直すたびに、ほかの場所や PC へ手でコピーする</td><td>保存するだけで、すべての場所に反映される</td></tr>
+        <tr data-k="r2"><td>コピーを忘れて、PC ごとに動きが変わる</td><td>どの PC でも同じ設定で使える</td></tr>
+        <tr data-k="r3"><td>間違えて上書き・削除すると、復元できない</td><td>30 日以内なら復元できる</td></tr></table>
+        <ul class="y" data-k="yet"><li data-k="y1">ここまでの結果は、S3 と時計を模擬したテスト環境で動かしたものです。本物の AWS では、まだ確認していません</li><li data-k="y2">保存場所のある外付けドライブを取り外すと、削除と見なされ、ほかの PC からも削除されます（30 日以内なら復元できます）</li></ul></div>
+      caption: "これまでと今の比較表。下は、まだ確認できていないことと、注意すること"

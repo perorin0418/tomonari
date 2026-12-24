@@ -1,94 +1,271 @@
-# 自動アップデートの出力は、demo/scenes/update_scene_test.go.txt を試験の場で動かしたもの。
+# 端末の出力と、図の中の時間・通知の文は、テスト環境（模擬した S3 と GitHub、進められる時計）で製品のコードを動かした結果（demo/scenes/update_scene_test.go.txt）。
 format: "sdh/demo@1"
 kind: "story"
 story: "STORY-0003-AUTO-UPDATE"
-title: "新しい版を、全部の PC へ自動で"
-summary: "PC ごとに手で入れ替えていた tomonari が、新しい版を 1 か所に置くだけで、全部の PC で入れ替わります。"
-say: "新しい版を、全部のピーシーへ自動で。ピーシーごとに手で入れ替えていたトモナリが、新しい版を1か所に置くだけで、全部のピーシーで入れ替わります。"
+title: "自動アップデート"
+summary: "tomonari はすべての PC に入れて使うので、新しいバージョンが出るたびに、PC の台数だけ手作業で更新する必要がありました。今は、新しいバージョンを公開するだけで、すべての PC が自動で更新されます。"
+readings:
+  - { word: "version", say: "バージョン" }
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "GitHub", say: "ギットハブ" }
+  - { word: "Windows", say: "ウィンドウズ" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "1 台", say: "いちだい" }
+  - { word: "desk", say: "デスク" }
+  - { word: "status", say: "ステータス" }
+  - { word: "v1.1.0", say: "バージョンいちてんいち" }
+  - { word: "v1.2.0", say: "バージョンいちてんに" }
 scenes:
   - title: "tomonari とは"
-    narration: "tomonari は、設定ファイルを、使っているすべての PC で同じ中身に保つ道具です。そのため、どの PC でも裏で動き続けています。"
-    say: "トモナリは、設定ファイルを、使っているすべてのピーシーで同じなかみに保つ道具です。そのため、どのピーシーでも裏で動き続けています。"
-    points: ["PC ごとに 1 つずつ動く", "全部の PC が互いに受け渡す"]
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "そのために、使っているすべての PC に tomonari をインストールします。", focus: "desk note" }
+      - { text: "PC にログインしている間、tomonari はずっと動き続けます。" }
+    points: ["すべての PC に、1 つずつインストールします"]
     screen:
       kind: "html"
-      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b \"><b>デスクの PC</b>tomonari</div><span class=\"a\">⇄</span><div class=\"b \"><b>ノート PC</b>tomonari</div></div>"
-      caption: "それぞれの PC で tomonari が動いている図"
-  - title: "これまでは、1 台ずつ入れ替えていた"
-    mood: "worried"
-    narration: "困るのが、新しい版が出たときです。PC の数だけ手で入れ替える必要があり、忘れた PC があると、古い版と新しい版で同期の動きが食い違います。"
-    say: "困るのが、新しい版が出たときです。ピーシーの数だけ手で入れ替える必要があり、忘れたピーシーがあると、古い版と新しい版で同期の動きが食い違います。"
-    points: ["PC の数だけ手間がかかる", "版が混ざると、動きが食い違う"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b>tomonari が動いている</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>ノート PC</b>tomonari が動いている</div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、ファイルを同じ内容にそろえること</div>
+      caption: "それぞれの PC で tomonari が動き、互いに設定ファイルを同期している図"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "困るのは、tomonari の新しいバージョンが出たときです。" }
+      - { text: "すべての PC に入っているので、PC の台数だけ、同じ更新作業を繰り返す必要がありました。" }
+      - { text: "1 台でも更新を忘れると、その PC だけが古いバージョンのまま動きます。", focus: "note" }
+      - { text: "新しいバージョンと古いバージョンでは、同期の動きが違うことがあり、正しく同期できないおそれがあります。", focus: "desk note" }
+    points: ["PC の台数だけ、更新作業が必要でした", "更新を忘れると、バージョンが混在します"]
     screen:
       kind: "html"
-      body: "<style>.f{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;padding:18px;background:#fff;color:#17201c;border-radius:10px;font-size:15px;line-height:1.6}.b{border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:150px}.b b{display:block;margin-bottom:4px}.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}.a{font-size:20px;color:#5b6b64}</style><div class=\"f\"><div class=\"b ok\"><b>デスクの PC</b>新しい版</div><span class=\"a\">≠</span><div class=\"b ng\"><b>ノート PC（入れ替え忘れ）</b>古い版のまま</div></div>"
-      caption: "入れ替え忘れた PC と版が食い違っている図"
-  - title: "置くだけで、全部の PC が入れ替わる"
-    mood: "strong"
-    narration: "今は、新しい版を、GitHub の配布ページに置くだけです。気づいた PC から入れ替わり、ほかの PC にも知らせます。"
-    say: "今は、新しい版を、ギットハブの配布ページに置くだけです。気づいたピーシーから入れ替わり、ほかのピーシーにも知らせます。"
-    points: ["各 PC が 30 分ごとに見に行く", "取ってきた中身を確かめてから入れ替える"]
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b>新しいバージョン</div>
+        <span class="a"><i>≠</i>動きが違う</span>
+        <div class="b ng" data-k="note"><b>ノート PC（更新し忘れ）</b>古いバージョンのまま</div></div>
+      caption: "更新を忘れたノート PC だけが、古いバージョンのまま動いている図"
+  - title: "すべての PC が自動で更新される"
+    lines:
+      - { text: "今は、開発者が、GitHub というサイトに新しいバージョンを公開するだけです。" }
+      - { text: "ここでは、v1.1.0 を公開しました。PC では何も操作していません。", focus: "pub" }
+      - { text: "各 PC の tomonari は、30 分ごとに新しいバージョンがあるかを確認します。", focus: "desk" }
+      - { text: "17 分後にデスクトップ PC が見つけて、更新しました。そして、ほかの PC にそのことを伝えます。", focus: "desk" }
+      - { text: "連絡を受けたノート PC も、すぐに更新されて、同期を再開しました。", focus: "note" }
+      - { text: "ダウンロードしたファイルは、正しく動くことを確認してから置き換えます。" }
+    points: ["公開するだけで、すべての PC が更新されます", "30 分ごとに、新しいバージョンを確認します"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b " data-k="pub"><b>GitHub</b>v1.1.0 を公開</div>
+        <span class="a"><i>→</i>17 分<br>10 秒後</span>
+        <div class="b ok" data-k="desk"><b>デスクトップ PC</b>v1.1.0 に更新<br>ほかの PC に<br>連絡</div>
+        <span class="a"><i>→</i>0.5 秒以内</span>
+        <div class="b ok" data-k="note"><b>ノート PC</b>v1.1.0 に更新<br>同期を再開</div></div>
+      caption: "GitHub に v1.1.0 を公開してから、約 17 分後にデスクトップ PC、続けてノート PC が更新された図"
+  - title: "更新された後の状態を確認する"
+    lines:
+      - { text: "更新が終わると、tomonari は自動で再起動して、同期を続けます。" }
+      - { text: "ノート PC で status コマンドを実行して、確認してみます。", focus: "2" }
+      - { text: "「今の版」は、この PC で動いているバージョンです。v1.1.0 になっています。", focus: "5" }
+      - { text: "「求める版の印」は、すべての PC で使うバージョンです。こちらも v1.1.0 です。", focus: "6" }
+      - { text: "2 つが同じなので、「同期している」と表示されています。", focus: "7" }
+      - { text: "バージョンだけを知りたいときは、version コマンドを使います。Windows の画面の「状態」でも確認できます。" }
+    points: ["再起動も同期の再開も自動です", "今のバージョンを、いつでも確認できます"]
     screen:
       kind: "terminal"
       body: |-
-        （GitHub のリリースに v1.1.0 を置いた。PC では何も打たない）
-        （17m10.5s 後）desk が v1.1.0 に入れ替わり、ほかの PC に知らせた
-        （その 0s 後。0.5 秒刻みで計測）laptop も v1.1.0 に入れ替わり、同期を再開した
-      caption: "配布ページに v1.1.0 を置いた後の記録。約 17 分後にデスクが気づき、続けてノート PC も入れ替わった"
-  - title: "入れ替わったら、そのまま続く"
-    narration: "入れ替わった PC は、自分で起動し直して、同期の続きを始めます。確かめると、新しい版になっています。"
-    say: "入れ替わったピーシーは、自分で起動し直して、同期の続きを始めます。確かめると、新しい版になっています。"
-    points: ["起動し直す操作は要らない", "今の版は、いつでも見られる"]
-    screen:
-      kind: "terminal"
-      body: |-
+        【1. 状態を表示するコマンド】
         [laptop] $ tomonari status
+        【結果】
         自動アップデート:
           今の版: v1.1.0
           求める版の印: v1.1.0
           進み具合: 同期している
-      caption: "ノート PC の状態。今の版も、そろえる版も v1.1.0 になっている"
-  - title: "失敗したら、止めて知らせる"
-    mood: "serious"
-    narration: "では、入れ替えに失敗したらどうなるでしょう。古い版のまま動き続けると食い違うので、その PC だけ同期を止めて、知らせます。"
-    say: "では、入れ替えに失敗したらどうなるでしょう。古い版のまま動き続けると食い違うので、そのピーシーだけ同期を止めて、知らせます。"
-    points: ["デスクトップの通知で分かる", "ほかの PC は止まらない"]
+      caption: "更新された後のノート PC の状態。「今の版」が v1.1.0 になっている"
+  - title: "更新に失敗したとき"
+    lines:
+      - { text: "次に、更新に失敗した場合を見てみます。" }
+      - { text: "v1.2.0 を公開しましたが、ノート PC では、新しいバージョンが動きませんでした。", focus: "note" }
+      - { text: "古いバージョンのまま同期を続けると、ほかの PC と動きが食い違うおそれがあります。" }
+      - { text: "そこで、失敗したノート PC だけが、同期を停止します。ほかの PC は、同期を続けます。", focus: "desk note" }
+      - { text: "ノート PC の画面にはデスクトップ通知が出て、停止したことと理由が分かります。", focus: "msg" }
+    points: ["失敗した PC だけが、同期を停止します", "その PC の画面に、通知が出ます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b>v1.2.0 に更新<br>同期を続ける</div>
+        <span class="a"><i>≠</i></span>
+        <div class="b ng" data-k="note"><b>ノート PC</b>v1.2.0 が動かない<br>同期を停止する</div></div><div class="m" data-k="msg"><b>ノート PC の画面に出たデスクトップ通知</b><br>tomonari を新しい版に入れ替えられません：v1.2.0：試しに動かせない。同期を止めています。tomonari status で確かめてください</div>
+      caption: "ノート PC だけが v1.2.0 への更新に失敗し、同期を停止した図。下は、ノート PC に出た通知の文"
+  - title: "同期が停止した理由を調べる"
+    lines:
+      - { text: "通知を見逃しても、status コマンドで理由を調べられます。" }
+      - { text: "今のバージョンは v1.1.0 で、すべての PC で使うバージョンは v1.2.0 です。", focus: "5-6" }
+      - { text: "2 つが違うので、「入れ替え待ちで止めている」、つまり更新を待って同期を停止しています。", focus: "7" }
+      - { text: "失敗したバージョンは v1.2.0 です。", focus: "8" }
+      - { text: "理由は「試しに動かせない」です。更新の前に起動を試したところ、動かなかったという意味です。", focus: "9" }
+    points: ["失敗したバージョンが分かります", "同期を停止している理由が分かります"]
     screen:
       kind: "terminal"
       body: |-
-        （v1.2.0 を置いたが、laptop では新しい実行ファイルが動かない）
-        laptop で頼まれたデスクトップ通知：tomonari を新しい版に入れ替えられません：v1.2.0：試しに動かせない。同期を止めています。tomonari status で確かめてください
-        laptop で設定ファイルを書き換えても、どこにも写らない
-      caption: "ノート PC で v1.2.0 が動かなかったときの記録。通知が出て、同期が止まっている"
-  - title: "理由も、見れば分かる"
-    mood: "normal"
-    narration: "状態を見ると、どの版で失敗して、なぜ止まっているかが出ます。"
-    points: ["失敗した版が分かる", "止めている理由が分かる"]
-    screen:
-      kind: "terminal"
-      body: |-
+        【1. 状態を表示するコマンド】
         [laptop] $ tomonari status
+        【結果】
         自動アップデート:
           今の版: v1.1.0
           求める版の印: v1.2.0
           進み具合: 入れ替え待ちで止めている
           入れ替えに失敗した版: v1.2.0
           止めている理由: 試しに動かせない
-      caption: "止まっているノート PC の状態。失敗した版は v1.2.0、理由は「試しに動かせない」"
-  - title: "原因が無くなれば、自分で直る"
-    mood: "bright"
-    narration: "その後も、自分でやり直し続けます。原因が無くなれば入れ替わり、同期も再開します。"
-    points: ["10 分ごとにやり直す", "同期も自動で再開する"]
-    screen:
-      kind: "terminal"
-      body: "（原因が無くなって 9m49.5s 後）laptop も自分でやり直して v1.2.0 になり、同期を再開した"
-      caption: "原因が無くなって約 10 分後、ノート PC が v1.2.0 になり、同期を再開した記録"
-  - title: "もう、1 台ずつ入れ替えなくていい"
-    mood: "gentle"
-    narration: "新しい版は、置くだけで全部の PC に行き渡ります。ただ、この仕組みの無い古い版からは、最初の 1 回だけ手で入れ替えます。本物の配布ページからの入れ替えは、これから確かめます。"
-    say: "新しい版は、置くだけで全部のピーシーに行き渡ります。ただ、この仕組みの無い古い版からは、最初の1回だけ手で入れ替えます。本物の配布ページからの入れ替えは、これから確かめます。"
-    points: ["新しい版は、1 時間以内に全部の PC へ"]
+      caption: "更新に失敗したノート PC の状態。失敗したバージョンと、停止している理由が表示されている"
+  - title: "原因がなくなると、自動で復旧する"
+    lines:
+      - { text: "停止した PC も、そのままにはなりません。" }
+      - { text: "10 分ごとに、更新を自動で再試行します。", focus: "ng" }
+      - { text: "失敗の原因がなくなると、約 10 分後の再試行で v1.2.0 に更新されました。", focus: "ok" }
+      - { text: "同期も自動で再開しました。利用者は、何も操作していません。", focus: "ok" }
+    points: ["10 分ごとに、更新を再試行します", "更新できると、同期も再開します"]
     screen:
       kind: "html"
-      body: "<style>.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top}.t th{background:#eef2f0}.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7}.y li{color:#b45309}</style><table class=\"t\"><tr><th>これまで</th><th>今</th></tr><tr><td>PC の数だけ、手で入れ替える</td><td>配布ページに置くだけ</td></tr><tr><td>入れ替え忘れた PC と、動きが食い違う</td><td>入れ替えられない PC は、止まって知らせる</td></tr></table><ul class=\"y\"><li>まだ：ここまでの出力は、配布ページと時計を差し替えた試験の場で動かしたもの。本物の GitHub からの入れ替えは確かめていない</li><li>まだ：この仕組みの無い古い版からは、最初の 1 回だけ手で入れ替える</li></ul>"
-      caption: "これまでと今の比べ"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k="ng"><b>ノート PC（停止中）</b>10 分ごとに更新を再試行</div>
+        <span class="a"><i>→</i>原因がなくなって<br>9 分 49 秒後</span>
+        <div class="b ok" data-k="ok"><b>ノート PC</b><span class="n">v1.2.0 に更新<br>同期を再開</span></div></div>
+      caption: "同期を停止していたノート PC が、原因がなくなってから約 10 分後に更新され、同期を再開した図"
+  - title: "自動アップデートを停止する"
+    lines:
+      - { text: "新しいバージョンに問題があったときなど、自動アップデートを停止したい場合もあります。" }
+      - { text: "そのときは、tomonari を起動するコマンドに、このオプションを付けます。", focus: "cmd" }
+      - { text: "設定ファイルの同期は、そのまま続きます。", focus: "syn" }
+      - { text: "自動アップデートだけが停止し、この PC は今のバージョンのままになります。", focus: "upd" }
+      - { text: "ほかの PC とバージョンが混在するおそれがあるので、一時的に使うためのオプションです。" }
+    points: ["同期を続けたまま、更新だけを停止できます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><div class="m" style="margin:0 0 14px" data-k="cmd"><b>自動アップデートを停止して起動するコマンド</b><br><code>tomonari daemon --no-auto-update</code></div>
+        <table class="t" data-k="tbl"><tr><th>機能</th><th>このオプションを付けたとき</th></tr>
+        <tr data-k="syn"><td>設定ファイルの同期</td><td>続ける</td></tr>
+        <tr data-k="upd"><td>自動アップデート</td><td>停止する</td></tr></table></div>
+      caption: "自動アップデートを停止して起動するコマンドと、そのときに動く機能・停止する機能の表"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "PC の台数だけ必要だった更新作業は、GitHub に公開するだけで済むようになりました。", focus: "r1" }
+      - { text: "更新できない PC は同期を停止するので、違うバージョンのまま同期することを防げます。", focus: "r2" }
+      - { text: "ただし、ここまでの結果はテスト環境で動かしたもので、本物の GitHub からの更新はまだ確認していません。", focus: "y1" }
+      - { text: "また、この機能がない古いバージョンからは、最初の 1 回だけ、手作業で更新する必要があります。", focus: "y2" }
+    points: ["新しいバージョンは、公開するだけで行き渡ります"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t" data-k="tbl"><tr><th>これまで</th><th>今</th></tr>
+        <tr data-k="r1"><td>PC の台数だけ、手作業で更新する</td><td>GitHub に公開するだけで、1 時間以内にすべての PC が更新される</td></tr>
+        <tr data-k="r2"><td>更新を忘れた PC と、動きが食い違う</td><td>更新できない PC は同期を停止し、画面に通知を出す</td></tr></table>
+        <ul class="y" data-k="yet"><li data-k="y1">ここまでの結果は、GitHub と時計を模擬したテスト環境で動かしたものです。本物の GitHub からの更新は、まだ確認していません</li><li data-k="y2">自動アップデートの機能がない古いバージョンからは、最初の 1 回だけ、手作業で更新する必要があります</li></ul></div>
+      caption: "これまでと今の比較表。下は、まだ確認できていないことと、最初に必要な作業"
