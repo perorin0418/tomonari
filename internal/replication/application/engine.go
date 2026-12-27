@@ -111,6 +111,9 @@ type Engine struct {
 	acctSeq          uint64
 	acctTry          time.Time // アカウントを確かめられなかった時刻と、そのときの部品
 	acctTrySeq       uint64
+	otherID          string      // 別の AWS アカウントだと分かった、保管庫の設定
+	recheck          *Connection // その設定で、まだ確かめ終えていない部品と、確かめ直した回数
+	rechecks         int
 	connJoined       bool // 加わった後に、設定を確かめ終えた
 	lastConn         time.Time
 	markAgain        bool // 印が同じでも、次の見回りでもう一度イベントを出す

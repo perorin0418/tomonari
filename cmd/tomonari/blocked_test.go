@@ -16,9 +16,11 @@ func TestDaemonRunsWithoutProfile(t *testing.T) {
 	_ = d.Settings.Save(rinfra.TestSettings())
 	d.Engine.Cipher, d.Engine.Vault, d.Engine.Notices = nil, nil, nil
 	lost, other := d.Vault.Attach(), errors.New("鍵を読めません")
+	leave, badLeave := runsWithout("leave", lost, false), runsWithout("leave", other, false)
 	daemon, join, broken := runsWithout("daemon", lost, false), runsWithout("join", lost, false), runsWithout("daemon", other, false)
+	t.Logf("実際: leave を動かす=%v（ほかの誤りなら=%v）", leave, badLeave)
 	t.Logf("実際: 誤り=%v、常駐を動かす=%v、join を動かす=%v、ほかの誤りで常駐を動かす=%v", lost, daemon, join, broken)
-	if !rapp.IsBlocked(lost) || !daemon || join || broken {
+	if !rapp.IsBlocked(lost) || !daemon || join || broken || !leave || badLeave {
 		t.Fatal("常駐を動かすかの決め方が違います")
 	}
 }

@@ -215,6 +215,8 @@ function statusCards(s) {
       fact("この PC の名前", s.device), fact("この PC で同期する項目", s.unlisted ? "読めません" : `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
       fact("最後にすべてを確かめた時刻", s.lastFull ? when(s.lastFull) : "まだ"), profileFact(s))));
     if (s.list.length) cards.push(listCard(s.list));
+  } else if (s.setUp) {
+    cards.push(h("section", { class: "card" }, h("dl", { class: "facts" }, profileFact(s)))); // 外された・やめたことを書くのを待っている PC
   }
   cards.push(updateCard(s));
   return cards;
@@ -249,7 +251,7 @@ function welcomeCard(s) {
       step("保管庫につなぐ", "自分の AWS の S3 バケットを使います。中身は、合言葉で暗号化してから送ります。"),
       step("この PC を加える", "ほかの PC の一覧に出る名前を付けます。"),
       step("ファイルを選ぶ", "同期したい設定ファイルの、この PC での置き場所を指定します。")),
-    s.setUp && h("p", { class: "sub" }, `保管庫にはつながっています（AWS プロファイル：${s.profile || noProfile(s)}）。次は、この PC に名前を付けて加えます。`),
+    s.setUp && h("p", { class: "sub" }, `保管庫の設定は済んでいます（AWS プロファイル：${s.profile || noProfile(s)}）。次は、この PC に名前を付けて加えます。`),
     h("p", { class: "sub small" }, "用意するもの：S3 のバケットの名前とリージョン、この PC の AWS の認証情報、合言葉（2 台目からは、最初の PC で決めたもの）"),
     h("div", { class: "row" }, h("button", { class: "primary", onclick: () => go("settings") }, "この PC を同期に加える")));
 }

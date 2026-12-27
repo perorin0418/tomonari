@@ -179,9 +179,9 @@ func readSecret(prompt string) (string, error) {
 }
 
 // runsWithout は、保管庫の部品を用意できなくても、コマンドを動かすかです。常駐は、AWS の部品を作れないだけなら、
-// 動き続けて、直ったらつなぎます（REQ-0006-12）。
+// 動き続けて、直ったらつなぎます（REQ-0006-12）。参加をやめることも、つながらないときと同じにできます（REQ-0006-02）。
 func runsWithout(cmd string, err error, tray bool) bool {
-	return cmd == "status" || cmd == "item" || cmd == "daemon" && (tray || rapp.IsBlocked(err))
+	return cmd == "status" || cmd == "item" || cmd == "daemon" && tray || (cmd == "daemon" || cmd == "leave") && rapp.IsBlocked(err)
 }
 
 func run(args []string) error {

@@ -17,6 +17,7 @@ import (
 type FakeProfile struct {
 	Deny         func(key string) bool // 保管庫のこの名前を読む権限が無い
 	OtherAccount bool                  // ほかのプロファイルとは別の AWS アカウント
+	SlowIdentity int                   // AWS アカウントの確かめが、同じ部品で何回目に答えるか（認証情報の用意に時間がかかる）
 	Slow         time.Duration         // 受け取りの答えが返るまでの長さ（本物の時計で計る）
 	queues       sync.Map              // このプロファイルで作ったキュー
 	NoIdentity   bool                  // AWS アカウントの確かめだけが応答しない
@@ -28,7 +29,7 @@ type FakeProfile struct {
 
 func (p *FakeProfile) keys(k *application.KeyService) *application.KeyService {
 	u := profileUse{p, p.Cred.Load()}
-	return &application.KeyService{Vault: profileVault{k.Vault, u}, Notices: profileNotices{k.Notices, u, context.Background()}, Factory: k.Factory, Store: k.Store}
+	return &application.KeyService{Vault: profileVault{k.Vault, u}, Notices: profileNotices{k.Notices, u, context.Background(), new(int)}, Factory: k.Factory, Store: k.Store}
 }
 
 type profileUse struct {
@@ -69,7 +70,8 @@ func (v profileVault) Put(key string, b []byte, o domain.PutOptions) (string, er
 type profileNotices struct {
 	domain.Notices
 	profileUse
-	ctx context.Context
+	ctx  context.Context
+	asks *int // この部品で確かめた回数
 }
 
 // foreign は、キューが、このプロファイルとは別の AWS アカウントのものかです。
@@ -125,6 +127,9 @@ func (n profileNotices) Receive(q string, wait time.Duration) ([]string, error) 
 		return nil, err
 	}
 	if n.foreign(q) {
+		if _, err := n.Notices.SameAccount(q); err != nil {
+			return nil, err // ネットが切れている
+		}
 		return nil, domain.ErrQueueMissing // 別のアカウントからは、キューが無いように見える
 	}
 	return n.Notices.Receive(q, wait)
@@ -133,6 +138,9 @@ func (n profileNotices) Receive(q string, wait time.Duration) ([]string, error) 
 func (n profileNotices) SameAccount(q string) (bool, error) {
 	if err := n.auth(); err != nil {
 		return false, err
+	}
+	if *n.asks++; *n.asks < n.p.SlowIdentity {
+		return false, errors.New("STS の答えが間に合わない")
 	}
 	if n.p.NoIdentity {
 		return false, errors.New("STS が応答しない")

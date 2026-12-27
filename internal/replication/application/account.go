@@ -60,6 +60,12 @@ func (e *Engine) receive(n domain.Notices, q string, seq uint64, wait time.Durat
 		return Received{Done: true, Err: err, seq: seq}
 	}
 	keys, err := n.Receive(q, wait)
+	if err != nil {
+		// 受け取れないのは、ネットが切れていたか、別のアカウントだからかもしれない：次の受け取りの前に、間を置かずに確かめ直す。
+		e.mu.Lock()
+		e.acctTry = time.Time{}
+		e.mu.Unlock()
+	}
 	return Received{Done: true, Keys: keys, Err: err, seq: seq}
 }
 
@@ -93,21 +99,27 @@ func (e *Engine) block(why error) {
 	defer e.mu.Unlock()
 	b := blocked{why}
 	e.Vault, e.Notices, e.wrapped, e.callNotices = b, b, nil, nil
+	e.otherID = e.connID
 }
 
 // checkNew は、作り直した部品を使い始める前に、AWS アカウントを確かめます。違えば、つながらない部品に替えます。
-// known は同じだと確かめられたか、tried は確かめたかです。
-func (c *Connection) checkNew(queue string) (known, tried bool) {
+// 前に別のアカウントだと分かった設定（wasOther）では、確かめられないときも替えます（同じだと確かめられるまで、読み書きしない）。
+// known は同じだと確かめられたか、err は確かめられなかった理由です。
+func (c *Connection) checkNew(queue string, wasOther bool) (known bool, err error) {
 	if queue == "" || c.Blocked != nil || c.Notices == nil {
-		return false, false
+		return false, nil
 	}
 	same, err := c.Notices.SameAccount(queue)
-	if err == nil && !same {
+	if err == nil && !same || err != nil && wasOther {
 		b := newBlocked(errOtherAccount)
 		c.Vault, c.Notices, c.Blocked = b, b, b.err
 	}
-	return err == nil && same, true
+	return err == nil && same, err
 }
+
+// recheckLimit は、別のアカウントだと分かった後、同じ部品で確かめ直す回数です。認証情報の用意に時間がかかっても確かめ終えられる
+// よう、しばらくは作り直しません。過ぎたら、AWS の設定ファイルを読み直すために作り直します。
+const recheckLimit = 5
 
 // mayCreate は、キューやトピックを作ってよいかを、AWS アカウントを確かめて返します。確かめられなければ作りません。
 func (e *Engine) mayCreate() error {
@@ -120,6 +132,7 @@ func (e *Engine) mayCreate() error {
 		return fmt.Errorf("AWS アカウントを確かめられません：%w", err)
 	}
 	if !same {
+		e.acctKnown, e.acctTry = false, time.Time{} // 次の受け取りの前に確かめ直して、つながらない部品に替える
 		return fmt.Errorf("この PC のキューとは%wの認証情報です", ErrOtherAccount)
 	}
 	return nil

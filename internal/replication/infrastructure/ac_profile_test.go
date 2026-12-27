@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -573,6 +574,40 @@ func TestMoveToOtherAccount(t *testing.T) {
 	h := d.Engine.Health()
 	t.Logf("実際: 設定=%v、加え直し=%v、つながっていない=%v「%s」、片付けの記録=%d、保管庫の中身=%d→%d 件", err, jerr, h.Offline, h.OfflineText, records, left, len(w.Cloud.Objects()))
 	check(t, err == nil && jerr == nil && !h.Offline && records == 0, "案内した手順で移れないか、記録が残りました")
+}
+
+// REQ-0006-02・REQ-0006-15（プロファイルが AWS の設定から消えた PC でも、端末から参加をやめて、別のプロファイルで加え直せる）
+func TestLeaveWithLostProfile(t *testing.T) {
+	ps := profiles{"work": {}, "other": {OtherAccount: true}}
+	w, d := profiled(t, "work", ps)
+	delete(ps, "work")
+	d.Stopped = true
+	term := w.Terminal(d)
+	term.Engine.Vault, term.Engine.Notices, term.Engine.Cipher = nil, nil, nil
+	attach := term.Vault.Attach()
+	asked := term.Engine.Leave(false)
+	left := term.Engine.Leave(true)
+	state := term.Engine.Membership().State
+	setup := term.Vault.Setup(with("other"), "P1", "")
+	join := term.Engine.Join("desk")
+	t.Logf("実際: 部品=%v、確かめる前=%v、やめる=%v（%s）、別のプロファイルの設定=%v、加え直し=%v", attach, asked, left, state, setup, join)
+	check(t, application.IsBlocked(attach) && errors.Is(asked, application.ErrLeaveOffline) && left == nil && state == domain.Left && setup == nil && join == nil, "参加をやめられないか、加え直せません")
+}
+
+// AC-0006-41（別のアカウントで止まった後、認証情報の用意に時間がかかる正しいものに直しても、つながる）
+func TestSlowIdentityAfterOtherAccount(t *testing.T) {
+	p := &rinfra.FakeProfile{}
+	w, d := profiled(t, "work", profiles{"work": p})
+	p.OtherAccount = true
+	w.Restart(d)
+	d.Vault = &application.VaultSetup{Engine: d.Engine, Opener: d.Settings}
+	d.Engine.Reconnect = d.Vault.Connect
+	w.Settle()
+	stopped := d.Engine.Health().OfflineText
+	p.OtherAccount, p.SlowIdentity = false, 3
+	took, ok := w.Until(20*time.Second, func() bool { return !d.Engine.Health().Offline })
+	t.Logf("実際: 止まった理由=%q、直してからつながるまで=%s（%v）", stopped, took, ok)
+	check(t, strings.Contains(stopped, "別の AWS アカウント") && ok, "止まらないか、直してもつながりません")
 }
 
 type wallClock struct{}

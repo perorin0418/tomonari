@@ -274,10 +274,10 @@ func (s *VaultSetup) Attach() error {
 	if err != nil || c == nil {
 		return err
 	}
+	s.Engine.use(c) // 部品を作れなくても、つながらないときと同じに、参加をやめられるようにする
 	if c.Blocked != nil {
 		return c.Blocked
 	}
-	s.Engine.use(c)
 	return nil
 }
 
@@ -291,6 +291,7 @@ func (e *Engine) use(c *Connection) {
 	e.Vault, e.Notices, e.Cipher, e.connID = c.Vault, c.Notices, c.Cipher, c.ID
 	e.online, e.wrapped, e.callNotices = false, nil, nil
 	e.connSeq++
+	e.otherID = ""
 	if e.stopPoll != nil {
 		e.stopPoll() // 前の接続の長いポーリングを待たずに、新しい接続で受け取り始める（REQ-0006-13）
 	}
@@ -338,7 +339,20 @@ func (e *Engine) reconnect() error {
 	if fresh {
 		id = ""
 	}
+	e.mu.Lock()
+	wasOther := e.otherID
+	e.mu.Unlock()
+	held := e.recheck
+	e.recheck = nil
+	if held != nil && stale && !turned && held.ID == now0.id && e.rechecks < recheckLimit {
+		id = now0.id // 設定が変わっていなければ、確かめ終えていない部品を使い続ける
+	} else {
+		held, e.rechecks = nil, 0
+	}
 	c, err := e.Reconnect(id)
+	if err == nil && c == nil && held != nil {
+		c = held
+	}
 	var unread settingsUnread
 	if errors.As(err, &unread) && joined && !fresh {
 		return nil // つながって同期している間は、設定を読めないだけでは止めない
@@ -355,19 +369,26 @@ func (e *Engine) reconnect() error {
 	if c == nil || now0.same(c) && !stale && c.Blocked == nil {
 		return nil
 	}
-	known, tried := false, false
+	known, checkErr, original := false, error(nil), *c
 	if joined {
-		known, tried = c.checkNew(queue)
+		known, checkErr = c.checkNew(queue, wasOther == c.ID)
+	}
+	if checkErr != nil && wasOther == c.ID && !errors.Is(checkErr, domain.ErrAuth) {
+		e.recheck = &original
+		e.rechecks++
 	}
 	e.use(c)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if known {
 		e.acctKnown, e.acctSeq = true, e.connSeq
-	} else if tried {
+	} else if checkErr != nil {
 		e.acctTry, e.acctTrySeq = e.Clock.Now(), e.connSeq
 	}
 	if c.Blocked != nil {
+		if errors.Is(c.Blocked, ErrOtherAccount) {
+			e.otherID = c.ID
+		}
 		e.wentOffline(c.Blocked)
 	}
 	return nil

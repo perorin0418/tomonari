@@ -98,3 +98,41 @@ func TestAC_0006_43_NoTopicUntilKnown(t *testing.T) {
 		t.Fatal("確かめる前に作ったか、同期が止まりました")
 	}
 }
+
+// AC-0006-41・AC-0006-44（別のアカウントの常駐は、ネットが後からつながっても、途中で切れても、保管庫に触れずに同じ PC の中だけを写す）
+func TestOtherAccountAcrossOutage(t *testing.T) {
+	for _, lateNet := range []bool{true, false} {
+		w := newWorld(t)
+		w.setMark("v1.0.0")
+		p := w.joined("desk", "v1.0.0")
+		p.Write(L1, "v1")
+		def := &rinfra.FakeProfile{OtherAccount: true}
+		p.Settings.Profiles = map[string]*rinfra.FakeProfile{"work": {}, "": def}
+		p.onProfile("work")
+		w.run(30 * time.Second)
+		if lateNet {
+			p.Offline()
+		}
+		p.onProfile("")
+		w.run(10 * time.Second)
+		if !lateNet {
+			p.Offline()
+			w.run(10 * time.Second)
+		}
+		p.Online()
+		held := 0
+		for range 180 {
+			w.run(500 * time.Millisecond)
+			if p.Engine.Gate().Held {
+				held++
+			}
+		}
+		text := p.Engine.Health().OfflineText
+		p.Write(L1, "v2")
+		_, ok := w.until(5*time.Second, func() bool { return p.Has(L2, "v2") })
+		t.Logf("実際: ネットが後からつながる=%v → 様子=%q、停止していた見回り=%d、書いた回数=%d、作ろうとした回数=%d、L2 に写った=%v", lateNet, text, held, def.Used.Load(), def.Made.Load(), ok)
+		if !strings.Contains(text, "別の AWS アカウント") || held != 0 || def.Used.Load() != 0 || def.Made.Load() != 0 || !ok {
+			t.Fatal("別のアカウントの認証情報で同期したか、同じ PC の中の写しが止まりました")
+		}
+	}
+}
