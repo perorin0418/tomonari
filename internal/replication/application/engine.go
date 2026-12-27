@@ -105,6 +105,7 @@ type Engine struct {
 	member           atomic.Bool // 加わっているか（ロックを取らずに読む）
 	connID           string      // 今の部品を作った、保管庫の設定
 	connSeq          uint64      // 部品を差し替えた回数（前の部品で受け取った結果を見分ける）
+	failedSeq        uint64      // つながらなかったと分かった部品（分かるまでは、認証の失敗を理由に作り直さない）
 	stopPoll         func()      // 受け取りを待つのをやめさせる
 	acctKnown        bool        // acctSeq の部品は、キューと同じ AWS アカウントだと確かめた
 	acctSeq          uint64
@@ -415,6 +416,9 @@ func (e *Engine) TickWith(r Received) error {
 			e.noticeErr = r.Err
 		}
 		e.mu.Unlock()
+	}
+	if errors.Is(r.Err, ErrOtherAccount) {
+		e.block(r.Err)
 	}
 	err := e.reconnect()
 	r = e.current(r)

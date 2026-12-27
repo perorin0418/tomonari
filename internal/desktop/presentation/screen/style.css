@@ -61,6 +61,7 @@ main:focus-visible { outline: none; }
 .pair h3 { overflow-wrap: anywhere; }
 .pair code { display: block; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 24px; }
+.facts.pairs { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 .facts dt { color: var(--sub); font-size: 12.5px; }
 .facts dd { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .facts dd.none { color: var(--sub); font-weight: 400; }

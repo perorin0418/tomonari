@@ -38,7 +38,7 @@ type Connection struct {
 	Vault   domain.Vault
 	Notices domain.Notices
 	Cipher  domain.Cipher
-	Blocked error // AWS の部品を作れなかった理由（Vault と Notices は、いつもこの誤りを返す）
+	Blocked error // 保管庫を使う準備ができない理由（Vault と Notices は、いつもこの誤りを返す）
 }
 
 // 保管庫の設定を断る誤り。
@@ -132,9 +132,15 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	if err != nil {
 		return err
 	}
-	if joined && (curErr != nil || cur.Profile != set.Profile) {
+	if joined {
+		// 名前が同じでも、指定なしなら端末の環境変数しだいで別のアカウントのことがあるので、何か作る前に確かめる。
+		// 名前が同じで確かめられないだけなら、合言葉の入れ直しは断らず、トピックを作ることだけを控える。
+		changed := curErr != nil || !ok || cur.Profile != set.Profile
 		if err := s.usable(k, set.Profile); err != nil {
-			return err
+			if changed || errors.Is(err, ErrOtherAccount) {
+				return err
+			}
+			k.KeepTopic = true
 		}
 	}
 	if joined && curErr != nil { // 前の設定が壊れて比べられない：何か書く前に、中身で確かめる
@@ -164,10 +170,10 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 // usable は、加わっている PC のプロファイルを変える前に、保管庫を読めることと、この PC のキューと同じ AWS アカウントかを確かめます。
 // 何も作らず、確かめられなければ断ります（REQ-0006-15）。
 func (s *VaultSetup) usable(k *KeyService, profile string) error {
-	const kept = "今の設定のまま同期を続けます"
+	const kept = "今の設定のままにします"
 	name := profileLabel(profile)
 	if _, err := k.Vault.Get(CheckKey); err != nil && !errors.Is(err, domain.ErrNotFound) {
-		return fmt.Errorf("%sでは保管庫を読めないので、変えませんでした。%s：%w", name, kept, err)
+		return fmt.Errorf("%sでは保管庫を読めないので、使えません。%s：%w", name, kept, err)
 	}
 	q := s.Engine.QueueRef()
 	if q == "" {
@@ -175,10 +181,10 @@ func (s *VaultSetup) usable(k *KeyService, profile string) error {
 	}
 	same, err := k.Notices.SameAccount(q)
 	if err != nil {
-		return fmt.Errorf("%sの AWS アカウントを確かめられないので、変えませんでした。%s：%w", name, kept, err)
+		return fmt.Errorf("%sの AWS アカウントを確かめられないので、使えません。%s：%w", name, kept, err)
 	}
 	if !same {
-		return fmt.Errorf("%sは、この PC が同期に使っているものとは%wなので、変えませんでした。%s。アカウントごと変えるには、先に参加をやめて、設定してから加え直してください", name, ErrOtherAccount, kept)
+		return fmt.Errorf("%sは、この PC が同期に使っているものとは%wなので、使えません。%s。アカウントごと変えるには、先に参加をやめて、設定してから加え直してください", name, ErrOtherAccount, kept)
 	}
 	return nil
 }
@@ -304,13 +310,14 @@ func (e *Engine) reconnect() error {
 	if err != nil {
 		return err
 	}
-	joined, id, now := e.st.Membership.State == domain.Joined, e.connID, e.Clock.Now()
+	joined, id, now, queue := e.st.Membership.State == domain.Joined, e.connID, e.Clock.Now(), e.st.Membership.QueueRef
 	// 加わったと気づいたときは、同じ保管庫でも、別の端末で合言葉を変えて加え直したかもしれないので、鍵を読み直す。
 	turned := joined && !e.connJoined
 	ready := e.Vault != nil && e.Cipher != nil
 	due := turned || now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
 	var why notReady
-	stale := !e.online && (errors.Is(e.linkErr, domain.ErrAuth) || errors.As(e.linkErr, &why))
+	// 今の部品でつながらないと分かってから作り直す。受け取りの途中で替えると、遅い回線ではいつまでもつながらない。
+	stale := !e.online && e.failedSeq == e.connSeq && (errors.Is(e.linkErr, domain.ErrAuth) || errors.As(e.linkErr, &why))
 	fresh := turned || joined && e.connFailed || !ready || stale
 	if due {
 		e.lastConn, e.connFailed = now, false
@@ -348,11 +355,20 @@ func (e *Engine) reconnect() error {
 	if c == nil || now0.same(c) && !stale && c.Blocked == nil {
 		return nil
 	}
+	known, tried := false, false
+	if joined {
+		known, tried = c.checkNew(queue)
+	}
 	e.use(c)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if known {
+		e.acctKnown, e.acctSeq = true, e.connSeq
+	} else if tried {
+		e.acctTry, e.acctTrySeq = e.Clock.Now(), e.connSeq
+	}
 	if c.Blocked != nil {
-		e.mu.Lock()
 		e.wentOffline(c.Blocked)
-		e.mu.Unlock()
 	}
 	return nil
 }

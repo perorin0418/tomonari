@@ -786,7 +786,8 @@ type identity struct {
 }
 
 // accountTimeout は、AWS アカウントを確かめるのを待つ長さです。確かめられなくても同期は続くので、短くします。
-const accountTimeout = 5 * time.Second
+// 動き出した常駐が初めの受け取りを待つ 3 秒より短くし、違うアカウントなら保管庫に触れる前に分かるようにします。
+const accountTimeout = 2 * time.Second
 
 // SameAccount は、使っている認証情報が、キューのある AWS アカウントのものかを返します。
 func (n *AWSNotices) SameAccount(queueRef string) (bool, error) {

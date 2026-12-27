@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -14,7 +16,9 @@ import (
 // FakeProfile は、試験の場の AWS のプロファイルです。認証情報の中身は、接続を作ったときに読みます。
 type FakeProfile struct {
 	Deny         func(key string) bool // 保管庫のこの名前を読む権限が無い
-	OtherAccount bool                  // キューとは別の AWS アカウント
+	OtherAccount bool                  // ほかのプロファイルとは別の AWS アカウント
+	Slow         time.Duration         // 受け取りの答えが返るまでの長さ（本物の時計で計る）
+	queues       sync.Map              // このプロファイルで作ったキュー
 	NoIdentity   bool                  // AWS アカウントの確かめだけが応答しない
 	Cred         atomic.Int32          // 認証情報の中身（書き直すと増やす）
 	Expired      atomic.Int32          // この番号より前の中身は期限切れ
@@ -24,7 +28,7 @@ type FakeProfile struct {
 
 func (p *FakeProfile) keys(k *application.KeyService) *application.KeyService {
 	u := profileUse{p, p.Cred.Load()}
-	return &application.KeyService{Vault: profileVault{k.Vault, u}, Notices: profileNotices{k.Notices, u}, Factory: k.Factory, Store: k.Store}
+	return &application.KeyService{Vault: profileVault{k.Vault, u}, Notices: profileNotices{k.Notices, u, context.Background()}, Factory: k.Factory, Store: k.Store}
 }
 
 type profileUse struct {
@@ -65,6 +69,27 @@ func (v profileVault) Put(key string, b []byte, o domain.PutOptions) (string, er
 type profileNotices struct {
 	domain.Notices
 	profileUse
+	ctx context.Context
+}
+
+// foreign は、キューが、このプロファイルとは別の AWS アカウントのものかです。
+func (n profileNotices) foreign(q string) bool {
+	_, own := n.p.queues.Load(q)
+	return n.p.OtherAccount && !own
+}
+
+func (n profileNotices) DeleteQueue(q string) error {
+	if n.foreign(q) {
+		return errors.New("AccessDenied: sqs:DeleteQueue")
+	}
+	return n.Notices.DeleteQueue(q)
+}
+
+func (n profileNotices) Unsubscribe(sub string) error {
+	if n.foreign(strings.TrimPrefix(sub, "sub-")) {
+		return errors.New("AccessDenied: sns:Unsubscribe")
+	}
+	return n.Notices.Unsubscribe(sub)
 }
 
 // WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
@@ -72,6 +97,7 @@ func (n profileNotices) WithContext(ctx context.Context) domain.Notices {
 	if in, ok := n.Notices.(domain.InterruptibleNotices); ok {
 		n.Notices = in.WithContext(ctx)
 	}
+	n.ctx = ctx
 	return n
 }
 
@@ -82,14 +108,23 @@ func (n profileNotices) EnsureTopicAndBucketNotification() error {
 
 func (n profileNotices) CreateQueue(name string) (string, error) {
 	n.p.Made.Add(1)
-	return n.Notices.CreateQueue(name)
+	q, err := n.Notices.CreateQueue(name)
+	n.p.queues.Store(q, true)
+	return q, err
 }
 
 func (n profileNotices) Receive(q string, wait time.Duration) ([]string, error) {
+	if n.p.Slow > 0 {
+		select {
+		case <-time.After(n.p.Slow):
+		case <-n.ctx.Done():
+			return nil, n.ctx.Err()
+		}
+	}
 	if err := n.auth(); err != nil {
 		return nil, err
 	}
-	if n.p.OtherAccount {
+	if n.foreign(q) {
 		return nil, domain.ErrQueueMissing // 別のアカウントからは、キューが無いように見える
 	}
 	return n.Notices.Receive(q, wait)
@@ -105,5 +140,5 @@ func (n profileNotices) SameAccount(q string) (bool, error) {
 	if same, err := n.Notices.SameAccount(q); err != nil {
 		return same, err
 	}
-	return !n.p.OtherAccount, nil
+	return !n.foreign(q), nil
 }

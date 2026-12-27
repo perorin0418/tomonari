@@ -12,6 +12,9 @@ import (
 // ErrOtherAccount は、認証情報が、この PC のキューとは別の AWS アカウントのものであることを表します（REQ-0006-15）。
 var ErrOtherAccount = errors.New("別の AWS アカウント")
 
+// errOtherAccount は、常駐の認証情報が別の AWS アカウントのものだったときの、状態に示す理由です。
+var errOtherAccount = fmt.Errorf("AWS の認証情報が、この PC のキューとは%wのものです。保管庫の設定で、正しい AWS のプロファイル名を指定してください", ErrOtherAccount)
+
 // accountRetryInterval は、AWS アカウントを確かめられなかったときに、もう一度確かめるまでの間隔です。
 const accountRetryInterval = time.Minute
 
@@ -20,14 +23,15 @@ type settingsUnread struct{ error }
 
 func (s settingsUnread) Unwrap() error { return s.error }
 
-// blocked は、AWS の部品を作れなかったときの保管庫と知らせです。いつも、つながらない誤りに理由を添えて返します。
+// blocked は、保管庫を使う準備ができない（AWS の部品を作れない・別の AWS アカウントの認証情報だった）ときの保管庫と知らせです。
+// いつも、つながらない誤りに理由を添えて返します。
 type blocked struct{ err error }
 
 func newBlocked(why error) blocked {
 	return blocked{fmt.Errorf("%w：%w", domain.ErrOffline, notReady{why})}
 }
 
-// IsBlocked は、AWS の部品を作れなかった誤りかを返します。常駐は、この誤りでも動き続けて、やり直します。
+// IsBlocked は、保管庫を使う準備ができない誤りかを返します。常駐は、この誤りでも動き続けて、やり直します。
 func IsBlocked(err error) bool {
 	var why notReady
 	return errors.Is(err, domain.ErrOffline) && errors.As(err, &why)
@@ -70,7 +74,7 @@ func (e *Engine) checkAccount(n domain.Notices, q string, seq uint64) error {
 	}
 	same, err := n.SameAccount(q)
 	if err == nil && !same {
-		return newBlocked(errors.New("AWS の認証情報が、この PC のキューとは" + ErrOtherAccount.Error() + "のものです。保管庫の設定で、正しい AWS のプロファイル名を指定してください")).err
+		return newBlocked(errOtherAccount).err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -80,6 +84,29 @@ func (e *Engine) checkAccount(n domain.Notices, q string, seq uint64) error {
 		e.acctTry, e.acctTrySeq = now, seq // 確かめられないだけ：違うとはみなさない
 	}
 	return nil
+}
+
+// block は、今の部品を、いつもつながらない部品に替えます。別の AWS アカウントの認証情報で、保管庫を読み書きしないためです。
+// 同じ PC の中の写しは続けます（REQ-0006-15・POL-0102）。
+func (e *Engine) block(why error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	b := blocked{why}
+	e.Vault, e.Notices, e.wrapped, e.callNotices = b, b, nil, nil
+}
+
+// checkNew は、作り直した部品を使い始める前に、AWS アカウントを確かめます。違えば、つながらない部品に替えます。
+// known は同じだと確かめられたか、tried は確かめたかです。
+func (c *Connection) checkNew(queue string) (known, tried bool) {
+	if queue == "" || c.Blocked != nil || c.Notices == nil {
+		return false, false
+	}
+	same, err := c.Notices.SameAccount(queue)
+	if err == nil && !same {
+		b := newBlocked(errOtherAccount)
+		c.Vault, c.Notices, c.Blocked = b, b, b.err
+	}
+	return err == nil && same, true
 }
 
 // mayCreate は、キューやトピックを作ってよいかを、AWS アカウントを確かめて返します。確かめられなければ作りません。

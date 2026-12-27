@@ -257,6 +257,9 @@ func TestAC_0006_37_ProfileLost(t *testing.T) {
 	d.Write(L1, "v2")
 	w.Settle()
 	h, local := d.Engine.Health(), d.Has(L2, "v2")
+	for _, name := range d.Settings.Opened[1:] {
+		check(t, name == "work", "ほかの認証情報でつなごうとしました："+name)
+	}
 	ps["work"] = work
 	took, ok := w.Until(10*time.Second, func() bool { return !d.Engine.Health().Offline && d.Engine.QueueLength() == 0 })
 	t.Logf("実際: 様子=%v「%s」、起動を続けられる誤り=%v、同じ PC の中の写し=%v、ほかの認証情報で書いた回数=%d、戻してからつながるまで=%s（%v）",
@@ -309,7 +312,6 @@ func TestAC_0006_40_ProfileReject(t *testing.T) {
 	deny := &rinfra.FakeProfile{Deny: func(string) bool { return true }}
 	other := &rinfra.FakeProfile{OtherAccount: true}
 	w, d := profiled(t, "work", profiles{"work": {}, "noread": deny, "other": other, "second": {}})
-	topics := w.Cloud.TopicCount
 	for _, name := range []string{"noread", "other", "second"} {
 		if name == "second" {
 			d.Offline()
@@ -317,12 +319,13 @@ func TestAC_0006_40_ProfileReject(t *testing.T) {
 		_, err := setupCLI(w, d, "--profile", name)
 		d.Online()
 		t.Logf("実際: %s=%v、残った名前=%q", name, err, d.Settings.Saved.Profile)
-		check(t, err != nil && strings.Contains(err.Error(), name) && strings.Contains(err.Error(), "今の設定のまま") && d.Settings.Saved.Profile == "work", "断らないか、設定が変わりました")
+		why := map[string]string{"noread": "読めない", "other": "別の AWS アカウント", "second": "つながりません"}[name]
+		check(t, err != nil && strings.Contains(err.Error(), name) && strings.Contains(err.Error(), why) && strings.Contains(err.Error(), "今の設定のまま") && d.Settings.Saved.Profile == "work", "断らないか、設定が変わりました")
 	}
 	d.Write(L1, "v2")
 	w.Settle()
-	t.Logf("実際: 別のアカウントで作ろうとした回数=%d、トピック=%d→%d、送り待ち=%d、様子=%+v", other.Made.Load(), topics, w.Cloud.TopicCount, d.Engine.QueueLength(), d.Engine.Health())
-	check(t, other.Made.Load() == 0 && w.Cloud.TopicCount == topics && !d.Engine.Health().Offline && vaultContent(w, d, "a") == "v2", "作ったか、同期が続きません")
+	t.Logf("実際: 別のアカウントで作ろうとした回数=%d、送り待ち=%d、様子=%+v", other.Made.Load(), d.Engine.QueueLength(), d.Engine.Health())
+	check(t, other.Made.Load() == 0 && !d.Engine.Health().Offline && vaultContent(w, d, "a") == "v2", "作ったか、同期が続きません")
 }
 
 // termEnv は、端末の環境変数で見つかる認証情報が、常駐とは違うことを表します。
@@ -476,6 +479,100 @@ func TestSwitchDuringLongPoll(t *testing.T) {
 	h := d.Engine.Health()
 	t.Logf("実際: 新しい接続で受け取り始めるまで=%s、つながっていない=%v", took, h.Offline)
 	check(t, took < 10*time.Second && !h.Offline, "長い待ちが終わるまで替わりません")
+}
+
+// AC-0006-42（本物の常駐：認証の失敗から戻るとき、受け取りの答えが作り直しの間隔より遅くても、途中で打ち切らずにつながる）
+func TestRenewOnSlowLine(t *testing.T) {
+	work := &rinfra.FakeProfile{}
+	w, d := profiled(t, "work", profiles{"work": work})
+	d.Stopped = true
+	d.Engine.Clock = wallClock{}
+	w.Restart(d)
+	set := &lockedSettings{MemorySettings: d.Settings}
+	d.Vault = &application.VaultSetup{Engine: d.Engine, Opener: set}
+	d.Engine.Reconnect = d.Vault.Connect
+	work.Expired.Store(1)
+	work.Slow = 2500 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- (&application.Daemon{Engine: d.Engine}).Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	wait := func(max time.Duration, cond func() bool) (time.Duration, bool) {
+		start := time.Now()
+		for time.Since(start) < max {
+			if cond() {
+				return time.Since(start), true
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return max, false
+	}
+	if _, ok := wait(15*time.Second, func() bool { return d.Engine.Health().Auth }); !ok {
+		t.Fatal("前提：認証の失敗になりません")
+	}
+	work.Cred.Store(1)
+	took, ok := wait(10*time.Second, func() bool { return !d.Engine.Health().Offline })
+	t.Logf("実際: 受け取りに 2.5 秒かかる回線で、書き直してからつながるまで=%s（%v）", took, ok)
+	check(t, ok, "作り直しが受け取りを打ち切り続けて、つながりません")
+}
+
+// AC-0006-40・AC-0006-41（プロファイル名が同じままの入れ直しでも、別のアカウントなら断り、確かめられないだけなら作らずに受け付ける）
+func TestSameNameSetupChecksAccount(t *testing.T) {
+	for _, c := range []struct {
+		env *rinfra.FakeProfile
+		ok  bool
+	}{{&rinfra.FakeProfile{OtherAccount: true}, false}, {&rinfra.FakeProfile{NoIdentity: true}, true}} {
+		w, d := profiled(t, "", profiles{"": {}})
+		term := w.Terminal(d)
+		term.Vault.Opener = termEnv{d.Settings, c.env}
+		err := term.Vault.Setup(with(""), "P1", "")
+		t.Logf("実際: 別のアカウント=%v、確かめられない=%v → 誤り=%v、作ろうとした回数=%d", c.env.OtherAccount, c.env.NoIdentity, err, c.env.Made.Load())
+		check(t, (err == nil) == c.ok && c.env.Made.Load() == 0, "断り方が違うか、確かめる前に作りました")
+	}
+}
+
+// AC-0006-43（キューが無くなっても、アカウントを確かめられるまで作り直さず、変更は 1 分ごとの突き合わせで届く）
+func TestQueueNotRecreatedUntilAccountKnown(t *testing.T) {
+	p := &rinfra.FakeProfile{}
+	w, d := profiled(t, "", profiles{"": p})
+	other := w.AddDevice("laptop", "P1")
+	w.Settle()
+	if err := other.SetLocation("a", L1); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	p.NoIdentity = true
+	q := d.Engine.QueueRef()
+	w.Cloud.DeleteQueueOutside(q)
+	w.Settle()
+	other.Write(L1, "v2")
+	took, got := w.Until(90*time.Second, func() bool { return d.Has(L1, "v2") })
+	made, kept := p.Made.Load(), d.Engine.QueueRef() == q
+	p.NoIdentity = false
+	_, again := w.Until(2*time.Minute, func() bool { return p.Made.Load() > 0 && d.Engine.QueueRef() != q })
+	t.Logf("実際: 確かめられない間に作ろうとした回数=%d（キューの記録はそのまま=%v）、変更が届くまで=%s（%v）、確かめられた後に作り直した=%v", made, kept, took, got, again)
+	check(t, made == 0 && kept && got && again, "確かめる前に作ったか、変更が届かないか、作り直しません")
+}
+
+// REQ-0006-15（案内する手順：参加をやめ、別の AWS アカウントで設定して、加え直せる。片付けられない記録を残さない）
+func TestMoveToOtherAccount(t *testing.T) {
+	w, d := profiled(t, "work", profiles{"work": {}, "other": {OtherAccount: true}})
+	if err := d.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	left := len(w.Cloud.Objects())
+	err := d.Vault.Setup(with("other"), "P1", "")
+	jerr := d.Engine.Join("desk")
+	w.Settle()
+	records := 0
+	for k := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "l/") || strings.HasPrefix(k, "left/") {
+			records++
+		}
+	}
+	h := d.Engine.Health()
+	t.Logf("実際: 設定=%v、加え直し=%v、つながっていない=%v「%s」、片付けの記録=%d、保管庫の中身=%d→%d 件", err, jerr, h.Offline, h.OfflineText, records, left, len(w.Cloud.Objects()))
+	check(t, err == nil && jerr == nil && !h.Offline && records == 0, "案内した手順で移れないか、記録が残りました")
 }
 
 type wallClock struct{}

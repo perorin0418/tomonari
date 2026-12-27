@@ -178,6 +178,12 @@ func readSecret(prompt string) (string, error) {
 	return string(b), err
 }
 
+// runsWithout は、保管庫の部品を用意できなくても、コマンドを動かすかです。常駐は、AWS の部品を作れないだけなら、
+// 動き続けて、直ったらつなぎます（REQ-0006-12）。
+func runsWithout(cmd string, err error, tray bool) bool {
+	return cmd == "status" || cmd == "item" || cmd == "daemon" && (tray || rapp.IsBlocked(err))
+}
+
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Print(usage)
@@ -200,7 +206,7 @@ func run(args []string) error {
 	if cmd != "setup" {
 		err := a.vault.Attach()
 		a.blocked = rapp.IsBlocked(err)
-		if err != nil && cmd != "status" && cmd != "item" && !(cmd == "daemon" && (trayAvailable || rapp.IsBlocked(err))) {
+		if err != nil && !runsWithout(cmd, err, trayAvailable) {
 			return err
 		}
 	}

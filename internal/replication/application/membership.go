@@ -388,7 +388,9 @@ func (e *Engine) Leave(force bool) error {
 		}
 		return err
 	}
+	cleaned := true
 	if err := e.notices().Unsubscribe(m.SubRef); err != nil {
+		cleaned = false
 		// 購読を消せなかった：ほかの PC が片付けられるよう、やめた記録を残す（INV-0122）。
 		_ = e.putQueueRecord(e.leftKey(m.DeviceID), queueRecord{DeviceID: m.DeviceID, Name: m.Name, QueueRef: m.QueueRef, SubRef: m.SubRef})
 	}
@@ -400,6 +402,10 @@ func (e *Engine) Leave(force bool) error {
 		return err
 	}
 	e.st.Membership.State = domain.Left
+	if cleaned {
+		// もう無いので、加え直すときに片付けない（別の AWS アカウントで加え直すと、片付けられない記録が残るため）。
+		e.st.Membership.QueueRef, e.st.Membership.SubRef = "", ""
+	}
 	if e.Autostart != nil {
 		return e.Autostart.Unregister()
 	}

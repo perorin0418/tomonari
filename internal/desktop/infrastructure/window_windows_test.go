@@ -261,10 +261,17 @@ func TestScreenJoinAndChoose(t *testing.T) {
 	s.eval("go('settings')")
 	s.until("設定の画面", func() bool { return s.eval("document.querySelectorAll('input[type=password]').length") == "2" })
 	s.shot("03-join")
-	s.eval(`(()=>{const f=document.querySelector('form'),i=f.querySelectorAll('input');i[0].value='bucket';i[1].value='ap-northeast-1';i[2].value='my-passphrase';f.requestSubmit();})()`)
+	s.eval(`(()=>{const f=document.querySelector('form'),i=f.querySelectorAll('input');i[0].value='bucket';i[1].value='ap-northeast-1';i[2].value='work';f.querySelector('input[type=password]').value='my-passphrase';f.requestSubmit();})()`)
 	s.until("保管庫につながる", func() bool {
 		return s.eval("[...document.querySelectorAll('.tag')].some(e=>e.textContent==='済み')") == "true"
 	})
+	// 指定した AWS のプロファイル名が、まだ加わっていない PC の「状態」のページにも出る（AC-0006-34-PROFILE-BOTH-ENTRIES）。
+	s.eval("go('status')")
+	s.until("状態のページのプロファイル名", func() bool {
+		return strings.Contains(s.eval("document.getElementById('main').innerText"), "AWS プロファイル：work")
+	})
+	s.eval("go('settings')")
+	s.until("設定の画面に戻る", func() bool { return s.eval("document.querySelectorAll('form').length") == "2" })
 	s.eval(`(()=>{const f=[...document.querySelectorAll('form')].pop();f.querySelector('input').value='tablet';f.requestSubmit();})()`)
 	s.until("参加", func() bool { return s.count("join") == 1 && d.Engine.Joined() })
 	s.until("参加の後の画面", func() bool {

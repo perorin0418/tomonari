@@ -22,6 +22,8 @@ type KeyService struct {
 	Notices domain.Notices
 	Factory domain.CipherFactory
 	Store   domain.KeyStore
+	// KeepTopic なら、合言葉を確かめた後に、トピックと知らせの設定を足しません（加わったときに作ってあるため）。
+	KeepTopic bool
 }
 
 // Setup は、合言葉を受け取り、保管庫が空なら初期化し、そうでなければ確かめます（INV-0109〜0111）。
@@ -86,7 +88,7 @@ func (k *KeyService) Setup(pass domain.Passphrase) (domain.Cipher, error) {
 }
 
 func (k *KeyService) ensureShared() error {
-	if k.Notices != nil {
+	if k.Notices != nil && !k.KeepTopic {
 		if err := k.Notices.EnsureTopicAndBucketNotification(); err != nil {
 			return err
 		}
