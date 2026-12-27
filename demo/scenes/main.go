@@ -195,6 +195,7 @@ func main() {
 	third.run("", "leave")
 	say("tablet の CLAUDE.md が残っている=%v", !third.Missing(md))
 	desk.run("", "devices")
+	desk.Settings.Saved, desk.Settings.Set = rapp.Settings{Bucket: "my-tomonari-bucket", Region: "ap-northeast-1"}, true
 	desk.run("", "status")
 
 	section("first")

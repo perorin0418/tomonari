@@ -1,0 +1,188 @@
+# 端末の出力は、テスト環境（模擬した S3・SNS・SQS と AWS のプロファイル）で製品のコードを動かした結果（go run ./demo/scenes の profile）。
+# 画面は、GitHub Actions の Windows で本物のウィンドウを動かして撮ったスクリーンショット（TestScreenShots・TestScreenJoinAndChoose）。
+format: "sdh/demo@1"
+kind: "story"
+story: "STORY-0004-AWS-PROFILE"
+title: "AWS プロファイル名の指定"
+summary: "自動で起動した tomonari には、ターミナルで選んだ AWS のプロファイル（名前を付けて保存したログイン情報）が伝わらず、意図したものとは違うプロファイルで接続することがありました。今は、使うプロファイルを画面とコマンドで指定できます。"
+readings:
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "AWS_PROFILE", say: "エーダブリューエスプロファイル" }
+  - { word: "AWS プロファイル", say: "エーダブリューエスプロファイル" }
+  - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "Windows", say: "ウィンドウズ" }
+  - { word: "Linux", say: "リナックス" }
+  - { word: "setup", say: "セットアップ" }
+  - { word: "status", say: "ステータス" }
+  - { word: "work", say: "ワーク" }
+  - { word: "wrok", say: "ダブリューアールオーケー" }
+  - { word: "default", say: "デフォルト" }
+scenes:
+  - title: "tomonari とは"
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "ファイルは、AWS のファイル保存サービスである S3 を通してやり取りします。", focus: "s3" }
+      - { text: "そのため、どの PC でも、AWS に接続するためのログイン情報が必要です。", focus: "desk note" }
+    points: ["S3 に接続するには、AWS のログイン情報が必要です"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b>AWS のログイン情報</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b" data-k="s3"><b>AWS の S3</b>暗号化したデータ</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>ノート PC</b>AWS のログイン情報</div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、ファイルを同じ内容にそろえること</div>
+      caption: "2 台の PC が、それぞれ AWS のログイン情報を使って S3 に接続し、ファイルを同期する図"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "仕事用と個人用など、AWS のログイン情報を複数持っている人がいます。", focus: "two" }
+      - { text: "AWS では、それぞれに名前を付けて PC に保存します。これをプロファイルと呼びます。", focus: "two" }
+      - { text: "ターミナルでは、AWS_PROFILE という環境変数で、使うプロファイルを選べます。", focus: "term" }
+      - { text: "ところが、タスクトレイやログイン時に自動で起動した tomonari には、ターミナルでの指定が伝わりません。", focus: "tray" }
+      - { text: "そのため、意図したプロファイルで接続できないことがありました。" }
+    points: ["自動で起動した tomonari に、使うプロファイルを伝えられませんでした"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><div class="m" style="margin:0 0 14px" data-k="two"><b>PC に保存したプロファイルの例</b><br><code>work</code>：仕事用　<code>private</code>：個人用　<code>default</code>：指定がないときに使うもの</div>
+        <table class="t"><tr><th>tomonari の起動のしかた</th><th>使われるプロファイル</th></tr>
+        <tr data-k="term"><td>ターミナルで <code>AWS_PROFILE=work</code> を指定して起動</td><td><code>work</code></td></tr>
+        <tr data-k="tray"><td>タスクトレイ、ログイン時の自動起動</td><td>ターミナルでの指定が伝わらず、<code>default</code> になる</td></tr></table></div>
+      caption: "プロファイルの例と、起動のしかたによって使われるプロファイルが変わることを示した表"
+  - title: "画面でプロファイルを指定する"
+    lines:
+      - { text: "では、Windows の画面で指定してみます。タスクトレイのアイコンをクリックして、「設定」を開きます。" }
+      - { text: "S3 に接続するための欄に、「AWS プロファイル」が加わりました。", focus: "24.9,43.2,69.0,10.0" }
+      - { text: "ここに、仕事用なら work のように、プロファイルの名前を入力します。", focus: "24.9,43.2,69.0,10.0" }
+      - { text: "空のままなら、これまでどおり、環境変数か default のプロファイルを使います。", focus: "24.9,53.0,69.0,6.8" }
+      - { text: "あとは、パスフレーズを入力して「つなぐ」を押します。画面では「合言葉」と表示されています。", focus: "24.9,61.2,69.0,21.4" }
+      - { text: "名前は tomonari の設定に保存されるので、自動で起動したときも同じプロファイルを使います。" }
+    points: ["名前を入力するだけで指定できます", "自動で起動したときも、同じプロファイルを使います"]
+    screen:
+      kind: "image"
+      src: "assets/join.png"
+      caption: "参加の画面。バケットとリージョンの下に「AWS プロファイル（任意）」の入力欄がある"
+  - title: "コマンドでプロファイルを指定する"
+    lines:
+      - { text: "コマンドでも指定できます。Linux でも同じです。" }
+      - { text: "setup コマンドに、プロファイルの名前を付けます。ここでは work を指定しました。", focus: "2" }
+      - { text: "結果に「AWS のプロファイル: work」と表示されました。", focus: "4" }
+      - { text: "同期に参加した後は、status コマンドで、いつでも確認できます。", focus: "7" }
+      - { text: "2 行目に、使っているプロファイルが出ています。", focus: "10" }
+    points: ["使っているプロファイルを、いつでも確認できます"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. プロファイルを指定するコマンド】
+        [desk] $ tomonari setup --bucket my-tomonari-bucket --region ap-northeast-1 --profile work
+        【結果】
+        AWS のプロファイル: work
+        続けて tomonari join で、この PC を同期に加えてください。
+        【2. 参加した後に、状態を表示するコマンド】
+        [desk] $ tomonari status
+        【結果】
+        参加: 加わっています（PC の名前: desk）
+        AWS のプロファイル: work
+        様子: 同期しています
+      caption: "プロファイル work を指定した結果と、参加した後の状態（合言葉の入力などの行は省略）"
+  - title: "後からプロファイルを変える"
+    lines:
+      - { text: "すでに使っている PC でも、後から変えられます。" }
+      - { text: "「設定」のページには、今使っているプロファイルが表示されます。この PC では、指定していません。", focus: "60.0,18.6,34.0,7.8" }
+      - { text: "変えるときは、「AWS プロファイルを変える」を開いて、名前とパスフレーズを入力します。", focus: "23.4,45.8,72.1,9.8" }
+      - { text: "コマンドなら、setup に新しい名前だけを付けて実行します。" }
+      - { text: "起動し直さなくても、10 秒ほどで新しいプロファイルに切り替わります。" }
+    points: ["起動し直さずに切り替わります"]
+    screen:
+      kind: "image"
+      src: "assets/settings.png"
+      caption: "参加した後の設定ページ。今のプロファイルと、「AWS プロファイルを変える・合言葉を入れ直す」がある"
+  - title: "間違ったプロファイルを指定したとき"
+    lines:
+      - { text: "プロファイルの名前を間違えても、同期はそのまま続きます。" }
+      - { text: "work と打つところを、wrok と打ち間違えました。見つからないと表示されて、設定は変わりません。", focus: "2-4" }
+      - { text: "次に、別の AWS アカウントのプロファイルを指定しました。", focus: "6" }
+      - { text: "同期に使っているアカウントと違うので、これも断られ、今の設定が残ります。", focus: "8" }
+      - { text: "状態を見ると、work のまま同期を続けています。", focus: "12-13" }
+    points: ["使えないプロファイルは断られ、今の設定が残ります"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. 名前を間違えて指定したコマンド】
+        [desk] $ tomonari setup --profile wrok
+        【結果】
+        tomonari: AWS のプロファイル「wrok」が見つかりません
+        【2. 別の AWS アカウントのプロファイルを指定したコマンド】
+        [desk] $ tomonari setup --profile private
+        【結果】
+        tomonari: AWS のプロファイル「private」は、この PC が同期に使っているものとは別の AWS アカウントなので、使えません。今の設定のままにします。アカウントごと変えるには、先に参加をやめて、設定してから加え直してください
+        【3. 状態を表示するコマンドと結果】
+        [desk] $ tomonari status
+        参加: 加わっています（PC の名前: desk）
+        AWS のプロファイル: work
+        様子: 同期しています
+      caption: "使えないプロファイルを 2 回指定した結果と、その後の状態。work のまま同期している（合言葉の入力の行は省略）"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "自動で起動した tomonari も、指定したプロファイルで S3 に接続できるようになりました。", focus: "r1" }
+      - { text: "使っているプロファイルは、画面でもコマンドでも確認できます。", focus: "r2" }
+      - { text: "インターネットに接続できない間は、プロファイルが正しいかを確認できないので、変えられません。", focus: "y1" }
+      - { text: "また、ここまでの結果はテスト環境で動かしたもので、本物の AWS では、まだ確認していません。", focus: "y2" }
+    points: ["意図したプロファイルで、いつも接続できます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t"><tr><th>これまで</th><th>今</th></tr>
+        <tr data-k="r1"><td>自動で起動すると、意図したプロファイルで接続できないことがある</td><td>指定したプロファイルで、いつも接続する</td></tr>
+        <tr data-k="r2"><td>どのプロファイルを使っているか分からない</td><td>画面と status コマンドで確認できる</td></tr></table>
+        <ul class="y"><li data-k="y1">同期に参加している PC では、インターネットに接続できない間、プロファイルを変えられません</li><li data-k="y2">ここまでの結果はテスト環境で、画面は自動テスト用の Windows で動かしたものです。本物の AWS では、まだ確認していません</li></ul></div>
+      caption: "これまでと今の比較表。下は、注意することと、まだ確認できていないこと"
