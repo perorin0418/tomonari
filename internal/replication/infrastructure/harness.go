@@ -188,6 +188,9 @@ type MemorySettings struct {
 	Keys  *application.KeyService
 	Saved application.Settings
 	Set   bool
+	// Profiles は、この PC の AWS の設定にあるプロファイルです（"" は標準の探し方。nil なら、どの名前でも同じ認証情報）。
+	Profiles map[string]*FakeProfile
+	Opened   []string // 作った接続のプロファイル名
 }
 
 // Settings は、残した設定を返します。
@@ -197,8 +200,21 @@ func (m *MemorySettings) Settings() (application.Settings, bool, error) { return
 func (m *MemorySettings) Save(s application.Settings) error { m.Saved, m.Set = s, true; return nil }
 
 // Open は、試験の場の保管庫の部品を返します。
-func (m *MemorySettings) Open(application.Settings) (*application.KeyService, error) {
-	return m.Keys, nil
+func (m *MemorySettings) Open(s application.Settings) (*application.KeyService, error) {
+	m.Opened = append(m.Opened, s.Profile)
+	if m.Profiles == nil {
+		return m.Keys, nil
+	}
+	p := m.Profiles[s.Profile]
+	if p == nil {
+		return nil, fmt.Errorf("AWS のプロファイル「%s」が見つかりません", s.Profile)
+	}
+	return p.keys(m.Keys), nil
+}
+
+// KeysOnly は、鍵を読むだけの部品を返します。
+func (m *MemorySettings) KeysOnly(application.Settings) *application.KeyService {
+	return &application.KeyService{Factory: m.Keys.Factory, Store: m.Keys.Store}
 }
 
 // Setup は合言葉を入れます。

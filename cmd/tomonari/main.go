@@ -45,7 +45,8 @@ const usage = `tomonari — 設定ファイルを、同じ PC の中と、別の
 Windows では、tomonari.exe を開くとタスクトレイにアイコンが出て、下の操作をすべて画面からできます。
 
 最初の設定（PC ごとに 1 回）:
-  tomonari setup --bucket <S3 のバケット> --region <リージョン>   合言葉を入れて保管庫を使えるようにする
+  tomonari setup --bucket <S3 のバケット> --region <リージョン> [--profile <AWS のプロファイル名>]
+                                                 合言葉を入れて保管庫を使えるようにする
   tomonari join [--name <PC の名前>]                              この PC を同期に加える（既定はホスト名）
 
 同期の一覧:
@@ -96,11 +97,12 @@ func start(args []string) error {
 }
 
 type app struct {
-	paths  rinfra.Paths
-	list   *ssapp.Service
-	engine *rapp.Engine
-	vault  *rapp.VaultSetup
-	lock   rinfra.DaemonLock
+	paths   rinfra.Paths
+	list    *ssapp.Service
+	engine  *rapp.Engine
+	vault   *rapp.VaultSetup
+	lock    rinfra.DaemonLock
+	blocked bool // AWS の部品を作れなかった
 }
 
 func build() (*app, error) {
@@ -196,7 +198,9 @@ func run(args []string) error {
 		return err
 	}
 	if cmd != "setup" {
-		if err := a.vault.Attach(); err != nil && cmd != "status" && cmd != "item" && !(cmd == "daemon" && trayAvailable) {
+		err := a.vault.Attach()
+		a.blocked = rapp.IsBlocked(err)
+		if err != nil && cmd != "status" && cmd != "item" && !(cmd == "daemon" && (trayAvailable || rapp.IsBlocked(err))) {
 			return err
 		}
 	}
@@ -290,7 +294,7 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 
 // headless は、トレイの無い常駐（Linux の systemd のユーザーサービス）です。
 func (a *app) headless(noUpdate bool, wait time.Duration) error {
-	if a.engine.Cipher == nil {
+	if a.engine.Cipher == nil && !a.blocked { // AWS の部品を作れないだけなら、動き続けてやり直す（REQ-0006-12）
 		return rdomain.ErrNotVerified
 	}
 	logger, closeLog := a.openLog()

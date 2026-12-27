@@ -42,6 +42,7 @@ type params struct {
 	Yes        bool              `json:"yes"`
 	Bucket     string            `json:"bucket"`
 	Region     string            `json:"region"`
+	Profile    string            `json:"profile"`
 	Passphrase domain.Passphrase `json:"passphrase"`
 	Again      domain.Passphrase `json:"again"`
 	Names      []string          `json:"names"`
@@ -111,7 +112,7 @@ func (d *Desk) status(params) (any, error) {
 	if err != nil {
 		v.Troubles = append(v.Troubles, "保管庫の設定を読めません。設定を入れ直してください（"+err.Error()+"）") // 画面から直せるよう、残りは見せる
 	}
-	v.SetUp, v.Bucket, v.Region = ok && err == nil, set.Bucket, set.Region
+	v.SetUp, v.Bucket, v.Region, v.Profile = ok && err == nil, set.Bucket, set.Region, set.Profile
 	list, err := d.items(params{})
 	if err != nil {
 		v.Troubles = append(v.Troubles, err.Error())
@@ -262,7 +263,7 @@ func (d *Desk) devices(params) (any, error) {
 
 // setup は、合言葉を写しの口へそのまま渡します。ここには残しません（INV-0302）。
 func (d *Desk) setup(p params) (any, error) {
-	return nil, d.Vault.Setup(rapp.Settings{Bucket: p.Bucket, Region: p.Region}, rapp.Passphrase(p.Passphrase), rapp.Passphrase(p.Again))
+	return nil, d.Vault.Setup(rapp.Settings{Bucket: p.Bucket, Region: p.Region, Profile: p.Profile}, rapp.Passphrase(p.Passphrase), rapp.Passphrase(p.Again))
 }
 
 func (d *Desk) join(p params) (any, error) {

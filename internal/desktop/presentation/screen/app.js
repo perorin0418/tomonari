@@ -605,14 +605,14 @@ async function settingsPage(root, alive) {
   const vault = vaultCard(s, () => go("settings"));
   if (s.joined) {
     root.append(
-      h("section", { class: "card" }, h("h2", {}, "この PC"), h("dl", { class: "facts" }, fact("名前", s.device), fact("バケット", s.bucket), fact("リージョン", s.region)),
+      h("section", { class: "card" }, h("h2", {}, "この PC"), h("dl", { class: "facts" }, fact("名前", s.device), fact("バケット", s.bucket), fact("リージョン", s.region), fact("AWS プロファイル", s.profile || "指定なし（環境変数か default）")),
         h("p", { class: "sub small" }, "参加をやめるには「同期している PC」のページを使います。")),
-      h("section", { class: "card" }, h("details", {}, h("summary", { class: "h2" }, "保管庫の設定を入れ直す"), vault)));
+      h("section", { class: "card" }, h("details", {}, h("summary", { class: "h2" }, "AWS プロファイルを変える・合言葉を入れ直す"), vault)));
   } else {
     root.append(h("div", { class: "steps" },
       h("section", { class: "card" }, h("header", {}, h("h2", {}, "1. 保管庫につなぐ"), s.setUp && h("span", { class: "tag" }, "済み")),
         !s.setUp && awsNote(),
-        s.setUp ? h("div", { class: "page" }, h("p", { class: "sub" }, `${s.bucket}（${s.region}）`), h("details", {}, h("summary", {}, "入れ直す"), vault)) : vault),
+        s.setUp ? h("div", { class: "page" }, h("p", { class: "sub" }, `${s.bucket}（${s.region}）・AWS プロファイル：${s.profile || "指定なし"}`), h("details", {}, h("summary", {}, "入れ直す"), vault)) : vault),
       joinCard(s)));
   }
   root.append(h("section", { class: "card" }, h("header", {}, h("h2", {}, "ログ"), h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く")), h("code", { class: "sub" }, s.log)));
@@ -623,6 +623,8 @@ function vaultCard(s, done) {
   const text = (value, placeholder) => h("input", { value, placeholder, required: true, autocomplete: "off", spellcheck: "false" });
   const secret = () => h("input", { type: "password", required: true, autocomplete: "off", spellcheck: "false" });
   const bucket = text(s.bucket || "", "my-tomonari-bucket"), region = text(s.region || "", "ap-northeast-1"), pass = secret(), again = secret();
+  const profile = text(s.profile || "", "default");
+  profile.required = false;
   if (s.joined && s.bucket && s.region) bucket.readOnly = region.readOnly = true;
   const peek = h("button", { type: "button", class: "quiet", "aria-pressed": "false", onclick: () => {
     const show = pass.type === "password";
@@ -641,7 +643,7 @@ function vaultCard(s, done) {
       act(button, err, async () => {
         button.textContent = "つないでいます…";
         try {
-          await call("setup", { bucket: bucket.value.trim(), region: region.value.trim(), passphrase: pass.value, again: again.value });
+          await call("setup", { bucket: bucket.value.trim(), region: region.value.trim(), profile: profile.value.trim(), passphrase: pass.value, again: again.value });
         } catch (x) {
           if (x.ask === "again") { more.hidden = false; again.required = true; again.focus(); return; }
           wipe();
@@ -654,11 +656,12 @@ function vaultCard(s, done) {
     },
   }, h("div", { class: "two" }, h("label", { class: "field" }, h("span", {}, "バケット"), bucket), h("label", { class: "field" }, h("span", {}, "リージョン"), region)),
     s.joined && h("p", { class: "sub small" }, "別のバケットにつなぎ替えるには、先に「同期している PC」のページで参加をやめてください。"),
+    h("label", { class: "field" }, h("span", {}, "AWS プロファイル（任意）"), profile, h("small", {}, "この PC の AWS の設定にある名前です。空なら、環境変数か default プロファイルを使います。どの PC でも、同じ AWS アカウントのプロファイルを使ってください。")),
     h("div", { class: "field" }, h("label", { for: "passphrase" }, "合言葉"), h("div", { class: "pick" }, pass, peek), h("small", {}, "どの PC でも同じ合言葉を使います。忘れると、保管庫の中身はだれにも読めません。")), more,
     err, h("div", { class: "row" }, button));
 }
 
-const awsNote = () => h("p", { class: "sub" }, "AWS の認証情報は、環境変数か AWS のプロファイルから読みます。まだ無ければ、先に端末の aws configure などで用意してください。ここでは入力しません。");
+const awsNote = () => h("p", { class: "sub" }, "AWS の認証情報は、環境変数か、下で指定する AWS のプロファイルから読みます。まだ無ければ、先に端末の aws configure などで用意してください。アクセスキーは、ここでは入力しません。");
 
 function joinCard(s) {
   const title = h("header", {}, h("h2", {}, "2. この PC を加える"));

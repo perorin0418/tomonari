@@ -15,6 +15,8 @@ import (
 type Config struct {
 	Bucket string `json:"bucket"`
 	Region string `json:"region"`
+	// Profile は、AWS のプロファイル名です。空なら AWS の標準の探し方です（REQ-0006-11）。
+	Profile string `json:"profile,omitempty"`
 }
 
 // Paths は、この PC の中の tomonari のファイルの置き場所です。
@@ -87,20 +89,27 @@ type SettingsFile struct {
 // Settings は、残した設定を読みます。
 func (f SettingsFile) Settings() (application.Settings, bool, error) {
 	c, ok, err := LoadConfig(f.Paths.Config())
-	return application.Settings{Bucket: c.Bucket, Region: c.Region}, ok, err
+	return application.Settings{Bucket: c.Bucket, Region: c.Region, Profile: c.Profile}, ok, err
 }
 
 // Save は、設定を書きます。
 func (f SettingsFile) Save(s application.Settings) error {
-	return SaveConfig(f.Paths.Config(), Config{Bucket: s.Bucket, Region: s.Region})
+	return SaveConfig(f.Paths.Config(), Config{Bucket: s.Bucket, Region: s.Region, Profile: s.Profile})
 }
 
 // Open は、設定から保管庫と鍵の部品を作ります。
 func (f SettingsFile) Open(s application.Settings) (*application.KeyService, error) {
-	vault, notices, err := NewAWS(context.Background(), s.Bucket, s.Region)
+	vault, notices, err := NewAWSProfile(context.Background(), s.Bucket, s.Region, s.Profile)
 	if err != nil {
 		return nil, err
 	}
-	return &application.KeyService{Vault: vault, Notices: notices, Factory: DefaultArgon2(),
-		Store: KeyStore{Keyring: f.Ring, Service: "tomonari", User: s.Bucket, FilePath: f.Paths.Key()}}, nil
+	k := f.KeysOnly(s)
+	k.Vault, k.Notices = vault, notices
+	return k, nil
+}
+
+// KeysOnly は、AWS の部品を持たない、この PC の鍵を読むだけの部品を作ります。
+func (f SettingsFile) KeysOnly(s application.Settings) *application.KeyService {
+	return &application.KeyService{Factory: DefaultArgon2(),
+		Store: KeyStore{Keyring: f.Ring, Service: "tomonari", User: s.Bucket, FilePath: f.Paths.Key()}}
 }

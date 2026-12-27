@@ -104,7 +104,13 @@ type Engine struct {
 	lastHealth       *domain.SyncHealth
 	member           atomic.Bool // 加わっているか（ロックを取らずに読む）
 	connID           string      // 今の部品を作った、保管庫の設定
-	connJoined       bool        // 加わった後に、設定を確かめ終えた
+	connSeq          uint64      // 部品を差し替えた回数（前の部品で受け取った結果を見分ける）
+	stopPoll         func()      // 受け取りを待つのをやめさせる
+	acctKnown        bool        // acctSeq の部品は、キューと同じ AWS アカウントだと確かめた
+	acctSeq          uint64
+	acctTry          time.Time // アカウントを確かめられなかった時刻と、そのときの部品
+	acctTrySeq       uint64
+	connJoined       bool // 加わった後に、設定を確かめ終えた
 	lastConn         time.Time
 	markAgain        bool // 印が同じでも、次の見回りでもう一度イベントを出す
 	noticeEnsured    bool // 印の場所の変更の知らせを、この常駐で確かめた
@@ -343,12 +349,11 @@ func (e *Engine) Tick(receive bool) error {
 	if !receive {
 		return e.TickWith(Received{})
 	}
-	n, q := e.receiver()
+	n, q, seq := e.receiver()
 	if q == "" {
 		return e.TickWith(Received{})
 	}
-	keys, err := n.Receive(q, 0)
-	return e.TickWith(Received{Done: true, Keys: keys, Err: err})
+	return e.TickWith(e.receive(n, q, seq, 0))
 }
 
 // Received は、常駐が SQS の長いポーリングで受け取った結果です。
@@ -356,6 +361,7 @@ type Received struct {
 	Done bool // 受け取りを試みた
 	Keys []string
 	Err  error
+	seq  uint64 // どの部品で受け取ったか（0 なら問わない）
 }
 
 // QueueRef は、この PC のキューの識別です（常駐の受け取りの部品が読む）。
@@ -382,8 +388,22 @@ func (e *Engine) QueueRef() string {
 // notReady は、保管庫を使う部品を作れなかったこと（AWS の設定か、保管した鍵を読めないなど）です。
 type notReady struct{ error }
 
+func (n notReady) Unwrap() error { return n.error }
+
+// current は、今の部品で受け取った結果だけを返します。前の部品の結果で、新しい部品がつながったとはみなしません。
+// 捨てた知らせは、つながり直したときの突き合わせで拾います（REQ-0006-13）。
+func (e *Engine) current(r Received) Received {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if r.seq != 0 && r.seq != e.connSeq {
+		return Received{}
+	}
+	return r
+}
+
 // TickWith は、受け取った知らせを渡して見回りを 1 回行い、同期の様子が変わっていれば知らせます。
 func (e *Engine) TickWith(r Received) error {
+	r = e.current(r)
 	if r.Done {
 		e.mu.Lock()
 		if r.Err == nil || errors.Is(r.Err, domain.ErrOffline) || errors.Is(r.Err, domain.ErrQueueMissing) {
@@ -397,6 +417,7 @@ func (e *Engine) TickWith(r Received) error {
 		e.mu.Unlock()
 	}
 	err := e.reconnect()
+	r = e.current(r)
 	if errors.Is(err, errStillNotReady) {
 		e.publishHealth()
 		return nil // 理由は、失敗したときに示してある

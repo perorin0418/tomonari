@@ -24,6 +24,7 @@ import (
 	snstypes "github.com/aws/aws-sdk-go-v2/service/sns/types"
 	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	sqstypes "github.com/aws/aws-sdk-go-v2/service/sqs/types"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/aws/smithy-go"
 	smithyhttp "github.com/aws/smithy-go/transport/http"
 
@@ -64,6 +65,12 @@ var (
 
 // NewAWS は、既定の資格情報の探し方（環境変数・共有の設定ファイル・SSO など）で、保管庫と知らせを作ります。
 func NewAWS(ctx context.Context, bucket, region string) (*S3Vault, *AWSNotices, error) {
+	return NewAWSProfile(ctx, bucket, region, "")
+}
+
+// NewAWSProfile は、AWS のプロファイル名を指定して、保管庫と知らせを作ります。指定は、環境変数の AWS_PROFILE とアクセスキーより
+// 優先します。空なら既定の資格情報の探し方です（REQ-0006-11）。
+func NewAWSProfile(ctx context.Context, bucket, region, profile string) (*S3Vault, *AWSNotices, error) {
 	if bucket == "" {
 		return nil, nil, errors.New("バケットの名前がありません")
 	}
@@ -71,7 +78,13 @@ func NewAWS(ctx context.Context, bucket, region string) (*S3Vault, *AWSNotices, 
 	if region != "" {
 		opts = append(opts, awsconfig.WithRegion(region))
 	}
+	if profile != "" {
+		opts = append(opts, awsconfig.WithSharedConfigProfile(profile))
+	}
 	cfg, err := awsconfig.LoadDefaultConfig(ctx, opts...)
+	if missing := (awsconfig.SharedConfigProfileNotExistError{}); errors.As(err, &missing) {
+		return nil, nil, fmt.Errorf("AWS のプロファイル「%s」が見つかりません。名前を確かめるか、aws configure --profile %s などで用意してください", missing.Profile, missing.Profile)
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("AWS の設定を読めません: %w", err)
 	}
@@ -82,7 +95,7 @@ func NewAWS(ctx context.Context, bucket, region string) (*S3Vault, *AWSNotices, 
 	cfg.APIOptions = append(cfg.APIOptions, meter.install)
 	s3c := s3.NewFromConfig(cfg)
 	v := &S3Vault{Client: s3c, Bucket: bucket, meter: meter}
-	n := &AWSNotices{S3: s3c, SNS: sns.NewFromConfig(cfg), SQS: sqs.NewFromConfig(cfg), Bucket: bucket}
+	n := &AWSNotices{S3: s3c, SNS: sns.NewFromConfig(cfg), SQS: sqs.NewFromConfig(cfg), STS: sts.NewFromConfig(cfg), Bucket: bucket, who: &identity{}}
 	return v, n, nil
 }
 
@@ -378,18 +391,20 @@ type AWSNotices struct {
 	S3        *s3.Client
 	SNS       *sns.Client
 	SQS       *sqs.Client
+	STS       *sts.Client
 	Bucket    string
 	TopicName string // 空なら tomonari-<バケット>
 
 	mu       sync.Mutex
 	topicArn string
+	who      *identity // 確かめた AWS アカウント（WithContext の写しと共有する）
 
 	ctx context.Context // 呼び出しをやめる合図（WithContext）
 }
 
 // WithContext は、ctx が終わると呼び出しをやめる知らせを返します。
 func (n *AWSNotices) WithContext(ctx context.Context) domain.Notices {
-	return &AWSNotices{S3: n.S3, SNS: n.SNS, SQS: n.SQS, Bucket: n.Bucket, TopicName: n.TopicName, ctx: ctx}
+	return &AWSNotices{S3: n.S3, SNS: n.SNS, SQS: n.SQS, STS: n.STS, Bucket: n.Bucket, TopicName: n.TopicName, who: n.who, ctx: ctx}
 }
 
 func (n *AWSNotices) callCtx() (context.Context, context.CancelFunc) {
@@ -716,7 +731,7 @@ func (n *AWSNotices) Receive(queueRef string, wait time.Duration) ([]string, err
 	if secs > sqsMaxWait {
 		secs = sqsMaxWait
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout+time.Duration(secs)*time.Second)
+	ctx, cancel := callCtx(n.ctx, callTimeout+time.Duration(secs)*time.Second)
 	defer cancel()
 	out, err := n.SQS.ReceiveMessage(ctx, &sqs.ReceiveMessageInput{
 		QueueUrl:            aws.String(queueRef),
@@ -762,4 +777,44 @@ func (n *AWSNotices) QueueExists(queueRef string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// identity は、認証情報の AWS アカウントです。同じ部品では変わらないので、1 度確かめたら覚えます。
+type identity struct {
+	mu      sync.Mutex
+	account string
+}
+
+// accountTimeout は、AWS アカウントを確かめるのを待つ長さです。確かめられなくても同期は続くので、短くします。
+const accountTimeout = 5 * time.Second
+
+// SameAccount は、使っている認証情報が、キューのある AWS アカウントのものかを返します。
+func (n *AWSNotices) SameAccount(queueRef string) (bool, error) {
+	want, err := queueAccount(queueRef)
+	if err != nil {
+		return false, err
+	}
+	n.who.mu.Lock()
+	defer n.who.mu.Unlock()
+	if n.who.account == "" {
+		ctx, cancel := callCtx(n.ctx, accountTimeout)
+		defer cancel()
+		out, err := n.STS.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
+		if err != nil {
+			return false, classify(err)
+		}
+		n.who.account = aws.ToString(out.Account)
+	}
+	return n.who.account == want, nil
+}
+
+// queueAccount は、キューの URL（https://<入口>/<アカウント>/<名前>）から、アカウントを取り出します。
+func queueAccount(queueURL string) (string, error) {
+	u, err := url.Parse(queueURL)
+	if err == nil {
+		if p := strings.Split(strings.Trim(u.Path, "/"), "/"); len(p) == 2 && p[0] != "" {
+			return p[0], nil
+		}
+	}
+	return "", fmt.Errorf("キューの URL から AWS アカウントを読めません: %s", queueURL)
 }

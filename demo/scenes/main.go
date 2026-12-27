@@ -208,5 +208,31 @@ func main() {
 	}
 	first.run("", "join")
 
+	section("profile")
+	w3 := rinfra.NewWorld()
+	home := wire(w3, w3.NewDevice("desk"))
+	home.Settings.Profiles = map[string]*rinfra.FakeProfile{"": {}, "work": {}, "private": {OtherAccount: true}}
+	home.Vault.Engine, home.Engine.Reconnect, home.Tolerant = home.Engine, home.Vault.Connect, true
+	setup := func(args ...string) {
+		shown := make([]string, len(args))
+		for i, a := range args {
+			if shown[i] = a; a == "" {
+				shown[i] = `""`
+			}
+		}
+		say("[desk] $ tomonari setup %s", strings.Join(shown, " "))
+		c := &rpres.CLI{Engine: home.Engine, Vault: home.Vault, Out: &out, NoInput: true, ReadSecret: func(p string) (string, error) { say("%s", p); return "my-passphrase", nil }}
+		if err := c.Run("setup", args); err != nil {
+			say("tomonari: %v", err)
+		}
+	}
+	setup("--bucket", "my-tomonari-bucket", "--region", "ap-northeast-1", "--profile", "work")
+	home.run("", "join")
+	w3.Settle()
+	home.run("", "status")
+	setup("--profile", "wrok")
+	setup("--profile", "private")
+	home.run("", "status")
+
 	fmt.Print(out.String())
 }

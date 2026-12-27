@@ -2,6 +2,7 @@ package application
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -11,17 +12,24 @@ import (
 
 // Settings は、この PC の保管庫の設定です。AWS の認証情報は含みません（AC-0006-04）。
 type Settings struct {
-	Bucket string
-	Region string
+	Bucket  string
+	Region  string
+	Profile string // AWS のプロファイル名。空なら AWS の標準の探し方（REQ-0006-11）
 }
 
-func (s Settings) id() string { return s.Bucket + "|" + s.Region }
+// id は、接続を作り直すかを決める見分けです。
+func (s Settings) id() string { return s.vaultID() + "|" + s.Profile }
+
+// vaultID は、どの保管庫かの見分けです。プロファイル名が違っても、同じ保管庫です（REQ-0006-13）。
+func (s Settings) vaultID() string { return s.Bucket + "|" + s.Region }
 
 // Opener は、保管庫の設定を PC の中に読み書きし、設定から保管庫の部品を作ります。
 type Opener interface {
 	Settings() (s Settings, ok bool, err error)
 	Save(Settings) error
 	Open(Settings) (*KeyService, error)
+	// KeysOnly は、AWS の部品を持たない、この PC の鍵を読むだけの部品を作ります（AWS の部品を作れないときのため）。
+	KeysOnly(Settings) *KeyService
 }
 
 // Connection は、写しを始めるのに要る、保管庫の部品です。
@@ -30,6 +38,7 @@ type Connection struct {
 	Vault   domain.Vault
 	Notices domain.Notices
 	Cipher  domain.Cipher
+	Blocked error // AWS の部品を作れなかった理由（Vault と Notices は、いつもこの誤りを返す）
 }
 
 // 保管庫の設定を断る誤り。
@@ -53,10 +62,11 @@ type VaultSetup struct {
 	openID string
 }
 
-func (s *VaultSetup) open(set Settings) (*KeyService, error) {
+// open は、保管庫の部品を作ります。again なら、AWS の設定ファイルを読み直すために、前に作ったものを使いません。
+func (s *VaultSetup) open(set Settings, again bool) (*KeyService, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.opened != nil && s.openID == set.id() {
+	if !again && s.opened != nil && s.openID == set.id() {
 		return s.opened, nil
 	}
 	k, err := s.Opener.Open(set)
@@ -70,11 +80,33 @@ func (s *VaultSetup) open(set Settings) (*KeyService, error) {
 // Current は、今の保管庫の設定です。
 func (s *VaultSetup) Current() (Settings, bool, error) { return s.Opener.Settings() }
 
+// Fill は、端末の設定で省かれたものを、今の設定で補います（REQ-0006-14）。profile が nil なら、プロファイル名を省いています。
+func (s *VaultSetup) Fill(bucket, region string, profile *string) (Settings, error) {
+	cur, ok, err := s.Opener.Settings()
+	set := Settings{Bucket: strings.TrimSpace(bucket), Region: strings.TrimSpace(region)}
+	if set == (Settings{}) {
+		if err != nil {
+			return Settings{}, err
+		}
+		if !ok {
+			return Settings{}, ErrNotSetUp
+		}
+		set = Settings{Bucket: cur.Bucket, Region: cur.Region}
+	}
+	if profile != nil {
+		set.Profile = strings.TrimSpace(*profile)
+	} else if ok && err == nil {
+		set.Profile = cur.Profile
+	}
+	return set, nil
+}
+
 // Setup は、保管庫の設定と合言葉を受け取り、確かめてから設定を残します（REQ-0005・REQ-0006-03）。
 // 設定を空にすると、前に残した設定を使います。初めて使う保管庫では、again に同じ合言葉をもう一度入れてもらいます。
 // 合言葉は鍵を作ることだけに使い、どこにも残しません（INV-0109・INV-0302）。
 func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	set.Bucket, set.Region = strings.TrimSpace(set.Bucket), strings.TrimSpace(set.Region)
+	set.Profile = strings.TrimSpace(set.Profile)
 	switch {
 	case set == (Settings{}):
 		cur, ok, err := s.Opener.Settings()
@@ -90,15 +122,20 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	}
 	joined := s.Engine.Membership().State == domain.Joined
 	cur, ok, curErr := s.Opener.Settings()
-	if joined && curErr == nil && ok && cur.id() != set.id() {
+	if joined && curErr == nil && ok && cur.vaultID() != set.vaultID() {
 		return ErrOtherVault
 	}
 	if strings.TrimSpace(string(pass)) == "" {
 		return ErrEmptyPassphrase
 	}
-	k, err := s.open(set)
+	k, err := s.open(set, true)
 	if err != nil {
 		return err
+	}
+	if joined && (curErr != nil || cur.Profile != set.Profile) {
+		if err := s.usable(k, set.Profile); err != nil {
+			return err
+		}
 	}
 	if joined && curErr != nil { // 前の設定が壊れて比べられない：何か書く前に、中身で確かめる
 		if err := s.sameVault(k, pass); err != nil {
@@ -122,6 +159,35 @@ func (s *VaultSetup) Setup(set Settings, pass, again domain.Passphrase) error {
 	}
 	s.Engine.use(&Connection{ID: set.id(), Vault: k.Vault, Notices: k.Notices, Cipher: c})
 	return nil
+}
+
+// usable は、加わっている PC のプロファイルを変える前に、保管庫を読めることと、この PC のキューと同じ AWS アカウントかを確かめます。
+// 何も作らず、確かめられなければ断ります（REQ-0006-15）。
+func (s *VaultSetup) usable(k *KeyService, profile string) error {
+	const kept = "今の設定のまま同期を続けます"
+	name := profileLabel(profile)
+	if _, err := k.Vault.Get(CheckKey); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return fmt.Errorf("%sでは保管庫を読めないので、変えませんでした。%s：%w", name, kept, err)
+	}
+	q := s.Engine.QueueRef()
+	if q == "" {
+		return nil
+	}
+	same, err := k.Notices.SameAccount(q)
+	if err != nil {
+		return fmt.Errorf("%sの AWS アカウントを確かめられないので、変えませんでした。%s：%w", name, kept, err)
+	}
+	if !same {
+		return fmt.Errorf("%sは、この PC が同期に使っているものとは%wなので、変えませんでした。%s。アカウントごと変えるには、先に参加をやめて、設定してから加え直してください", name, ErrOtherAccount, kept)
+	}
+	return nil
+}
+
+func profileLabel(profile string) string {
+	if profile == "" {
+		return "プロファイルの指定なし（環境変数か default）"
+	}
+	return "AWS のプロファイル「" + profile + "」"
 }
 
 // sameVault は、k の保管庫が、この PC の加わっている保管庫かを、PC の一覧にある自分の記録（か、外された記録）で確かめます。
@@ -163,12 +229,22 @@ func (s *VaultSetup) sameVault(k *KeyService, pass domain.Passphrase) error {
 // 今の部品（current）と同じ設定なら、作り直しません。
 func (s *VaultSetup) Connect(current string) (*Connection, error) {
 	set, ok, err := s.Opener.Settings()
-	if err != nil || !ok || set.id() == current {
-		return nil, err
-	}
-	k, err := s.open(set)
 	if err != nil {
-		return nil, err
+		return nil, settingsUnread{err}
+	}
+	if !ok || set.id() == current {
+		return nil, nil
+	}
+	k, err := s.open(set, current == "")
+	if err != nil {
+		// AWS の部品を作れない：別の認証情報ではつながず、理由を示してやり直す。同じ PC の中は写し続けられるよう、
+		// つながらない部品を渡す（REQ-0006-12・REQ-0006-15）。
+		c, kerr := s.Opener.KeysOnly(set).Load()
+		if kerr != nil {
+			return nil, err
+		}
+		b := newBlocked(err)
+		return &Connection{ID: set.id(), Vault: b, Notices: b, Cipher: c, Blocked: b.err}, nil
 	}
 	c, err := k.Load()
 	if errors.Is(err, domain.ErrNotVerified) {
@@ -192,11 +268,14 @@ func (s *VaultSetup) Attach() error {
 	if err != nil || c == nil {
 		return err
 	}
+	if c.Blocked != nil {
+		return c.Blocked
+	}
 	s.Engine.use(c)
 	return nil
 }
 
-// reconnectInterval は、加わっていない常駐が、保管庫の設定が済んだかを見る間隔です。
+// reconnectInterval は、常駐が、保管庫の設定が済んだか・変わったかを見る間隔です。
 const reconnectInterval = 2 * time.Second
 
 // use は、保管庫の部品を差し替えます。
@@ -205,13 +284,17 @@ func (e *Engine) use(c *Connection) {
 	defer e.mu.Unlock()
 	e.Vault, e.Notices, e.Cipher, e.connID = c.Vault, c.Notices, c.Cipher, c.ID
 	e.online, e.wrapped, e.callNotices = false, nil, nil
+	e.connSeq++
+	if e.stopPoll != nil {
+		e.stopPoll() // 前の接続の長いポーリングを待たずに、新しい接続で受け取り始める（REQ-0006-13）
+	}
 }
 
 // errStillNotReady は、保管庫を使う部品をまだ作れず、次にやり直すのを待っていることを表します。
 var errStillNotReady = errors.New("保管庫を使う準備を、やり直すのを待っています")
 
-// reconnect は、加わっていない間と、加わったことに気づいたときに、保管庫の設定が変わっていれば部品を作り直します。
-// 加わっているのに部品を作れなければ、間隔を空けてやり直し続けます
+// reconnect は、保管庫の設定が変わっていれば部品を作り直します。認証に失敗している間は、設定が同じでも、AWS の設定ファイルを
+// 読み直すために作り直します（REQ-0006-13）。加わっているのに部品を作れなければ、間隔を空けてやり直し続けます
 // （画面か別の端末で設定して加わったことを、常駐を起動し直さずに使うため。POL-0108）。
 func (e *Engine) reconnect() error {
 	if e.Reconnect == nil {
@@ -225,8 +308,10 @@ func (e *Engine) reconnect() error {
 	// 加わったと気づいたときは、同じ保管庫でも、別の端末で合言葉を変えて加え直したかもしれないので、鍵を読み直す。
 	turned := joined && !e.connJoined
 	ready := e.Vault != nil && e.Cipher != nil
-	due := turned || (!joined || !ready || e.connFailed) && now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
-	fresh := turned || joined && e.connFailed || !ready
+	due := turned || now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
+	var why notReady
+	stale := !e.online && (errors.Is(e.linkErr, domain.ErrAuth) || errors.As(e.linkErr, &why))
+	fresh := turned || joined && e.connFailed || !ready || stale
 	if due {
 		e.lastConn, e.connFailed = now, false
 	}
@@ -247,6 +332,10 @@ func (e *Engine) reconnect() error {
 		id = ""
 	}
 	c, err := e.Reconnect(id)
+	var unread settingsUnread
+	if errors.As(err, &unread) && joined && !fresh {
+		return nil // つながって同期している間は、設定を読めないだけでは止めない
+	}
 	if err == nil && c == nil && joined && fresh {
 		err = domain.ErrNotVerified // 鍵を読めない：動いているとは言わず、理由を示してやり直す
 	}
@@ -256,10 +345,15 @@ func (e *Engine) reconnect() error {
 		e.mu.Unlock()
 		return err
 	}
-	if c == nil || now0.same(c) {
+	if c == nil || now0.same(c) && !stale && c.Blocked == nil {
 		return nil
 	}
 	e.use(c)
+	if c.Blocked != nil {
+		e.mu.Lock()
+		e.wentOffline(c.Blocked)
+		e.mu.Unlock()
+	}
 	return nil
 }
 
@@ -274,14 +368,15 @@ func (n connected) same(c *Connection) bool {
 	return n.ready && c.ID == n.id && c.Cipher != nil && c.Cipher.ObjectName("same", "key") == n.key
 }
 
-func (e *Engine) receiver() (domain.Notices, string) {
+// receiver は、知らせを受け取る部品・キュー・どの接続のものかを返します。
+func (e *Engine) receiver() (domain.Notices, string, uint64) {
 	q := e.QueueRef()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.Notices == nil {
-		return nil, ""
+		return nil, "", 0
 	}
-	return e.Notices, q
+	return e.Notices, q, e.connSeq
 }
 
 // Joined は、この PC が同期に加わっているかを、いちばん新しい見回りの様子で返します（入口が、自動アップデートを進めてよいかを決めるために使う。POL-0108）。

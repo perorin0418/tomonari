@@ -16,14 +16,25 @@ type command struct {
 
 // commands は、写しの端末のコマンドです。画面から呼べる操作は、これと照らして確かめます（AC-0010-18）。
 var commands = map[string]command{
-	"setup": {"setup --bucket <バケット> --region <リージョン>", func(c *CLI, args []string) error {
+	"setup": {"setup --bucket <バケット> --region <リージョン> [--profile <AWS のプロファイル名>]", func(c *CLI, args []string) error {
 		fs := flags("setup")
 		bucket := fs.String("bucket", "", "S3 のバケット")
 		region := fs.String("region", "", "AWS のリージョン")
+		profile := fs.String("profile", "", "AWS のプロファイル名（空を指定すると取り消す）")
 		if err := parse(fs, args, 0); err != nil {
 			return err
 		}
-		return c.Setup(application.Settings{Bucket: *bucket, Region: *region})
+		var name *string // 省いたら、今の指定を保つ（REQ-0006-14）
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "profile" {
+				name = profile
+			}
+		})
+		set, err := c.Vault.Fill(*bucket, *region, name)
+		if err != nil {
+			return err
+		}
+		return c.Setup(set)
 	}},
 	"join": {"join [--name <PC の名前>]", func(c *CLI, args []string) error {
 		fs := flags("join")

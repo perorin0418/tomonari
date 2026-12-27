@@ -288,6 +288,14 @@ func (n interruptedNotices) CreateQueue(name string) (string, error) {
 	return q, n.check(err)
 }
 
+func (n interruptedNotices) SameAccount(q string) (bool, error) {
+	if err := n.check(n.ctx.Err()); err != nil {
+		return false, err
+	}
+	same, err := n.Notices.SameAccount(q)
+	return same, n.check(err)
+}
+
 func (n interruptedNotices) DeleteQueue(q string) error {
 	if err := n.check(n.ctx.Err()); err != nil {
 		return err

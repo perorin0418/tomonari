@@ -104,6 +104,9 @@ func (e *Engine) ensureNotRemovedForWrite() error {
 // recreateQueue は、無くなったキューを作り直して購読させます。キューを作り終えていれば、購読から続けます。
 func (e *Engine) recreateQueue() error {
 	m := &e.st.Membership
+	if err := e.mayCreate(); err != nil {
+		return err
+	}
 	if e.needQueue {
 		q, err := e.notices().CreateQueue(domain.QueueName(m.DeviceID) + "-" + newID()[:6])
 		if err != nil {
