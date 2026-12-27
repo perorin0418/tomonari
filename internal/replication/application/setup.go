@@ -318,7 +318,9 @@ func (e *Engine) reconnect() error {
 	due := turned || now.Sub(e.lastConn) >= reconnectInterval || e.lastConn.IsZero()
 	var why notReady
 	// 今の部品でつながらないと分かってから作り直す。受け取りの途中で替えると、遅い回線ではいつまでもつながらない。
-	stale := !e.online && e.failedSeq == e.connSeq && (errors.Is(e.linkErr, domain.ErrAuth) || errors.As(e.linkErr, &why))
+	// つながらない部品（プロファイルが見つからない・別のアカウント）を使っている間は、加わっていなくても、いつも作り直しを試みる。
+	_, isBlocked := e.Vault.(blocked)
+	stale := isBlocked || !e.online && e.failedSeq == e.connSeq && (errors.Is(e.linkErr, domain.ErrAuth) || errors.As(e.linkErr, &why))
 	fresh := turned || joined && e.connFailed || !ready || stale
 	if due {
 		e.lastConn, e.connFailed = now, false

@@ -594,6 +594,43 @@ func TestLeaveWithLostProfile(t *testing.T) {
 	check(t, application.IsBlocked(attach) && errors.Is(asked, application.ErrLeaveOffline) && left == nil && state == domain.Left && setup == nil && join == nil, "参加をやめられないか、加え直せません")
 }
 
+// REQ-0006-02・REQ-0006-12（プロファイルが無いまま動き出した、加わっていない PC の常駐も、プロファイルを戻せば起動し直さずにつながる）
+func TestLostProfileNotJoined(t *testing.T) {
+	for _, leaving := range []bool{true, false} {
+		ps := profiles{"work": {}}
+		w, d := profiled(t, "work", ps)
+		work := ps["work"]
+		if !leaving {
+			if err := d.Engine.Leave(false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		delete(ps, "work")
+		d.Stopped = true
+		if leaving {
+			term := w.Terminal(d)
+			_ = term.Vault.Attach()
+			if err := term.Engine.Leave(true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.Restart(d)
+		d.Engine.Vault, d.Engine.Notices, d.Engine.Cipher = nil, nil, nil
+		d.Vault = &application.VaultSetup{Engine: d.Engine, Opener: d.Settings}
+		d.Engine.Reconnect = d.Vault.Connect
+		attach := d.Vault.Attach()
+		d.Stopped, d.Tolerant = false, true
+		w.Settle()
+		waiting := d.Engine.State().PendingLeave
+		ps["work"] = work
+		took, written := w.Until(2*time.Minute, func() bool { return !d.Engine.State().PendingLeave }) // やり直しは間を空けて試す
+		w.Settle()
+		join := d.Engine.Join("desk")
+		t.Logf("実際: やめたことの書き残しあり=%v、部品=%v → 戻す前の書き残し=%v、戻した後に書けた=%v（%s）、加え直し=%v", leaving, attach, waiting, written, took, join)
+		check(t, application.IsBlocked(attach) && waiting == leaving && written && join == nil, "プロファイルを戻しても、つながりません")
+	}
+}
+
 // AC-0006-41（別のアカウントで止まった後、認証情報の用意に時間がかかる正しいものに直しても、つながる）
 func TestSlowIdentityAfterOtherAccount(t *testing.T) {
 	p := &rinfra.FakeProfile{}

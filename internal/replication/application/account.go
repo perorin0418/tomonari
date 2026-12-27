@@ -15,6 +15,9 @@ var ErrOtherAccount = errors.New("別の AWS アカウント")
 // errOtherAccount は、常駐の認証情報が別の AWS アカウントのものだったときの、状態に示す理由です。
 var errOtherAccount = fmt.Errorf("AWS の認証情報が、この PC のキューとは%wのものです。保管庫の設定で、正しい AWS のプロファイル名を指定してください", ErrOtherAccount)
 
+// errOtherUnsure は、別のアカウントだと分かった後、まだ同じだと確かめられていないときの、状態に示す理由です。
+var errOtherUnsure = fmt.Errorf("前に%wの認証情報だと分かり、まだ確かめ直せていません。ネットのつながりと、保管庫の設定の AWS のプロファイル名を確かめてください", ErrOtherAccount)
+
 // accountRetryInterval は、AWS アカウントを確かめられなかったときに、もう一度確かめるまでの間隔です。
 const accountRetryInterval = time.Minute
 
@@ -111,7 +114,11 @@ func (c *Connection) checkNew(queue string, wasOther bool) (known bool, err erro
 	}
 	same, err := c.Notices.SameAccount(queue)
 	if err == nil && !same || err != nil && wasOther {
-		b := newBlocked(errOtherAccount)
+		why := errOtherAccount
+		if err != nil {
+			why = errOtherUnsure
+		}
+		b := newBlocked(why)
 		c.Vault, c.Notices, c.Blocked = b, b, b.err
 	}
 	return err == nil && same, err
