@@ -56,3 +56,10 @@ goals:
     threshold: { max: 60 }
     relates_to: [E2E-0022-NO-MIXED-VERSION]
     rationale: 人から聞いた（STORY-0003）：1 分以内の混在は許す
+  - id: QLT-0009-BULK-DELAY
+    statement: フォルダーの項目で一度に多くのファイルが変わったとき、別の PC へは 1 ファイルあたり 1 分以内に届く
+    measured_by: 1 台の試験の場で 2 つの常駐（別の PC として設定）を動かし、片方のフォルダーに N 個のファイルを書き終えた時刻と、もう片方にすべてが書き終わった時刻の差を、N で割った値（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0033-BULK-DELIVERY]
+    rationale: 人から聞いた（STORY-0005）：1 ファイルあたり 1 分以内でよい
