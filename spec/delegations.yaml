@@ -12,3 +12,7 @@ delegations:
       cycle: new
       by: 16815485+perorin0418@users.noreply.github.com
       at: "2026-12-22T02:57:56Z"
+    - story: STORY-0004-AWS-PROFILE
+      cycle: new
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-27T09:52:18Z"

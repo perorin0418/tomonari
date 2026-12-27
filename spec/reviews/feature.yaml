@@ -1,8 +1,8 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-22T03:35:00Z"
-tool_version: 0.9.5
+at: "2026-12-27T09:56:07Z"
+tool_version: 0.9.19
 files:
     - path: spec/contexts/desktop/model.yaml
       blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
@@ -21,7 +21,7 @@ files:
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: fe3776904d006d2576c7d5ed9b0313dfa96548ee
+      blob: 6116e58a097eb09b4ae823b1bf2eef2cb855c17b
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
       blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
