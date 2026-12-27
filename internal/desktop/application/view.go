@@ -81,6 +81,7 @@ type StatusView struct {
 	SetUp    bool            `json:"setUp"` // 保管庫の設定が済んでいる
 	Bucket   string          `json:"bucket"`
 	Region   string          `json:"region"`
+	Profile  string          `json:"profile"` // AWS のプロファイル名（空なら指定なし）
 	Log      string          `json:"log"`
 	Unlisted bool            `json:"unlisted"` // 項目の一覧か置き場所を読めない（件数は分からない）
 	Reading  bool            `json:"reading"`  // 印はつながっていないでも、保管庫は読み書きでき、同期は続いている

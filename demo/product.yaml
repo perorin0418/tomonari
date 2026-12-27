@@ -15,6 +15,7 @@ readings:
   - { word: "Windows", say: "ウィンドウズ" }
   - { word: "Linux", say: "リナックス" }
   - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "AWS プロファイル", say: "エーダブリューエスプロファイル" }
   - { word: "S3", say: "エススリー" }
   - { word: "PC", say: "ピーシー" }
   - { word: "1 台", say: "いちだい" }
@@ -29,6 +30,9 @@ chapters:
   - story: "STORY-0003-AUTO-UPDATE"
     title: "自動アップデート"
     narration: "tomonari はすべての PC に入れて使うので、新しいバージョンが出るたびに、PC の台数だけ手作業で更新していました。更新を忘れた PC があると、同期の動きが食い違うおそれがありました。"
+  - story: "STORY-0004-AWS-PROFILE"
+    title: "AWS プロファイル名の指定"
+    narration: "AWS のログイン情報は、プロファイルという名前付きの設定で使い分けられます。ところが、自動で起動した tomonari には、ターミナルで選んだプロファイルが伝わらず、意図したもので接続できないことがありました。"
 scenes:
   - title: "tomonari とは"
     lines:
@@ -152,12 +156,25 @@ scenes:
   - from:
       story: "STORY-0003-AUTO-UPDATE"
       scene: 8
+  - from:
+      story: "STORY-0004-AWS-PROFILE"
+      scene: 3
+  - from:
+      story: "STORY-0004-AWS-PROFILE"
+      scene: 4
+  - from:
+      story: "STORY-0004-AWS-PROFILE"
+      scene: 5
+  - from:
+      story: "STORY-0004-AWS-PROFILE"
+      scene: 6
   - title: "まとめ"
     lines:
-      - { text: "最後に、ここまでの 3 つの章をまとめます。" }
+      - { text: "最後に、ここまでの 4 つの章をまとめます。" }
       - { text: "設定ファイルは、保存するだけですべての PC に反映されます。", focus: "r1" }
       - { text: "Windows では、画面で操作でき、状態はアイコンで分かります。", focus: "r2" }
       - { text: "tomonari 自身も、新しいバージョンを公開するだけで、すべての PC で更新されます。", focus: "r3" }
+      - { text: "複数の AWS のログイン情報を持っていても、使うものを指定できます。", focus: "r4" }
       - { text: "ただし、本物の AWS と GitHub、ふだん使う PC での動作は、まだ確認していません。", focus: "y1" }
       - { text: "外付けドライブを取り外すときと、tomonari の設定ファイルを失ったときは、注意が必要です。", focus: "y2 y3" }
     points: ["どの PC でも、同じ設定で作業できます"]
@@ -182,6 +199,7 @@ scenes:
         <div class="p"><table class="t" data-k="tbl"><tr><th>これまで</th><th>今</th></tr>
         <tr data-k="r1"><td>設定を直すたびに、ほかの PC へ手でコピーする</td><td>保存するだけで、すべての PC に反映される</td></tr>
         <tr data-k="r2"><td>コマンドを調べて入力する</td><td>Windows では、画面とアイコンで操作・確認できる</td></tr>
-        <tr data-k="r3"><td>新しいバージョンに、PC の台数だけ手作業で更新する</td><td>公開するだけで、すべての PC が自動で更新される</td></tr></table>
+        <tr data-k="r3"><td>新しいバージョンに、PC の台数だけ手作業で更新する</td><td>公開するだけで、すべての PC が自動で更新される</td></tr>
+        <tr data-k="r4"><td>自動で起動すると、意図した AWS のプロファイルで接続できないことがある</td><td>指定したプロファイルで、いつも接続する</td></tr></table>
         <ul class="y" data-k="yet"><li data-k="y1">ここまでの結果はテスト環境で、画面は自動テスト用の Windows で動かしたものです。本物の AWS と GitHub、ふだん使う PC では、まだ確認していません</li><li data-k="y2">保存場所のある外付けドライブを取り外すと、削除と見なされ、ほかの PC からも削除されます（30 日以内なら復元できます）</li><li data-k="y3">同期に参加したまま tomonari 自身の設定ファイルを失い、別の S3 の場所を設定すると、別のストレージに接続されることがあります</li></ul></div>
-      caption: "3 つの困りごとの、これまでと今の比較表。下は、まだ確認できていないことと、注意すること"
+      caption: "4 つの困りごとの、これまでと今の比較表。下は、まだ確認できていないことと、注意すること"

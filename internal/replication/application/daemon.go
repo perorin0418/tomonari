@@ -11,6 +11,9 @@ import (
 // LongPollWait は、SQS の長いポーリングの待ち時間です（API の回数を抑える）。
 const LongPollWait = 20 * time.Second
 
+// firstReceiveWait は、動き出したときに、初めの受け取りを待つ長さです。過ぎたら、同じ PC の中を写し始めます（POL-0102）。
+const firstReceiveWait = 3 * time.Second
+
 // Daemon は常駐です。SQS の長いポーリングで知らせを受け、0.5 秒ごとに見回ります（POL-0103）。
 type Daemon struct {
 	Engine *Engine
@@ -30,7 +33,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	go func() {
 		poll, last := LongPollWait, ""
 		for ctx.Err() == nil {
-			n, q := d.Engine.receiver()
+			n, q, seq := d.Engine.receiver()
 			if q == "" {
 				select {
 				case <-ctx.Done():
@@ -42,14 +45,25 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if q != last {
 				poll, last = 0, q // キューができた直後：待たずに受け取り、すぐに同期を始める（加わった人を画面の前で待たせない）
 			}
-			keys, err := n.Receive(q, poll)
+			pctx, stop := d.Engine.polling(ctx, seq)
+			if in, ok := n.(domain.InterruptibleNotices); ok {
+				n = in.WithContext(pctx)
+			}
+			r := d.Engine.receive(n, q, seq, poll)
+			err := r.Err
+			if pctx.Err() != nil {
+				stop()
+				poll = 0 // 接続が替わった：前の接続の結果は使わず、新しい接続で受け取る
+				continue
+			}
 			poll = LongPollWait
 			if err != nil {
 				poll = 0 // つながり直したことに早く気づくよう、次は待たずに受け取る（POL-0106 の 1 分以内）
 			}
 			select {
-			case got <- Received{Done: true, Keys: keys, Err: err}:
+			case got <- r:
 			case <-ctx.Done():
+				stop()
 				return
 			}
 			if err != nil {
@@ -58,11 +72,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 					wait = 10 * time.Second // つながるまで少し待って試し直す
 				}
 				select {
-				case <-ctx.Done():
-					return
+				case <-pctx.Done(): // 常駐が終わるか、接続が替わった
 				case <-time.After(wait):
 				}
 			}
+			stop()
 		}
 	}()
 	if d.Engine.OnWarn == nil {
@@ -72,6 +86,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 	defer tick.Stop()
 	first := true
 	last := time.Now()
+	begun := last
 	for {
 		var r Received
 		select {
@@ -83,8 +98,11 @@ func (d *Daemon) Run(ctx context.Context) error {
 		case <-tick.C:
 		}
 		if first {
-			// 動き出したときは、保管庫の全体と突き合わせる（止まっていた間の変更を取り込む。AC-0002-08）。
-			r = Received{Done: true, Keys: r.Keys, Err: r.Err}
+			// 動き出したときは、初めの受け取りを待ってから、保管庫の全体と突き合わせる（止まっていた間の変更を取り込む。AC-0002-08）。
+			// 受け取りの前に AWS アカウントを確かめるので、つながったことにして先へ進まない（REQ-0006-15）。
+			if _, q, _ := d.Engine.receiver(); !r.Done && q != "" && time.Since(begun) < firstReceiveWait {
+				continue
+			}
 			d.Engine.disconnected()
 			first = false
 		}

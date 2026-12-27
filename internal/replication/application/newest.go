@@ -165,7 +165,9 @@ func (e *Engine) tryReconcile(t target, needVault bool) error {
 }
 
 // wentOffline は、保管庫につながらないことを覚えます。
-func (e *Engine) wentOffline(err error) { e.online, e.linkTried, e.linkErr = false, true, err }
+func (e *Engine) wentOffline(err error) {
+	e.online, e.linkTried, e.linkErr, e.failedSeq = false, true, err, e.connSeq
+}
 
 // localsID は、手元の様子です。変わるまでは、知らせが無ければ保管庫と比べ直しません。
 func localsID(locals []localState) string {

@@ -430,6 +430,14 @@ func (n MemoryNotices) CreateQueue(name string) (string, error) {
 	return name, nil
 }
 
+// SameAccount は、いつも同じ AWS アカウントです（別のアカウントは FakeProfile で表す）。
+func (n MemoryNotices) SameAccount(string) (bool, error) {
+	if n.off() {
+		return false, n.Gate.err()
+	}
+	return true, nil
+}
+
 // DeleteQueue はキューを消します。
 func (n MemoryNotices) DeleteQueue(q string) error {
 	if n.off() {

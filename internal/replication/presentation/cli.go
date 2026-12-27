@@ -44,6 +44,7 @@ func (c *CLI) Setup(set application.Settings) error {
 	if err != nil {
 		return err
 	}
+	before, had, _ := c.Vault.Current()
 	err = c.Vault.Setup(set, domain.Passphrase(pass), "")
 	if errors.Is(err, application.ErrConfirmPassphrase) {
 		again, rerr := c.ReadSecret("確かめのため、もう一度: ")
@@ -59,8 +60,23 @@ func (c *CLI) Setup(set application.Settings) error {
 		return err
 	}
 	fmt.Fprintln(c.Out, "合言葉を確かめ、この PC に鍵を保管しました（合言葉は保管庫にも PC にも置いていません）。")
+	fmt.Fprintf(c.Out, "AWS のプロファイル: %s\n", profileText(set.Profile))
+	if had && before.Profile != "" && set.Profile == "" {
+		fmt.Fprintln(c.Out, "指定を取り消しました。この端末の環境変数で確かめましたが、自動で起動する常駐には端末の環境変数が渡らないので、別の認証情報が使われることがあります。tomonari status で様子を確かめてください。")
+	}
+	if c.Engine.Membership().State == domain.Joined {
+		fmt.Fprintln(c.Out, "この PC はもう同期に加わっています。動いている常駐は、10 秒ほどで新しい設定に切り替わります。")
+		return nil
+	}
 	fmt.Fprintln(c.Out, "続けて tomonari join で、この PC を同期に加えてください。")
 	return nil
+}
+
+func profileText(name string) string {
+	if name == "" {
+		return "指定なし（環境変数か default を使います）"
+	}
+	return name
 }
 
 // Join は、この PC を同期に加えます。名前を指定しなければホスト名を使います（AC-0006-16）。
@@ -193,6 +209,11 @@ func (c *CLI) Status() error {
 		fmt.Fprintln(c.Out, "参加: やめています。もう一度使うには tomonari join を打ってください。")
 	default:
 		fmt.Fprintln(c.Out, "参加: まだ加わっていません。tomonari setup と tomonari join を打ってください。")
+	}
+	if c.Vault != nil {
+		if set, ok, err := c.Vault.Current(); err == nil && ok {
+			fmt.Fprintf(c.Out, "AWS のプロファイル: %s\n", profileText(set.Profile))
+		}
 	}
 	for _, line := range c.describe() {
 		fmt.Fprintf(c.Out, "様子: %s\n", line)

@@ -2,10 +2,10 @@ format: sdh/feature@1
 id: FEAT-0006-DEVICE
 title: PC の参加を始める・やめる
 purpose: 新しい PC を同期に加えたり、使わなくなった・無くした PC の参加をやめたりして、使う PC の顔ぶれが変わっても、ストーリーの「どの PC で作業しても同じ設定で使える」を保つ。AWS の画面での手作業は無くす（AI が決めた）
-stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY, STORY-0004-AWS-PROFILE]
 requirements:
   - id: REQ-0006-03-SETUP
-    ears: 利用者が最初の設定で、保管庫に使う S3 のバケットとリージョンを指定したとき、システムはその PC の設定として覚え、AWS の認証情報は AWS の標準の探し方（環境変数・認証情報ファイル）で見つけなければならない
+    ears: 利用者が最初の設定で、保管庫に使う S3 のバケットとリージョンを指定したとき、システムはその PC の設定として覚え、AWS の認証情報は、プロファイル名の指定が無ければ AWS の標準の探し方（環境変数・認証情報ファイル）で、指定があればそのプロファイル（REQ-0006-11）で見つけなければならない
     rationale: 人から聞いた：置き場は AWS の S3。AI が決めた：tomonari 自身は認証情報を保存しない（spec/detail/field.md）。接続先の設定と認証情報の探し方はインフラの決まりで、ドメインの要素としては PC の参加にだけ結び付く
     touches: { context: replication, elements: [DeviceMembership], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-04-NOTICE-SETUP
@@ -44,6 +44,26 @@ requirements:
     ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（REQ-0009-04-REJOIN）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない
     rationale: 人から聞いた：外された PC は加え直すまで止める。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
     touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0006-11-PROFILE
+    ears: 利用者が端末か画面の保管庫の設定で AWS のプロファイル名を指定したとき、システムはその名前（前後の空白は除く）を保管庫の設定として覚え、以後は端末のコマンド・画面・自動で起動した常駐のどれでも、環境変数の AWS_PROFILE やアクセスキーより優先して、そのプロファイルの認証情報で S3・SNS・SQS につなぎ、状態（画面と端末）に指定した名前を示さなければならない
+    rationale: "ストーリー STORY-0004 から：トレイや自動起動には、端末で設定した AWS_PROFILE が渡らない。AI が決めた：指定した名前と違う認証情報でつながると、利用者が原因に気づけないので、指定を環境変数より優先し、状態にも名前を示す。残すのは名前だけで、認証情報は残さない"
+    touches: { context: replication, elements: [DeviceMembership], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0006-12-PROFILE-MISSING
+    ears: 指定されたプロファイル名が、その PC の AWS の設定ファイルにも認証情報ファイルにも無いとき、システムは保管庫の設定を受け付けず、見つからなかったプロファイル名を示し、今の保管庫の設定を変えてはならない。設定済みのプロファイル名が見つからないときは、別の認証情報ではつながず、「つながっていない」と見つからないプロファイル名を状態に示し、見つかるまでやり直さなければならない
+    rationale: "AI が決めた：打ち間違いで動いていた設定が消えたり、指定と違う認証情報で黙ってつながったりしないようにするため"
+    touches: { context: replication, elements: [DeviceMembership], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0006-13-PROFILE-CHANGE
+    ears: 同期に加わっている PC で、バケットとリージョンを変えずにプロファイル名だけを変えて設定したとき、システムは参加をやめさせずに受け付け、動いている常駐も、起動し直さずに 10 秒以内（S3 への 1 回の呼び出しの途中なら、その呼び出しが終わってから 10 秒以内）に新しいプロファイルでつながなければならない。入れ替え待ちの停止の間も、受け付けなければならない。プロファイル名が同じでも、認証に失敗している間は、AWS の設定ファイルと認証情報ファイルを読み直してつなぎ直さなければならない
+    rationale: "ストーリー STORY-0004 から：すでに加わっている PC でも、意図したプロファイルに直せるようにする。AI が決めた：バケットとリージョンが同じなら同じ保管庫なので、つなぎ替えには当たらない。権限の誤りで停止に入った PC は、プロファイルを直せないと停止から抜け出せないので、停止の間も受け付ける"
+    touches: { context: replication, elements: [DeviceMembership], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0006-14-PROFILE-KEEP
+    ears: 利用者が端末の保管庫の設定でプロファイル名を省いたとき、システムは今のプロファイル名の指定を保ち、バケットとリージョンを両方とも省いたときは、今のバケットとリージョンを保たなければならない。プロファイル名に空（前後の空白を除いて空になるものを含む）を明示したときだけ、指定を取り消し、AWS の標準の探し方に戻さなければならない
+    rationale: "人から聞いた：空なら今までどおり（環境変数か default プロファイル）。AI が決めた：前と同じコマンドを打ち直しただけで、使う認証情報が黙って替わらないようにする"
+    touches: { context: replication, elements: [DeviceMembership], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0006-15-PROFILE-REJECT
+    ears: 同期に加わっている PC で、変えようとしたプロファイル（指定の取り消しを含む）では保管庫を読めないとき、この PC の SQS キューがあるのとは別の AWS アカウントのとき、またはネットが切れているなどでどちらかを確かめられないとき、システムは保管庫の設定を受け付けず、その理由を示し、今の保管庫の設定と接続のまま同期を続けなければならない。常駐も、接続を作ったときに同じ AWS アカウントかを確かめ、違えばキューもトピックも作らずに「つながっていない」と理由を状態に示さなければならない。常駐が確かめられないだけのときは、違うとはみなさずに今あるキューで同期を続け、キューとトピックを新しく作ることだけを、確かめられるまで待たなければならない
+    rationale: "人に勧める案を示し、異論が無かったので決めた（STORY-0004 の問い）：断って今の設定を残す。選び間違えても、動いている同期を止めないため。別のアカウントでは、変更の知らせのキューがそちらに作られ、元のキューが残る（INV-0112 に反する）ため。常駐でも確かめるのは、端末の環境変数が常駐に渡らず、標準の探し方で見つかる認証情報が端末と違うことがあるため"
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0006-04-SETUP, requirement: REQ-0006-03-SETUP, given: "まだ設定していない PC で、AWS の認証情報が環境変数にある", when: "バケット tomonari-test とリージョン ap-northeast-1 を指定して設定する", then: "その PC の設定にバケットとリージョンが残り、tomonari の設定ファイルにも保管庫にも認証情報は書かれない" }
   - { id: AC-0006-05-NOTICE-SETUP, requirement: REQ-0006-04-NOTICE-SETUP, given: "空のバケットがあり、SNS のトピックもバケットの知らせの設定も無い", when: "最初の PC で合言葉を入れて初期化する", then: "SNS のトピックと、バケットの変更をそのトピックへ知らせる設定ができる。もう一度初期化を試みても、SNS のトピックも tomonari の知らせの設定も 2 つ目はできない" }
@@ -68,3 +88,18 @@ acceptance:
   - { id: AC-0006-21-REMOVE-ORDER, requirement: REQ-0006-06-REMOVE-OTHER, given: "PC B の常駐が動いていてつながっている", when: "PC A から PC B の参加をやめさせる", then: "外された記録が保管庫に書かれる前に PC B のキューが無くなることは無く、PC B はキューを作り直さずに止まる" }
   - { id: AC-0006-22-LEFT-IDLE, requirement: REQ-0006-02-LEAVE, given: "PC B がネットから切れたまま参加をやめ、続けると選んだ", when: "PC B の置き場所 L1 を書き換える", then: "同じ PC の中の L2 へは写されず、送り待ちにも入らない" }
   - { id: AC-0006-29-JOIN-FROM-TRAY, requirement: REQ-0006-05-AUTOSTART, given: "加わっていない Windows の PC でトレイが出ている", when: "画面から参加し、別の PC では端末から参加する", then: "トレイが出ている PC では登録だけがされて常駐は 1 つのまま、常駐の無い PC では登録されてすぐに動き出す" }
+  - { id: AC-0006-30-PROFILE, requirement: REQ-0006-11-PROFILE, given: "AWS の認証情報ファイルにプロファイル work と other があり、環境変数の AWS_PROFILE は other で、別のアクセスキーも環境変数にある", when: "プロファイル名「 work 」（前後に空白）を指定して設定し、残した設定を読み直してつなぐ", then: "残る名前は work で、S3・SNS・SQS のどれも work の認証情報を使い、tomonari の設定ファイルに認証情報は書かれない" }
+  - { id: AC-0006-36-PROFILE-AUTOSTART, requirement: REQ-0006-11-PROFILE, given: "プロファイル名 work で設定済みで、AWS の環境変数が 1 つも無い", when: "自動で起動した常駐がつなぐ", then: "S3・SNS・SQS のどれも work の認証情報を使う" }
+  - { id: AC-0006-31-PROFILE-EMPTY, requirement: REQ-0006-03-SETUP, given: "前の版の tomonari が書いた、プロファイル名の無い tomonari の設定ファイルがある", when: "環境変数の AWS_PROFILE が other のとき、環境変数にアクセスキーがあるとき、AWS の環境変数が無いときに、それぞれつなぐ", then: "順に、other、環境変数のアクセスキー、default プロファイルの認証情報が使われる" }
+  - { id: AC-0006-34-PROFILE-BOTH-ENTRIES, requirement: REQ-0006-11-PROFILE, given: "まだ設定していない PC が 2 台ある", when: "1 台は端末で --profile work を付けた setup、もう 1 台は画面のプロファイルの欄に work を入れて設定する", then: "どちらの PC にも work が残り、画面の状態にも端末の状態にも work が出る" }
+  - { id: AC-0006-32-PROFILE-MISSING, requirement: REQ-0006-12-PROFILE-MISSING, given: "プロファイル work で設定済みの PC と、まだ設定していない PC があり、どちらにもプロファイル wrok は無い", when: "それぞれでプロファイル名 wrok を指定して設定する", then: "どちらも wrok が見つからないと示して断られ、前者の設定は work のまま、後者は設定していないまま" }
+  - { id: AC-0006-37-PROFILE-LOST, requirement: REQ-0006-12-PROFILE-MISSING, given: "プロファイル work で加わっている PC で、AWS の設定ファイルと認証情報ファイルから work が消された", when: "常駐を動かし、その後に work を戻す", then: "戻すまでは「つながっていない」と work が見つからないことが状態に出て、ほかの認証情報ではつながず、戻すと 10 秒以内につながる" }
+  - { id: AC-0006-33-PROFILE-CHANGE, requirement: REQ-0006-13-PROFILE-CHANGE, given: "プロファイルの指定なしで加わっている PC で、常駐が動いていて、S3 への呼び出しの途中ではない", when: "別の端末から、同じバケットとリージョンにプロファイル名 work を付けて設定する", then: "PC は加わったままで、常駐は 10 秒以内に work で作った接続に替わり、その後のファイルの変更が保管庫に送られる" }
+  - { id: AC-0006-38-PROFILE-RECOVER, requirement: REQ-0006-13-PROFILE-CHANGE, given: "加わっている PC が、今のプロファイルに求める版の印を読む権限が無くて停止に入り、送り待ちが 1 件ある", when: "読めるプロファイルに変えて設定する", then: "設定は受け付けられ、常駐が求める版の印を確かめてから停止を解き、送り待ちが保管庫に送られる" }
+  - { id: AC-0006-35-PROFILE-ONLY, requirement: REQ-0006-14-PROFILE-KEEP, given: "バケット tomonari-test とリージョン ap-northeast-1 で加わっている PC と、まだ設定していない PC がある", when: "それぞれの端末で --profile work だけを付けて setup を打つ", then: "前者は加わったまま、バケットとリージョンはそのままでプロファイル名だけが work になり、後者は、まだ設定していないと示して断られる" }
+  - { id: AC-0006-39-PROFILE-KEEP, requirement: REQ-0006-14-PROFILE-KEEP, given: "プロファイル名 work で設定済みの PC", when: "端末で、同じバケットとリージョンだけを付けて setup を打ち、続けて、プロファイル名に空を明示して setup を打つ", then: "1 回目の後は work のままで、2 回目の後は指定なしになる。画面でプロファイルの欄を空にして設定したときも、指定なしになる" }
+  - { id: AC-0006-40-PROFILE-REJECT, requirement: REQ-0006-15-PROFILE-REJECT, given: "プロファイル work で加わっている PC と、保管庫を読む権限の無いプロファイル noread、保管庫は読めるが別の AWS アカウントのプロファイル other がある", when: "noread、other、ネットが切れた状態での別のプロファイルに、それぞれ変えて設定する", then: "どれも理由を示して断られ、設定は work のままで、別のアカウントにキューもトピックも作られず、ネットがつながっていれば、その後のファイルの変更が保管庫に送られる" }
+  - { id: AC-0006-41-PROFILE-CLEAR-ACCOUNT, requirement: REQ-0006-15-PROFILE-REJECT, given: "work で加わっている PC で、端末の AWS_PROFILE は同じ AWS アカウント、常駐から見つかる default は別の AWS アカウントのもの", when: "端末でプロファイル名に空を明示して設定する", then: "設定は受け付けられ、常駐は別のアカウントにキューもトピックも作らず、別の AWS アカウントであることを理由に「つながっていない」と状態に示す" }
+  - { id: AC-0006-42-PROFILE-RENEW, requirement: REQ-0006-13-PROFILE-CHANGE, given: "work で加わっている PC で、常駐が動いたまま work の認証情報が期限切れになり「つながっていない」になっている", when: "プロファイル名は変えずに、認証情報ファイルの work の中身を有効なものに書き直す", then: "常駐を起動し直さずに、10 秒以内につながる" }
+  - { id: AC-0006-43-ACCOUNT-UNKNOWN, requirement: REQ-0006-15-PROFILE-REJECT, given: "プロファイルの指定なしで加わっている PC で、S3 と SQS にはつながるが、AWS アカウントの確かめだけが応答しない", when: "常駐を動かし、ファイルを変える", then: "「つながっていない」にはならず、変更が保管庫に送られ、キューもトピックも新しく作られない" }
+  - { id: AC-0006-44-LOCAL-COPY-CONTINUES, requirement: REQ-0006-15-PROFILE-REJECT, given: "項目 a の置き場所 L1 と L2 がある加わっている PC で、ネットが切れているか、常駐が別の AWS アカウントだと分かっている", when: "常駐を動かし、L1 を書き換える", then: "どちらの場合も、5 秒以内に L2 が同じ中身になる" }

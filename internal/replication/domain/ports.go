@@ -58,6 +58,8 @@ type Notices interface {
 	Unsubscribe(subRef string) error
 	Receive(queueRef string, wait time.Duration) (keys []string, err error) // キューが無ければ ErrQueueMissing
 	QueueExists(queueRef string) (bool, error)
+	// SameAccount は、使っている認証情報が、キューのある AWS アカウントのものかを返します。確かめられなければ誤りです（REQ-0006-15）。
+	SameAccount(queueRef string) (bool, error)
 }
 
 // InterruptibleNotices は、呼び出しを途中でやめられる知らせです。

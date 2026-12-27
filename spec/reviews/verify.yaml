@@ -1,8 +1,8 @@
 format: sdh/review@1
 bundle: verify
-round: 1
-at: "2026-12-22T06:34:18Z"
-tool_version: 0.9.5
+round: 2
+at: "2026-12-27T11:40:00Z"
+tool_version: 0.9.19
 files:
     - path: spec/contexts/desktop/model.yaml
       blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
@@ -21,7 +21,7 @@ files:
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: fe3776904d006d2576c7d5ed9b0313dfa96548ee
+      blob: 6116e58a097eb09b4ae823b1bf2eef2cb855c17b
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
       blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
@@ -39,37 +39,25 @@ files:
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: code#field
-      blob: c5cca6588074c0894c567988f37037aa9f92328c
+      blob: b39a748a2c2a847720f6023a2600ab5c3ad91feb
 reviews:
     - reviewer: code-reviewer
       findings:
-          - summary: '[全体] 4 回目の指摘を直した最後のコミット（921bf6c）は、AI レビュアーが読み直していない'
-            at: internal/replication/application/engine.go
+          - summary: '[replication] 別の AWS アカウントだと分かった後、確かめ直せない間に状態へ出す文を、直接確かめるテストが無い'
+            at: internal/replication/application/account.go
             resolution: declined
-            reason: レビューは 4 回が上限で、利用者が前に「直して合議へ」と答えている。直した所ごとに試験を足し、全部の試験・race の検査・Windows と Linux の CI で確かめた
-          - summary: '[replication] 置き場所のある外付けドライブを外すと、ファイルを消したものとして扱い、ほかの PC からも消える'
-            at: internal/replication/application/newest.go
+            reason: 4 回目のレビュアーが、実害が無いので指摘にしないとした点。止まり続けること・直せばつながることは TestOtherAccountAcrossOutage と TestSlowIdentityAfterOtherAccount で確かめている
+          - summary: '[replication] レビューの後のコミット（鍵ファイルの権限のテストを、Linux でだけビルドするファイルへ移した）は、AI レビュアーが読んでいない'
+            at: internal/replication/infrastructure/ac_key_unix_test.go
             resolution: declined
-            reason: この変更の前（main）からある動きで、使い方の決まりに関わるので、AI は変えずに、作業の終わりに利用者へ尋ねる。消した中身は 30 日間戻せる
-          - summary: '[desktop] 選び待ちの読み直し・参加の後の引き継ぎなど、画面だけの細かい場面に、Windows の試験が無い'
-            at: internal/desktop/presentation/screen/app.js
-            resolution: declined
-            reason: レビュアーがコードを読んで直っていることを確かめた。画面の主な流れ（加わる・選ぶ・指定する・案内が残る）は、本物の WebView2 で試験している
-          - summary: '[update] 入れ替えをやめて終了した後、端末の状態に「起動し直している」と残る'
-            at: internal/update/application/updater.go
-            resolution: declined
-            reason: 進み具合を戻す操作は、承認済みの戦術設計（Rollout の遷移）に無い。常駐を始めれば直り、同期とコマンドには影響しないので、次に戦術設計を直すときに扱う
+            reason: テストの中身は変えず、Windows で飛ばす分岐をビルドの条件に替えただけ。Linux で合格し、Windows でもビルドと全部のテストが通っている
     - reviewer: domain-reviewer
       findings:
-          - summary: '[desktop] OfflineReason の型を宣言しているが、画面とトレイは写しの文をそのまま使い、読んでいない'
+          - summary: '[desktop] AWS のプロファイルが理由でつながらないときも、OfflineReason の型の値は network になる'
             at: internal/desktop/domain/health.go
             resolution: declined
-            reason: 承認済みの戦術設計にある型なので、次に戦術設計を直すときに、使うか消すかを決める
-          - summary: '[replication] 戻す前に見る版（CompareVersion）が、選び待ちの片側の型（PendingSide）で返る'
-            at: internal/replication/application/backup.go
+            reason: この型の値はどこからも読まれず、画面とトレイは正しい理由の文を出す。承認済みの戦術設計にある型なので、次に戦術設計を直すときに扱う
+          - summary: '[replication] 一度、別の AWS アカウントだと分かった設定では、同じだと確かめられるまで読み書きしない、という例外が、機能仕様の文に無い'
+            at: internal/replication/application/account.go
             resolution: declined
-            reason: 別の意味の時刻は入れないように直した。型を分けるのは名前の見やすさだけの違いなので、次の機会にする
-          - summary: '[replication] 用語集の「つながっていない」の理由に、変更の知らせだけを受け取れない場面が無い'
-            at: spec/strategic/glossary.yaml
-            resolution: declined
-            reason: 用語集は承認済み。詳細の文書（model-desktop.md）で補い、次に戦略設計を直すときに足す
+            reason: 別の認証情報で保管庫に触れないための安全な側の作り。仕様は承認済みなので、次に機能仕様を直すときに足す。利用者には作業の報告で伝える

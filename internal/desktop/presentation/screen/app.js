@@ -213,8 +213,10 @@ function statusCards(s) {
   if (s.joined) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" },
       fact("この PC の名前", s.device), fact("この PC で同期する項目", s.unlisted ? "読めません" : `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
-      fact("最後にすべてを確かめた時刻", s.lastFull ? when(s.lastFull) : "まだ"))));
+      fact("最後にすべてを確かめた時刻", s.lastFull ? when(s.lastFull) : "まだ"), profileFact(s))));
     if (s.list.length) cards.push(listCard(s.list));
+  } else if (s.setUp) {
+    cards.push(h("section", { class: "card" }, h("dl", { class: "facts" }, profileFact(s)))); // 外された・やめたことを書くのを待っている PC
   }
   cards.push(updateCard(s));
   return cards;
@@ -249,6 +251,7 @@ function welcomeCard(s) {
       step("保管庫につなぐ", "自分の AWS の S3 バケットを使います。中身は、合言葉で暗号化してから送ります。"),
       step("この PC を加える", "ほかの PC の一覧に出る名前を付けます。"),
       step("ファイルを選ぶ", "同期したい設定ファイルの、この PC での置き場所を指定します。")),
+    s.setUp && h("p", { class: "sub" }, `保管庫の設定は済んでいます（AWS プロファイル：${s.profile || noProfile(s)}）。次は、この PC に名前を付けて加えます。`),
     h("p", { class: "sub small" }, "用意するもの：S3 のバケットの名前とリージョン、この PC の AWS の認証情報、合言葉（2 台目からは、最初の PC で決めたもの）"),
     h("div", { class: "row" }, h("button", { class: "primary", onclick: () => go("settings") }, "この PC を同期に加える")));
 }
@@ -260,7 +263,9 @@ function updateCard(s) {
     h("dl", { class: "facts" }, fact("今の版", u.version), fact("求める版（全 PC でそろえる版）", u.mark), fact("進み具合", u.failed && u.progress ? u.progress + "（前回は失敗）" : u.progress)),
     u.reason && !u.failed && h("p", { class: "sub" }, u.reason), u.note && h("p", { class: "sub" }, u.note));
 }
-const fact = (name, value) => h("div", {}, h("dt", {}, name), h("dd", { class: value ? "" : "none" }, value || "未設定"));
+const fact = (name, value, none = "未設定") => h("div", {}, h("dt", {}, name), h("dd", { class: value ? "" : "none" }, value || none));
+const noProfile = (s) => s.setUp ? "指定なし（環境変数か default）" : "読めません";
+const profileFact = (s) => fact("AWS プロファイル", s.profile, noProfile(s));
 
 const problemsCard = (problems) => h("section", { class: "card" }, h("header", {}, h("h2", {}, "直しが要る記載")),
   h("ul", { class: "list" }, problems.map((p) => h("li", {}, h("div", { class: "item-head" }, h("h3", {}, p.item || p.file), h("span", { class: "tag bad" }, p.title)),
@@ -571,7 +576,7 @@ async function devicesPage(root, alive) {
 const anotherCard = (s) => h("section", { class: "card" }, h("h2", {}, "別の PC を加えるには"),
   h("ol", { class: "how" },
     h("li", {}, h("h3", {}, "tomonari を入れる"), h("p", { class: "sub" }, "加えたい PC に tomonari.exe を置いて開くと、タスクトレイにアイコンが出ます（Linux では端末のコマンドで加えます）。")),
-    h("li", {}, h("h3", {}, "同じ保管庫につなぐ"), h("p", { class: "sub" }, "設定のページに、下のバケットとリージョン、この PC と同じ合言葉を入れます。")),
+    h("li", {}, h("h3", {}, "同じ保管庫につなぐ"), h("p", { class: "sub" }, "設定のページに、下のバケットとリージョン、この PC と同じ合言葉を入れます。AWS プロファイルは、その PC にある、同じ AWS アカウントのものを指定します（名前は PC ごとに違ってかまいません）。")),
     h("li", {}, h("h3", {}, "名前を付けて加える"), h("p", { class: "sub" }, "項目ごとに、その PC での置き場所を指定すると、同期が始まります。"))),
   h("dl", { class: "facts" }, h("div", {}, h("dt", {}, "バケット"), h("dd", {}, h("code", {}, s.bucket))), h("div", {}, h("dt", {}, "リージョン"), h("dd", {}, h("code", {}, s.region)))));
 
@@ -605,14 +610,14 @@ async function settingsPage(root, alive) {
   const vault = vaultCard(s, () => go("settings"));
   if (s.joined) {
     root.append(
-      h("section", { class: "card" }, h("h2", {}, "この PC"), h("dl", { class: "facts" }, fact("名前", s.device), fact("バケット", s.bucket), fact("リージョン", s.region)),
-        h("p", { class: "sub small" }, "参加をやめるには「同期している PC」のページを使います。")),
-      h("section", { class: "card" }, h("details", {}, h("summary", { class: "h2" }, "保管庫の設定を入れ直す"), vault)));
+      h("section", { class: "card" }, h("h2", {}, "この PC"), h("dl", { class: "facts pairs" }, fact("名前", s.device), profileFact(s), fact("バケット", s.bucket), fact("リージョン", s.region)),
+        h("p", { class: "sub small" }, "参加をやめるには「同期している PC」のページを使います。別のバケットにつなぎ替えるときも、先に参加をやめてください。")),
+      h("section", { class: "card" }, h("details", {}, h("summary", { class: "h2" }, "AWS プロファイルを変える・合言葉を入れ直す"), vault)));
   } else {
     root.append(h("div", { class: "steps" },
       h("section", { class: "card" }, h("header", {}, h("h2", {}, "1. 保管庫につなぐ"), s.setUp && h("span", { class: "tag" }, "済み")),
         !s.setUp && awsNote(),
-        s.setUp ? h("div", { class: "page" }, h("p", { class: "sub" }, `${s.bucket}（${s.region}）`), h("details", {}, h("summary", {}, "入れ直す"), vault)) : vault),
+        s.setUp ? h("div", { class: "page" }, h("p", { class: "sub" }, `${s.bucket}（${s.region}）`), h("p", { class: "sub" }, `AWS プロファイル：${s.profile || noProfile(s)}`), h("details", {}, h("summary", {}, "入れ直す"), vault)) : vault),
       joinCard(s)));
   }
   root.append(h("section", { class: "card" }, h("header", {}, h("h2", {}, "ログ"), h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く")), h("code", { class: "sub" }, s.log)));
@@ -622,8 +627,10 @@ function vaultCard(s, done) {
   const err = h("div", {});
   const text = (value, placeholder) => h("input", { value, placeholder, required: true, autocomplete: "off", spellcheck: "false" });
   const secret = () => h("input", { type: "password", required: true, autocomplete: "off", spellcheck: "false" });
-  const bucket = text(s.bucket || "", "my-tomonari-bucket"), region = text(s.region || "", "ap-northeast-1"), pass = secret(), again = secret();
-  if (s.joined && s.bucket && s.region) bucket.readOnly = region.readOnly = true;
+  const bucket = text(s.bucket || "", "例：my-tomonari-bucket"), region = text(s.region || "", "例：ap-northeast-1"), pass = secret(), again = secret();
+  const profile = text(s.profile || "", "例：work");
+  profile.required = false;
+  const fixed = s.joined && s.bucket && s.region; // 加わっている PC では、保管庫は変えられない（上の「この PC」に出している）
   const peek = h("button", { type: "button", class: "quiet", "aria-pressed": "false", onclick: () => {
     const show = pass.type === "password";
     pass.type = again.type = show ? "text" : "password";
@@ -633,7 +640,7 @@ function vaultCard(s, done) {
   pass.id = "passphrase";
   const more = h("label", { class: "field", hidden: true }, h("span", {}, "合言葉をもう一度"), again, h("small", {}, "この保管庫を初めて使うので、打ち間違いが無いかを確かめます"));
   again.required = false;
-  const button = h("button", { class: "primary", type: "submit" }, "つなぐ");
+  const button = h("button", { class: s.setUp && !s.joined ? "" : "primary", type: "submit" }, s.setUp ? "つなぎ直す" : "つなぐ");
   const wipe = () => { pass.value = again.value = ""; pass.type = again.type = "password"; peek.textContent = "表示する"; peek.setAttribute("aria-pressed", "false"); };
   return h("form", {
     onsubmit: (e) => {
@@ -641,10 +648,11 @@ function vaultCard(s, done) {
       act(button, err, async () => {
         button.textContent = "つないでいます…";
         try {
-          await call("setup", { bucket: bucket.value.trim(), region: region.value.trim(), passphrase: pass.value, again: again.value });
+          await call("setup", { bucket: bucket.value.trim(), region: region.value.trim(), profile: profile.value.trim(), passphrase: pass.value, again: again.value });
         } catch (x) {
           if (x.ask === "again") { more.hidden = false; again.required = true; again.focus(); return; }
           wipe();
+          x.message += "\n合言葉の欄は空にしました。直したら、もう一度入れてください。";
           throw x;
         }
         wipe();
@@ -652,13 +660,13 @@ function vaultCard(s, done) {
         toast("保管庫につながりました");
       });
     },
-  }, h("div", { class: "two" }, h("label", { class: "field" }, h("span", {}, "バケット"), bucket), h("label", { class: "field" }, h("span", {}, "リージョン"), region)),
-    s.joined && h("p", { class: "sub small" }, "別のバケットにつなぎ替えるには、先に「同期している PC」のページで参加をやめてください。"),
-    h("div", { class: "field" }, h("label", { for: "passphrase" }, "合言葉"), h("div", { class: "pick" }, pass, peek), h("small", {}, "どの PC でも同じ合言葉を使います。忘れると、保管庫の中身はだれにも読めません。")), more,
+  }, !fixed && h("div", { class: "two" }, h("label", { class: "field" }, h("span", {}, "バケット"), bucket), h("label", { class: "field" }, h("span", {}, "リージョン"), region)),
+    h("label", { class: "field" }, h("span", {}, "AWS プロファイル（任意）"), profile, h("small", {}, "aws configure などで付けた、プロファイルの名前です。空なら、環境変数か default を使います。どの PC でも、同じ AWS アカウントのものを指定してください。", s.joined && !s.setUp && " 前に指定していた名前があれば、入れ直してください。")),
+    h("div", { class: "field" }, h("label", { for: "passphrase" }, "合言葉"), h("div", { class: "pick" }, pass, peek), h("small", {}, s.joined && "プロファイルだけを変えるときも、合言葉を入れてください。", "どの PC でも同じ合言葉を使います。忘れると、保管庫の中身はだれにも読めません。")), more,
     err, h("div", { class: "row" }, button));
 }
 
-const awsNote = () => h("p", { class: "sub" }, "AWS の認証情報は、環境変数か AWS のプロファイルから読みます。まだ無ければ、先に端末の aws configure などで用意してください。ここでは入力しません。");
+const awsNote = () => h("p", { class: "sub" }, "AWS の認証情報は、環境変数か、下で指定する AWS のプロファイルから読みます。まだ無ければ、先に端末の aws configure などで用意してください。アクセスキーは、ここでは入力しません。");
 
 function joinCard(s) {
   const title = h("header", {}, h("h2", {}, "2. この PC を加える"));

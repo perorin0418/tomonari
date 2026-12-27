@@ -341,7 +341,11 @@ func (e *Engine) fullHousekeeping() error {
 	if e.HoldForUpdate && !e.noticeEnsured {
 		// 前の版で加わった PC の保管庫にも、印と負けた知らせの場所の変更の知らせを足す（POL-0144）。
 		// 足せなくても、30 秒ごとの読み直しで 1 分以内を守る（POL-0140）。
-		if err := e.notices().EnsureTopicAndBucketNotification(); err != nil {
+		err := e.mayCreate()
+		if err == nil {
+			err = e.notices().EnsureTopicAndBucketNotification()
+		}
+		if err != nil {
 			e.warn(fmt.Errorf("変更の知らせの設定を足せません（30 秒ごとに読み直します）：%w", err))
 		} else {
 			e.noticeEnsured = true

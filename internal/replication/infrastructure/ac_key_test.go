@@ -3,9 +3,6 @@ package infrastructure_test
 import (
 	"encoding/base64"
 	"errors"
-	"os"
-	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/perorin0418/tomonari/internal/replication/application"
@@ -135,26 +132,5 @@ func TestAC_0005_06_Once(t *testing.T) {
 	t.Logf("実際: 鍵を読めた=%v、同期を続けた=%v、保管庫に合言葉か鍵がある=%v", err == nil, ok, keyInVault)
 	if !ok || keyInVault {
 		t.Fatal("動かし直した後に続けられないか、保管庫に合言葉か鍵があります")
-	}
-}
-
-// AC-0005-07-KEY-PRIVATE
-func TestAC_0005_07_KeyPrivate(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Linux の受入基準")
-	}
-	dir := t.TempDir()
-	ks := rinfra.KeyStore{Keyring: nil, FilePath: filepath.Join(dir, "tomonari", "key")}
-	if err := ks.Save([]byte("0123456789abcdef0123456789abcdef")); err != nil {
-		t.Fatal(err)
-	}
-	fi, err := os.Stat(ks.FilePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, _ := ks.Load()
-	t.Logf("実際: 鍵のファイルの権限=%o、読み戻せた=%v", fi.Mode().Perm(), len(got) == 32)
-	if fi.Mode().Perm() != 0o600 {
-		t.Fatal("鍵のファイルの権限が 0600 ではありません")
 	}
 }
