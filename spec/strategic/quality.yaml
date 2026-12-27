@@ -16,7 +16,7 @@ goals:
     rationale: 人から聞いた：別の PC に座り直すころには届いているように
   - id: QLT-0003-BACKUP-KEEP
     statement: 消す前の版と上書きされた版は、消してから・上書きしてから 30 日のあいだ戻せる
-    measured_by: 消してから・上書きしてから 30 日以内なのに、戻せなくなっている消す前の版・上書きされた版の数（一覧から外した項目の版を除く）
+    measured_by: 消してから・上書きしてから 30 日以内なのに、戻せなくなっている消す前の版・上書きされた版の数（一覧から外した項目の版と、後から除外に当たったファイルの版を除く）
     unit: 件
     threshold: { max: 0 }
     relates_to: [E2E-0008-RESTORE, E2E-0003-NEWEST-WINS]
@@ -63,3 +63,10 @@ goals:
     threshold: { max: 60 }
     relates_to: [E2E-0033-BULK-DELIVERY]
     rationale: 人から聞いた（STORY-0005）：1 ファイルあたり 1 分以内でよい
+  - id: QLT-0010-BULK-NOT-BLOCKING
+    statement: フォルダーの多くのファイルを届けている間も、最初の 1 つと、ほかの項目の変更は、別の PC へ 1 分以内に届く
+    measured_by: QLT-0009 と同じ試験の場で、500 個のファイルを届けている間に、最初の 1 つと、別の項目のファイルが届くまでの時間の大きい方（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0033-BULK-DELIVERY, E2E-0007-DELIVERY-TIME]
+    rationale: 人から聞いた（STORY-0001）：別の PC へは 1 分以内。AI が決めた：大きなフォルダーの登録で、ほかの設定を待たせない
