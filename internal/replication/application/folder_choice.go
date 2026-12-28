@@ -264,9 +264,13 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 			m.Unsent, m.Chosen, m.Unseen, m.Back, m.From = &win, true, false, false, ""
 			e.writeMember(f, r, path, m, e.localsAt(f, r, path, m, roots), win, nil, nil)
 		}
-		for _, p := range m.Places {
-			if p.Was != nil {
-				p.Was, p.Late = nil, false
+		for root, p := range m.Places {
+			if p.Was == nil {
+				continue
+			}
+			p.Was = nil
+			if tv := r.trees[root]; tv == nil || !tv.files[path].exists && !tv.unsure[path] { // 中身のある置き場所の「まだ比べていない」は、選んでいない
+				p.Late = false
 			}
 		}
 	}

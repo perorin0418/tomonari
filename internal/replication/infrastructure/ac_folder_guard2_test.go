@@ -596,3 +596,70 @@ func TestChooseFromTerminalWhileUnreadable(t *testing.T) {
 	t.Logf("実際: 選ぶ前の一覧=%q、読めるようになった後の一覧=%q、選ばせずに書き戻した=%v、b.md は共有の中身=%v", before, was, back, b.Has(F1+"/b.md", "b"))
 	check(t, before == "違う：b.md｜無い：" && was == "違う：｜無い：a.md" && !back && b.Has(F1+"/b.md", "b"), "選ばせずに書き戻しました")
 }
+
+// POL-0153：最初の分を送り始める間に読めるようになった、無くなっていたファイルも、選ばせずに書き戻さない。
+func TestMissingReadableWhileMarking(t *testing.T) {
+	w, a, b := folderPair(t, "b.md", "b")
+	old := w.Cloud.Objects()
+	a.Write(F1+"/a.md", "a")
+	w.Until(time.Minute, func() bool { return b.Has(F1+"/a.md", "a") })
+	w.Settle()
+	target := ""
+	for k := range w.Cloud.Objects() {
+		if _, was := old[k]; !was && strings.HasPrefix(k, "m/") {
+			target = k
+		}
+	}
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	for k := range w.Cloud.Objects() { // 最初の分の印を無くして、送る前に取らせる
+		if strings.HasPrefix(k, "i/") {
+			_ = a.Engine.Vault.Delete(k)
+		}
+	}
+	b.Remove(F1 + "/a.md")
+	b.Write(F1+"/new.md", "new")
+	b.Tolerant = true
+	readable, tries := false, 0
+	b.Trouble.GetErr = func(k string) error {
+		if k == target && !readable {
+			return errors.New("内部の誤り")
+		}
+		return nil
+	}
+	b.Trouble.PutErr = func(k string) error {
+		if strings.HasPrefix(k, "i/") {
+			if readable, tries = true, tries+1; tries < 3 {
+				return errors.New("内部の誤り")
+			}
+		}
+		return nil
+	}
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	steps(w, 6*time.Minute)
+	t.Logf("実際: 印を取ろうとした回数=%d、一覧=%q、選ばせずに書き戻した=%v、new.md が届いた=%v", tries, asked(b), !b.Missing(F1+"/a.md"), a.Has(F1+"/new.md", "new"))
+	check(t, tries >= 3 && asked(b) == "違う：｜無い：a.md" && b.Missing(F1+"/a.md"), "選ばせずに書き戻しました")
+}
+
+// REQ-0012-16：復号できない除外の記載がほかにも残っている間は、再開すると示さない。
+func TestDiscardedWhileAnotherSealed(t *testing.T) {
+	w, a, _ := excludedPair(t, []string{"*.key"}, "a.md", "a")
+	k := excludeObject(t, w)
+	dir, n := k[:strings.LastIndex(k, "/")+1], len(k)-strings.LastIndex(k, "/")-1
+	for _, c := range []string{"0", "1"} {
+		overwrite(t, w, dir+strings.Repeat(c, n), "復号できない")
+	}
+	steps(w, 3*time.Minute)
+	v := a.Folder("skills")
+	if len(v.Sealed) != 2 {
+		t.Fatalf("用意：%v", v.Sealed)
+	}
+	_ = a.Engine.Vault.Delete(dir + strings.Repeat(v.Sealed[0][:1], n)) // ほかの PC が捨てた
+	err := a.Engine.DiscardSealed("skills", v.Sealed[0])
+	t.Logf("実際: 文=%v", err)
+	check(t, err != nil && strings.Contains(err.Error(), "すでに捨てられて") && !strings.Contains(err.Error(), "再開します"), "再開しないのに、再開すると示しました")
+}

@@ -715,6 +715,9 @@ func afterSealed(f *domain.FolderReplica) string {
 	if f.Damaged != "" {
 		return "この項目は、この PC の中の同期の覚えも読めないので、置き場所を指定し直すまで止まったままです"
 	}
+	if len(f.Sealed) > 0 {
+		return "この項目には、ほかにも復号できない除外の記載があるので、止まったままです"
+	}
 	return "このまま同期を再開します"
 }
 

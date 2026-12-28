@@ -31,7 +31,12 @@ func (e *Engine) judgeWaiting(_ *domain.FolderReplica, r *folderRun) bool { retu
 func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string) {
 	pl := f.Place(root)
 	pl.First, pl.StartNow, pl.WaitingOn = true, false, ""
-	tv := r.trees[root]
+	e.leaveLate(f, r, root)
+}
+
+// leaveLate は、まだ比べて選ばせていないファイルを、後回しと覚えます。写し始める前に呼びます（最初の突き合わせを済ませるとき・最初の分の印を取ったとき）。
+func (e *Engine) leaveLate(f *domain.FolderReplica, r *folderRun, root string) {
+	pl, tv := f.Place(root), r.trees[root]
 	if tv == nil {
 		return
 	}
@@ -49,7 +54,13 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 		}
 	}
 	for path, m := range f.Members { // 無くなっていたファイルも、保管庫の中身を読めるまで決められない：書き戻さずに待つ
-		if p := m.Places[root]; p != nil && p.Was != nil && (r.bad[e.keyOf(f, r, path)] != "" || r.check[path]) { // 続けて読めなかった回数は、別のプロセスでは分からない
+		p := m.Places[root]
+		if p == nil || p.Was == nil {
+			continue
+		}
+		// 続けて読めなかった回数は、別のプロセスでは分からない。比べた後に読めるようになったものも、まだ選んでいない。
+		left := !tv.files[path].exists && !tv.unsure[path] && !pl.Unknown && tv.skipped(path) == "" && !r.excluded(path, false)
+		if left || r.bad[e.keyOf(f, r, path)] != "" || r.check[path] {
 			p.Late = true
 		}
 	}
@@ -544,6 +555,11 @@ func (e *Engine) takeMarkJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 		}
 		r.mark, r.markAt = m, e.Clock.Now()
 		f.Done, f.Batch = false, &domain.FirstBatch{Places: places, Tag: m.tag}
+		for _, root := range places { // ここから写し始める
+			if !f.Place(root).First {
+				e.leaveLate(f, r, root)
+			}
+		}
 		e.again, e.lastLocalPoll = true, time.Time{}
 		return nil
 	})
