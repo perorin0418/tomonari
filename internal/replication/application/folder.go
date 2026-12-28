@@ -52,6 +52,7 @@ type treeView struct {
 	fold   bool
 	bits   bool // 実行権を付け外しできる
 	looks  int  // この置き場所を、続けて何回並べたか
+	unseen int  // unread のうち、動き出してから 1 度も読んでいないものの数
 }
 
 // folderRun は、フォルダーの項目 1 つについて、このプロセスが動いている間だけ覚えることです。
@@ -92,8 +93,6 @@ type folderRun struct {
 	verified bool                // この区切りで、除外が読み終えたときのままと確かめた
 	under    map[string][]string // 中のファイルのパス → その下にある、中のファイルのパス
 	underOf  int
-	lost     map[domain.OverwriteKind]int
-	lostAt   time.Time
 	lower    map[string][]string // 小文字にそろえた名前 → 中のファイルのパス
 	lowerOf  int
 	halted   bool // 記載が負けたなど：次の見回りまで送らない
@@ -108,7 +107,7 @@ func newFolderRun() *folderRun {
 	return &folderRun{excluded: domain.SyncItem{}.Excluder(), trees: map[string]*treeView{}, obs: map[string]map[string]seenFile{}, hashed: map[string]time.Time{},
 		blocked: map[string]map[string]string{}, keys: map[string]string{}, tags: map[string]string{}, shared: map[string]bool{},
 		check: map[string]bool{}, strange: map[string]bool{}, bad: map[string]string{}, purge: map[string]bool{},
-		stray: map[string]string{}, content: map[string][]byte{}, lost: map[domain.OverwriteKind]int{}, failed: map[string]bool{}}
+		stray: map[string]string{}, content: map[string][]byte{}, failed: map[string]bool{}}
 }
 
 // erred は、保管庫とのやり取りの誤りを数えます。1 分以内に 3 回続いたら、2 秒から 30 秒まで、だんだん間を空けます。
@@ -198,6 +197,7 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 		f.Place(root)
 	}
 	if len(it.Locations) == 0 && it.State == ssdomain.Listed {
+		r.exclude.sealedAt = nil // 知らせるまでの 1 分は、指定してから数える（REQ-0012-16）
 		if f.Members != nil {
 			e.forgetRun(name, it) // 指定し直したときに、保管庫のすべてを調べ直す
 			r = e.runOf(name)
@@ -213,6 +213,7 @@ func (e *Engine) forgetDamaged(name domain.ItemName) *domain.FolderReplica {
 	f := &domain.FolderReplica{Item: name, State: domain.Untracked}
 	e.st.Folders[name] = f
 	e.st.touchFolder(name)
+	e.runOf(name).exclude = excludeRun{} // 読めない記載の覚えも捨てたので、読み直す
 	return f
 }
 
@@ -374,6 +375,8 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 		tv.unsure[t.Path], tv.unread[t.Path] = true, true
 		if had {
 			obs[t.Path] = prev
+		} else {
+			tv.unseen++
 		}
 		return
 	default:
@@ -475,6 +478,9 @@ func (e *Engine) localsAt(f *domain.FolderReplica, r *folderRun, path string, m 
 	var out []localState
 	for _, root := range roots {
 		tv, pl, p := r.trees[root], f.Places[root], m.Place(root)
+		if tv == nil {
+			continue // 並べた後に、ドライブが外れたと分かった
+		}
 		why := tv.skipped(path)
 		if why == "" && !e.folderFS().ValidName(path) {
 			why = skipName
@@ -597,10 +603,14 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 		}
 		for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
 			p := m.Place(ls.loc)
-			if !ls.settled || p.Late {
+			if p.Late || ls.exists && ls.hash == "" {
 				continue
 			}
-			switch c, v := e.classify(m, ls), e.changeOfAny(m, ls); {
+			c, v := e.classify(m, ls), e.changeOfAny(m, ls)
+			if !ls.settled && c == fresh && e.now().Sub(ls.mod) < StableAfter {
+				continue // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
+			}
+			switch { // 書きかけの書き換えも数える：動き出した直後は、どのファイルも落ち着いたか分からない（REQ-0011-08）
 			case c == changed && !v.At.Before(p.Base.At), c == fresh && f.Places[ls.loc].First:
 				newer(v)
 			}

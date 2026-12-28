@@ -136,6 +136,7 @@ type FolderReplica struct {
 	Purged   bool                    `json:",omitempty"` // 外した項目の保管庫の中身を消し終えた
 	Sealed   map[string]string       `json:",omitempty"` // 復号できず、直せない除外の記載（保管庫での名前 → 版の識別）
 	Noticed  map[string]bool         `json:",omitempty"` // Sealed のうち、通知を頼んだもの
+	Lost     map[OverwriteKind]int   `json:",omitempty"` // まだ知らせていない、負けた手元の変更の数
 	Restore  *RestoreRun             `json:",omitempty"`
 	Left     int                     `json:",omitempty"` // 届け残りの数
 	Out      int                     `json:",omitempty"` // そのうち、この PC から送るもの
@@ -212,6 +213,14 @@ func (f *FolderReplica) Seal(key, tag string) {
 		f.Sealed = map[string]string{}
 	}
 	f.Sealed[key] = tag
+}
+
+// Lose は、負けた手元の変更を、後でまとめて知らせるために数えます。動かし直しても忘れません（POL-0110）。
+func (f *FolderReplica) Lose(kind OverwriteKind) {
+	if f.Lost == nil {
+		f.Lost = map[OverwriteKind]int{}
+	}
+	f.Lost[kind]++
 }
 
 // Settle は、置き場所の数・記載の状態・除外を読めるかから、状態を決め直します。

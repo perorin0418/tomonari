@@ -282,6 +282,7 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 func (e *Engine) chooseMember(f *domain.FolderReplica, r *folderRun, path string, roots []string, contents map[string][]byte, now time.Time) {
 	m := f.Member(path)
 	locals, v := e.localsAt(f, r, path, m, roots), metaSide(m)
+	locals = slices.DeleteFunc(locals, func(ls localState) bool { return ls.exists && ls.hash == "" }) // 読めない置き場所は後回しのまま残す（POL-0147）
 	var pick, newest *localState
 	for i := range locals {
 		ls := &locals[i]

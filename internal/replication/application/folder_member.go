@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"errors"
 	"strings"
 	"time"
@@ -103,7 +104,7 @@ func (e *Engine) alignMember(f *domain.FolderReplica, r *folderRun, path string,
 		return e.refillMember(f, r, path, m, locals, floor, origin)
 	}
 	d := domain.Decide(cands, floor, domain.VaultSide{})
-	if !d.Found || d.Winner.Exists != writes {
+	if !d.Found || d.Winner.Exists != writes || e.erasedByUnplug(f, r, m, d) {
 		return false
 	}
 	content, ok := []byte(nil), true
@@ -121,7 +122,7 @@ func (e *Engine) alignMember(f *domain.FolderReplica, r *folderRun, path string,
 		origin = m.Place(d.Loc).Vault
 	}
 	e.writeMember(f, r, path, m, locals, d.Winner, content, origin)
-	r.countLost(e, d)
+	countLost(f, d)
 	return true
 }
 
@@ -155,7 +156,7 @@ func (e *Engine) refillMember(f *domain.FolderReplica, r *folderRun, path string
 }
 
 // countLost は、負けた手元の変更を、後でまとめて知らせるために数えます。
-func (r *folderRun) countLost(e *Engine, d domain.Conflict) {
+func countLost(f *domain.FolderReplica, d domain.Conflict) {
 	told := map[domain.OverwriteKind]bool{}
 	for _, c := range d.Lost {
 		kind := domain.NoticeOverwritten
@@ -164,16 +165,9 @@ func (r *folderRun) countLost(e *Engine, d domain.Conflict) {
 		}
 		if !told[kind] {
 			told[kind] = true
-			r.lose(e, kind)
+			f.Lose(kind)
 		}
 	}
-}
-
-func (r *folderRun) lose(e *Engine, kind domain.OverwriteKind) {
-	if len(r.lost) == 0 {
-		r.lostAt = e.Clock.Now()
-	}
-	r.lost[kind]++
 }
 
 // inTheWay は、書く先に消せないものがあれば、その理由を返します。空のフォルダーは消します。
@@ -224,7 +218,7 @@ func (e *Engine) writeMember(f *domain.FolderReplica, r *folderRun, path string,
 			e.applyMember(f, r, path, m, ls, win, content)
 		}
 	}
-	e.applyExec(r, path, m, locals)
+	e.applyExec(f, r, path, m, locals)
 }
 
 // applyMember は、1 つの置き場所のファイルを書くか消します。並べたときから変わっていれば、次の見回りに回します（POL-0154）。
@@ -329,7 +323,7 @@ func takeExec(m *domain.ReplicaFile) {
 }
 
 // applyExec は、置き場所の実行権を、決まった値にそろえます。
-func (e *Engine) applyExec(r *folderRun, path string, m *domain.ReplicaFile, locals []localState) {
+func (e *Engine) applyExec(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, locals []localState) {
 	if m.Exec == nil {
 		return
 	}
@@ -343,6 +337,9 @@ func (e *Engine) applyExec(r *folderRun, path string, m *domain.ReplicaFile, loc
 			continue
 		}
 		if cur != m.Exec.On {
+			if !e.driveOK(f, r, ls.loc) {
+				continue
+			}
 			if err := e.folderFS().SetExec(ls.loc, path, m.Exec.On); err != nil {
 				e.warn(err)
 				continue
@@ -537,7 +534,7 @@ func (e *Engine) stepMember(f *domain.FolderReplica, r *folderRun, path string) 
 	if late && !v.Exists {
 		d.Put = false
 	}
-	if d.Local && !d.Winner.Exists && m.From != "" && !e.driveOK(f, r, m.From) {
+	if e.erasedByUnplug(f, r, m, d) {
 		e.takeBack(f, m) // 届ける直前にドライブが外れていた：消したことにしない（POL-0151）
 		r.redo(path)
 		return nil, nil
@@ -555,15 +552,75 @@ func (e *Engine) stepMember(f *domain.FolderReplica, r *folderRun, path string) 
 	if d.Put {
 		return e.putPlan(f, r, path, m, locals, v, d, content, late)
 	}
+	if writesNeeded(m, locals, d.Winner) && e.excludesMoved(f, r) {
+		r.exclude.stale, r.halted, e.again, e.lastLocalPoll = true, true, true, time.Time{}
+		return nil, nil // 受け取っている間に除外が変わった：読み直すまで書かない（POL-0155）
+	}
 	if err := e.keepLost(m, locals, d); err != nil {
 		return nil, nil
 	}
+	if err := e.keepUnsaid(f, m, locals, v, d); err != nil {
+		return nil, nil
+	}
 	e.takeVault(f, r, path, m, locals, v, d.Winner, content)
-	r.countLost(e, d)
+	countLost(f, d)
 	if e.execPending(m, v) {
 		return e.execPlan(f, r, path, m, locals, v)
 	}
 	return e.queueJob(f, r, path, m)
+}
+
+// erasedByUnplug は、勝った「消した」が、ドライブが外れて無くなっただけのものかです。届ける・ほかの置き場所に当てる直前に確かめます（POL-0151）。
+func (e *Engine) erasedByUnplug(f *domain.FolderReplica, r *folderRun, m *domain.ReplicaFile, d domain.Conflict) bool {
+	root := cmp.Or(d.Loc, m.From)
+	return d.Local && !d.Winner.Exists && root != "" && !e.driveOK(f, r, root)
+}
+
+// keepUnsaid は、負けた変更としては数えないが、このまま消すと戻せなくなる中身を残します（INV-0105）。
+func (e *Engine) keepUnsaid(f *domain.FolderReplica, m *domain.ReplicaFile, locals []localState, v vaultSide, d domain.Conflict) error {
+	exec := m.Exec != nil && m.Exec.On
+	if m.SelfRemoved && v.Known && !v.At.After(m.RelistedAt) && v.Maker != e.st.Membership.Name {
+		// 自分で外した項目が一覧に戻って、手元の中身が置き換わる・消える：変えていなくても残して知らせる。
+		lost := map[string]bool{}
+		for _, c := range d.Lost {
+			lost[c.Hash] = true
+		}
+		for _, ls := range locals {
+			if !ls.exists || ls.ghost || lost[ls.hash] || d.Winner.Same(ls.version()) {
+				continue
+			}
+			b, err := e.contentOf(ls)
+			if err != nil {
+				return err
+			}
+			keep := BackupToSend{DeletedAt: e.now(), Content: b, Kind: keptAs(d.Winner), Exec: exec}
+			if p := m.Place(ls.loc); p.Base != nil {
+				keep.Maker = p.Base.Maker
+			}
+			if !d.Winner.Exists {
+				keep.By, keep.ErasedAt = d.Winner.Maker, d.Winner.At
+			}
+			if len(lost) == 0 {
+				f.Lose(domain.NoticeOverwritten)
+			}
+			lost[ls.hash] = true
+			e.queueBackup(m, keep)
+		}
+	}
+	if d.Winner.Exists || m.Chosen {
+		return nil
+	}
+	for _, c := range e.candidates(m, locals) { // 両方で消した：この PC で消した、消す前の版も残す
+		if c.Exists || c.Before == "" || !c.Change || e.now().Sub(c.At) > domain.Retention {
+			continue
+		}
+		if b, ok := m.Contents[c.Before]; ok {
+			me := e.st.Membership.Name
+			e.queueBackup(m, BackupToSend{DeletedAt: c.At, Content: b, Kind: domain.BeforeDelete, Maker: me, Exec: exec, By: me, ErasedAt: c.At})
+			break
+		}
+	}
+	return nil
 }
 
 func writesNeeded(m *domain.ReplicaFile, locals []localState, win domain.Version) bool {
@@ -689,7 +746,7 @@ func (e *Engine) putPlan(f *domain.FolderReplica, r *folderRun, path string, m *
 	}
 	m.Unsent, m.Unseen = copyOf(win), d.Unseen
 	e.writeMember(f, r, path, m, locals, win, content, origin)
-	r.countLost(e, d)
+	countLost(f, d)
 	erased := time.Time{}
 	if !win.Exists {
 		if erased = win.At; late || m.Chosen {

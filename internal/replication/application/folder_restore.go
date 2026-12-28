@@ -108,7 +108,7 @@ func (e *Engine) memberBackups(f *domain.FolderReplica, only string) ([]memberBa
 // readMemberBackup は、残した版を 1 つ読みます。読めない・もう無いものは ok が偽です。
 func (e *Engine) readMemberBackup(f *domain.FolderReplica, key string) (b memberBackup, ok bool, err error) {
 	obj, err := e.Vault.Get(key)
-	if errors.Is(err, domain.ErrOffline) {
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		return b, false, err // 読めていないだけなので、「戻せる版が無い」とは言わない
 	}
 	var rec backupRecord
@@ -216,6 +216,15 @@ func (e *Engine) readyToRestore(name domain.ItemName) (*domain.FolderReplica, *f
 		return nil, nil, fmt.Errorf("%s は、除外の指定を読めないので同期を止めています。tomonari status で直し方を確かめてください", name)
 	case !online || !r.exclude.read:
 		return nil, nil, fmt.Errorf("%s は、%sので、いまは戻せません。少し待ってから、もう一度行ってください", name, cmp.Or(f.Unread, unreadYet))
+	}
+	if len(r.active(f)) == 0 {
+		why := "この PC の置き場所を、まだ保管庫と比べ終えていません。少し待ってから、もう一度行ってください"
+		for _, root := range r.roots {
+			if p := f.Places[root]; p != nil {
+				why = cmp.Or(placeText(p, root), why)
+			}
+		}
+		return nil, nil, fmt.Errorf("%s は、いま写せる置き場所がこの PC に無いので、戻せません。%s", name, why)
 	}
 	r.verified = true
 	return f, r, nil
@@ -360,7 +369,8 @@ func (e *Engine) restoreNext(name domain.ItemName, version string, id *string) (
 	if run == nil || run.Pick != *id {
 		return -1, nil
 	}
-	for len(run.Rest) > 0 {
+	restored := false
+	for len(run.Rest) > 0 && !restored {
 		b, ok, err := e.readMemberBackup(f, run.Rest[0])
 		if err != nil {
 			return len(run.Rest), err
@@ -369,15 +379,16 @@ func (e *Engine) restoreNext(name domain.ItemName, version string, id *string) (
 			if err := e.restoreMember(f, r, b, run.At); err != nil {
 				return len(run.Rest), err
 			}
+			restored = true
 		}
 		run.Rest = run.Rest[1:]
 		e.st.touchFolder(name)
-		if ok {
-			break
-		}
 	}
 	if left = len(run.Rest); left == 0 {
 		f.Restore = nil
+	}
+	if !restored {
+		return -1, nil // 残りは、もう無い版か、除外に当たる版だけだった
 	}
 	return left, nil
 }

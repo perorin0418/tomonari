@@ -53,7 +53,7 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 // askReason は、置き場所のファイルを、時刻で決めずに選ばせる理由です。空なら選ばせません（INV-0127・POL-0153）。
 func askReason(first bool, m *domain.ReplicaFile, p *domain.Place, ls localState, v vaultSide) domain.PendingReason {
 	switch {
-	case !ls.exists || ls.ghost || m.Chosen:
+	case !ls.exists || ls.ghost || m.Chosen && !p.Late: // 選んだときに読めなかった置き場所の中身は、選んでいない
 		return ""
 	case !v.Known && v.Shared && (p.Vault != nil && p.Vault.Exists || p.Vault == nil && (!first || p.Late)):
 		return domain.PendingExpired
@@ -189,11 +189,10 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 			continue
 		}
 		m := f.Members[path]
-		if r.tags[key] == "" {
+		if r.tags[key] == "" && !r.check[path] { // 並べた後に知らせが来たものは、読みに行く
 			if m != nil || r.shared[key] {
 				f.Member(path).Meta = &domain.VaultMeta{Shared: r.shared[key]}
 			}
-			delete(r.check, path)
 		} else if m == nil || m.Meta == nil || m.Meta.Tag != r.tags[key] || r.check[path] {
 			r.check[path] = true
 			r.urgent = append(r.urgent, path)
@@ -225,6 +224,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 		if v.Known {
 			if p.Vault == nil && ls.version().Same(v.Version) { // 同じ中身：あったと覚え、選び待ちの間に消したら、消したこととして届ける（POL-0153）
 				p.Base, p.Was = copyOf(ls.version()), nil
+				m.VaultVersion = v.tag // 見た版をもとにした変更は、上書きとして知らせない（INV-0132）
 				e.st.touchFolder(f.Item)
 			}
 			continue
@@ -325,7 +325,10 @@ func (e *Engine) trimBatch(f *domain.FolderReplica, r *folderRun) {
 		}
 		wait := r.check[path]
 		for _, root := range b.Places {
-			wait = wait || r.trees[root] != nil && r.trees[root].unread[path]
+			if tv := r.trees[root]; tv != nil { // 動き出して 1 回目は、どのファイルも落ち着いたか分からない：除くのは、一度試した後だけ
+				ls, there := tv.files[path]
+				wait = wait || tv.unread[path] || tv.looks < 2 && there && !ls.settled
+			}
 		}
 		if _, out := e.behind(f, r, path, m, roots); !out && !wait {
 			delete(b.Rest, path)

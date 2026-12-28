@@ -404,8 +404,8 @@ func TestAC_0014_25_PendingDelete(t *testing.T) {
 	choose(t, c, application.Choice{Shared: true})
 	took, ok := w.Until(2*time.Minute, func() bool { return a.Missing(F1 + "/c.md") })
 	w.Settle()
-	t.Logf("実際: 一覧=%q、選ぶまで残った=%v、消えるまで=%s、戻せる版=%s", was, kept, took, memberVersions(a, "c.md"))
-	if was != "違う：a.md｜無い：" || !kept || !ok || !strings.Contains(memberVersions(a, "c.md"), string(domain.BeforeDelete)) {
+	t.Logf("実際: 一覧=%q、選ぶまで残った=%v、消えるまで=%s、戻せる版=%s、通知=%s", was, kept, took, memberVersions(a, "c.md"), notices(a, c))
+	if was != "違う：a.md｜無い：" || !kept || !ok || a.OverwriteNotices() != 0 || !strings.Contains(memberVersions(a, "c.md"), string(domain.BeforeDelete)) {
 		t.Fatal("消したことの扱いが違います")
 	}
 }

@@ -140,6 +140,7 @@ func (e *Engine) look() error {
 	for _, it := range e.folders {
 		if f, r, ok := e.tendFolder(it); ok {
 			e.scanFolder(f, r)
+			e.st.touchFolder(f.Item) // 無くなった時刻を残す：動かし直しても、見つけたときのままにする（POL-0147）
 		}
 	}
 	e.saveSeen()

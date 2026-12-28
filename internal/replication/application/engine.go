@@ -741,6 +741,9 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 	if localDue || full {
 		e.noteFolders()
 	}
+	if e.online {
+		e.waitUnread()
+	}
 	badEntries, err := e.syncEntries(noticed, full)
 	if err != nil {
 		return err

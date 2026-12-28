@@ -16,6 +16,7 @@ import (
 // excludeRun は、除外の記載を読み終えたかです（POL-0148-EXCLUDES-READ-FIRST）。
 type excludeRun struct {
 	read     bool
+	stale    bool                 // 読み終えた後に、切れたか停止した：つながって見回るときに読み直す（POL-0148）
 	tags     map[string]string    // 読み終えたときの、保管庫での名前 → 版の識別
 	local    string               // そのときの、手元の記載の様子
 	sealedAt map[string]time.Time // 直せない記載ごとの、見つけた時刻（つながっていて、止めていない見回りで数える）
@@ -110,7 +111,7 @@ func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
 			continue
 		}
 		f, r, _ := e.tendFolder(it)
-		if f == nil || f.Damaged != "" {
+		if f == nil {
 			continue
 		}
 		wrote, err := e.syncExcludesOf(f, r, noticed, full)
@@ -118,7 +119,7 @@ func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
 		if err != nil {
 			return err
 		}
-		if e.waitEntry(f, r) {
+		if f.Damaged == "" && e.waitEntry(f, r) { // 覚えを読めない項目は待たない。除外の記載の送り受けは続ける（REQ-0011-15）
 			e.waitEntries[domain.ItemName(e.entryFiles[f.Item])] = true
 			e.again = true
 		}
@@ -193,7 +194,7 @@ func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed m
 		return false, err
 	}
 	prefix := e.folderPrefix(prefixExclude, f.Item)
-	need := !x.read || full || id != x.local || noticed[r.entryKey]
+	need := !x.read || e.online && x.stale || full || id != x.local || noticed[r.entryKey]
 	for k := range noticed {
 		need = need || strings.HasPrefix(k, prefix)
 	}
@@ -254,7 +255,7 @@ func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed m
 			return false, nil
 		}
 		if done {
-			x.read, x.tags, x.failedAt = true, tags, time.Time{}
+			x.read, x.stale, x.tags, x.failedAt = true, false, tags, time.Time{}
 			break
 		}
 	}
@@ -439,6 +440,37 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 func (e *Engine) recountExcludes() {
 	for _, r := range e.fruns {
 		r.exclude.sealedAt, r.exclude.failedAt = nil, time.Time{}
+	}
+	e.staleExcludes()
+}
+
+// staleExcludes は、つながりが切れたか停止したので、次につながって見回るときに、除外を読み直させます（POL-0148）。
+func (e *Engine) staleExcludes() {
+	for _, r := range e.fruns {
+		r.exclude.stale = true
+	}
+}
+
+// excludesMoved は、手元の除外の記載が、読み終えたときから変わったかです。
+func (e *Engine) excludesMoved(f *domain.FolderReplica, r *folderRun) bool {
+	_, id, err := e.localExcludes(f.Item)
+	return err != nil || id != r.exclude.local
+}
+
+// waitUnread は、まだ 1 度も読んでいないファイルの残る項目の記載を、読み終えるまで比べずに待たせます。
+// 止まっていた間の書き換えを、外したことと比べる前に数えるためです（REQ-0011-09）。
+func (e *Engine) waitUnread() {
+	for _, it := range e.folders {
+		name := domain.ItemName(it.Name)
+		f, r := e.st.Folders[name], e.fruns[name]
+		if f == nil || r == nil || f.State != domain.Syncing || !f.Synced() {
+			continue
+		}
+		for _, root := range r.usable(f) {
+			if r.trees[root].unseen > 0 {
+				e.waitEntries[domain.ItemName(e.entryFiles[name])], e.again = true, true
+			}
+		}
 	}
 }
 

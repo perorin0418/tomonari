@@ -160,9 +160,10 @@ func (e *Engine) resumeAfterCut() {
 	e.needFull, e.lastFullTry, e.lastLocalPoll = true, time.Time{}, time.Time{}
 }
 
-// stopWork は、停止に入った・参加をやめた・外されたときに、進んでいる中のファイルの送り受けを打ち切ります（POL-0155）。
+// stopWork は、停止に入った・参加をやめた・外された・印を読み出せないまま時間がたったときに、進んでいる中のファイルの送り受けを打ち切ります（POL-0155）。
 func (e *Engine) stopWork() {
-	if e.cutWork != nil && (e.st.Gate.Held || e.st.Membership.State != domain.Joined) {
+	silent := !e.online && !e.lastMarkOK.IsZero() && e.Clock.Now().Sub(e.lastMarkOK) >= markStaleLimit // 印の読み取りに応答が無い（REQ-0007-17）
+	if e.cutWork != nil && (silent || e.st.Gate.Held || e.st.Membership.State != domain.Joined) {
 		e.cutWork()
 	}
 }

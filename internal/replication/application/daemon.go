@@ -169,6 +169,7 @@ func (e *Engine) disconnected() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.online = false
+	e.staleExcludes()
 }
 
 // finished は、やめたことを書き終えて、常駐することがもう無いかを返します。

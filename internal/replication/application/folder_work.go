@@ -409,7 +409,8 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 	if !f.Removed && f.State == domain.Untracked && (f.Batch != nil || f.Withdraw != "") {
 		return e.withdrawJob(f), nil
 	}
-	if f.Removed || f.State == domain.Untracked || f.State == domain.Suspended || !r.exclude.read || r.halted {
+	if f.Removed || f.State == domain.Untracked || f.State == domain.Suspended || !r.exclude.read || r.exclude.stale || r.halted ||
+		e.waitEntries[domain.ItemName(e.entryFiles[f.Item])] {
 		return nil, nil
 	}
 	if j := e.markJob(f, r); j != nil {
@@ -442,10 +443,10 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 		return j, nil
 	}
 	for k := range r.strange {
-		delete(r.strange, k)
 		if _, known := r.keys[k]; !known && r.bad[k] == "" {
-			return e.learnJob(f, r, k), nil
+			return e.learnJob(f, r, k), nil // 結果を使うまで、覚えから外さない（打ち切られたら、続きで読み直す）
 		}
+		delete(r.strange, k)
 	}
 	if f.Choice != nil {
 		return nil, nil // 選ぶまで、どのファイルも写さない（POL-0153）
@@ -462,7 +463,7 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 		}
 		delete(r.content, path)
 	}
-	e.tellLost(f, r)
+	e.tellLost(f)
 	if f.Batch != nil && len(f.Batch.Rest) == 0 {
 		return e.markJob(f, r), nil
 	}
@@ -577,12 +578,12 @@ func (e *Engine) learnJob(f *domain.FolderReplica, r *folderRun, key string) *fo
 		obj, err = v.Get(key)
 		return err
 	}, commit: func(f *domain.FolderReplica, r *folderRun, err error) error {
-		if errors.Is(err, domain.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			r.strange[key] = true
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
+		}
+		delete(r.strange, key)
+		if err != nil {
+			return nil
 		}
 		var env envelope
 		if err := e.openJSON(obj.Data, &env); err != nil {
@@ -940,11 +941,14 @@ func (e *Engine) putMemberMark(v domain.Vault, name domain.ItemName) error {
 }
 
 // tellLost は、負けた変更があったことを、項目と種類ごとに 1 回にまとめて知らせます（REQ-0013-04）。
-func (e *Engine) tellLost(f *domain.FolderReplica, r *folderRun) {
-	for _, kind := range slices.Sorted(maps.Keys(r.lost)) {
-		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: kind, Files: r.lost[kind]})
+func (e *Engine) tellLost(f *domain.FolderReplica) {
+	for _, kind := range slices.Sorted(maps.Keys(f.Lost)) {
+		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: kind, Files: f.Lost[kind]})
 	}
-	clear(r.lost)
+	if len(f.Lost) > 0 {
+		f.Lost = nil
+		e.st.touchFolder(f.Item)
+	}
 }
 
 func sortedNotices(m map[domain.OverwriteNoticeRequested]int) []domain.OverwriteNoticeRequested {

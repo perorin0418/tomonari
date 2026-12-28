@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
@@ -62,6 +63,49 @@ func TestAC_0015_16_Volume(t *testing.T) {
 	net, ok5 := of(50, "server:/share", map[string]string{"/dev/sda1": "root"})
 	t.Logf("実際: 初め=%q、番号と名前が変わった=%q、違う UUID=%q、UUID なし=%q（%v）、ネットワーク=%q（%v）", was, moved, other, none, ok4, net, ok5)
 	if !ok || !ok2 || !ok3 || was != moved || was == other || ok4 || ok5 {
+		t.Fatal("見分け方が違います")
+	}
+}
+
+// REQ-0015-01・REQ-0015-08：同じファイルシステムの別の部分（btrfs のサブボリュームや bind マウント）は別の識別になり、
+// 装置の別名（LUKS・LVM の /dev/mapper）でも UUID を読める。
+func TestVolumePartsAndAliases(t *testing.T) {
+	dir := t.TempDir()
+	real, alias := filepath.Join(dir, "dm-0"), filepath.Join(dir, "luks-1")
+	if err := os.WriteFile(real, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, alias); err != nil {
+		t.Fatal(err)
+	}
+	of := func(info string, dev uint64, uuids map[string]string) string {
+		id, ok := rinfra.DriveID{Home: "/home/u", MountInfo: func() ([]byte, error) { return []byte(info), nil },
+			UUIDs: func() (map[string]string, error) { return uuids, nil },
+			Resolve: func(p string) string {
+				if q, err := filepath.EvalSymlinks(strings.Replace(p, "/dev", dir, 1)); err == nil {
+					return strings.Replace(q, dir, "/dev", 1)
+				}
+				return p
+			},
+			Device: func(p string) (uint64, bool) {
+				if p == "/home/u" {
+					return 1, true
+				}
+				return dev, true
+			}}.Of("/mnt/data/skills")
+		if !ok {
+			return "見分けられない"
+		}
+		return id
+	}
+	root := "20 1 0:30 /@ / rw - btrfs /dev/sda2 rw\n21 20 0:31 /@home /home rw - btrfs /dev/sda2 rw\n"
+	u := map[string]string{"/dev/sda2": "B", "/dev/dm-0": "L"}
+	on, off := of(root+"36 20 0:32 /@data /mnt/data rw - btrfs /dev/sda2 rw\n", 32, u), of(root, 30, u)
+	plain := "20 1 8:1 / / rw - ext4 /dev/sda2 rw\n"
+	bound, unbound := of(plain+"36 20 8:1 /srv/data /mnt/data rw - ext4 /dev/sda2 rw\n", 1, u), of(plain, 1, u)
+	luks := of(plain+"36 20 253:0 / /mnt/data rw - ext4 /dev/luks-1 rw\n", 5, u)
+	t.Logf("実際: サブボリューム=%q→外れた後=%q、bind=%q→外れた後=%q、LUKS=%q", on, off, bound, unbound, luks)
+	if on == off || bound == unbound || unbound != "home" || luks != "ext4:L" {
 		t.Fatal("見分け方が違います")
 	}
 }

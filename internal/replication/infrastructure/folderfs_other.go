@@ -72,6 +72,7 @@ type DriveID struct {
 	MountInfo func() ([]byte, error)            // マウントの一覧
 	UUIDs     func() (map[string]string, error) // 装置のファイル → UUID
 	Device    func(p string) (uint64, bool)     // 装置の番号
+	Resolve   func(p string) string             // 装置の別名（/dev/mapper など）を、元の名前に直す。nil なら直さない
 }
 
 // Of は、識別を返します。取れなければ known=false です。
@@ -80,26 +81,44 @@ func (d DriveID) Of(p string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if home, ok := d.Device(d.Home); ok && home == dev {
-		return "home", true
-	}
+	home, ok := d.Device(d.Home)
+	same := ok && home == dev
 	b, err := d.MountInfo()
 	if err != nil {
+		if same {
+			return "home", true
+		}
 		return "", false
 	}
-	source, kind := mountOf(b, p)
+	source, kind, part := mountOf(b, p)
+	if same { // 同じファイルシステムの別の部分をマウントした場所（bind マウント）は、外れると状態のフォルダーと同じ場所になる
+		if _, _, h := mountOf(b, d.Home); h != part {
+			return "home:" + part, true
+		}
+		return "home", true
+	}
 	if !strings.HasPrefix(source, "/dev/") {
 		return "", false
 	}
 	uuids, err := d.UUIDs()
-	if err != nil || uuids[source] == "" {
+	if err != nil {
 		return "", false
 	}
-	return kind + ":" + uuids[source], true
+	id := uuids[source]
+	if id == "" && d.Resolve != nil {
+		id = uuids[d.Resolve(source)] // LUKS・LVM の装置は別名で出る
+	}
+	if id == "" {
+		return "", false
+	}
+	if part != "/" { // btrfs のサブボリュームなど：同じ UUID の別の部分と区別する
+		id += ":" + part
+	}
+	return kind + ":" + id, true
 }
 
-// mountOf は、p のあるマウントの元の装置と種類です。同じ場所に重ねてあれば、後のものを使います。
-func mountOf(info []byte, p string) (source, kind string) {
+// mountOf は、p のあるマウントの元の装置・種類・ファイルシステムの中の部分です。同じ場所に重ねてあれば、後のものを使います。
+func mountOf(info []byte, p string) (source, kind, part string) {
 	best := -1
 	for _, line := range strings.Split(string(info), "\n") {
 		left, right, ok := strings.Cut(line, " - ")
@@ -111,9 +130,9 @@ func mountOf(info []byte, p string) (source, kind string) {
 		if p != at && !strings.HasPrefix(p, strings.TrimSuffix(at, "/")+"/") || len(at) < best {
 			continue
 		}
-		best, kind, source = len(at), r[0], unescapeMount(r[1])
+		best, kind, source, part = len(at), r[0], unescapeMount(r[1]), unescapeMount(l[3])
 	}
-	return source, kind
+	return source, kind, part
 }
 
 func unescapeMount(s string) string {
@@ -142,6 +161,12 @@ func (f OSFS) Drive(root string) (string, bool) {
 		return "", false
 	}
 	d := DriveID{Home: nearest(f.Home), UUIDs: uuidsByDevice,
+		Resolve: func(p string) string {
+			if real, err := filepath.EvalSymlinks(p); err == nil {
+				return real
+			}
+			return p
+		},
 		MountInfo: func() ([]byte, error) { return os.ReadFile("/proc/self/mountinfo") },
 		Device: func(p string) (uint64, bool) {
 			fi, err := os.Stat(p)
