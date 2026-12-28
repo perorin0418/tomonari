@@ -82,12 +82,10 @@ func (e ItemEntry) Encode() []byte {
 	return []byte(fmt.Sprintf("tomonari-entry %d\nname %s\nremoved %s\n", EntryFormatVersion, e.Name, removed))
 }
 
-// DecodeEntry は、記載のバイト列を読みます。canonical は、読んだバイト列が
-// この PC が今書いている決まった書き方のとおりかを表します。
-func DecodeEntry(b []byte) (entry ItemEntry, canonical bool, err error) {
-	text := strings.ReplaceAll(string(b), "\r\n", "\n")
+// decodeFields は、記載の「名前 値」の行を読みます。
+func decodeFields(b []byte) (map[string]string, error) {
 	fields := map[string]string{}
-	version := ""
+	text := strings.ReplaceAll(string(b), "\r\n", "\n")
 	for i, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -95,14 +93,21 @@ func DecodeEntry(b []byte) (entry ItemEntry, canonical bool, err error) {
 		}
 		key, value, ok := strings.Cut(line, " ")
 		if !ok {
-			return ItemEntry{}, false, fmt.Errorf("記載の %d 行目を読めません", i+1)
-		}
-		if key == "tomonari-entry" {
-			version = strings.TrimSpace(value)
-			continue
+			return nil, fmt.Errorf("記載の %d 行目を読めません", i+1)
 		}
 		fields[key] = strings.TrimSpace(value)
 	}
+	return fields, nil
+}
+
+// DecodeEntry は、記載のバイト列を読みます。canonical は、読んだバイト列が
+// この PC が今書いている決まった書き方のとおりかを表します。
+func DecodeEntry(b []byte) (entry ItemEntry, canonical bool, err error) {
+	fields, err := decodeFields(b)
+	if err != nil {
+		return ItemEntry{}, false, err
+	}
+	version := fields["tomonari-entry"]
 	if version == "" {
 		return ItemEntry{}, false, errors.New("記載の書き方の版がありません")
 	}
