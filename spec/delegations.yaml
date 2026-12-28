@@ -16,3 +16,7 @@ delegations:
       cycle: new
       by: 16815485+perorin0418@users.noreply.github.com
       at: "2026-12-27T09:52:18Z"
+    - story: STORY-0005-EXPLICIT-DELETE
+      cycle: change
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-28T07:19:41Z"
