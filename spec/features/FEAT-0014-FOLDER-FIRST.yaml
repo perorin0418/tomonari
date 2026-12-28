@@ -11,7 +11,7 @@ requirements:
   - id: REQ-0014-02-CHOOSE-ONCE
     ears: 最初の突き合わせで、同じパスで中身が違うファイル・共有では消してあるファイル・全 PC で消して 30 日を過ぎたファイルのどれかが手元にあれば、システムは、フォルダーの項目を選び待ちにして、それらを一覧で示し、どの置き場所のフォルダーのものか共有のものかを、まとめて 1 回選ばせ、選ぶまで、その PC のその項目のどのファイルも、写さず、送らず、取り込んではならない。選び待ちの間に、集めていないファイルが消されたら、選び終えたときに、消したこととして届ける
     rationale: 人から聞いた（STORY-0005）：同じ名前で中身が違うファイルがあるときだけ、どちらを使うかを、フォルダーでまとめて 1 回選ぶ
-    touches: { context: replication, elements: [ReplicaFile, POL-0153-FOLDER-CHOICE, POL-0146-FOLDER-REPLICA, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, ReplicaFile, POL-0153-FOLDER-CHOICE, POL-0146-FOLDER-REPLICA, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-03-APPLY
     ears: 利用者がまとめて選んだとき、システムは、集めたファイルだけに選んだ方を当てはめ、選んだ置き場所に無いファイルは共有のものにし（保管庫にまだ置いたことの無いファイルなら、共有は選べず、残りの置き場所の中で更新時刻のいちばん新しいものにする）、選ばれなかった中身を 30 日残さなければならない。共有では消してあるファイルで共有を選んだら、この PC から消す。見せたときから、集めたファイルか保管庫の版が変わっていれば、当てはめずに見せ直す
     rationale: 人から聞いた（STORY-0005）：まとめて 1 回選ぶ。AI が決めた：選んだ場所に無いことを「消す」と読むと、選んだだけでほかの PC のファイルが消えるため（E2E-0029）
@@ -19,7 +19,7 @@ requirements:
   - id: REQ-0014-04-MISSING
     ears: 加え直した PC で、やめるまで写していた中のファイルが無くなっていて、保管庫に中身があるとき（ドライブが外れている置き場所と、見分けられない置き場所を除く）、システムは、違うファイルの選択とは分けて、戻すか全 PC から消すかを、まとめて 1 回選ばせ、両方を選び終えるまで選び待ちのままにしなければならない
     rationale: 人から聞いた（STORY-0001）：加え直した PC で無くなっていたファイルは、黙って戻さずに選ばせる。AI が決めた：分けないと、「この PC のもの」を選んだだけで、ほかの PC のファイルまで消える（E2E-0029）
-    touches: { context: replication, elements: [ReplicaFile, POL-0153-FOLDER-CHOICE, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, ReplicaFile, POL-0153-FOLDER-CHOICE, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-05-LATER
     ears: 最初の突き合わせのときに、書きかけか、ほかのソフトが使っていて読めなかったファイルは、システムは、ほかのファイルを待たせずに後回しにし、読めるようになったときに共有と中身が違えば、時刻で決めずに選び待ちにしなければならない
     rationale: AI が決めた：読めなかったために、加えた PC の古いファイルや新しいファイルが、選ばせずに勝つのを防ぐ（POL-0147）
@@ -31,7 +31,7 @@ requirements:
   - id: REQ-0014-07-FIRST-BATCH
     ears: 保管庫にまだ中身の無いフォルダーの項目で、中のファイルのある置き場所を持つ PC が 2 台以上あるとき、システムは、最初に突き合わせた 1 台が最初の分をすべて送り終えるまで、最初の突き合わせが済んでいないほかの PC に、比べずに待たせなければならない。送っている PC の中でも、最初の突き合わせが済んでいない別の置き場所に中のファイルがあれば、同じに待たせる。置き場所が空の PC は、待たずに届いた分から受け取る
     rationale: AI が決めた：送っている途中に比べると、後から違うファイルが届いて、何度も選ぶことになるため（POL-0152）
-    touches: { context: replication, elements: [ReplicaFile, POL-0152-FIRST-BATCH-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [FirstMark, INV-0149-FIRST-MARK-OWNER, ReplicaFile, POL-0152-FIRST-BATCH-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-08-START-NOW
     ears: 最初の分を待っている置き場所で、利用者が待たずに始めたとき、システムは、その置き場所だけを、その時の保管庫の中身と比べて最初の突き合わせを済ませ、まだ届いていなかった違うファイルが後で届いたら、その PC では選ばせずに時刻で決めなければならない。最初の分を送っていた PC の、まだ送っていない違うファイルは、その PC で選ばせる。入れ替え待ちの停止の間は、理由を示して断る
     rationale: AI が決めた：最初の分を送る PC が止まったままでも、利用者が先へ進めるようにする（POL-0152・INV-0310）
@@ -39,7 +39,7 @@ requirements:
   - id: REQ-0014-09-HANDOVER
     ears: 最初の分を送っている PC が、参加をやめた・外された・置き場所の指定を外した・ドライブが外れた・加え直して別の登録になったとき、システムは、1 分以内に、待っている PC の 1 台に最初の分を送ることを引き継がせ、全 PC が待ち続けることがないようにしなければならない
     rationale: AI が決めた：送る PC がいなくなると、だれも始められなくなるため（POL-0152）
-    touches: { context: replication, elements: [ReplicaFile, POL-0152-FIRST-BATCH-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [FirstMark, INV-0149-FIRST-MARK-OWNER, ReplicaFile, POL-0152-FIRST-BATCH-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-10-TELL
     ears: フォルダーの項目が選び待ちのとき、システムは、端末と画面の両方で、違うファイルと無くなっていたファイルを分けて一覧にし、それぞれの選び方を示し、加えたときと置き場所を指定したときは、比べ終わるのを 30 秒まで待ってその場で選ばせなければならない
     rationale: 人から聞いた（STORY-0002）：参加のときに違うファイルがあれば一覧で見せて選ばせる
