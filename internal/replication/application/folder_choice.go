@@ -257,6 +257,9 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 		e.chooseMember(f, r, path, roots, contents, now)
 	}
 	for path := range ch.Missing {
+		if ch.Differs[path] != "" {
+			continue // どちらを使うかで決まった
+		}
 		m := f.Member(path)
 		v := metaSide(m)
 		if ch.MissingAnswer == MissingDelete && v.Known && v.Exists {

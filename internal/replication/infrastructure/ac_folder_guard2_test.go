@@ -729,3 +729,21 @@ func TestChooseWhileUnplugged(t *testing.T) {
 	t.Logf("実際: 外れている間の一覧=%q、F1 に戻った=%v、つなぎ直した後の一覧=%q、PC A の a.md=%q", was, b.Has(F1+"/a.md", "a"), asked(b), mustRead(a, F1+"/a.md"))
 	check(t, was == "違う：｜無い：a.md" && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a") && asked(b) == "違う：a.md｜無い：", "選ばせずに、時刻で決めました")
 }
+
+// INV-0105・POL-0153：片方の置き場所で無くなり、もう片方で違う中身のファイルは、どちらを使うかだけを尋ね、選んだ中身を消さない。
+func TestMissingAndDiffersAskOnce(t *testing.T) {
+	w, a, b := rejoinTwo(t)
+	b.Write(EXT+"/a.md", "a2")
+	b.Remove(F1 + "/b.md")
+	w.Step(time.Minute)
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(2*time.Minute, func() bool { return asked(b) != "" })
+	was := asked(b)
+	choose(t, b, application.Choice{Location: EXT})
+	choose(t, b, application.Choice{Missing: application.MissingDelete})
+	steps(w, 2*time.Minute)
+	t.Logf("実際: 一覧=%q、選んだ a2 がそろった=%v・%v・%v、b.md は消えた=%v・%v、残りの一覧=%q", was, b.Has(F1+"/a.md", "a2"), b.Has(EXT+"/a.md", "a2"), a.Has(F1+"/a.md", "a2"), a.Missing(F1+"/b.md"), b.Missing(EXT+"/b.md"), asked(b))
+	check(t, was == "違う：a.md｜無い：b.md" && b.Has(F1+"/a.md", "a2") && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a2") && a.Missing(F1+"/b.md") && asked(b) == "", "選んだ中身が消えました")
+}

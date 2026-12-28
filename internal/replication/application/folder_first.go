@@ -147,6 +147,9 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 		e.compareFirst(f, r, root, ready, differs, missing, send)
 	}
 	e.askAgain(f, r, differs, missing)
+	for path := range differs { // 別の置き場所に違う中身があるなら、尋ねるのはどちらを使うかだけ：選んだ中身を「消す」で消さない
+		delete(missing, path)
+	}
 	if len(differs)+len(missing) > 0 {
 		c := f.Choice
 		if c == nil {
