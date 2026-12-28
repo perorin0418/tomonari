@@ -1,13 +1,13 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: ItemEntry, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: DeviceLocations, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: POL-0003-EXCLUDE-MATCH, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
-  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 32a0140c2f36aa6e4adb20f01e5f8826c749eef9 }
+  - { id: ItemEntry, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: DeviceLocations, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: POL-0003-EXCLUDE-MATCH, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
+  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: e72fa56aa4da901d74246e27bcfd1d43f7c5de75 }
 ---
 # 同期の一覧（syncset）の戦術設計の詳細
 
@@ -31,6 +31,6 @@ derives_from:
 - `excludes/` を項目の記載の `entries/` の外に置くのは、前の版の tomonari が、項目の記載のフォルダーの中の知らないものを誤りとして出さないようにするため。
 - 置き場所の覚え方：置き場所ごとに種類を添える。種類の無い置き場所（前の版で保存したもの）はファイルとして読む。今の置き場所のファイル（項目の名前とパスの並びだけの JSON）に別の形の欄を足すと、前の版の tomonari に戻したときに全体を読めなくなるので、フォルダーの置き場所は別のファイルに書く。
 - 含む・含まれるの比べ方：実体のパスにそろえた後、段ごとに比べる。まだ無いパスは、残っているいちばん近い親までを実体に直し、残りをそのままつなぐ。ファイルの項目の置き場所を指定するときも、すでにあるフォルダーの置き場所の中でないかを比べる。前の版からある、ファイルどうしの決まり（INV-0006）は変えない。
-- 指定の後にリンクの先が変わって、置き場所が重なった場合は、指定のときの確かめでは防げない。同期の一覧が SyncItem を作るたびに INV-0010 で比べ直し、重なっている置き場所に印を付けて渡す（比べる規則を写しに書かない。黙って抜くと、指定を外したことと区別できず、そろった版が捨てられるため）。
+- 指定の後にリンクの先が変わって、置き場所が重なった場合は、指定のときの確かめでは防げない。同期の一覧が SyncItem を作るたびに INV-0010 で比べ直し、重なっている置き場所と、種類が合わない置き場所に、印を付けて渡す（比べる規則を写しに書かない。黙って抜くと、指定を外したことと区別できず、そろった版が捨てられるため）。
 - 除外の判定（ExcludeMatch）は、syncset の domain の関数にし、写しの application 層が公開の口（application 層）を通して呼ぶ。1 つの項目で数千回呼ぶので、指定を先に読み解いた値を作り、それに尋ねる形にする。
 - 除外を足す・外す操作の結果には、変わった指定と、引き継いだ指定（足し直したとき）を入れる。
