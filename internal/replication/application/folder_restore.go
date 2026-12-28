@@ -35,10 +35,14 @@ var (
 
 // RestorePlan は、まとめて戻す前に見せる数です。
 type RestorePlan struct {
-	Files    int  // 戻すファイルの数
-	Excluded int  // 除外に当たるので戻さない数
-	Resume   bool // 前に途中で止まった操作の続き
+	Files    int      // 戻すファイルの数
+	Names    []string // 戻すファイルの、はじめの数個
+	Excluded int      // 除外に当たるので戻さない数
+	Resume   bool     // 前に途中で止まった操作の続き
 }
+
+// planNames は、まとめて戻す前の文に名前を出すファイルの数です。
+const planNames = 5
 
 // Text は、まとめて戻す前に見せる文です。端末と画面で同じ文を使います。
 func (p RestorePlan) Text() string {
@@ -48,6 +52,12 @@ func (p RestorePlan) Text() string {
 	}
 	if p.Excluded > 0 {
 		s += fmt.Sprintf("除外に当たるので戻さないものが %d 個あります。", p.Excluded)
+	}
+	if len(p.Names) > 0 {
+		s += "\n\n" + strings.Join(p.Names, "\n")
+		if rest := p.Files - len(p.Names); rest > 0 {
+			s += fmt.Sprintf("\nほか %d 個", rest)
+		}
 	}
 	return s
 }
@@ -280,6 +290,9 @@ func (e *Engine) planRestore(f *domain.FolderReplica, r *folderRun, version stri
 	n := len(todo)
 	todo = slices.DeleteFunc(todo, func(b memberBackup) bool { return r.excluded(b.path, false) })
 	p.Files, p.Excluded = len(todo), n-len(todo)
+	for _, b := range todo[:min(len(todo), planNames)] {
+		p.Names = append(p.Names, string(b.path))
+	}
 	return todo, id, p, nil
 }
 

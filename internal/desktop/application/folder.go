@@ -17,7 +17,11 @@ const (
 var errChooseKind = errors.New("ファイルかフォルダーかを選んでください")
 
 // errConfirm は、続ける前に、利用者に見せて了承を得る文です。画面は、了承を得たら yes を付けて呼び直します。
-type errConfirm struct{ text string }
+// count は、その操作で失うものがあるか（0 なら無い）を画面が見分けるための数です。
+type errConfirm struct {
+	text  string
+	count int
+}
 
 func (e errConfirm) Error() string { return e.text }
 
@@ -43,7 +47,7 @@ func (d *Desk) warnings(kind, name, path string) []string {
 
 func (d *Desk) startNow(p params) (any, error) {
 	if !p.Yes {
-		return nil, errConfirm{rapp.StartNowText}
+		return nil, errConfirm{text: rapp.StartNowText}
 	}
 	return nil, d.Engine.StartNow(rapp.ItemName(p.Name), p.Path)
 }
@@ -58,7 +62,11 @@ func (d *Desk) exclude(p params) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, errConfirm{text}
+		losing := 1 // 数えられないときも、失うものがあるとみなす
+		if text == rapp.ExcludeNothingText {
+			losing = 0
+		}
+		return nil, errConfirm{text: text, count: losing}
 	}
 	_, err = d.Items.AddExcludes(p.Name, p.Excludes...)
 	return nil, err
@@ -66,7 +74,7 @@ func (d *Desk) exclude(p params) (any, error) {
 
 func (d *Desk) discardExclude(p params) (any, error) {
 	if !p.Yes {
-		return nil, errConfirm{ssapp.DiscardText}
+		return nil, errConfirm{text: ssapp.DiscardText}
 	}
 	_, err := d.Items.DiscardExclude(p.Name, p.File)
 	if errors.Is(err, ssapp.ErrNoSuchExclude) {
@@ -94,7 +102,7 @@ func (d *Desk) restore(p params) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, errConfirm{plan.Text()}
+		return nil, errConfirm{text: plan.Text(), count: plan.Files}
 	}
 	n, err := d.Engine.RestoreTogether(name, p.Version)
 	return Restored{Files: n}, err

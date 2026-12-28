@@ -432,6 +432,9 @@ type ExcludeCount struct {
 // ErrCountOffline は、保管庫につながっていないので、数えられないことを表します。
 var ErrCountOffline = errors.New("保管庫につながっていないので、同期をやめるファイルと、戻せなくなる版の数を数えられません。保管庫に残っている中身は、つながったときに消えて、戻せなくなります")
 
+// errCountUnseen は、この PC がまだこの項目の中身を確かめていないので、数えられないことを表します。
+var errCountUnseen = errors.New("この PC では、この項目の中身をまだ確かめていないので、同期をやめるファイルと、戻せなくなる版の数は分かりません。保管庫に残っている中身は消えて、戻せなくなります")
+
 // CountExcluded は、指定を足すと同期をやめることになるファイルと、戻せなくなる版を数えます。何も変えません。
 func (e *Engine) CountExcluded(name domain.ItemName, patterns []string) (ExcludeCount, error) {
 	var n ExcludeCount
@@ -451,7 +454,7 @@ func (e *Engine) CountExcluded(name domain.ItemName, patterns []string) (Exclude
 	}
 	f := e.st.Folders[name]
 	if f == nil {
-		return n, nil // この PC では、まだ何も写していない
+		return n, errCountUnseen
 	}
 	if _, err := e.items(); err != nil {
 		return n, err

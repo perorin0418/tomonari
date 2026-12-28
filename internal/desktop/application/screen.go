@@ -80,7 +80,7 @@ func ask(err error) (kind string, count int, data any) {
 	var sure errConfirm
 	switch {
 	case errors.As(err, &sure):
-		return "confirm", 0, nil
+		return "confirm", sure.count, nil
 	case errors.As(err, &queue):
 		return "queue", queue.Count, nil
 	case errors.Is(err, rapp.ErrLeaveOffline):
