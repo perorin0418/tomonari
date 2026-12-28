@@ -1,15 +1,16 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: ItemEntry, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: ExcludeEntry, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: DeviceLocations, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0008-TELL-UNSET-FIRST, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0003-EXCLUDE-MATCH, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
-  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: ItemEntry, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: ExcludeEntry, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: DeviceLocations, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0008-TELL-UNSET-FIRST, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0003-EXCLUDE-MATCH, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
+  - { id: POL-0009-DELETE-COMMAND, blob: 305e781a4c2a7074b0e3edec795f35a2a0d69de8 }
 ---
 # 同期の一覧（syncset）の戦術設計の詳細
 
@@ -36,3 +37,7 @@ derives_from:
 - 指定の後にリンクの先が変わって、置き場所が重なった場合は、指定のときの確かめでは防げない。同期の一覧が SyncItem を作るたびに INV-0010 で比べ直し、重なっている置き場所と、種類が合わない置き場所に、印を付けて渡す（比べる規則を写しに書かない。黙って抜くと、指定を外したことと区別できず、そろった版が捨てられるため）。
 - 除外の判定（ExcludeMatch）は、syncset の domain の関数にし、写しの application 層が直接呼ぶ（REL-0001 の「同期の一覧の domain の口」）。1 つの項目で数千回呼ぶので、指定を先に読み解いた値を作り、それに尋ねる形にする。
 - 除外を足す・外す操作の結果には、変わった指定と、引き継いだ指定（足し直したとき）を入れる。
+
+## AI が決めたこと（STORY-0006-EXPLICIT-DELETE）
+
+- tomonari item delete の引数（POL-0009）：名前の後の、オプションでない引数をすべてフォルダーの中のパスとして、書かれた順のまま写しの口へ渡す。--yes は名前の前に書いても後に書いてもよい。パスの形と、ファイルの項目にパスを書いたことは、同期の一覧では確かめず、写しの口が使い方の誤りとして断った文を出す（断る規則を写しの 1 か所に置くため）。
