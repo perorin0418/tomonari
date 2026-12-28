@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // 見回りと突き合わせの間隔（POL-0103）。
@@ -84,6 +86,7 @@ type Engine struct {
 	lastFullTry      time.Time
 	lastRemovedCheck time.Time
 	entryFiles       map[domain.ItemName]string // 項目の名前 → 記載のファイル名
+	folders          []domain.SyncItem          // いちばん新しく受け取った、フォルダーの項目
 	joining          bool                       // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
 	lastLocalPoll    time.Time
 	removedCheck     bool   // この見回りで、外された記録をもう確かめた
@@ -791,6 +794,9 @@ func (e *Engine) afterSync(noticed map[string]bool, full bool) error {
 func configTarget(it domain.SyncItem) target {
 	t := target{kind: domain.ConfigFile, name: domain.ItemName(it.Name)}
 	for _, l := range it.Locations {
+		if slices.Contains(it.KindMismatched, l) {
+			continue // 種類が合わない置き場所には写さない（INV-0011）
+		}
 		t.locs = append(t.locs, string(l))
 	}
 	return t
@@ -1163,20 +1169,28 @@ func (e *Engine) markShared(rf *domain.ReplicaFile) error {
 	return nil
 }
 
-// items は、同期の一覧から SyncItem を受け取り、項目の名前と記載のファイル名の対応を覚えます。
+// items は、同期の一覧から SyncItem を受け取り、項目の名前と記載のファイル名の対応を覚えます。返すのはファイルの項目だけで、
+// フォルダーの項目は e.folders に分けます（中のファイルごとに写すため。POL-0145）。
 func (e *Engine) items() ([]domain.SyncItem, error) {
 	items, err := e.Items()
 	if err != nil {
 		return nil, err
 	}
 	m := map[domain.ItemName]string{}
+	files := make([]domain.SyncItem, 0, len(items))
+	e.folders = nil
 	for _, it := range items {
+		if it.Kind == ssdomain.FolderItem {
+			e.folders = append(e.folders, it)
+		} else {
+			files = append(files, it)
+		}
 		if it.EntryFile != "" {
 			m[domain.ItemName(it.Name)] = it.EntryFile
 		}
 	}
 	e.entryFiles = m
-	return items, nil
+	return files, nil
 }
 
 // forgetGone は、一覧から無くなった項目（記載のファイルごと無い）の、読めないことの覚えを捨てます。

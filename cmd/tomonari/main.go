@@ -114,9 +114,13 @@ func build() (*app, error) {
 	onError := func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
 	a.list = &ssapp.Service{
 		Entries:   ssinfra.EntryDir{Dir: paths.Entries()},
-		Locations: ssinfra.LocationFile{Path: paths.Locations()},
+		Locations: ssinfra.LocationFile{Path: paths.Locations(), Folders: paths.Folders()},
 		Notifier:  rinfra.DesktopNotifier{},
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
+		Excludes:  ssinfra.ExcludeDirs(paths.Excludes()),
+		Kinds:     ssinfra.KindFile{Path: paths.Kinds()},
+		IsFile:    ssinfra.IsFile,
+		Own:       []string{paths.Dir},
 		RealPath:  ssinfra.RealPath,
 		Platform:  platform(),
 		Tray:      trayAvailable,

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
@@ -38,6 +39,12 @@ type NotifiedMemory interface {
 	SetNotified(map[string]string) error
 }
 
+// KindMemory は、最後に正しく読めた記載の種類を覚えます（INV-0009）。
+type KindMemory interface {
+	Kinds() (map[string]string, error) // 記載のファイル名 → 種類
+	SetKinds(map[string]string) error
+}
+
 // ProblemKind は、記載の形の誤りの区分です（通知の覚えは、ファイル名と区分で持つ。INV-0007）。
 type ProblemKind = domain.ProblemKind
 
@@ -55,13 +62,26 @@ type Problem struct {
 	Item     domain.ItemName // ファイル名から名前に戻せたときだけ
 	Kind     ProblemKind
 	Reason   string
-	Unread   bool // 記載の中身を読めない（権限が無いか、ファイルでない）
+	Unread   bool            // 記載の中身を読めない（権限が無いか、ファイルでない）
+	Exclude  bool            // 除外の記載の誤り（FileName は、除外の記載のファイル名）
+	Hint     domain.ItemKind // 項目の種類の手がかり（分からなければ空）
+}
+
+// key は、通知の覚えの鍵です。除外の記載は、項目ごとに分けます。
+func (p Problem) key() string {
+	if p.Exclude {
+		return "excludes/" + domain.EncodeFileName(p.Item) + "/" + p.FileName
+	}
+	return p.FileName
 }
 
 // Title は、誤りの見出しです。
 func (p Problem) Title() string {
 	if p.Kind == NotRewritten {
 		return "同期の一覧の記載を書き直せません"
+	}
+	if p.Exclude {
+		return "除外の記載に誤りがあります"
 	}
 	return "同期の一覧の記載に誤りがあります"
 }
@@ -70,7 +90,9 @@ func (p Problem) Title() string {
 type ItemView struct {
 	Name      domain.ItemName
 	State     domain.EntryState
+	Kind      domain.ItemKind
 	Locations []domain.Location
+	domain.ItemMarks
 }
 
 // Service は、同期の一覧の操作です。
@@ -83,6 +105,14 @@ type Service struct {
 	RealPath func(string) string
 	// Platform は、この PC の OS です（置き場所の絶対パスの形。空なら Linux）。
 	Platform domain.Platform
+	// Excludes は、項目の記載のファイル名ごとの、除外の記載のフォルダーです（無ければ、除外を使えない）。
+	Excludes func(itemFile string) EntryStore
+	// Kinds は、最後に正しく読めた記載の種類の覚えです（形の誤った記載を直すときの手がかり。無ければ覚えない）。
+	Kinds KindMemory
+	// IsFile は、置き場所が、フォルダーでないものとしてもうあるかです（無ければ確かめない）。
+	IsFile func(string) bool
+	// Own は、tomonari 自身の設定・状態のフォルダーです。フォルダーの置き場所と重ねられません（INV-0010）。
+	Own []string
 	// Lock は、常駐とコマンドと画面が同時に記載を書き換えないための、PC の中のロックです（無ければ使わない）。
 	// Reload は、写しがロックを取ったまま呼ぶので、ロックを取りません。
 	Lock func() (unlock func(), err error)
@@ -130,6 +160,18 @@ func (s *Service) platform() domain.Platform {
 	return s.Platform
 }
 
+// space は、置き場所を比べるときの、この PC の様子です。
+func (s *Service) space() domain.Space {
+	in := domain.Space{On: s.platform()}
+	if s.RealPath != nil {
+		in.Real = func(l domain.Location) domain.Location { return domain.Location(s.RealPath(string(l))) }
+	}
+	for _, o := range s.Own {
+		in.Own = append(in.Own, domain.Location(o))
+	}
+	return in
+}
+
 func (s *Service) read(name domain.ItemName) (domain.EntryRead, string, error) {
 	file := domain.EncodeFileName(name)
 	files, err := s.Entries.List()
@@ -140,26 +182,98 @@ func (s *Service) read(name domain.ItemName) (domain.EntryRead, string, error) {
 	return domain.ReadEntry(name, data, ok), file, nil
 }
 
-// Add は、項目を一覧に足します（REQ-0001-01・REQ-0001-14・REQ-0001-10、INV-0004）。
+// Add は、ファイルの項目を一覧に足します（REQ-0001-01・REQ-0001-14・REQ-0001-10、INV-0004）。
 func (s *Service) Add(rawName string) (domain.SyncItemChanged, error) {
-	return s.edit(func() (domain.SyncItemChanged, error) { return s.add(rawName) })
+	added, err := s.AddItem(rawName, domain.FileItem)
+	return added.SyncItemChanged, err
 }
 
-func (s *Service) add(rawName string) (domain.SyncItemChanged, error) {
-	name, err := domain.NewItemName(rawName)
-	if err != nil {
-		return domain.SyncItemChanged{}, err
-	}
-	cur, file, err := s.read(name)
-	if err != nil {
-		return domain.SyncItemChanged{}, err
-	}
-	if next, write := domain.AddEntry(name, cur); write {
-		if err := s.Entries.Write(file, next.Encode()); err != nil {
+// Added は、項目を足した結果です。
+type Added struct {
+	domain.SyncItemChanged
+	Inherited []domain.ExcludePattern // 外す前から引き継いだ除外（POL-0004）
+}
+
+// AddItem は、種類を明示して項目を一覧に足します（REQ-0011-01・REQ-0011-02・REQ-0011-03）。除外と一緒に足すときは、
+// 除外の記載をすべて書き終えてから、項目の記載を書きます（POL-0004-EXCLUDES-BEFORE-ITEM）。
+func (s *Service) AddItem(rawName string, kind domain.ItemKind, excludes ...string) (Added, error) {
+	var out Added
+	ev, err := s.edit(func() (domain.SyncItemChanged, error) {
+		name, err := domain.NewItemName(rawName)
+		if err != nil {
 			return domain.SyncItemChanged{}, err
 		}
+		if len(excludes) > 0 && kind != domain.FolderItem {
+			return domain.SyncItemChanged{}, ErrExcludeOnFile
+		}
+		want, err := patterns(excludes)
+		if err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+		cur, file, err := s.read(name)
+		if err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+		hints, err := s.hints(name, file)
+		if err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+		next, write, err := domain.AddEntry(name, kind, cur, hints)
+		if err != nil {
+			return domain.SyncItemChanged{}, err
+		}
+		if kind == domain.FolderItem {
+			recs, err := s.readExcludes(name, file)
+			if err != nil {
+				return domain.SyncItemChanged{}, err
+			}
+			before := listedPatterns(recs)
+			more := slices.DeleteFunc(want, func(p domain.ExcludePattern) bool { return slices.Contains(before, p) })
+			if st := cur.State(); len(more) > 0 && (st == domain.Listed || st == domain.Invalid) {
+				return domain.SyncItemChanged{}, fmt.Errorf("項目 %s はもう一覧にあります。除外を足すには tomonari item exclude %s '%s' を使ってください（同期をやめるファイルと、戻せなくなる版の数を確かめられます）", name, name, more[0])
+			}
+			if cur.State() != domain.Listed {
+				out.Inherited = before
+			}
+			for _, p := range more {
+				if err := s.writeExclude(file, domain.ExcludeEntry{Item: name, Pattern: p}); err != nil {
+					return domain.SyncItemChanged{}, fmt.Errorf("除外を書けないので、項目を足していません：%w", err)
+				}
+			}
+		}
+		if write {
+			if err := s.Entries.Write(file, next.Encode()); err != nil {
+				return domain.SyncItemChanged{}, err
+			}
+		}
+		return s.changed(name, domain.Listed)
+	})
+	out.SyncItemChanged = ev
+	return out, err
+}
+
+// hints は、項目の種類の手がかりを集めます（INV-0009）。
+func (s *Service) hints(name domain.ItemName, file string) (domain.KindHints, error) {
+	locs, err := s.Locations.Load()
+	if err != nil {
+		return domain.KindHints{}, err
 	}
-	return s.changed(name, domain.Listed)
+	h := domain.KindHints{Location: locs.KindOf(name)}
+	if s.Kinds != nil {
+		kinds, err := s.Kinds.Kinds()
+		if err != nil {
+			return h, err
+		}
+		h.Last = domain.ItemKind(kinds[file])
+	}
+	if s.Excludes != nil {
+		files, err := s.Excludes(file).List()
+		if err != nil {
+			return h, err
+		}
+		h.Excludes = len(files) > 0
+	}
+	return h, nil
 }
 
 // Remove は、項目を一覧から外します。記載のファイルは消さず、外した印を付けます（REQ-0001-13・INV-0004）。
@@ -176,7 +290,11 @@ func (s *Service) remove(rawName string) (domain.SyncItemChanged, error) {
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	next, err := domain.RemoveEntry(name, cur)
+	hints, err := s.hints(name, file)
+	if err != nil {
+		return domain.SyncItemChanged{}, err
+	}
+	next, err := domain.RemoveEntry(name, cur, hints)
 	if err != nil {
 		return domain.SyncItemChanged{}, fmt.Errorf("%w（%v）", ErrNotListed, err)
 	}
@@ -216,15 +334,18 @@ func (s *Service) setLocation(rawName, rawPath string) (domain.SyncItemChanged, 
 	if !cur.Exists {
 		return domain.SyncItemChanged{}, fmt.Errorf("%w：%s。先に tomonari item add %s で足してください", ErrNotListed, name, name)
 	}
+	if cur.Err != nil {
+		return domain.SyncItemChanged{}, fmt.Errorf("項目 %s の記載に誤りがあり、ファイルかフォルダーかが分かりません。先に記載を直してください（tomonari item add %s。フォルダーなら --folder を付ける）", name, name)
+	}
+	kind := cur.Kind()
+	if kind == domain.FolderItem && s.IsFile != nil && s.IsFile(rawPath) {
+		return domain.SyncItemChanged{}, fmt.Errorf("%s はフォルダーではありません。項目 %s はフォルダーの項目なので、フォルダーか、まだ無いパスを指定してください", rawPath, name)
+	}
 	locs, err := s.Locations.Load()
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	var real func(domain.Location) domain.Location
-	if s.RealPath != nil {
-		real = func(l domain.Location) domain.Location { return domain.Location(s.RealPath(string(l))) }
-	}
-	if err := locs.SetLocationOn(name, loc, real, s.platform()); err != nil {
+	if err := locs.SetLocation(name, loc, kind, s.space()); err != nil {
 		return domain.SyncItemChanged{}, err
 	}
 	if err := s.Locations.Save(locs); err != nil {
@@ -258,7 +379,7 @@ func (s *Service) unsetLocation(rawName, rawPath string) (domain.SyncItemChanged
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	if _, found := locs.UnsetLocationOn(name, domain.Location(rawPath), s.platform()); !found {
+	if _, found := locs.UnsetLocation(name, domain.Location(rawPath), s.platform()); !found {
 		return domain.SyncItemChanged{}, fmt.Errorf("項目 %s に置き場所 %s は指定されていません", name, rawPath)
 	}
 	if err := s.Locations.Save(locs); err != nil {
@@ -274,7 +395,7 @@ func (s *Service) changed(name domain.ItemName, state domain.EntryState) (domain
 	}
 	for _, it := range items {
 		if it.Name == name {
-			return domain.SyncItemChanged{ItemName: name, State: it.State, Locations: it.Locations}, nil
+			return domain.SyncItemChanged{ItemName: name, State: it.State, Kind: it.Kind, Locations: it.Locations, ItemMarks: it.ItemMarks}, nil
 		}
 	}
 	return domain.SyncItemChanged{ItemName: name, State: state}, nil
@@ -293,8 +414,10 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	overlaps := locs.Overlaps(s.space())
 	var items []domain.SyncItem
 	var problems []Problem
+	kinds := map[string]string{}
 	for file, data := range files {
 		var readErr error
 		if data == nil {
@@ -318,10 +441,26 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 				}
 			}
 		}
-		items = append(items, domain.SyncItem{Name: name, State: r.State(), Locations: locs.Of(name), EntryFile: file})
+		it := domain.SyncItem{Name: name, State: r.State(), Kind: r.Kind(), Locations: locs.Of(name), EntryFile: file}
+		it.Overlapping = overlaps[name]
+		if r.Err == nil {
+			kinds[file] = string(it.Kind)
+			it.KindMismatched = locs.OfKind(name, otherKind(it.Kind))
+		}
+		if it.State == domain.Listed && it.Kind == domain.FolderItem {
+			bad, err := s.fillExcludes(&it)
+			if err != nil {
+				return nil, nil, err
+			}
+			problems = append(problems, bad...)
+		}
+		items = append(items, it)
+	}
+	if err := s.rememberKinds(files, kinds, problems); err != nil {
+		return nil, nil, err
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
-	sort.Slice(problems, func(i, j int) bool { return problems[i].FileName < problems[j].FileName })
+	sort.Slice(problems, func(i, j int) bool { return problems[i].key() < problems[j].key() })
 	if err := s.notifyOnce(problems); err != nil {
 		return nil, nil, err
 	}
@@ -346,8 +485,8 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	now := map[string]domain.ProblemKind{}
 	byFile := map[string]Problem{}
 	for _, p := range problems {
-		now[p.FileName] = p.Kind
-		byFile[p.FileName] = p
+		now[p.key()] = p.Kind
+		byFile[p.key()] = p
 	}
 	notify, nextKinds := domain.NotifyOnce(prev, now)
 	for _, f := range notify {
@@ -387,7 +526,7 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 	}
 	var out []ItemView
 	for _, it := range items {
-		out = append(out, ItemView{Name: it.Name, State: it.State, Locations: it.Locations})
+		out = append(out, ItemView{Name: it.Name, State: it.State, Kind: it.Kind, Locations: it.Locations, ItemMarks: it.ItemMarks})
 	}
 	return out, problems, nil
 }
@@ -397,12 +536,15 @@ var ErrNotListed = domain.ErrNotInList
 
 // Fixable は、足し直せば直る記載の誤りかです。
 func (p Problem) Fixable() bool {
-	return p.Kind != domain.BadFileName && p.Kind != domain.NotRewritten && !p.Unread && p.Item != ""
+	return !p.Exclude && p.Kind != domain.BadFileName && p.Kind != domain.NotRewritten && !p.Unread && p.Item != ""
 }
 
 // Remedy は、記載の誤りの直し方の案内です。
 // tray なら、端末のコマンドではなく、画面の言葉で案内します。
 func Remedy(p Problem, tray bool) string {
+	if p.Exclude {
+		return excludeRemedy(p, tray)
+	}
 	if p.Kind == domain.BadFileName {
 		return "このファイル名は項目の名前に戻せないので、tomonari の記載のフォルダーにある「" + p.FileName + "」を、ほかの PC でも消すか正しい名前に直してください"
 	}
@@ -414,6 +556,9 @@ func Remedy(p Problem, tray bool) string {
 	}
 	if tray {
 		return "タスクトレイの tomonari の画面の「同期する項目」にある「正しい記載に直す」で直せます（要らなければ、一覧から外せます）"
+	}
+	if p.Hint == domain.FolderItem {
+		return "tomonari item add --folder " + string(p.Item) + " で正しい記載に直せます（外すなら tomonari item remove " + string(p.Item) + "）"
 	}
 	return "tomonari item add " + string(p.Item) + " で正しい記載に直せます（外すなら tomonari item remove " + string(p.Item) + "）"
 }

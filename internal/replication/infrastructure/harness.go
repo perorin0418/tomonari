@@ -20,6 +20,9 @@ import (
 // EntryDir は、試験の場の PC で項目の記載を置くフォルダーです。
 const EntryDir = "/tomonari/entries"
 
+// ExcludeDir は、試験の場の PC で除外の記載を置くフォルダーです。
+const ExcludeDir = "/tomonari/excludes"
+
 // TestArgon2 は、試験で使う軽い鍵の作り方です。
 func TestArgon2() Argon2Factory { return Argon2Factory{Time: 1, Memory: 1024, Threads: 1} }
 
@@ -109,7 +112,12 @@ func (w *World) NewDevice(name string) *Device {
 		Locations: &ssinfra.MemoryLocations{},
 		Notifier:  d.BadNotes,
 		Memory:    &ssinfra.MemoryNotified{},
-		Platform:  ssdomain.Linux, // 試験の置き場所は、どの OS で動かしても / で始まるパス
+		Excludes: func(itemFile string) ssapp.EntryStore {
+			return ssinfra.DirStore{FS: d.FS, Dir: path.Join(ExcludeDir, itemFile)}
+		},
+		Kinds:    &ssinfra.MemoryKinds{},
+		Own:      []string{path.Dir(EntryDir)},
+		Platform: ssdomain.Linux, // 試験の置き場所は、どの OS で動かしても / で始まるパス
 	}
 	d.Keys = &application.KeyService{Vault: vault, Notices: notices, Factory: w.Factory, Store: d.KeyStore}
 	d.Engine = &application.Engine{

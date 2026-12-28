@@ -62,73 +62,104 @@ func (l Location) CanonicalOn(on Platform) string {
 // ErrSameFile は、同じ実ファイルがすでに指定されていることを表します。
 var ErrSameFile = errors.New("同じファイルがすでに置き場所として指定されています")
 
+// ErrNested は、フォルダーの置き場所が、ほかの場所と含む・含まれる関係になることを表します（INV-0010-LOCATIONS-NOT-NESTED）。
+var ErrNested = errors.New("置き場所が重なっています")
+
+// placed は、指定した置き場所と、指定したときの項目の種類です（INV-0011-LOCATION-KIND）。
+type placed struct {
+	loc  Location
+	kind ItemKind
+}
+
 // DeviceLocations は、この PC で、どの項目をどの置き場所に置くかの組です。ほかの PC へは写しません。
 type DeviceLocations struct {
-	byItem map[ItemName][]Location
+	byItem map[ItemName][]placed
 }
 
 // NewDeviceLocations は空の組を作ります。
 func NewDeviceLocations() *DeviceLocations {
-	return &DeviceLocations{byItem: map[ItemName][]Location{}}
+	return &DeviceLocations{byItem: map[ItemName][]placed{}}
 }
 
-// SetLocation は、項目に置き場所を足します。同じ実ファイルが、どこかの項目（同じ項目を含む）に
-// すでにあれば受け付けません（INV-0006-LOCATION-ONE-ITEM）。
-func (d *DeviceLocations) SetLocation(name ItemName, loc Location) error {
-	return d.SetLocationWith(name, loc, nil)
+// Space は、置き場所を比べるときの、この PC の様子です。
+type Space struct {
+	On Platform
+	// Real は、実体のパス（シンボリックリンクを辿った先）に直します。ファイルに触れるので、インフラストラクチャ層が渡します。
+	Real func(Location) Location
+	// Own は、tomonari 自身の設定・状態のフォルダーです。
+	Own []Location
 }
 
-// SetLocationWith は、real で実体のパス（シンボリックリンクを辿った先）に直してから比べます（compare=canonical-real-file）。
-// 実体のパスを求めるのはファイルに触れるので、インフラストラクチャ層が渡します。
-func (d *DeviceLocations) SetLocationWith(name ItemName, loc Location, real func(Location) Location) error {
-	return d.SetLocationOn(name, loc, real, Linux)
-}
-
-// SetLocationOn は、その PC の OS の決まりで正規の形にそろえて比べます。
-func (d *DeviceLocations) SetLocationOn(name ItemName, loc Location, real func(Location) Location, on Platform) error {
-	key := func(l Location) string {
-		if real != nil {
-			l = real(l)
-		}
-		return l.CanonicalOn(on)
+func (s Space) key(l Location) string {
+	if s.Real != nil {
+		l = s.Real(l)
 	}
-	c := key(loc)
-	for other, locs := range d.byItem {
-		for _, l := range locs {
-			if key(l) == c {
-				if other == name {
-					return fmt.Errorf("%w：項目 %s にすでに指定してあります（%s）", ErrSameFile, name, l)
-				}
-				return fmt.Errorf("%w：項目 %s と同じファイルです（%s）", ErrSameFile, other, l)
+	return l.CanonicalOn(s.On)
+}
+
+// contains は、正規の形のパス a が b を含むか、同じかです。パスの段ごとに比べます（/a/b は /a/bc を含まない）。
+func contains(a, b string) bool {
+	return a == b || strings.HasPrefix(b, strings.TrimSuffix(a, "/")+"/")
+}
+
+func nested(a, b string) bool { return contains(a, b) || contains(b, a) }
+
+// SetLocation は、項目に、種類 kind の置き場所を足します。同じ実ファイルが、どこかの項目（同じ項目を含む）にすでにあれば
+// 受け付けません（INV-0006-LOCATION-ONE-ITEM）。フォルダーの置き場所は、ほかの置き場所や tomonari 自身のフォルダーと
+// 重なれば受け付けません（INV-0010）。種類が合わなくなった同じ置き場所を指定し直したときは、種類だけを直します（INV-0011）。
+func (d *DeviceLocations) SetLocation(name ItemName, loc Location, kind ItemKind, in Space) error {
+	c := in.key(loc)
+	if kind == FolderItem {
+		for _, own := range in.Own {
+			if nested(c, in.key(own)) {
+				return fmt.Errorf("%w：tomonari 自身の設定のフォルダー（%s）と重なるので、同期できません", ErrNested, own)
 			}
 		}
 	}
-	d.byItem[name] = append(d.byItem[name], loc)
+	redo := -1
+	for _, other := range d.Names() {
+		for i, p := range d.byItem[other] {
+			k := in.key(p.loc)
+			switch {
+			case k == c && other == name && p.kind != kind:
+				redo = i
+			case k == c && other == name:
+				return fmt.Errorf("%w：項目 %s にすでに指定してあります（%s）", ErrSameFile, name, p.loc)
+			case k == c && kind == FileItem && p.kind == FileItem:
+				return fmt.Errorf("%w：項目 %s と同じファイルです（%s）", ErrSameFile, other, p.loc)
+			case (kind == FolderItem || p.kind == FolderItem) && nested(c, k):
+				hint := ""
+				if p.kind == FileItem {
+					hint = fmt.Sprintf("。フォルダーごと同期するなら、先に tomonari item unset-location %s %s で、置き場所の指定だけを外してください（項目を外さなければ、30 日戻せる版は消えません）", other, p.loc)
+				}
+				return fmt.Errorf("%w：%s の項目 %s の置き場所 %s と、含む・含まれるか同じになります%s", ErrNested, p.kind, other, p.loc, hint)
+			}
+		}
+	}
+	if redo >= 0 {
+		d.byItem[name][redo] = placed{loc: loc, kind: kind}
+		return nil
+	}
+	d.byItem[name] = append(d.byItem[name], placed{loc: loc, kind: kind})
 	return nil
 }
 
 // Restore は、保存しておいた組を読み戻します（指定したときに確かめ済みなので、比べ直さない。
 // 比べ直すと、OS ごとの比べ方の違いで、読み戻せなくなることがある）。
-func (d *DeviceLocations) Restore(name ItemName, loc Location) {
-	d.byItem[name] = append(d.byItem[name], loc)
+func (d *DeviceLocations) Restore(name ItemName, loc Location, kind ItemKind) {
+	d.byItem[name] = append(d.byItem[name], placed{loc: loc, kind: kind})
 }
 
-// UnsetLocation は、項目から置き場所を外します。外した後に置き場所が残っているかを返します。
-func (d *DeviceLocations) UnsetLocation(name ItemName, loc Location) (remaining int, found bool) {
-	return d.UnsetLocationOn(name, loc, Linux)
-}
-
-// UnsetLocationOn は、その PC の OS の決まりで比べて、項目から置き場所を外します。
-func (d *DeviceLocations) UnsetLocationOn(name ItemName, loc Location, on Platform) (remaining int, found bool) {
+// UnsetLocation は、その PC の OS の決まりで比べて、項目から置き場所を外します。外した後に置き場所が残っているかを返します。
+func (d *DeviceLocations) UnsetLocation(name ItemName, loc Location, on Platform) (remaining int, found bool) {
 	c := loc.CanonicalOn(on)
-	locs := d.byItem[name]
-	out := locs[:0]
-	for _, l := range locs {
-		if l.CanonicalOn(on) == c {
+	var out []placed
+	for _, p := range d.byItem[name] {
+		if p.loc.CanonicalOn(on) == c {
 			found = true
 			continue
 		}
-		out = append(out, l)
+		out = append(out, p)
 	}
 	if len(out) == 0 {
 		delete(d.byItem, name)
@@ -140,14 +171,81 @@ func (d *DeviceLocations) UnsetLocationOn(name ItemName, loc Location, on Platfo
 
 // Of は、項目のこの PC での置き場所を返します。
 func (d *DeviceLocations) Of(name ItemName) []Location {
-	return append([]Location(nil), d.byItem[name]...)
+	var out []Location
+	for _, p := range d.byItem[name] {
+		out = append(out, p.loc)
+	}
+	return out
 }
 
-// All は、すべての組を名前の順に返します。
-func (d *DeviceLocations) All() map[ItemName][]Location {
-	out := map[ItemName][]Location{}
-	for k, v := range d.byItem {
-		out[k] = append([]Location(nil), v...)
+// OfKind は、項目の置き場所のうち、種類 kind と指定したものを返します。
+func (d *DeviceLocations) OfKind(name ItemName, kind ItemKind) []Location {
+	var out []Location
+	for _, p := range d.byItem[name] {
+		if p.kind == kind {
+			out = append(out, p.loc)
+		}
+	}
+	return out
+}
+
+// KindOf は、項目の置き場所が覚えている種類です。フォルダーが 1 つでもあればフォルダー、置き場所が無ければ空です。
+func (d *DeviceLocations) KindOf(name ItemName) ItemKind {
+	switch {
+	case len(d.OfKind(name, FolderItem)) > 0:
+		return FolderItem
+	case len(d.byItem[name]) > 0:
+		return FileItem
+	}
+	return ""
+}
+
+// Overlap は、指定した後に、ほかの場所と重なったフォルダーの置き場所です。
+type Overlap struct {
+	Location Location
+	With     string // 重なる相手（利用者に見せる文）
+}
+
+// Overlaps は、重なっているフォルダーの置き場所を、項目ごとに返します（INV-0010）。リンクの先が変わったときのために、SyncItem を作るたびに比べます。
+func (d *DeviceLocations) Overlaps(in Space) map[ItemName][]Overlap {
+	type spot struct {
+		name ItemName
+		placed
+		key string
+	}
+	var spots []spot
+	folders := false
+	for _, n := range d.Names() {
+		for _, p := range d.byItem[n] {
+			folders = folders || p.kind == FolderItem
+			spots = append(spots, spot{name: n, placed: p})
+		}
+	}
+	if !folders {
+		return nil
+	}
+	for i := range spots {
+		spots[i].key = in.key(spots[i].loc)
+	}
+	out := map[ItemName][]Overlap{}
+	for i, s := range spots {
+		if s.kind != FolderItem {
+			continue
+		}
+		with := ""
+		for _, own := range in.Own {
+			if nested(s.key, in.key(own)) {
+				with = fmt.Sprintf("tomonari 自身の設定のフォルダー（%s）", own)
+			}
+		}
+		for j, o := range spots {
+			if i != j && with == "" && nested(s.key, o.key) {
+				with = fmt.Sprintf("項目 %s の置き場所 %s", o.name, o.loc)
+			}
+		}
+		if with != "" {
+			out[s.name] = append(out[s.name], Overlap{Location: s.loc, With: with})
+		}
 	}
 	return out
 }
@@ -162,12 +260,23 @@ func (d *DeviceLocations) Names() []ItemName {
 	return names
 }
 
+// ItemMarks は、項目の除外と、写さない置き場所の印です。
+type ItemMarks struct {
+	Excludes           []ExcludePattern // 外していない指定。ファイルの項目ではいつも空
+	ExcludesUnreadable bool             // 読めない除外の記載がある：除外なしとは扱わず、どれも写さない（POL-0006）
+	UnreadableExcludes []string         // 読めない除外の記載のファイル名（写しは、これを保管庫へ送らない）
+	KindMismatched     []Location       // 覚えている種類が、記載の種類と合わない置き場所（INV-0011）
+	Overlapping        []Overlap        // ほかの場所と重なっている置き場所（INV-0010）
+}
+
 // SyncItem は、項目の記載（状態）と、この PC の置き場所を合わせた読み取り用の値です（POL-0001）。
 // 写しへ渡します。写しは記載の中身を読みません。
 type SyncItem struct {
 	Name      ItemName
 	State     EntryState
+	Kind      ItemKind // 空は、記載が invalid で種類も読めないときだけ
 	Locations []Location
+	ItemMarks
 	// EntryFile は、項目の記載のファイル名です（写しが、設定ファイルの変更を記載の比べる時刻に映し、外した記載を確かめるため。INV-0128）。
 	EntryFile string
 }
@@ -176,7 +285,9 @@ type SyncItem struct {
 type SyncItemChanged struct {
 	ItemName  ItemName
 	State     EntryState
+	Kind      ItemKind
 	Locations []Location
+	ItemMarks
 }
 
 // BadEntryNotificationRequested は、記載の形の誤りを知らせる通知を頼むイベントです（INV-0007）。
