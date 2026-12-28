@@ -38,6 +38,8 @@ func (n NoticeSender) OverwriteNoticeRequested(e domain.OverwriteNoticeRequested
 		n.send("tomonari：前の版に戻されました", fmt.Sprintf("%s が、ほかの PC で前の版に戻されたので、この PC の中身が置き換わりました。%s", what, back))
 	case domain.NoticeSyncEnded:
 		n.send("tomonari：同期をやめました", fmt.Sprintf("%s は、ほかの PC で同期の一覧から外されました。この PC の新しい変更は、ほかの PC に届いていません（ファイルはそのまま残っています）", e.Item))
+	case domain.NoticeKindChanged:
+		n.send("tomonari：同期をやめました", fmt.Sprintf("%s の種類（ファイルかフォルダーか）が、ほかの PC で後から指定されたものにそろったので、この PC の置き場所の同期をやめました。この PC の新しい変更は、ほかの PC に届いていません（ファイルはそのまま残っています）", e.Item))
 	default:
 		n.send("tomonari：新しい方で上書きしました", fmt.Sprintf("%s は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。%s", what, back))
 	}

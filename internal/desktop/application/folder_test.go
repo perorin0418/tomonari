@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
@@ -226,7 +227,7 @@ func TestAC_0013_20_SkipList(t *testing.T) {
 	ts, tf := p.status(), p.status("--all")
 	count := func(ss []string) (n int) {
 		for _, s := range ss {
-			if strings.HasPrefix(strings.TrimSpace(s), "同期していないもの：") {
+			if strings.HasPrefix(strings.TrimSpace(s), "対象外のファイル：") {
 				n++
 			}
 		}
@@ -241,6 +242,25 @@ func TestAC_0013_20_SkipList(t *testing.T) {
 	for _, l := range f {
 		check(t, strings.Contains(tf, l+"\n"), "端末のすべてに %q がありません", l)
 	}
+}
+
+// REQ-0013-07：置き場所が 2 つあっても、フォルダーの項目ごとに 20 件までと、残りの件数を 1 行で出す。
+func TestAC_0013_20_SkipListTwoPlaces(t *testing.T) {
+	w := world()
+	p := withTray(t, w, w.AddDevice("desk", pass))
+	for _, root := range []string{F1, F2} {
+		p.FS.Mkdir(root)
+		for i := range 15 {
+			p.FS.Links[fmt.Sprintf("%s/link%02d", root, i)] = "/etc/hosts"
+		}
+	}
+	p.AddFolder("skills", F1, F2)
+	w.Settle()
+	notes, all := texts(p.item("skills", nil)["notes"]), texts(p.item("skills", map[string]any{"all": true})["notes"])
+	term := p.status()
+	t.Logf("実際: 画面=%d 行・最後=%q、すべて=%d 行、端末の件数=%d", len(notes), notes[len(notes)-1], len(all), strings.Count(term, "対象外のファイル："))
+	check(t, len(notes) == 21 && notes[20] == "ほか 10 件" && len(all) == 30, "画面の件数が違います")
+	check(t, strings.Count(term, "対象外のファイル：") == 20 && strings.Contains(term, "ほか 10 件"), "端末の件数が違います")
 }
 
 // AC-0013-36：届け残りの数が、端末と画面に出て、届いた後は消える。
@@ -430,4 +450,68 @@ func TestAC_0016_12_Screen(t *testing.T) {
 	t.Logf("実際: 版=%d、確かめ=%q、端末=%q、戻した数=%v（%s）、過ぎた版=%q（端末=%v）", len(vs), ask["error"], term, n, took, late["error"], err)
 	check(t, len(vs) == 3 && ask["ask"] == "confirm" && strings.Contains(term, ask["error"].(string)) && strings.Contains(term, "3 個") && n == float64(3), "数が違います")
 	check(t, err != nil && late["error"] == err.Error(), "断る理由が違います")
+}
+
+// lookAt は、端末の状態・画面の状態の文・トレイのメニューです。
+func (p *trayPC) lookAt() (term, screen, menu string) {
+	st := p.do("status", nil).(map[string]any)
+	out := &bytes.Buffer{} // 状態のコマンドは、一覧の様子に続けて同期の様子を出す（cmd/tomonari と同じ）
+	if err := (&sspres.CLI{Service: p.List, Out: out}).Status(); err != nil {
+		p.t.Fatal(err)
+	}
+	return out.String() + p.status(), fmt.Sprint(st["problems"], p.item("skills", nil)["notes"]), p.menu()
+}
+
+// AC-0011-38：覚えを読めずに止まっていることと直し方が、端末にも画面にも出て、メニューに項目の名前が出る。
+func TestAC_0011_38_MemoryView(t *testing.T) {
+	w, _, p := joined(t, "a.md", "a")
+	st := p.Engine.State().Clone()
+	st.Folders["skills"] = &rdomain.FolderReplica{Item: "skills", Damaged: "覚えの中身が壊れています"}
+	if err := p.Engine.Store.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	p = withTray(t, w, w.Restart(p.Device))
+	w.Settle()
+	term, screen, menu := p.lookAt()
+	t.Logf("実際: 端末=%q、画面=%q、メニュー=%q", term, screen, menu)
+	for _, want := range []string{"覚えを読めない", "すべて外して、もう一度指定"} {
+		check(t, strings.Contains(term, want) && strings.Contains(screen, want), "%q が出ていません", want)
+	}
+	check(t, strings.Contains(menu, "skills"), "メニューに出ていません")
+}
+
+// AC-0012-46：読めない除外の記載の名前と直し方が、端末にも画面にも出て、メニューに止まっていることが出る。
+func TestAC_0012_46_BadView(t *testing.T) {
+	for _, sealed := range []bool{false, true} {
+		w, a, p := joined(t, "a.md", "a")
+		if _, err := a.List.AddExcludes("skills", "*.key"); err != nil {
+			t.Fatal(err)
+		}
+		p.until(time.Minute, "用意：除外が届いた", func() bool { return len(texts(p.item("skills", nil)["excludes"])) == 1 })
+		w.Settle()
+		var name, fix string
+		if sealed {
+			for k := range w.Cloud.Objects() {
+				if at := strings.LastIndex(k, "/") + 1; strings.HasPrefix(k, "x/") {
+					vault := rinfra.MemoryVault{Cloud: w.Cloud, Gate: &rinfra.NetGate{}, Clock: &rinfra.DeviceClock{Base: w.Clock}}
+					if _, err := vault.Put(k[:at]+strings.Repeat("0", len(k)-at), []byte("復号できない"), rdomain.PutOptions{}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			name, fix = "0000000000000000", "捨て"
+		} else {
+			file, err := w.BreakExclude(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			name, fix = file, "足し直すか"
+		}
+		w.Step(90 * time.Second)
+		term, screen, menu := p.lookAt()
+		t.Logf("実際: 復号できない=%v：記載=%s、端末=%q、画面=%q、メニュー=%q", sealed, name, term, screen, menu)
+		check(t, name != "" && strings.Contains(term, name) && strings.Contains(screen, name), "記載の名前が出ていません")
+		check(t, strings.Contains(term, fix) && strings.Contains(screen, fix), "直し方が出ていません")
+		check(t, strings.Contains(menu, "skills") == sealed && (sealed || strings.Contains(menu, "誤り")), "メニューの出し方が違います")
+	}
 }

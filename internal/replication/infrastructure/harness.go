@@ -2,8 +2,11 @@ package infrastructure
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
+	"strings"
 	"sync"
 	"time"
 
@@ -463,6 +466,31 @@ func (w *World) PutSealed(d *Device, key string, plain []byte) error {
 	}
 	_, err = d.Engine.Vault.Put(key, b, domain.PutOptions{})
 	return err
+}
+
+// BreakExclude は、保管庫にただ 1 つある除外の記載を、正しく暗号化した、形の誤った中身に置き換えて、記載のファイル名を返します
+// （ほかの PC が壊れた記載を届けたことを表す。手元だけを壊しても、保管庫の版で直るため）。
+func (w *World) BreakExclude(d *Device) (string, error) {
+	for k, o := range w.Cloud.Objects() {
+		if !strings.HasPrefix(k, "x/") {
+			continue
+		}
+		plain, err := d.Engine.Cipher.Open(o.Data)
+		if err != nil {
+			return "", err
+		}
+		env := map[string]any{}
+		if err := json.Unmarshal(plain, &env); err != nil {
+			return "", err
+		}
+		env["c"], env["t"], env["i"] = []byte("壊れた"), w.Clock.Now(), "bad"
+		b, err := json.Marshal(env)
+		if err != nil {
+			return "", err
+		}
+		return env["q"].(string), w.PutSealed(d, k, b)
+	}
+	return "", errors.New("保管庫に除外の記載がありません")
 }
 
 // AddFolder は、フォルダーの項目を足し、置き場所を指定します（除外は AddFolderWith）。

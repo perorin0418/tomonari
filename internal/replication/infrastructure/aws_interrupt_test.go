@@ -66,6 +66,29 @@ func TestS3NoAnswer(t *testing.T) {
 	}
 }
 
+// AC-0012-42（本物の S3 の部品：見せたときの版のときだけ消す）
+func TestS3DeleteIf(t *testing.T) {
+	var asked string
+	status := http.StatusNoContent
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		asked = r.Method + " " + r.Header.Get("If-Match")
+		rw.WriteHeader(status)
+	}))
+	defer srv.Close()
+	v := hangingS3(t, srv.URL)
+	for _, c := range []struct {
+		status int
+		want   error
+	}{{http.StatusNoContent, nil}, {http.StatusPreconditionFailed, domain.ErrPrecondition}} {
+		status = c.status
+		err := v.DeleteIf("x/y", "abc")
+		t.Logf("実際: 返事 %d → 誤り=%v、頼んだ条件=%q", c.status, err, asked)
+		if !errors.Is(err, c.want) || asked != `DELETE "abc"` {
+			t.Fatal("条件付きの削除になっていません")
+		}
+	}
+}
+
 // AC-0007-72-INTERRUPT-RAISED（本物の S3 の部品：長引く送りを、合図ですぐにやめる）
 func TestS3PutInterrupted(t *testing.T) {
 	release, got := make(chan bool), make(chan bool, 8)

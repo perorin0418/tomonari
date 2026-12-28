@@ -28,6 +28,8 @@ type Vault interface {
 	Get(key string) (VaultObject, error) // 無ければ ErrNotFound
 	Put(key string, data []byte, opt PutOptions) (version string, err error)
 	Delete(key string) error
+	// DeleteIf は、中身がこの版のときだけ消します。変わっていれば ErrPrecondition、もう無ければ nil です。
+	DeleteIf(key, version string) error
 	List(prefix string) ([]string, error)
 	// ListVersions は、接頭辞で並べて、名前ごとの版の識別を返します。
 	ListVersions(prefix string) (map[string]string, error)
@@ -127,6 +129,7 @@ const (
 	NoticeDeletionReverted OverwriteKind = "deletion-reverted" // 消したことが戻った
 	NoticeRestoredOver     OverwriteKind = "restored-over"     // 版を戻したことで上書きされた
 	NoticeSyncEnded        OverwriteKind = "sync-ended"        // 項目が外れて、書き換えが写らなくなった
+	NoticeKindChanged      OverwriteKind = "kind-changed"      // 種類がほかの PC の指定にそろって、書き換えが写らなくなった
 )
 
 // OverwriteNoticeRequested は、選ばれなかった変更があった PC で、通知を頼むイベントです。

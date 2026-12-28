@@ -53,7 +53,7 @@ type params struct {
 	Excludes   []string          `json:"excludes"` // 除外の指定
 	File       string            `json:"file"`     // 除外の記載の名前か、フォルダーの中のファイルのパス
 	Missing    string            `json:"missing"`  // 無くなっていたファイルの選び方（restore・delete）
-	All        bool              `json:"all"`      // 同期していないものをすべて出す
+	All        bool              `json:"all"`      // 対象外のファイルをすべて出す
 	Together   bool              `json:"together"` // 一緒に消したものをまとめて戻す
 }
 

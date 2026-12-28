@@ -77,7 +77,10 @@ func (e *Engine) roundFolders(noticed map[string]bool, full bool) error {
 	}
 	for name, f := range e.st.Folders { // 種類が変わった・一覧から記載ごと無くなった
 		if !seen[name] && !f.Removed && e.kindChanged(name) {
-			e.leaveFolder(f, e.runOf(name))
+			if f.Damaged != "" {
+				f = e.forgetDamaged(name)
+			}
+			e.leaveFolder(f, e.runOf(name), domain.NoticeKindChanged)
 			e.runOf(name).purging = true
 			e.st.touchFolder(name)
 		}

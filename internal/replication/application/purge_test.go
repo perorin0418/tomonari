@@ -27,7 +27,8 @@ func (v *oneMark) List(string) ([]string, error) {
 	return nil, nil
 }
 
-func (v *oneMark) Delete(string) error { v.deleted++; v.version = ""; return nil }
+func (v *oneMark) DeleteIf(string, string) error { return v.Delete("") }
+func (v *oneMark) Delete(string) error           { v.deleted++; v.version = ""; return nil }
 
 // POL-0105：最初の分の印は、始めに見たときから変わっていれば消さない。
 func TestPurgeKeepsRetakenMark(t *testing.T) {

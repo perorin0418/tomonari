@@ -110,7 +110,7 @@ type ItemView struct {
 	Hint      string          `json:"hint"`    // 記載が誤っているときの、種類の手がかり（分からなければ空）
 	Excludes  []string        `json:"excludes"`
 	Notes     []string        `json:"notes"`              // 項目に起きていることの文（端末の状態のコマンドと同じ文）
-	More      bool            `json:"more"`               // 同期していないものを、すべては出していない
+	More      bool            `json:"more"`               // 対象外のファイルを、すべては出していない
 	Waiting   []WaitingPlace  `json:"waiting"`            // ほかの PC が最初の分を送り終えるのを待っている置き場所
 	Sealed    []string        `json:"sealed"`             // 復号できない除外の記載の名前（捨てられる）
 	Warnings  []string        `json:"warnings,omitempty"` // 置き場所を指定した結果に添える注意

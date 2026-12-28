@@ -43,7 +43,7 @@ type FolderView struct {
 func (v FolderView) Lines(all, tray bool) []string {
 	var out []string
 	if v.Damaged != "" {
-		return []string{"この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定を外して、もう一度指定すると、初めから比べ直します"}
+		return []string{"この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定をすべて外して、もう一度指定すると、初めから比べ直します（ほかの PC にあるファイルは、ここで消していても戻ります）"}
 	}
 	if v.Pending {
 		out = append(out, "この PC のファイルと共有のファイルが違うので、選ぶまで同期を待っています")
@@ -60,6 +60,7 @@ func (v FolderView) Lines(all, tray bool) []string {
 	if v.Restoring > 0 {
 		out = append(out, fmt.Sprintf("まとめて戻す途中で止まっています（残り %d 個）。同じ操作をもう一度すると続けられます", v.Restoring))
 	}
+	shown, rest := 0, 0
 	for _, p := range v.Places {
 		if p.Trouble != "" {
 			out = append(out, p.Trouble)
@@ -74,13 +75,16 @@ func (v FolderView) Lines(all, tray bool) []string {
 		if p.Unknown {
 			out = append(out, unknownText(p.Location))
 		}
-		for i, s := range p.Skipped {
-			if !all && i == SkipShown {
-				out = append(out, fmt.Sprintf("ほか %d 件", len(p.Skipped)-i))
-				break
+		for _, s := range p.Skipped {
+			if shown++; !all && shown > SkipShown {
+				rest++
+				continue
 			}
-			out = append(out, fmt.Sprintf("同期していないもの：%s/%s（%s）", strings.TrimSuffix(p.Location, "/"), s.Path, s.Reason))
+			out = append(out, fmt.Sprintf("対象外のファイル：%s/%s（%s）", strings.TrimSuffix(p.Location, "/"), s.Path, s.Reason))
 		}
+	}
+	if rest > 0 {
+		out = append(out, fmt.Sprintf("ほか %d 件", rest))
 	}
 	return out
 }
@@ -122,8 +126,8 @@ func sealedText(name domain.ItemName, files, patterns []string, tray bool) strin
 }
 
 // sealedNames は、復号できない除外の記載の名前と、この PC の記載から分かる指定を、同じ並びで返します。
-func (e *Engine) sealedNames(f *domain.FolderReplica) (names, patterns []string) {
-	if len(f.Sealed) == 0 {
+func (e *Engine) sealedNames(f *domain.FolderReplica, keys []string) (names, patterns []string) {
+	if len(keys) == 0 {
 		return nil, nil
 	}
 	known := map[string]string{}
@@ -132,8 +136,8 @@ func (e *Engine) sealedNames(f *domain.FolderReplica) (names, patterns []string)
 			known[e.excludeKey(f.Item, file)], _ = ssdomain.ExcludeText(string(f.Item), file, b)
 		}
 	}
-	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
-		names, patterns = append(names, shortSealed(k)), append(patterns, known[k])
+	for _, k := range keys {
+		names, patterns = append(names, sealedName(k, f.Sealed[k])), append(patterns, known[k])
 	}
 	return names, patterns
 }
@@ -143,6 +147,9 @@ func trayLines(f *domain.FolderReplica) []string {
 	var out []string
 	if f.Removed || f.State == domain.Untracked {
 		return nil
+	}
+	if f.Damaged != "" {
+		return []string{string(f.Item) + "：この PC の中の同期の覚えを読めないので止めています"}
 	}
 	if len(f.Sealed) > 0 {
 		out = append(out, string(f.Item)+"：除外の指定を読めないので止めています")
@@ -192,7 +199,7 @@ func (e *Engine) Folders() ([]FolderView, error) {
 
 func (e *Engine) viewOf(f *domain.FolderReplica) FolderView {
 	v := FolderView{Name: f.Item, Damaged: f.Damaged, Pending: f.State == domain.AwaitingChoice, Left: f.Left, Unread: f.Unread}
-	v.Sealed, v.Patterns = e.sealedNames(f)
+	v.Sealed, v.Patterns = e.sealedNames(f, slices.Sorted(maps.Keys(f.Sealed)))
 	if f.Restore != nil {
 		v.Restoring = len(f.Restore.Rest)
 	}

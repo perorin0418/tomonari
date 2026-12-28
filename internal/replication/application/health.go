@@ -37,7 +37,7 @@ func (e *Engine) healthOf(bad bool) domain.SyncHealth {
 	var lines []string
 	for _, f := range e.folderList() {
 		h.PendingChoice = h.PendingChoice || f.Choice != nil && f.State == domain.AwaitingChoice
-		h.BadEntry = h.BadEntry || len(f.Sealed) > 0
+		h.BadEntry = h.BadEntry || len(f.Sealed) > 0 && f.State != domain.Untracked // 置き場所の無い項目では、止めるものが無い
 		lines = append(lines, trayLines(f)...)
 	}
 	h.Folders = strings.Join(lines, "\n")

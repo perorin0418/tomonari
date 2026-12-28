@@ -235,14 +235,14 @@ func TestAC_0014_21_Handover(t *testing.T) {
 				}
 				return nil
 			}
-			w.Step(10 * time.Second)
+			w.Until(time.Minute, func() bool { return tried > 0 })
+			check(t, tried > 0, "用意：取り下げを試していません")
 			if _, err := a.List.UnsetLocation("skills", F1); err != nil {
 				t.Fatal(err)
 			}
 			w.Step(5 * time.Second)
 			w.Restart(a)
 			w.Step(5 * time.Second)
-			check(t, tried > 0, "用意：取り下げを試していません")
 			a.Trouble.GetErr = nil
 		}},
 	} {

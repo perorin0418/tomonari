@@ -360,7 +360,10 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 }
 
 // Delete は中身を消します。
-func (v MemoryVault) Delete(key string) error {
+func (v MemoryVault) Delete(key string) error { return v.DeleteIf(key, "") }
+
+// DeleteIf は、中身がこの版のときだけ消します（版が空なら、いつでも消す）。
+func (v MemoryVault) DeleteIf(key, version string) error {
 	if v.off() {
 		return v.Gate.err()
 	}
@@ -372,7 +375,10 @@ func (v MemoryVault) Delete(key string) error {
 	c := v.Cloud
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.objects[key]; ok {
+	if cur, ok := c.objects[key]; ok {
+		if version != "" && cur.Version != version {
+			return domain.ErrPrecondition
+		}
 		delete(c.objects, key)
 		c.Writes++
 		c.publish(key)

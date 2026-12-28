@@ -45,6 +45,7 @@ func (b blocked) Put(string, []byte, domain.PutOptions) (string, error) {
 	return "", b.err
 }
 func (b blocked) Delete(string) error                             { return b.err }
+func (b blocked) DeleteIf(string, string) error                   { return b.err }
 func (b blocked) List(string) ([]string, error)                   { return nil, b.err }
 func (b blocked) ListVersions(string) (map[string]string, error)  { return nil, b.err }
 func (b blocked) EnsureExpiryRules(map[string]int) error          { return b.err }

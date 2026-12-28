@@ -591,6 +591,7 @@ func (e *Engine) tickSync(r Received) error {
 		return nil
 	}
 	if e.st.Gate.Held {
+		e.recountExcludes()
 		// 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）。
 		// キューが無くなっていたら、外されたかだけを確かめ（読むだけ）、作り直しは解いた後に回す。
 		if errors.Is(r.Err, domain.ErrQueueMissing) && !e.needQueue {
@@ -731,12 +732,14 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		for _, it := range items {
 			e.noteChange(it)
 		}
-		e.noteFolders()
 	}
 	// 2. 項目の記載をそろえる。フォルダーの項目の除外の記載は、それより先にそろえる（POL-0148）。
 	var unread error
 	if err := e.syncExcludes(noticed, full); err != nil {
 		return err
+	}
+	if localDue || full {
+		e.noteFolders()
 	}
 	badEntries, err := e.syncEntries(noticed, full)
 	if err != nil {

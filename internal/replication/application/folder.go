@@ -163,12 +163,10 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 	r = e.runOf(name)
 	r.item, r.roots, r.entryKey = it, configTarget(it).locs, e.entryKeyOf(name)
 	if f.Damaged != "" {
-		if len(it.Locations) > 0 {
+		if it.State != ssdomain.Removed && len(r.roots) > 0 {
 			return f, r, false
 		}
-		f = &domain.FolderReplica{Item: name, State: domain.Untracked} // 置き場所の指定を外したので、読めない覚えを捨てる
-		e.st.Folders[name] = f
-		e.st.touchFolder(name)
+		f = e.forgetDamaged(name) // 外した・置き場所の指定をすべて外した：読めない覚えを捨てて、片付けか、指定し直しに進む（INV-0148）
 	}
 	if id := it.ExcludesID(); !it.ExcludesUnreadable && (id != r.setID || r.setID == "") {
 		r.excluded, r.setID = it.Excluder(), id
@@ -176,7 +174,7 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 		clear(r.trees)
 	}
 	if it.State == ssdomain.Removed {
-		e.leaveFolder(f, r)
+		e.leaveFolder(f, r, domain.NoticeSyncEnded)
 		return f, r, false
 	}
 	if it.State == ssdomain.Listed && f.Removed {
@@ -208,6 +206,14 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 	}
 	f.Settle(len(r.roots), it.State == ssdomain.Invalid || it.ExcludesUnreadable || len(f.Sealed) > 0)
 	return f, r, f.State != domain.Untracked
+}
+
+// forgetDamaged は、読めない覚えを捨てて、何も写していない写しにします。
+func (e *Engine) forgetDamaged(name domain.ItemName) *domain.FolderReplica {
+	f := &domain.FolderReplica{Item: name, State: domain.Untracked}
+	e.st.Folders[name] = f
+	e.st.touchFolder(name)
+	return f
 }
 
 func (e *Engine) entryKeyOf(name domain.ItemName) string {
@@ -243,8 +249,8 @@ func (e *Engine) forgetRoot(f *domain.FolderReplica, r *folderRun, root string) 
 	}
 }
 
-// leaveFolder は、外した項目・種類が変わった項目の写しをやめます。届いていない変更があれば、「同期をやめた」と知らせます。
-func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun) {
+// leaveFolder は、外した項目・種類が変わった項目の写しをやめます。届いていない変更があれば、同期をやめたことを、理由（why）に合う文で知らせます。
+func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun, why domain.OverwriteKind) {
 	if f.Removed {
 		return
 	}
@@ -262,7 +268,7 @@ func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun) {
 	e.fruns[f.Item] = newFolderRun()
 	if undelivered && !self {
 		_ = e.save()
-		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: domain.NoticeSyncEnded})
+		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: why})
 	}
 }
 
@@ -542,6 +548,8 @@ func (e *Engine) twin(f *domain.FolderReplica, r *folderRun, root, path string) 
 }
 
 // noteFolders は、フォルダーを並べ、届けることになる変更の比べる時刻を、項目の記載に映しておきます（INV-0128・POL-0154）。
+// 映すのは、除外を読み終えているときだけです：まだ知らない除外に当たる書き換えで、外した項目を一覧に戻さないため（POL-0101）。
+// 読み終えていない間に見つけた変更は、読み終えた見回りで映します（1 分続けて読み終えられないときは waitEntry が映す）。
 func (e *Engine) noteFolders() {
 	for _, it := range e.folders {
 		f, r, ok := e.tendFolder(it)
@@ -554,6 +562,9 @@ func (e *Engine) noteFolders() {
 			continue
 		}
 		r.meet(f)
+		if !e.online || !r.exclude.read {
+			continue
+		}
 		if at := e.newestChange(f, r); !at.IsZero() {
 			e.touchEntry(f.Item, at)
 		}

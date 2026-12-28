@@ -248,7 +248,7 @@ function summary(s) {
 }
 
 // notesView は、項目に起きていること。直すことがあるものは目立たせ、対象外のファイル（リンクなど）は件数だけを出して、押すと中身を出す。
-const skippedHead = "同期していないもの：", restOf = /^ほか (\d+) 件$/, firstSkipped = 20;
+const skippedHead = "対象外のファイル：", restOf = /^ほか (\d+) 件$/, firstSkipped = 20;
 const isWaiting = (it, n) => it.waiting.some((w) => n.startsWith(`${w.location} は、${w.device} が`)); // 待っていることは waitingRows と札が出す
 const isUnknown = (it, n) => it.locations.some((l) => n.startsWith(`${l} は、ドライブが外れたことと`)); // 起きたことではなく、場所の性質
 // waitsAll は、項目のどの置き場所も、ほかの PC の最初の送信を待っているか。
@@ -262,7 +262,7 @@ function notesView(it) {
     const others = notes.filter((n) => !n.startsWith(skippedHead) && !restOf.test(n) && !isWaiting(it, n));
     const bad = others.filter((n) => !isUnknown(it, n)), traits = others.filter((n) => isUnknown(it, n));
     const total = skipped.length + rest, shown = wide ? skipped : skipped.slice(0, firstSkipped);
-    const groups = new Map(); // 置き場所と理由ごと
+    const groups = new Map(); // 置き場所と理由ごとに見出しを付ける（件数は項目ごと）
     for (const one of shown) {
       const at = one.lastIndexOf("（"), why = at > 0 ? one.slice(at + 1).replace(/）$/, "") : "";
       const path = at > 0 ? one.slice(0, at) : one;

@@ -135,7 +135,7 @@ type FolderReplica struct {
 	Removed  bool                    `json:",omitempty"`
 	Purged   bool                    `json:",omitempty"` // 外した項目の保管庫の中身を消し終えた
 	Sealed   map[string]string       `json:",omitempty"` // 復号できず、直せない除外の記載（保管庫での名前 → 版の識別）
-	Told     string                  `json:",omitempty"` // 通知を頼んだ、直せない除外の記載
+	Noticed  map[string]bool         `json:",omitempty"` // Sealed のうち、通知を頼んだもの
 	Restore  *RestoreRun             `json:",omitempty"`
 	Left     int                     `json:",omitempty"` // 届け残りの数
 	Out      int                     `json:",omitempty"` // そのうち、この PC から送るもの
@@ -203,7 +203,15 @@ func (f *FolderReplica) Rejoin() {
 		p.First, p.StartNow, p.WaitingOn = false, false, ""
 	}
 	f.Withdraw = ""
-	f.Choice, f.Batch, f.Restore, f.Done, f.EverRead, f.Left, f.Out, f.Sealed = nil, nil, nil, false, false, 0, 0, nil
+	f.Choice, f.Batch, f.Restore, f.Done, f.EverRead, f.Left, f.Out, f.Sealed, f.Noticed = nil, nil, nil, false, false, 0, 0, nil, nil
+}
+
+// Seal は、復号できず、直せない除外の記載を覚えます。
+func (f *FolderReplica) Seal(key, tag string) {
+	if f.Sealed == nil {
+		f.Sealed = map[string]string{}
+	}
+	f.Sealed[key] = tag
 }
 
 // Settle は、置き場所の数・記載の状態・除外を読めるかから、状態を決め直します。
@@ -212,9 +220,7 @@ func (f *FolderReplica) Settle(places int, unreadable bool) {
 	case f.Removed || places == 0:
 		f.State = Untracked
 	case unreadable:
-		if f.State != Untracked {
-			f.State = Suspended
-		}
+		f.State = Suspended // 読めないと分かった後に置き場所を指定したときも、止めて理由を出す（INV-0148）
 	case f.Choice != nil:
 		f.State = AwaitingChoice
 	default:
@@ -230,7 +236,7 @@ func (f *FolderReplica) Leave(self bool) {
 	}
 	f.Removed, f.State, f.Purged = true, Untracked, false
 	f.Withdraw = ""
-	f.Choice, f.Batch, f.Restore, f.Done, f.Left, f.Out, f.Sealed = nil, nil, nil, false, 0, 0, nil
+	f.Choice, f.Batch, f.Restore, f.Done, f.Left, f.Out, f.Sealed, f.Noticed = nil, nil, nil, false, 0, 0, nil, nil
 	for _, p := range f.Places {
 		p.WaitingOn = ""
 	}

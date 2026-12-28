@@ -16,10 +16,10 @@ import (
 // excludeRun は、除外の記載を読み終えたかです（POL-0148-EXCLUDES-READ-FIRST）。
 type excludeRun struct {
 	read     bool
-	tags     map[string]string // 読み終えたときの、保管庫での名前 → 版の識別
-	local    string            // そのときの、手元の記載の様子
-	sealedAt time.Time         // 直せない記載を初めて見つけた時刻
-	failedAt time.Time         // つながっているのに読み終えられない間の、始まりの時刻
+	tags     map[string]string    // 読み終えたときの、保管庫での名前 → 版の識別
+	local    string               // そのときの、手元の記載の様子
+	sealedAt map[string]time.Time // 直せない記載ごとの、見つけた時刻（つながっていて、止めていない見回りで数える）
+	failedAt time.Time            // つながっているのに読み終えられない間の、始まりの時刻
 }
 
 // 除外をまだ読み終えていない理由の文です。
@@ -147,6 +147,9 @@ func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
 func (e *Engine) waitEntry(f *domain.FolderReplica, r *folderRun) bool {
 	if !e.online || r.exclude.read || !f.Synced() {
 		return false
+	}
+	if r.item.ExcludesUnreadable || len(f.Sealed) > 0 {
+		return false // 読めないと分かって止まっている：書き換えを数えずに、すぐ比べる
 	}
 	if e.Clock.Now().Sub(r.exclude.failedAt) < time.Minute {
 		return true
@@ -285,15 +288,9 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 			delete(f.Sealed, k) // 直ったか、替わった：読み直す
 		}
 	}
-	if len(f.Sealed) == 0 {
-		r.exclude.sealedAt, f.Told = time.Time{}, ""
-	}
 	todo := map[string]bool{}
 	for k, tag := range tags {
 		if _, sealed := f.Sealed[k]; sealed {
-			if r.exclude.sealedAt.IsZero() {
-				r.exclude.sealedAt = e.Clock.Now()
-			}
 			continue
 		}
 		file, ok := keys[k]
@@ -312,7 +309,7 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 		}
 		var env envelope
 		if e.openJSON(obj.Data, &env) != nil {
-			e.seal(f, r, k, tag)
+			f.Seal(k, tag)
 			continue
 		}
 		if env.Kind == domain.ExcludeFile && env.Name == f.Item && safeEntryFile(env.Path) && e.excludeKey(f.Item, env.Path) == k {
@@ -396,30 +393,53 @@ func (e *Engine) alignExclude(f *domain.FolderReplica, r *folderRun, file string
 			return nil
 		}
 	}
-	e.seal(f, r, k, tags[k])
+	f.Seal(k, tags[k])
 	return nil
 }
 
-func (e *Engine) seal(f *domain.FolderReplica, r *folderRun, key, tag string) {
-	if f.Sealed == nil {
-		f.Sealed = map[string]string{}
-	}
-	f.Sealed[key] = tag
-	if r.exclude.sealedAt.IsZero() {
-		r.exclude.sealedAt = e.Clock.Now()
-	}
-}
-
-// noticeSealed は、直せない記載が続いていることを、1 回だけ知らせます。
+// noticeSealed は、直せない記載が 1 分続いたことを、記載 1 つにつき 1 回だけ知らせます。同時に 1 分に達した分は、1 つにまとめます（POL-0148）。
 func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
-	id := strings.Join(slices.Sorted(maps.Keys(f.Sealed)), ",")
-	if id == "" || id == f.Told || r.exclude.sealedAt.IsZero() || e.Clock.Now().Sub(r.exclude.sealedAt) < time.Minute {
+	x := &r.exclude
+	if !e.online || x.sealedAt == nil {
+		x.sealedAt = map[string]time.Time{} // 切れたら、初めから数え直す
+	}
+	if !e.online {
 		return
 	}
-	f.Told = id
+	gone := func(k string) bool { _, still := f.Sealed[k]; return !still }
+	maps.DeleteFunc(x.sealedAt, func(k string, _ time.Time) bool { return gone(k) })
+	if x.read {
+		maps.DeleteFunc(f.Noticed, func(k string, _ bool) bool { return gone(k) }) // 直ったものだけ、知らせたことを忘れる
+	}
+	var due []string
+	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
+		switch at, seen := x.sealedAt[k]; {
+		case f.Noticed[k]:
+		case !seen:
+			x.sealedAt[k] = e.Clock.Now()
+		case e.Clock.Now().Sub(at) >= time.Minute:
+			due = append(due, k)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
+	if f.Noticed == nil {
+		f.Noticed = map[string]bool{}
+	}
+	for _, k := range due {
+		f.Noticed[k] = true
+	}
 	e.st.touchFolder(f.Item)
-	names, patterns := e.sealedNames(f)
+	names, patterns := e.sealedNames(f, due)
 	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, names, patterns, e.Screen)})
+}
+
+// recountExcludes は、入れ替え待ちの停止に入ったので、除外の 1 分を、解いた後に初めから数え直させます（POL-0101・POL-0148）。
+func (e *Engine) recountExcludes() {
+	for _, r := range e.fruns {
+		r.exclude.sealedAt, r.exclude.failedAt = nil, time.Time{}
+	}
 }
 
 // ExcludeCount は、除外を足すと、同期をやめるファイルと、戻せなくなる版の数です（POL-0156-EXCLUDED-PURGED）。
@@ -563,20 +583,43 @@ func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
 	if f == nil {
 		return fmt.Errorf("%s は%w", name, ErrItemRemoved)
 	}
+	if _, err := e.items(); err != nil {
+		return err
+	}
+	for _, it := range e.folders {
+		if domain.ItemName(it.Name) == name {
+			f, _, _ = e.tendFolder(it)
+		}
+	}
+	if f.State == domain.Untracked {
+		return fmt.Errorf("この PC には %s の置き場所が無いので、記載を捨てられません。置き場所のある PC で捨ててください", name)
+	}
 	k := ""
 	for key := range f.Sealed {
-		if key == file || shortSealed(key) == file {
+		if id, _, _ := strings.Cut(file, "-"); id == sealedID(key) {
 			k = key
 		}
 	}
 	if k == "" {
-		return fmt.Errorf("%s に、読めない除外の記載 %s はありません。tomonari status で確かめてください", name, file)
+		return fmt.Errorf("%s に、読めない除外の記載 %s はありません（もう直ったか、捨てられています）。tomonari status で確かめてください", name, file)
 	}
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
 	}
-	if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
+	version, err := e.sealedUnchanged(f, k, file)
+	if err != nil {
 		return err
+	}
+	if version != "" {
+		err = e.Vault.DeleteIf(k, version)
+		if errors.Is(err, domain.ErrPrecondition) { // 確かめてから消すまでの間に変わった
+			if _, err := e.sealedUnchanged(f, k, file); err != nil {
+				return err
+			}
+		}
+		if err != nil {
+			return err
+		}
 	}
 	for file, rf := range e.excludeFiles(name) {
 		if e.excludeKey(name, file) == k {
@@ -589,8 +632,35 @@ func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
 	return nil
 }
 
-// shortSealed は、復号できない記載を、利用者に示すときの名前です。
-func shortSealed(key string) string {
+// sealedUnchanged は、消す直前に保管庫の記載を読み直し、利用者に見せたときのままかを確かめます。変わっていれば、消さずに、
+// 直ったことか、今の記載の名前を示します。返す版は、条件付きの削除に使います（もう無ければ空）（ほかの PC が直したばかりの除外を消して、当たっていたファイルを送らないため。REQ-0012-16）。
+func (e *Engine) sealedUnchanged(f *domain.FolderReplica, k, shown string) (version string, err error) {
+	obj, err := e.Vault.Get(k)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil // もう捨てられている
+	}
+	if err != nil {
+		return "", err
+	}
+	if sealedName(k, obj.Version) == shown {
+		return obj.Version, nil
+	}
+	e.runOf(f.Item).exclude.read = false
+	e.st.touchFolder(f.Item)
+	var env envelope
+	if e.openJSON(obj.Data, &env) == nil {
+		delete(f.Sealed, k)
+		return "", fmt.Errorf("%s の除外の記載 %s は、もう直っています（ほかの PC が正しい記載に書き直しました）。捨てずに、このまま同期を再開します", f.Item, shown)
+	}
+	f.Seal(k, obj.Version)
+	return "", fmt.Errorf("%s の除外の記載 %s は、確かめている間に別の中身に変わったので、捨てていません。今の記載は %s です。捨てるなら、この名前でもう一度操作してください", f.Item, shown, sealedName(k, obj.Version))
+}
+
+// sealedID は、復号できない記載の、保管庫での名前から作る部分です。
+func sealedID(key string) string {
 	id := key[strings.LastIndex(key, "/")+1:]
 	return id[:min(len(id), 16)]
 }
+
+// sealedName は、復号できない記載を、利用者に示すときの名前です。見せたときから変わったことに気づけるよう、中身の版も入れます。
+func sealedName(key, tag string) string { return sealedID(key) + "-" + hashOf([]byte(tag))[:6] }

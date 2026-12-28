@@ -259,6 +259,13 @@ func (v interruptedVault) Delete(key string) error {
 	return v.check(v.Vault.Delete(key))
 }
 
+func (v interruptedVault) DeleteIf(key, version string) error {
+	if err := v.check(v.ctx.Err()); err != nil {
+		return err
+	}
+	return v.check(v.Vault.DeleteIf(key, version))
+}
+
 func (v interruptedVault) List(prefix string) ([]string, error) {
 	if err := v.check(v.ctx.Err()); err != nil {
 		return nil, err

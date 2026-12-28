@@ -68,6 +68,7 @@ type Problem struct {
 	Unread   bool            // 記載の中身を読めない（権限が無いか、ファイルでない）
 	Exclude  bool            // 除外の記載の誤り（FileName は、除外の記載のファイル名）
 	Hint     domain.ItemKind // 項目の種類の手がかり（分からなければ空）
+	Quiet    bool            // この PC に写す置き場所が無い項目の、除外の記載の誤り：状態に出すだけで、印にも通知にもしない（POL-0006）
 }
 
 // key は、通知の覚えの鍵です。除外の記載は、項目ごとに分けます。
@@ -455,6 +456,9 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 			if err != nil {
 				return nil, nil, err
 			}
+			for i := range bad {
+				bad[i].Quiet = len(it.Locations) == len(it.KindMismatched)
+			}
 			problems = append(problems, bad...)
 		}
 		items = append(items, it)
@@ -488,6 +492,9 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	now := map[string]domain.ProblemKind{}
 	byFile := map[string]Problem{}
 	for _, p := range problems {
+		if p.Quiet {
+			continue // 知らせたとも覚えない：置き場所が指定されたら、そのときに知らせる
+		}
 		now[p.key()] = p.Kind
 		byFile[p.key()] = p
 	}
@@ -573,7 +580,8 @@ func again(p Problem, tray bool) string {
 	return "tomonari item add " + string(p.Item) + " を打ってください"
 }
 
-// HasBadEntry は、記載の形の誤り（ファイル名の誤りと、この PC に置き場所の無い項目の誤りを含む）があるかです。
+// HasBadEntry は、記載の形の誤り（ファイル名の誤りと、この PC に置き場所の無い項目の記載の誤りを含む）があるかです。
+// 置き場所の無い項目の、除外の記載の誤りは数えません（POL-0006）。
 // 写しがロックを取ったまま呼ぶので、ロックを取りません。
 func (s *Service) HasBadEntry() bool {
 	_, problems, err := s.Reload()
@@ -581,7 +589,7 @@ func (s *Service) HasBadEntry() bool {
 		return true // 一覧か置き場所を読めず、どの項目も写せない：動いているとは言わない
 	}
 	for _, p := range problems {
-		if p.Kind != NotRewritten {
+		if p.Kind != NotRewritten && !p.Quiet {
 			return true
 		}
 	}

@@ -288,6 +288,22 @@ func (v *S3Vault) Delete(key string) error {
 	return nil
 }
 
+// DeleteIf は、中身がこの版のときだけ消します（S3 の条件付き削除）。
+func (v *S3Vault) DeleteIf(key, version string) error {
+	ctx, cancel := v.callCtx()
+	defer cancel()
+	_, err := v.Client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(v.Bucket), Key: aws.String(key), IfMatch: aws.String(`"` + strings.Trim(version, `"`) + `"`),
+	})
+	switch {
+	case err == nil || isNoSuchKey(err):
+		return nil
+	case isPrecondition(err):
+		return domain.ErrPrecondition
+	}
+	return classify(err)
+}
+
 // List は、接頭辞で中身の名前を並べます（並べ替えて返します）。
 func (v *S3Vault) List(prefix string) ([]string, error) {
 	m, err := v.ListVersions(prefix)

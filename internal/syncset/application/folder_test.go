@@ -388,6 +388,16 @@ func TestAC_0012_28_29_35_Bad(t *testing.T) {
 			_, _, err := s.Reload()
 			must(t, err)
 		}
+		t.Logf("実際: 置き場所の無い間：通知=%d、誤りの印=%v", len(nt.n), s.HasBadEntry())
+		if len(nt.n) != 0 || s.HasBadEntry() {
+			t.Fatal("置き場所の無い項目の、除外の誤りを知らせました")
+		}
+		_, err := s.SetLocation("skills", "/home/u/skills")
+		must(t, err)
+		for i := 0; i < 3; i++ {
+			_, _, err := s.Reload()
+			must(t, err)
+		}
 		items, problems, _ := s.Reload()
 		it := items[0]
 		t.Logf("実際: 読めない=%v、渡した除外=%q、読めない記載=%v、通知=%q", it.ExcludesUnreadable, it.Excludes, it.UnreadableExcludes, nt.n)

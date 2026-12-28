@@ -82,7 +82,7 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
                                                   フォルダーの項目で、一緒に消したものもまとめて戻す
 
 PC:
-  tomonari status [--all]                         状態を見る（--all は、同期していないものをすべて出す）
+  tomonari status [--all]                         状態を見る（--all は、対象外のファイルをすべて出す）
   tomonari devices                                加わっている PC の一覧
   tomonari remove-device <PC の名前>              別の PC の参加をやめさせる
   tomonari leave [--yes]                          この PC の参加をやめる

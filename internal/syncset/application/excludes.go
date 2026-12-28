@@ -223,16 +223,20 @@ func (s *Service) DiscardExclude(rawName, excludeFile string) (domain.SyncItemCh
 }
 
 func excludeRemedy(p Problem, tray bool) string {
+	stops := "それまで、フォルダーの同期を止めています。"
+	if p.Quiet {
+		stops = "この PC には、このフォルダーの置き場所がありません。"
+	}
 	switch {
 	case p.Unread:
 		return "tomonari の設定のフォルダーの excludes にある「" + p.FileName + "」を読めるようにしてください"
 	case p.Kind == domain.NotRewritten:
 		return "記載の中身は正しいので、tomonari の設定のフォルダーに書き込めるようにしてください（空き容量と権限）。書ければ自分で直ります"
 	case tray:
-		return "それまで、項目 " + string(p.Item) + " のフォルダーの同期を止めています。画面の「同期する項目」で、同じ指定を除外に足し直すか外すと直ります（どの指定か分からなければ、この記載を捨てられます）"
+		return stops + "画面の「同期する項目」で、項目 " + string(p.Item) + " に同じ指定を除外に足し直すか外すと直ります（どの指定か分からなければ、この記載を捨てられます）"
 	}
 	n := string(p.Item)
-	return "それまで、フォルダーの同期を止めています。同じ指定を tomonari item exclude " + n + " '<指定>' で足し直すか、tomonari item unexclude " + n + " '<指定>' で外すと直ります。どの指定か分からなければ tomonari item discard-exclude " + n + " " + p.FileName + " で捨てられます"
+	return stops + "同じ指定を tomonari item exclude " + n + " '<指定>' で足し直すか、tomonari item unexclude " + n + " '<指定>' で外すと直ります。どの指定か分からなければ tomonari item discard-exclude " + n + " " + p.FileName + " で捨てられます"
 }
 
 func otherKind(k domain.ItemKind) domain.ItemKind {
