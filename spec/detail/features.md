@@ -2,7 +2,7 @@
 format: sdh/detail@1
 derives_from:
   - { id: FEAT-0001-ITEM-LIST, blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40 }
-  - { id: FEAT-0002-PROPAGATE, blob: 5022178ad8a7eb851bbc7158d3634e1a8d9aa321 }
+  - { id: FEAT-0002-PROPAGATE, blob: 14912f34d743a476cebb99e98ab90db44be77bb6 }
   - { id: FEAT-0004-RESTORE, blob: 0a62f7ea8fb74b1e56e685afb84f0399b6674805 }
   - { id: FEAT-0005-VAULT-KEY, blob: 7bc2642db464f935d251992d7e7e844cb7739856 }
   - { id: FEAT-0006-DEVICE, blob: 5fab5dbaddac323ba743f4190213de0303015b61 }
@@ -12,11 +12,11 @@ derives_from:
   - { id: FEAT-0010-TRAY, blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4 }
   - { id: FEAT-0011-FOLDER-ITEM, blob: 34f1130edc114dbc2dc792a383e394231d977173 }
   - { id: FEAT-0012-EXCLUDE, blob: 1c7c8243c580ee05d370fa1545ac530ff5cabcd6 }
-  - { id: FEAT-0013-FOLDER-DELIVER, blob: c6a46190096128e68b0f74d89069042789901ba9 }
-  - { id: FEAT-0014-FOLDER-FIRST, blob: 2f9dfac6f0c74694fea32f2cedbb13fc89e5975b }
-  - { id: FEAT-0015-DRIVE-LOST, blob: 7efd149b8028b7106e31eb82b744744aa9795a70 }
+  - { id: FEAT-0013-FOLDER-DELIVER, blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0 }
+  - { id: FEAT-0014-FOLDER-FIRST, blob: ea3bf4d9fdeecf81d2b2a8927dd2df3b69303126 }
+  - { id: FEAT-0015-DRIVE-LOST, blob: de5e60560b4a5b179a5ff7dfffe24a2d3cd79c24 }
   - { id: FEAT-0016-FOLDER-RESTORE, blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6 }
-  - { id: FEAT-0017-DELETE, blob: 652fb6471fbc79b331d2dcc21082c6b8b450cf77 }
+  - { id: FEAT-0017-DELETE, blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3 }
 ---
 # 機能仕様の詳細
 
