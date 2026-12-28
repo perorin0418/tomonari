@@ -266,7 +266,7 @@ func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun, why domain.O
 		delete(e.st.Queue, replicaKey(domain.FolderMember, domain.MemberName(f.Item, path)))
 		if f.Choice == nil && !undelivered {
 			for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
-				undelivered = undelivered || e.classify(m, ls) == changed
+				undelivered = undelivered || e.classify(m, ls) == changed && (!ls.unread() || e.rewritten(m, ls))
 			}
 		}
 	}
@@ -612,6 +612,9 @@ func (r *folderRun) meet(f *domain.FolderReplica) {
 		for path := range r.trees[root].files {
 			f.Member(path)
 		}
+		for path := range r.trees[root].mods {
+			f.Member(path)
+		}
 	}
 }
 
@@ -633,14 +636,10 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 		}
 		for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
 			p := m.Place(ls.loc)
-			unread := ls.exists && ls.hash == ""
-			if p.Late || unread && ls.mod.IsZero() {
+			if p.Late || ls.unread() && !e.rewritten(m, ls) {
 				continue
 			}
 			c, v := e.classify(m, ls), e.changeOfAny(m, ls)
-			if unread && c == changed && !v.At.After(p.Base.At) {
-				continue // 更新時刻が、そろった版のまま
-			}
 			if !ls.settled && c == fresh && e.Clock.Now().Sub(ls.mod) < StableAfter {
 				continue // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
 			}
@@ -651,6 +650,19 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 		}
 	}
 	return at
+}
+
+// unread は、あるが、中身がまだ分からないかです（使用中・まだ読んでいない）。
+func (ls localState) unread() bool { return ls.exists && ls.hash == "" }
+
+// rewritten は、中身がまだ分からないファイルを、更新時刻だけで、書き換えたとみなすかです（POL-0101）。
+// 未来の更新時刻は、いつ書いたか分からないので、中身を読むまで数えません。
+func (e *Engine) rewritten(m *domain.ReplicaFile, ls localState) bool {
+	if ls.mod.IsZero() || ls.mod.Add(-e.st.Skew).After(e.now()) {
+		return false
+	}
+	base := m.Place(ls.loc).Base
+	return base == nil || e.changeOf(m, ls).At.After(base.At)
 }
 
 // changeOfAny は changeOf と同じですが、そろった版が無い置き場所にも使えます。

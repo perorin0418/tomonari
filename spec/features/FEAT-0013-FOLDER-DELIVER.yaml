@@ -41,8 +41,8 @@ requirements:
     rationale: AI が決めた：skills などに入れたスクリプトが別の PC で動くようにする。中身の新しさとは別に比べ、古い中身に戻さない（POL-0159）
     touches: { context: replication, elements: [ReplicaFile, POL-0159-EXEC-BIT], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-10-BULK
-    ears: まだ届け終えていない中のファイル（届けている途中に変わったものと、保管庫から消すものを含む）が N 個あるとき、システムは、利用者の変更のうち、いちばん新しいものを書き終えた時刻から数えて、ほかの PC へは、最初の 1 つを 1 分以内、すべてを N 分以内に、同じ PC のほかの置き場所へは N × 5 秒以内に届け、その間も、ほかの項目の変更を、同じ PC の中へは 5 秒以内、ほかの PC へは 1 分以内に届けなければならない
-    rationale: 人から聞いた（STORY-0005）：まとめて増えたときは、1 ファイルあたり 1 分以内でよい。AI が決めた：大きなフォルダーを登録しただけで、ほかの設定の同期が遅れないようにする（E2E-0033）
+    ears: まだ届け終えていない中のファイル（届けている途中に変わったものと、保管庫から消すものを含む）が N 個あるとき、システムは、利用者の変更のうち、いちばん新しいものを書き終えた時刻から数えて、ほかの PC へは、最初の 1 つを 1 分以内、すべてを N 分以内に、同じ PC のほかの置き場所へは N × 5 秒以内に届け、その間も、ほかの項目の変更を、同じ PC の中へは 5 秒以内、ほかの PC へは 1 分以内に届けなければならない。tomonari が動き出して、中のファイルをまだ 1 度ずつ読んでいる項目でも、ほかの PC での変更を、中のファイルの数 × 1 分以内に書かなければならない
+    rationale: 人から聞いた（STORY-0005）：まとめて増えたときは、1 ファイルあたり 1 分以内でよい。動き出した直後の大きなフォルダーは、ファイル 1 つあたり 1 分以内。AI が決めた：大きなフォルダーを登録しただけで、ほかの設定の同期が遅れないようにする（E2E-0033）
     touches: { context: replication, elements: [ReplicaFile, POL-0155-BULK-IN-SLICES], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-11-PROGRESS
     ears: 届けている途中で常駐が止まったとき、システムは、動き出したら、届け終えたものを送り直さずに残りから続けなければならない
@@ -101,3 +101,4 @@ acceptance:
   - { id: AC-0013-34-BUSY-DELETED, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が a.md を同期していて、PC A の a.md は、ほかのソフトが使っていて読めない", when: "PC A で a.md が読めるようになると同時に消える", then: "1 分以内に PC B の a.md も消え、消す前の版が戻せる" }
   - { id: AC-0013-35-CASE-BOTH, requirement: REQ-0013-06-SKIP, given: "PC A に違う中身の A.md と a.md があり、PC B は大文字と小文字を区別しない、空の置き場所である", when: "PC B で置き場所を指定する", then: "2 分以内に PC B に A.md の中身だけが写り、a.md が飛ばしたものとして状態に出る" }
   - { id: AC-0013-36-PROGRESS-SHOWN, requirement: REQ-0013-15-PROGRESS-SHOWN, given: "PC A で 100 個のファイルのあるフォルダーを足し、30 個を届け終えた", when: "端末の状態と画面の状態を見る。すべて届いた後にもう一度見る", then: "どちらにも skills の残りが 70 と出て、届いた後は残りの数が出ない" }
+  - { id: AC-0013-37-RESTART-SLOW, requirement: REQ-0013-10-BULK, given: "PC A と PC B が 6 個のファイルのある skills を同期していて、PC B では、読むのに 1 分を超える", when: "PC B の tomonari を止め、PC A で 1 つを書き換え、PC B の tomonari を動かす", then: "6 分以内に、書き換えた中身が PC B に届く" }

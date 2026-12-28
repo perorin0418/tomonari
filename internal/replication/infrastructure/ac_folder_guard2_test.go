@@ -94,7 +94,7 @@ func TestUnreadFirst(t *testing.T) {
 	}
 	b.FS.OnRead = nil
 	t.Logf("実際: 比べ終えるまでの見回り=%d 回、一覧にある=%v/%v", n, listed(t, a), listed(t, b))
-	check(t, n < 12, "外したことと比べません")
+	check(t, n < 12 && listed(t, a) && listed(t, b), "外したことと比べないか、後の書き換えが負けました")
 }
 
 // REQ-0014-07：1 秒で読み切れないフォルダーで動かし直しても、並べられない間があっても、最初の分を送り終えるまで、ほかの PC は待つ。
@@ -517,6 +517,26 @@ func TestAC_0011_41_SlowRead(t *testing.T) {
 	check(t, back > 0 && back <= time.Minute && unread > 0 && listed(t, a) && listed(t, b) && a.Has(F1+"/z.md", "B の z"), "外したことに負けたか、読み終えるのを待ちました")
 }
 
+// AC-0013-37：動き出した直後の、読むのに 1 分を超えるフォルダーでも、ほかの PC の書き換えは、ファイル 1 つあたり 1 分以内に届く。
+func TestAC_0013_37_RestartSlow(t *testing.T) {
+	w, a, b := folderPair(t, append(numbered(5, "A"), "z.md", "z")...)
+	b.Stopped = true
+	a.Write(F1+"/z.md", "z2")
+	w.Step(time.Minute)
+	b.Stopped = false
+	w.Restart(b)
+	b.FS.OnRead = func(string) { time.Sleep(1050 * time.Millisecond) } // 1 回の見回りに 1 つずつ読む
+	took := time.Duration(0)
+	for took < 6*time.Minute && !b.Has(F1+"/z.md", "z2") {
+		w.Clock.Advance(15 * time.Second)
+		took += 15 * time.Second
+		_ = b.Engine.Tick(true)
+	}
+	b.FS.OnRead = nil
+	t.Logf("実際: 6 個のうち 1 つが届くまで=%s、PC B の z.md=%q", took, mustRead(b, F1+"/z.md"))
+	check(t, b.Has(F1+"/z.md", "z2"), "ファイルの数 × 1 分以内に届きません")
+}
+
 // AC-0016-14・REQ-0016-05：ほかの PC の最初の分を待っている間は、直し方を示して断り、何も変えない。
 func TestAC_0016_14_RefusedWhileWaiting(t *testing.T) {
 	w := rinfra.NewWorld()
@@ -797,5 +817,42 @@ func TestRemovedWhileBusy(t *testing.T) {
 		_, came := w.Until(2*time.Minute, func() bool { return a.Has(F1+"/a.md", "a2") })
 		t.Logf("実際: 外した後に書き換えた=%v：そろうまで=%v（%v）、2 台の状態=%q、PC B の a.md=%q、読めた後に PC A へ届いた=%v", after, at, ok, state, mustRead(b, F1+"/a.md"), came)
 		check(t, ok && state == want+"・"+want && b.Has(F1+"/a.md", "a2") && came == after, "使用中のファイルの更新時刻で決まっていません")
+	}
+}
+
+// REQ-0011-09：更新時刻が未来のファイルが使用中でも、書き換えたことにならず、外した項目は戻らない。
+func TestRemovedWhileBusyFuture(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+	b.WriteAt(F1+"/a.md", "a", w.Clock.Now().Add(24*time.Hour))
+	w.Settle()
+	b.FS.Busy[F1+"/a.md"] = true
+	steps(w, time.Minute)
+	removeItem(t, a, "skills")
+	steps(w, 2*time.Minute)
+	t.Logf("実際: 2 台の状態=%q・%q", a.ItemState("skills"), b.ItemState("skills"))
+	check(t, a.ItemState("skills") == "removed" && b.ItemState("skills") == "removed", "書き換えていないのに、外した項目が戻りました")
+}
+
+// REQ-0011-09・E2E-0011：止まっている間に外されていて、動き出した直後にまだ読んでいないファイルがあるとき、
+// 外した後に新しいファイルを作っていれば項目は戻り、何もしていなければ、外れて、通知もしない。
+func TestUnreadAtStart(t *testing.T) {
+	for _, made := range []bool{true, false} {
+		w, a, b := folderPair(t, numbered(6, "A")...)
+		b.Stopped = true
+		removeItem(t, a, "skills")
+		w.Step(time.Minute)
+		if made {
+			b.Write(F1+"/z-new.md", "新しい")
+		}
+		w.Step(time.Minute)
+		b.Stopped = false
+		w.Restart(b)
+		b.FS.OnRead = func(string) { time.Sleep(1050 * time.Millisecond) } // 1 回の見回りに 1 つずつ読む
+		_ = b.Engine.Tick(true)
+		b.FS.OnRead = nil
+		steps(w, 2*time.Minute)
+		ended := b.Overwritten("skills", domain.NoticeSyncEnded)
+		t.Logf("実際: 新しいファイルを作った=%v：一覧にある=%v/%v、PC A に届いた=%v、同期をやめた通知=%d", made, listed(t, a), listed(t, b), a.Has(F1+"/z-new.md", "新しい"), ended)
+		check(t, listed(t, a) == made && listed(t, b) == made && a.Has(F1+"/z-new.md", "新しい") == made && ended == 0, "動き出した直後の扱いが違います")
 	}
 }
