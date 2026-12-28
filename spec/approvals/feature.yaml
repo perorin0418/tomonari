@@ -2,15 +2,15 @@ format: sdh/signoff@1
 kind: approval
 bundle: feature
 by: ai-panel
-at: "2026-12-27T09:57:28Z"
+at: "2026-12-28T03:20:31Z"
 tool_version: 0.9.19
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
@@ -31,12 +31,24 @@ files:
       blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
     - path: spec/features/FEAT-0010-TRAY.yaml
       blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
+    - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
+      blob: d75921ca6b592b68c092ebfff5c3eb44a68a0d9a
+    - path: spec/features/FEAT-0012-EXCLUDE.yaml
+      blob: d5cedf7c791b8334032fadd2a7a6bc6ae0f48ba6
+    - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
+      blob: 7223c2306756d2d1baf6549a3ae74dcf8be3920c
+    - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
+      blob: 84a24fe1507d76c2e5f9ab1b9c71a3f1f7ebb88a
+    - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
+      blob: 421e65bba1e14c27291c75dcd0cf8fe15e5a39cf
+    - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
+      blob: 56ff48fdb35b4108cefea118e843d602bcb6ec9a
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: 7dcf608535a1008a7f240a01046a1fc5d76b15eb
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: 7f38e3f64eb99aac26cf1a7df419957fa9a6c8ba
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
 round: 1
