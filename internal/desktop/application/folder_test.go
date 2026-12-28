@@ -139,7 +139,8 @@ func TestAC_0011_30_KindView(t *testing.T) {
 	a.Online()
 	b.Online()
 	p := withTray(t, w, a)
-	w.Step(3 * time.Minute)
+	w.Step(90 * time.Second)
+	w.Step(90 * time.Second)
 	notes := texts(p.item("a", nil)["notes"])
 	out := &bytes.Buffer{}
 	if err := (&sspres.CLI{Service: a.List, Out: out}).Status(); err != nil {
@@ -168,6 +169,47 @@ func TestAC_0012_31_Screen(t *testing.T) {
 	t.Logf("実際: 確かめ=%v %q、端末=%q（%v）、足す前=%v、後=%v、端末の一覧=%q", ask["ask"], ask["error"], term, err, before, after, list)
 	check(t, ask["ask"] == "confirm" && strings.Contains(term, ask["error"].(string)) && strings.Contains(term, "1 個のファイル") && strings.Contains(term, "1 個の版"), "数が端末と違います")
 	check(t, len(before) == 0 && slices.Equal(after, []string{"*.log"}) && strings.Contains(list, "*.log"), "一覧に出ていません")
+}
+
+// AC-0012-21：除外を足す前に数を示し、了承しなければ何も変えない。
+func TestAC_0012_21_Count(t *testing.T) {
+	w, a, p := joined(t, "a.log", "a", "x/b.log", "b", "c.md", "c", "1.log", "1", "2.log", "2", "3.log", "3")
+	for _, n := range []string{"1.log", "2.log", "3.log"} {
+		a.Remove(F1 + "/" + n)
+	}
+	p.until(time.Minute, "消えた", func() bool { return p.Missing(F1+"/1.log") && p.Missing(F1+"/3.log") })
+	w.Settle()
+	objects, writes := len(w.Cloud.Objects()), w.Cloud.Writes
+	out, err := p.terminal("n\n", "item", "exclude", "skills", "*.log")
+	w.Settle()
+	ex := texts(p.item("skills", nil)["excludes"])
+	t.Logf("実際: 表示=%q（%v）、除外=%v、保管庫が同じ=%v、手元=%v", out, err, ex, objects == len(w.Cloud.Objects()) && writes == w.Cloud.Writes, p.Has(F1+"/a.log", "a"))
+	check(t, strings.Contains(out, "2 個のファイル") && strings.Contains(out, "3 個の版"), "数が違います")
+	check(t, len(ex) == 0 && objects == len(w.Cloud.Objects()) && writes == w.Cloud.Writes && p.Has(F1+"/a.log", "a") && p.Has(F1+"/x/b.log", "b"), "変わりました")
+}
+
+// AC-0012-22：つながっていなければ、数えられないことと、戻せなくなることを示し、了承すれば足す。
+func TestAC_0012_22_CountOffline(t *testing.T) {
+	w, _, p := joined(t, "a.log", "a", "c.md", "c")
+	p.Offline()
+	w.Settle()
+	out, err := p.terminal("y\n", "item", "exclude", "skills", "*.log")
+	ex := texts(p.item("skills", nil)["excludes"])
+	t.Logf("実際: 表示=%q（%v）、除外=%v", out, err, ex)
+	check(t, err == nil && strings.Contains(out, "数えられません") && strings.Contains(out, "戻せなくなります"), "示し方が違います")
+	check(t, slices.Equal(ex, []string{"*.log"}), "足されていません")
+}
+
+// AC-0012-23：答えを読めない端末では、数と、了承を省く指定を示して断る。指定を付ければ足す。
+func TestAC_0012_23_NoPrompt(t *testing.T) {
+	_, _, p := joined(t, "a.log", "a", "c.md", "c")
+	out, err := p.terminal("", "item", "exclude", "skills", "*.log")
+	before := texts(p.item("skills", nil)["excludes"])
+	_, yes := p.terminal("", "item", "exclude", "skills", "*.log", "--yes")
+	after := texts(p.item("skills", nil)["excludes"])
+	t.Logf("実際: 表示=%q、誤り=%v、除外=%v、--yes を付けて=%v、除外=%v", out, err, before, yes, after)
+	check(t, err != nil && strings.Contains(out+err.Error(), "1 個のファイル") && strings.Contains(out+err.Error(), "--yes") && len(before) == 0, "断り方が違います")
+	check(t, yes == nil && slices.Equal(after, []string{"*.log"}), "足されていません")
 }
 
 // AC-0013-20：飛ばしたものは 20 件と残りの数。すべてを見る指定で全件。端末と画面で同じ。

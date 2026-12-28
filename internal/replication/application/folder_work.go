@@ -381,6 +381,9 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 			return f.Removed && (r.item.State == ssdomain.Removed || r.item.Kind != ssdomain.FolderItem)
 		})
 	}
+	if !f.Removed && f.State == domain.Untracked && f.Batch != nil {
+		return e.withdrawJob(f, r), nil
+	}
 	if f.Removed || f.State == domain.Untracked || f.State == domain.Suspended || !r.exclude.read || r.halted {
 		return nil, nil
 	}

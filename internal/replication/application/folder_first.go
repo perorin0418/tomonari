@@ -363,6 +363,24 @@ func (e *Engine) markJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 	return nil
 }
 
+// withdrawJob は、置き場所の指定がすべて無くなった項目の、この PC が置いた「送っている」の印を取り下げます（POL-0152）。
+// 済むまで印を覚えておくので、つながらない間に外しても、つながったときに取り下げます。
+func (e *Engine) withdrawJob(f *domain.FolderReplica, r *folderRun) *folderJob {
+	r.drop = f.Batch.Tag
+	j := e.dropMarkJob(f, r)
+	if j == nil {
+		return nil
+	}
+	commit := j.commit
+	j.commit = func(f *domain.FolderReplica, r *folderRun, err error) error {
+		if err == nil && f.State == domain.Untracked {
+			f.Batch = nil
+		}
+		return commit(f, r, err)
+	}
+	return j
+}
+
 func (e *Engine) dropMarkJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 	key, tag := e.firstKey(f.Item), r.drop
 	if err := e.ensureNotRemovedForWrite(); err != nil {

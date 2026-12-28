@@ -189,7 +189,7 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 			e.forgetRun(name, it) // 指定し直したときに、保管庫のすべてを調べ直す
 			r = e.runOf(name)
 		}
-		f.Members, f.Batch, f.Choice, f.Left, f.Out = nil, nil, nil, 0, 0
+		f.Members, f.Choice, f.Left, f.Out = nil, nil, 0, 0 // 最初の分の印は、取り下げてから忘れる（withdrawJob）
 	}
 	f.Settle(len(r.roots), it.State == ssdomain.Invalid || it.ExcludesUnreadable || len(f.Sealed) > 0)
 	return f, r, f.State != domain.Untracked
