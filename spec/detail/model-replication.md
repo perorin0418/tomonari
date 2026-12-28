@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: ReplicaFile, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: DeletedBackup, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: FirstMark, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: FolderReplica, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: DeviceMembership, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0102-LOCAL-FIRST, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0103-RECONCILE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0106-HEALTH-NOTICE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0108-ONE-DAEMON, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0109-CLOCK-SKEW, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: VersionMark, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: SyncGate, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0140-MARK-RECHECK, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0142-START-HELD, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0146-FOLDER-REPLICA, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0147-FOLDER-PLACE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0150-SKIPPED, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0151-DRIVE-LOST, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0153-FOLDER-CHOICE, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0154-FOLDER-ROUND, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0155-BULK-IN-SLICES, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0158-KIND-CONFLICT, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0159-EXEC-BIT, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
-  - { id: POL-0160-MEMBER-PATH, blob: de0712ae798a1a31eab88f637907ae44b15cd4f6 }
+  - { id: VaultKey, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: ReplicaFile, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: DeletedBackup, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: FirstMark, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: FolderReplica, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: DeviceMembership, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0102-LOCAL-FIRST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0103-RECONCILE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0108-ONE-DAEMON, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0109-CLOCK-SKEW, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: VersionMark, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: SyncGate, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0140-MARK-RECHECK, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0142-START-HELD, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0147-FOLDER-PLACE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0150-SKIPPED, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0151-DRIVE-LOST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0154-FOLDER-ROUND, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0158-KIND-CONFLICT, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0159-EXEC-BIT, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: POL-0160-MEMBER-PATH, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -54,7 +54,7 @@ derives_from:
 - 写した先の更新時刻（INV-0125）：比べる時刻にその PC の時計のずれを足した値を、ファイルの更新時刻にする（OS の更新時刻を書き換える）。ファイルシステムが細かさを丸めても、変わったかは中身で決めるので、送り返しは起きない。
 - 最後にあると確かめた時刻（INV-0126）：STORY-0006 で覚えるのをやめた。前の版（v0.2.0）の state.json に残る欄（v0.2.0 のコードの Seen。lastSeen で読む）は読み捨て、次に書くときに消す。
 - 時計のずれ（POL-0109）：AWS の部品の返事の Date ヘッダー（秒単位）と、返事を受けた PC の時刻の差を、state.json に書く。
-- 前の選び待ちのきっかけ (3)（加え直した PC で前に写していたファイルが無い）：STORY-0006 で無くした。今のコードの処理（下の「今のコードで変えるところ」の resetForRejoin・Place.Missing・PendingMissing）は、選び待ちにせずに INV-0150 の写し直しへつなぐ（消したとはみなさない）。
+- 前の選び待ちのきっかけ (3)（加え直した PC で前に写していたファイルが無い）：STORY-0006 で無くした。今のコードの処理（下の「今のコードで変えるところ」の resetForRejoin・Place.Missing・PendingMissing）は、選び待ちにせず、そろった版の無い置き場所の最初の突き合わせとして、共有の中身を写す（INV-0127。中のファイルは POL-0153。消したとはみなさない）。
 - 選び待ち（INV-0127）：保管庫と比べるたびに判定する（置き場所を変えずに長く止まっていた PC がつながったときも含む）。選ぶ口は application 層に置き、端末のコマンド（cmd/tomonari の組み立て）とトレイの画面の両方から呼ぶ。選び待ちの理由・見せたか・知らせたかは state.json に残す（端末のコマンドは別のプロセスなので、「見せた」もここを通して常駐に伝える）。60 秒は、画面と端末が待つ 30 秒に、見せるまでの余裕を足したもの。
 - 項目の記載の比べる時刻（INV-0128）：設定ファイルの変更を送るたびに記載も送るので、S3 への書き込みと SQS の知らせは増える（1 回の変更で 2 つ）。項目ごとに記載は 1 つで小さいので、料金と QLT-0002 の 1 分には響かない。
 - 上書きの通知（POL-0110・INV-0132）：負けた知らせは、保管庫の n/ の下に、あて先の PC の名前から鍵で作った場所を作り、その下に乱数の名前で置き（版の付随情報から分かるのは PC の名前で、全 PC で重ならない。INV-0120）、中身は暗号化する。知らせの設定に n/ を足し、受けた PC は自分あての場所だけを見る。前の tomonari の版は n/ を読み飛ばす。通知を頼んでから保管庫から消すまでに落ちても 2 回知らせないよう、知らせた識別を先に state.json に書く。
@@ -214,13 +214,13 @@ derives_from:
 - マウントの覚え：ReplicaFile の外に、置き場所のパスごとの記録（マウント先のパス・ファイルシステムの種類）として state.json に持つ。Linux で、覚えが空のときに、ファイルがあると見えたとき・写したとき・保管庫とそろえたときに書く。覚えがあるときは書き直さない。いまのコードの ReplicaFile.Forget()（加え直すとき・置き場所が 0 になったとき）では消さず、同期の一覧の OnUnset から伝えられたとき（TellUnset → 写しの口）に、その項目で指定が外れた置き場所の分を消す。起動直後にマウントがまだ付いていない間に新しく指定して写すと、マウント先の下のフォルダーで覚えるので、本当のマウントが付いた後は「マウントが外れている」で待つ。置き場所の指定をし直して抜け出す（POL-0161 の直し方の文）。
 - 消す操作（INV-0151）の口：replication の application 層に PreviewDelete(name) → (答えの種類, 確かめの文, 版の識別) と DeleteFile(name, 版の識別) → 答え を置き、desktop と、syncset の presentation（組み立てで関数として渡す）から呼ぶ。版の識別は保管庫の版の ETag（版が無ければ空）。確かめの文の 30 日は domain.RetentionDays から作る。比べる時刻は domain.OperationTime（版を戻す・選ぶと同じ求め方）。DeleteFile は、端末のコマンドから呼ばれると常駐とは別のプロセスで動くので、状態のファイルのロックを取って、そろった版を「無い」にして書いてから置き場所を消す。常駐も状態のファイルを書くときは同じロックを取り、書く直前に読み直して、端末が書いた「無い」とマウントの覚えの変更を落とさない。TellUnset から呼ばれてマウントの覚えを消すときも、同じロックを取って読み直してから書く。（実装で足したこと：保管庫を読むことと、消す前の版・消した印を置くことは状態のロックの外で行い、判定と (6) の状態を書くこと・置き場所を消すことだけをロックの中で行う。ロックを取り直すたびに状態を読み直し、消す前の版を置く直前と消した印を置く直前には、加わっているか・入れ替え待ちの停止・求める版の印を常駐が比べ終えていないこと・ほかの PC から外されたこと（保管庫で確かめ直す）と、判定したときからそろった版が変わっていないかを確かめ直す。ロックの外のやり取りは、求める版の印の見張り（REQ-0007-17）で打ち切る。消した印を置く前に、その項目に消す操作が途中であることを消した印の書き込みの識別と一緒に状態に覚え、常駐はその識別の消した印を当てはめるときに負けた変更を残さず知らせず、当てはめ終えたら消す（消す操作の (6) でも消す）。）
 - 消す操作の待ち方：消す口は全体で 60 秒まで待つ（INV-0151）。画面は待つ間「消しています」と出してボタンを押せなくし、端末は同じ文を出して待つ。
-- フォルダーの項目の消す操作（INV-0152。STORY-0006 の change の段）：PreviewDelete と DeleteFile に、フォルダーの中のパスの並びを足す（ファイルの項目では空でなければ使い方の誤り）。パスは / にそろえ、POL-0160 の確かめに通らなければ断る。対象は、保管庫の `m/<項目>/` を並べて、中身の版の中のファイルのうち、パスと同じか、パスの後ろに / を足したものが先頭に一致するもの（大文字と小文字は区別する）と、選び待ちに集めたもの。版の識別は、対象のパスごとの ETag を、パスの順に並べてまとめた値にする。消す口は、確かめた後に対象の顔ぶれが変わっていたら（中のファイルが増えた・消えた）、増えた分は消さずに答えに数を添え、確かめたときの対象だけを消す。中のファイルの状態は項目ごとの別のファイルにあるので、その項目の状態のファイルのロックを取って、そろった版を「無い」にしてから置き場所を消す。中のファイル 1 つごとに (2)〜(6) を行い、1 回の区切りは POL-0155 と同じ大きさにして、区切りごとにロックを放す。消す前の版は、まとめて戻す（POL-0157）ときに見る、消した PC の名前と消したことの比べる時刻を添える。
+- フォルダーの項目の消す操作（INV-0152。STORY-0006 の change の段）：PreviewDelete と DeleteFile に、中のパスの並びを足す（ファイルの項目では空でなければ使い方の誤り）。パスは / にそろえ、POL-0160 の確かめに通らなければ断る。対象は、保管庫の `m/<項目>/` を並べて、中身の版の中のファイルのうち、パスと同じか、パスの後ろに / を足したものが先頭に一致するもの（大文字と小文字は区別する）と、選び待ちに集めたもの。版の識別は、対象のパスごとの ETag を、パスの順に並べてまとめた値にする。消す口は、確かめた後に対象の顔ぶれが変わっていたら（中のファイルが増えた・消えた）、増えた分は消さずに答えに数を添え、確かめたときの対象だけを消す。中のファイルの状態は項目ごとの別のファイルにあるので、その項目の状態のファイルのロックを取って、そろった版を「無い」にしてから置き場所を消す。中のファイル 1 つごとに (2)〜(6) を行い、1 回の区切りは POL-0155 と同じ大きさにして、区切りごとにロックを放す。消す前の版は、まとめて戻す（POL-0157）ときに見る、消した PC の名前と消したことの比べる時刻を添える。
 - 中のファイルの一覧を読む口：ListDeletable(name) → 同期している中のファイルのパスの並び（保管庫の今の版が中身の版で、除外に当たらないもの。つながっていなければ、覚えているそろった版から作り、そのことを添える）。何も変えない。画面の選ぶ窓だけが使う。
 - 答えの文（フォルダー）：「<項目> の中の N 個のファイルを全 PC から消しました」の後に、種類ごとの数（この PC だけ消した・手元の書き換えの方が新しいので消さなかった・消せなかった（理由））と、消さなかったパスと理由（除外に当たる・まだ共有されていない・見つからない）を、20 件までと残りの件数で添える。
 - 写せない置き場所の表示（POL-0161）：1 分は単調な時計で置き場所ごとに数える。メニュー用の短い文と表用の欄は replication が作り、desktop と状態のコマンドはそのまま出す。利用者に見せる文では「写す」を使わず、「同期できない場所」と書く。
 - 前の版の state.json：新しい欄（マウントの覚え、写し直しの覚え）は、前の版では知らない欄として読み捨てられ、前の版が state.json を書き直すと消える。前の版に戻してから入れ替え直すと覚えは空になるが、ファイルがあると見えたときに覚え直すので、マウントが外れる前に一度見回れば戻る。前の版（v0.2.0）の state.json の Seen は、この版では読み捨てる。
-- v0.2.0 のコードで変えたところ（実装の目安）：最後にあると確かめた時刻（domain.DeletionTime、newest.go の消したときの比べる時刻、files.go の lastSeen と saveSeen、state.go の Seen、LegacySavedAt の移し）は使わなくする。加え直したときに前に写していたファイルが無いことを見る処理（membership.go の resetForRejoin、domain の Place.Missing、PendingMissing と PendingReasonOf の !l.Now.Exists の枝）は、選び待ちにせずに写し直しへつなぐ。置き場所でファイルが無いことから消した印を作る処理（classify の消したことの判定など）をやめる。
-- フォルダー単位の同期（STORY-0005 の版）のコードで変えるところ（実装の目安）：中のファイルが無いことから消した印を作る処理（newest.go の classify・changeOf と folder.go の changeOfAny の消したことの判定、folder.go の markGone で Gone を消した時刻にすること）をやめ、写し直しへつなぐ。加え直したときの無くなっていたファイルの選び待ち（domain.PendingMissing、folder_choice.go の集め方、choose_local で「無い」を選ぶ道、tomonari choose --missing と画面の無くなっていたファイルの一覧）を無くし、前の版の状態に残った PendingMissing の選び待ちは、読んだときに捨てて写し直しへつなぐ。ファイルシステムの識別（infrastructure の DriveID）と、見分けられない置き場所・書くのを止めている様子を、マウントの覚えに置き換える。確かめた時刻を並べ終えた時刻にすることと、その固定をやめる。
+- v0.2.0 のコードで変えたところ（実装の目安）：最後にあると確かめた時刻（domain.DeletionTime、newest.go の消したときの比べる時刻、files.go の lastSeen と saveSeen、state.go の Seen、LegacySavedAt の移し）は使わなくする。加え直したときに前に写していたファイルが無いことを見る処理（membership.go の resetForRejoin、domain の Place.Missing、PendingMissing と PendingReasonOf の !l.Now.Exists の枝）は、選び待ちにせず、最初の突き合わせで共有の中身を写す（INV-0127）。置き場所でファイルが無いことから消した印を作る処理（classify の消したことの判定など）をやめる。
+- フォルダー単位の同期（STORY-0005 の版）のコードで変えるところ（実装の目安）：中のファイルが無いことから消した印を作る処理（newest.go の classify・changeOf と folder.go の changeOfAny の消したことの判定、folder.go の markGone で Gone を消した時刻にすること）をやめ、写し直しへつなぐ。加え直したときの無くなっていたファイルの選び待ち（domain.PendingMissing、folder_choice.go の集め方、choose_local で「無い」を選ぶ道、tomonari choose --missing と画面の無くなっていたファイルの一覧）を無くし、前の版の状態に残った PendingMissing の選び待ちは、読んだときに捨て、POL-0153 の片方にしか無いファイルとしてそろえる。ファイルシステムの識別（infrastructure の DriveID）と、見分けられない置き場所・書くのを止めている様子を、マウントの覚えに置き換える。確かめた時刻を並べ終えた時刻にすることと、その固定をやめる。
 - 置き場所で消したことに気づく前提の文：INV-0101 の「消したなら消した印」、POL-0101 の「届ける変更（消したことを含む）」、POL-0102 の「送り待ちの中で消した後に作り直した」などの「消したこと」は、消す操作か届いた消した印のことと読む。置き場所でファイルが無いことからは起きない。前の版の PC が混ざる間は、前の版の PC が置いた消した印として届く。
 - REL-0001 の説明には、置き場所の指定を外したことを写しへ伝える口（OnUnset）が書かれていない。前からある口で、この変更では振る舞いを変えないので、次に戦略設計を直すときに書き足す。
 - 次に戦略設計を直すときに合わせること（この変更の持ち越し）：
@@ -237,6 +237,10 @@ derives_from:
   - delete.go の settleState の untracked→syncing（置き場所のある untracked の項目を消したとき。置き場所を指定した直後で、常駐がまだ比べていないときに起きる）が、model の delete_file の from に無い：from に untracked を足す。
   - E2E-0035 の断る場面の一覧に、REQ-0017-04 にある 3 つ（パスフレーズの鍵が確かめられていない・求める版の印が変わって確かめ終えていない・保管庫の今の版を読めない）が無い。E2E-0035 に足すか、一覧が例であることを書く（CHG-0001 の change の段のレビュー）。
   - INV-0107 の statement、FEAT-0004 の rationale（「自動アップデートを止めて動かしている前の tomonari の版（v0.2.0 以前）の PC が混ざる間」）、REQ-0004-04 の ears（「自動アップデートを止めた前の tomonari の版（v0.2.0 以前）の PC が」）に、自動アップデートを持たない版で動いている PC も含める（CHG-0001 の rationale と spec/detail/strategy.md に合わせる）。
+  - 中のパスの値オブジェクト MemberPath を作り、用語集の「中のパス」の code_name と、REL-0001・REL-0005 の carries に書く。
+  - 用語集の「手元に持つ共有の中身」と E2E-0003・E2E-0007 の書き方を、INV-0150 の決め方（POL-0102 で同じ PC の中に先に写した、まだ送っていない書き換えを含む）に合わせる。
+  - 加え直した場面の「手元に持つ共有の中身で作り直す」「手元に持つ共有の中身を写し直す」（spec/detail/strategy.md の 53 行目付近、E2E-0029、spec/detail/field.md の 119 行目付近）を、「共有の中身を写す」に言い直す。加え直した PC はそろった版を捨てるので、無くなっていたファイルは最初の突き合わせで保管庫の今の版を写す（INV-0127・POL-0153）。
+  - REL-0001 の説明の POL-0008 の参照は、この変更で syncset の POL-0010（同じ決まり）を消して POL-0008 にまとめたので、そのままでよい（確かめた）。
   - 消した後に項目を外して足し直し、消す前の古い中身を持つ PC が先に送ってきたときは、消したままにする（STORY-0006 の verify の段の答え）。今のコードはこの動きなので、用語集の「消した印」に「項目を外して足し直しても、消す操作より古い中身では消した印を上書きしない」と足し、INV-0151 の末尾の文をこれに合わせて書き直す。
 - FLOW-0001 の E2E-0002 と spec/detail/strategy.md の「外した方が新しければ…同期をやめたと通知する」の段の「その PC に同期をやめたと通知する」は、POL-0110 のとおり「外したときに保管庫へ届いていなかった変更があった PC に」と読む。次に戦略設計を直すときに文に足す。
 - 利用者に見せる文の言葉：新しく足す文（同期できない場所・確かめの文・消す口の答え）では「写す」を使わない（STORY-0006 の model の段）。前からある端末の文（internal/syncset/presentation/cli.go の「この PC で写すには…」、internal/replication/presentation/pending.go の「選ぶまで、その項目は写しません」など）は、この変更では直さない。
