@@ -23,8 +23,14 @@ type BackupToSend struct {
 	Content   []byte
 	Kind      domain.BackupKind `json:",omitempty"`
 	Maker     string            `json:",omitempty"`
+	// ここから 3 つは、中のファイルだけが使います（POL-0157・POL-0159）。
+	Exec     bool      `json:",omitempty"`
+	By       string    `json:",omitempty"` // 消した PC の名前
+	ErasedAt time.Time `json:",omitzero"`  // 消したことの比べる時刻
 	// For は、この中身が失われることになる書き込みの識別です。書けたと確かめるまで送りません（INV-0132）。
 	For string `json:",omitempty"`
+	// Ref は、中身を別のファイルに覚えたときの、その名前です（中のファイルだけ）。
+	Ref string `json:",omitempty"`
 }
 
 // NoteToSend は、送り待ちの負けた知らせです（INV-0132）。
@@ -80,6 +86,25 @@ type State struct {
 	MarkUnsettled bool                      // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
 	Legacy        map[string]*legacyReplica `json:",omitempty"` // 前の版の状態のうち、まだ移していないもの
 	LegacySavedAt time.Time                 `json:",omitzero"`  // 前の版の状態が最後に書かれた時刻
+	// Folders は、フォルダーの写しです。項目ごとに別のファイルに覚えるので、この JSON には入れません。
+	Folders map[domain.ItemName]*domain.FolderReplica `json:"-"`
+	// FolderIDs は、項目ごとの別のファイルの、中身の指紋です（ほかのプロセスが書き換えたことに気づくため）。
+	FolderIDs map[domain.ItemName]string `json:",omitempty"`
+	touched   map[domain.ItemName]bool   // 前に書き出してから変わったかもしれない、フォルダーの写し
+}
+
+func (s *State) touchFolder(n domain.ItemName) {
+	if s.touched == nil {
+		s.touched = map[domain.ItemName]bool{}
+	}
+	s.touched[n] = true
+}
+
+// TakeTouched は、前に尋ねてから変わったかもしれない、フォルダーの写しの名前を返します。
+func (s *State) TakeTouched() map[domain.ItemName]bool {
+	t := s.touched
+	s.touched = nil
+	return t
 }
 
 // legacyReplica は、ぶつかりで止めていた前の版が覚えていた、写すファイルの様子です。
@@ -158,6 +183,12 @@ func (s *State) fill() {
 	if s.Noted == nil {
 		s.Noted = map[string]time.Time{}
 	}
+	if s.Folders == nil {
+		s.Folders = map[domain.ItemName]*domain.FolderReplica{}
+	}
+	if s.FolderIDs == nil {
+		s.FolderIDs = map[domain.ItemName]string{}
+	}
 	if s.Unreadable == nil {
 		s.Unreadable = map[string]string{}
 	}
@@ -169,6 +200,12 @@ func (s *State) Clone() *State {
 	out := &State{}
 	_ = json.Unmarshal(b, out)
 	out.fill()
+	for n, f := range s.Folders {
+		fb, _ := json.Marshal(f)
+		c := &domain.FolderReplica{}
+		_ = json.Unmarshal(fb, c)
+		out.Folders[n] = c
+	}
 	return out
 }
 
@@ -212,6 +249,10 @@ type envelope struct {
 	Resent bool       `json:"r,omitempty"` // 変更ではなく、覚えていた中身を送っただけ
 	ID     string     `json:"i,omitempty"` // 書き込みの識別
 	Prev   []string   `json:"p,omitempty"` // 置き換えてきた書き込みの識別（自分の書き込みが届いていたかを、後で確かめるため）
+	// ここから下は、フォルダーの項目の中のファイルと除外の記載だけが使います（POL-0145・POL-0159）。
+	Path   string    `json:"q,omitempty"` // 中のファイルのパスか、除外の記載のファイル名
+	Exec   bool      `json:"x,omitempty"`
+	ExecAt time.Time `json:"xt,omitzero"`
 }
 
 // backupRecord は、保管庫に置く消す前の版・上書きされた版（暗号化する前）です。
@@ -222,6 +263,10 @@ type backupRecord struct {
 	Content   []byte            `json:"c"`
 	Why       domain.BackupKind `json:"w,omitempty"` // 空なら消す前の版
 	Maker     string            `json:"m,omitempty"`
+	Path      string            `json:"q,omitempty"` // ここから下は、中のファイルだけ
+	Exec      bool              `json:"x,omitempty"`
+	By        string            `json:"by,omitempty"`
+	ErasedAt  time.Time         `json:"et,omitzero"`
 }
 
 // noteRecord は、保管庫に置く負けた知らせ（暗号化する前）です（INV-0132）。
@@ -229,6 +274,7 @@ type noteRecord struct {
 	Item domain.ItemName      `json:"n"`
 	Kind domain.OverwriteKind `json:"k"`
 	At   time.Time            `json:"t"`
+	Path string               `json:"q,omitempty"` // 中のファイルのパス（前の版の tomonari は読み飛ばす）
 }
 
 // deviceRecord は、PC の一覧の 1 件（暗号化する前）です（INV-0120）。

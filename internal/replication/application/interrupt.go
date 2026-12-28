@@ -160,6 +160,13 @@ func (e *Engine) resumeAfterCut() {
 	e.needFull, e.lastFullTry, e.lastLocalPoll = true, time.Time{}, time.Time{}
 }
 
+// stopWork は、停止に入った・参加をやめた・外されたときに、進んでいる中のファイルの送り受けを打ち切ります（POL-0155）。
+func (e *Engine) stopWork() {
+	if e.cutWork != nil && (e.st.Gate.Held || e.st.Membership.State != domain.Joined) {
+		e.cutWork()
+	}
+}
+
 // interrupted は、この回のやり取りが打ち切られたかを返します。残りの写し（同じ PC の中を含む）をやめるために見ます。
 func (e *Engine) interrupted() bool {
 	v, ok := e.Vault.(interruptedVault)
@@ -258,6 +265,14 @@ func (v interruptedVault) List(prefix string) ([]string, error) {
 	}
 	keys, err := v.Vault.List(prefix)
 	return keys, v.check(err)
+}
+
+func (v interruptedVault) ListVersions(prefix string) (map[string]string, error) {
+	if err := v.check(v.ctx.Err()); err != nil {
+		return nil, err
+	}
+	m, err := v.Vault.ListVersions(prefix)
+	return m, v.check(err)
 }
 
 func (v interruptedVault) EnsureExpiryRules(rules map[string]int) error {

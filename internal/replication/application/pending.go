@@ -29,6 +29,8 @@ type PendingItem struct {
 	Shared   PendingSide
 	SharedOK bool   // 共有の中身を読めた（つながっていないときは false）
 	Token    string // 見せた版の識別。選ぶときに添える（変わっていれば見せ直す）
+	// Folder は、フォルダーの項目の選び待ちです（ファイルの項目なら nil）。
+	Folder *PendingFolder
 }
 
 // WaitingItem は、まだ保管庫と比べていない項目と、その理由の文です。
@@ -53,6 +55,8 @@ type Choice struct {
 	// Overwrite は、共有の中身がまだ届いていないときに、ほかの PC に残っている中身を置き換えて戻せなくなることを、
 	// 利用者が承知したことです（AC-0009-42）。
 	Overwrite bool
+	// Missing は、フォルダーの項目で、無くなっていたファイルをどうするか（MissingRestore か MissingDelete）です。
+	Missing string
 }
 
 // NotSeen は、共有の中身を見ていないことを表す Choice の Token です。
@@ -166,6 +170,7 @@ func (e *Engine) PendingChoices() (PendingReport, error) {
 			rep.Waiting = append(rep.Waiting, WaitingItem{Name: t.name, Reason: e.waitReason()})
 		}
 	}
+	e.pendingFolders(&rep)
 	sort.Slice(rep.Items, func(i, j int) bool { return rep.Items[i].Name < rep.Items[j].Name })
 	return rep, nil
 }
@@ -205,6 +210,10 @@ func (e *Engine) MarkPendingShown(seen ...Seen) error {
 		if rf := e.st.Replicas[replicaKey(domain.ConfigFile, s.Name)]; rf != nil && rf.Pending != nil {
 			rf.Pending.Shown, rf.Pending.Token = true, s.Token
 		}
+		if f := e.st.Folders[s.Name]; f != nil && f.Choice != nil {
+			f.Choice.Shown, f.Choice.Token = true, s.Token
+			e.st.touchFolder(s.Name)
+		}
 	}
 	return nil
 }
@@ -220,6 +229,16 @@ func (e *Engine) noticePending() {
 		_ = e.save()
 		e.events().PendingChoiceNoticeRequested(domain.PendingChoiceNoticeRequested{Item: rf.Name})
 	}
+	for _, f := range e.folderList() {
+		c := f.Choice
+		if c == nil || c.Shown || c.Noticed || f.State != domain.AwaitingChoice || e.now().Sub(c.Since) < pendingNoticeAfter {
+			continue
+		}
+		c.Noticed = true
+		e.st.touchFolder(f.Item)
+		_ = e.save()
+		e.events().PendingChoiceNoticeRequested(domain.PendingChoiceNoticeRequested{Item: f.Item})
+	}
 }
 
 // Choose は、選び待ちの項目で、利用者が選んだものを使います（INV-0127・REQ-0009-05）。
@@ -234,6 +253,9 @@ func (e *Engine) Choose(name domain.ItemName, c Choice) error {
 	}
 	if err := e.refuse(); err != nil {
 		return err
+	}
+	if f := e.st.Folders[name]; f != nil && !f.Removed {
+		return e.chooseFolder(name, c)
 	}
 	it, err := e.listedItem(name)
 	if err != nil {
@@ -365,6 +387,11 @@ func (e *Engine) PendingNames() []domain.ItemName {
 	for _, rf := range e.st.Replicas {
 		if rf.Pending != nil {
 			out = append(out, rf.Name)
+		}
+	}
+	for _, f := range e.folderList() {
+		if f.Choice != nil && f.State == domain.AwaitingChoice {
+			out = append(out, f.Item)
 		}
 	}
 	return out

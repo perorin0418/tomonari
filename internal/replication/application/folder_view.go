@@ -1,0 +1,190 @@
+package application
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
+)
+
+// ここは、フォルダーの項目の様子を、端末・画面・トレイに同じ文で出すための口です（REL-0005）。
+
+// SkipShown は、飛ばしたものを、指定なしで見せる数です（REQ-0013-07）。
+const SkipShown = 20
+
+// FolderPlaceView は、置き場所のフォルダー 1 つの様子です。
+type FolderPlaceView struct {
+	Location string
+	Trouble  string // 起きていることと直し方（無ければ空）
+	Unknown  bool   // 見分けられない置き場所
+	Waiting  string // 最初の分を送っている PC の名前（待っていなければ空）
+	Skipped  []domain.Skip
+}
+
+// FolderView は、フォルダーの項目 1 つの様子です。
+type FolderView struct {
+	Name      domain.ItemName
+	Damaged   string // この PC の中の覚えを読めない理由
+	Pending   bool   // 選び待ち
+	Left      int    // 届け残りのファイルの数
+	Restoring int    // まとめて戻している途中の、残りの数
+	Unread    string
+	Sealed    []string // 復号できない除外の記載の名前
+	Places    []FolderPlaceView
+}
+
+// Lines は、様子の文です。all が偽なら、飛ばしたものは初めの 20 件と残りの数だけにします。tray は画面で見せるかです。
+func (v FolderView) Lines(all, tray bool) []string {
+	var out []string
+	if v.Damaged != "" {
+		return []string{"この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定を外して、もう一度指定すると、初めから比べ直します"}
+	}
+	if v.Pending {
+		out = append(out, "この PC のファイルと共有のファイルが違うので、選ぶまで同期を待っています")
+	}
+	if v.Unread != "" {
+		out = append(out, v.Unread+"ので、同期を待っています")
+	}
+	if len(v.Sealed) > 0 {
+		out = append(out, sealedText(v.Name, v.Sealed, tray))
+	}
+	if v.Left > 0 {
+		out = append(out, fmt.Sprintf("届け終えていないファイルが %d 個あります", v.Left))
+	}
+	if v.Restoring > 0 {
+		out = append(out, fmt.Sprintf("まとめて戻す途中で止まっています（残り %d 個）。同じ操作をもう一度すると続けられます", v.Restoring))
+	}
+	for _, p := range v.Places {
+		if p.Trouble != "" {
+			out = append(out, p.Trouble)
+		}
+		if p.Waiting != "" {
+			how := fmt.Sprintf("待たずに始めるには tomonari start-now %s %s", v.Name, p.Location)
+			if tray {
+				how = "待たずに始めることもできます"
+			}
+			out = append(out, fmt.Sprintf("%s は、%s が最初の分を送り終えるのを待っています。%s", p.Location, p.Waiting, how))
+		}
+		if p.Unknown {
+			out = append(out, unknownText(p.Location))
+		}
+		for i, s := range p.Skipped {
+			if !all && i == SkipShown {
+				out = append(out, fmt.Sprintf("ほか %d 件", len(p.Skipped)-i))
+				break
+			}
+			out = append(out, fmt.Sprintf("同期していないもの：%s/%s（%s）", strings.TrimSuffix(p.Location, "/"), s.Path, s.Reason))
+		}
+	}
+	return out
+}
+
+func unknownText(root string) string {
+	return root + " は、ドライブが外れたことと消したことを見分けられない場所なので、ここで消したファイルは、ほかの置き場所では消えません（追加と書き換えは届きます）"
+}
+
+// placeText は、置き場所で起きていることと、直し方の文です。無ければ空です。
+func placeText(p *domain.FolderPlace, root string) string {
+	switch {
+	case p.Mode == domain.PlaceDriveLost:
+		return root + " のドライブが外れているので、この置き場所の同期を止めています（ほかの置き場所のファイルは消しません）。つなぎ直すと続けます。別のドライブに替えたなら、置き場所を指定し直してください"
+	case p.Mode == domain.PlaceStopped:
+		return root + " のファイルがすべて無くなったので、この置き場所への書き込みを止めています（ほかの置き場所のファイルは消しません）。ドライブをつなぎ直すか、使わないなら置き場所の指定を外してください"
+	case p.Mode == domain.PlaceOverlapped:
+		return root + " は、ほかの項目の置き場所と重なっているので、同期を止めています。どちらかの置き場所を変えてください"
+	case p.Error != "":
+		return root + " を読めないので、この置き場所の同期を止めています：" + p.Error
+	}
+	return ""
+}
+
+// sealedText は、復号できない除外の記載があることと、直し方の文です。
+func sealedText(name domain.ItemName, files []string, tray bool) string {
+	how := "tomonari item discard-exclude " + string(name) + " " + files[0] + " で、その記載を捨てられます"
+	if tray {
+		how = "画面の「同期する項目」で、その記載を捨てられます"
+	}
+	return fmt.Sprintf("%s の除外の指定のうち %d つ（%s）を、共有の中身から読めないので、このフォルダーの同期を止めています。正しい記載を持つ PC がつながると直ります。直らなければ、%s（その除外に当たっていたファイルは送られるようになります）",
+		name, len(files), strings.Join(files, "、"), how)
+}
+
+func sealedNames(f *domain.FolderReplica) []string {
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
+		out = append(out, shortSealed(k))
+	}
+	return out
+}
+
+// trayLines は、トレイのメニューに出す文です。
+func trayLines(f *domain.FolderReplica) []string {
+	var out []string
+	if f.Removed || f.State == domain.Untracked {
+		return nil
+	}
+	if len(f.Sealed) > 0 {
+		out = append(out, string(f.Item)+"：除外の指定を読めないので止めています")
+	}
+	for _, root := range slices.Sorted(maps.Keys(f.Places)) {
+		switch p := f.Places[root]; {
+		case p.Mode == domain.PlaceDriveLost:
+			out = append(out, string(f.Item)+"：ドライブが外れているので止めています（"+root+"）")
+		case p.Mode == domain.PlaceStopped:
+			out = append(out, string(f.Item)+"：ファイルがすべて無くなったので、書き込みを止めています（"+root+"）")
+		case p.WaitingOn != "":
+			out = append(out, string(f.Item)+"："+p.WaitingOn+" が最初の分を送り終えるのを待っています")
+		}
+	}
+	return out
+}
+
+// Folders は、フォルダーの項目の様子を、名前の順に返します。何も変えません（REL-0005）。
+func (e *Engine) Folders() ([]FolderView, error) {
+	done, err := e.begin()
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return nil, nil
+	}
+	var out []FolderView
+	for _, f := range e.folderList() {
+		if f.Removed || f.State == domain.Untracked {
+			continue
+		}
+		out = append(out, viewOf(f))
+	}
+	return out, nil
+}
+
+func viewOf(f *domain.FolderReplica) FolderView {
+	v := FolderView{Name: f.Item, Damaged: f.Damaged, Pending: f.State == domain.AwaitingChoice, Left: f.Left, Unread: f.Unread, Sealed: sealedNames(f)}
+	if f.Restore != nil {
+		v.Restoring = len(f.Restore.Rest)
+	}
+	for _, root := range slices.Sorted(maps.Keys(f.Places)) {
+		p := f.Places[root]
+		v.Places = append(v.Places, FolderPlaceView{Location: root, Trouble: placeText(p, root), Unknown: p.Unknown && p.Mode == domain.PlaceUsable,
+			Waiting: p.WaitingOn, Skipped: slices.Clone(p.Skipped)})
+	}
+	return v
+}
+
+// UnknownPlaces は、項目の置き場所のうち、ドライブが外れたことを見分けられないものを、指定した結果と一緒に示す文にします（REQ-0015-07）。
+func (e *Engine) UnknownPlaces(it domain.SyncItem) []string {
+	fs, ok := e.FS.(domain.FolderFS)
+	if !ok || it.Kind != ssdomain.FolderItem {
+		return nil
+	}
+	var out []string
+	for _, l := range it.Locations {
+		if _, known := fs.Drive(string(l)); !known {
+			out = append(out, unknownText(string(l)))
+		}
+	}
+	return out
+}

@@ -1,0 +1,531 @@
+package application
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
+)
+
+// excludeRun は、除外の記載を読み終えたかです（POL-0148-EXCLUDES-READ-FIRST）。
+type excludeRun struct {
+	read     bool
+	tags     map[string]string // 読み終えたときの、保管庫での名前 → 版の識別
+	local    string            // そのときの、手元の記載の様子
+	sealedAt time.Time         // 直せない記載を初めて見つけた時刻
+	failedAt time.Time         // 読み出せない誤りが続き始めた時刻
+}
+
+// 除外をまだ読み終えていない理由の文です。
+const (
+	unreadYet     = "除外の指定を、保管庫からまだ読み終えていない"
+	unreadOffline = "保管庫につながっていないので、除外の指定をまだ読み終えていない"
+)
+
+func (e *Engine) excludeTarget(item domain.ItemName, file string) target {
+	return target{kind: domain.ExcludeFile, name: domain.MemberName(item, file), locs: []string{path.Join(e.excludeDir(item), file)}}
+}
+
+func (e *Engine) excludeDir(item domain.ItemName) string {
+	return path.Join(e.ExcludeDir, e.entryFiles[item])
+}
+
+// excludeFiles は、項目の除外の記載の写しを、ファイル名ごとに返します。
+func (e *Engine) excludeFiles(item domain.ItemName) map[string]*domain.ReplicaFile {
+	out := map[string]*domain.ReplicaFile{}
+	for _, rf := range e.st.Replicas {
+		if rf.Kind != domain.ExcludeFile {
+			continue
+		}
+		if it, file, ok := domain.SplitMember(rf.Name); ok && it == item {
+			out[file] = rf
+		}
+	}
+	return out
+}
+
+// healExcludes は、手元の除外の記載が無くなった・壊れたときに、覚えているそろった版で書き戻します。変更には数えません。
+func (e *Engine) healExcludes(items []domain.SyncItem) ([]domain.SyncItem, error) {
+	healed := false
+	for _, it := range e.folders {
+		name := domain.ItemName(it.Name)
+		if it.State == ssdomain.Removed || e.entryFiles[name] == "" {
+			continue
+		}
+		for file, rf := range e.excludeFiles(name) {
+			t := e.excludeTarget(name, file)
+			p := rf.Places[t.locs[0]]
+			if p == nil || p.Base == nil || !p.Base.Exists {
+				continue
+			}
+			content, ok := rf.Contents[p.Base.Hash]
+			if !ok || !e.excludeLost(it, file, t.locs[0], p.Base.Hash) {
+				continue
+			}
+			if err := e.FS.WriteAt(t.locs[0], content, p.Base.At.Add(e.st.Skew)); err != nil {
+				e.warn(err)
+				continue
+			}
+			delete(e.st.Observed, t.locs[0])
+			healed = true
+		}
+	}
+	if !healed {
+		return items, nil
+	}
+	return e.items()
+}
+
+// excludeLost は、手元の記載が、無いか、そろった版と違う読めない中身になっているかです。
+func (e *Engine) excludeLost(it domain.SyncItem, file, loc, base string) bool {
+	fi, err := e.FS.Stat(loc)
+	if err != nil {
+		return false
+	}
+	if !fi.Exists {
+		return true
+	}
+	if !slices.Contains(it.UnreadableExcludes, file) {
+		return false
+	}
+	b, err := e.FS.Read(loc)
+	return err == nil && hashOf(b) != base
+}
+
+// syncExcludes は、フォルダーの項目の除外の記載を、項目の記載と中のファイルより先にそろえます（POL-0148）。
+func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
+	e.heldEntries = map[domain.ItemName]bool{}
+	reload := false
+	for _, it := range e.folders {
+		if it.State == ssdomain.Removed || e.entryFiles[domain.ItemName(it.Name)] == "" {
+			continue
+		}
+		f, r, _ := e.tendFolder(it)
+		if f == nil || f.Damaged != "" {
+			continue
+		}
+		wrote, err := e.syncExcludesOf(f, r, noticed, full)
+		reload = reload || wrote
+		if err != nil {
+			return err
+		}
+		for _, rf := range e.excludeFiles(f.Item) {
+			if rf.Unsent != nil {
+				e.heldEntries[domain.ItemName(e.entryFiles[f.Item])] = true
+			}
+		}
+	}
+	if !reload {
+		return nil
+	}
+	if _, err := e.items(); err != nil {
+		return err
+	}
+	for _, it := range e.folders {
+		if it.State == ssdomain.Listed {
+			e.tendFolder(it)
+		}
+	}
+	return nil
+}
+
+func (e *Engine) localExcludes(item domain.ItemName) (files []string, id string, err error) {
+	dir := e.excludeDir(item)
+	all, err := e.FS.List(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	slices.Sort(all)
+	var b strings.Builder
+	for _, file := range all {
+		if !safeEntryFile(file) {
+			continue
+		}
+		c, err := e.FS.Read(path.Join(dir, file))
+		if err != nil {
+			continue
+		}
+		files = append(files, file)
+		b.WriteString(file + "=" + hashOf(c) + "\n")
+	}
+	return files, b.String(), nil
+}
+
+func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed map[string]bool, full bool) (wrote bool, err error) {
+	x := &r.exclude
+	files, id, err := e.localExcludes(f.Item)
+	if err != nil {
+		return false, err
+	}
+	prefix := e.folderPrefix(prefixExclude, f.Item)
+	need := !x.read || full || id != x.local || noticed[r.entryKey]
+	for k := range noticed {
+		need = need || strings.HasPrefix(k, prefix)
+	}
+	if !need {
+		return false, nil
+	}
+	x.read = false
+	defer func() {
+		if _, now, lerr := e.localExcludes(f.Item); lerr == nil {
+			wrote = now != id
+			x.local = now
+		}
+		if x.read {
+			f.Unread, f.EverRead = "", true
+		}
+		e.st.touchFolder(f.Item)
+	}()
+	for _, file := range files { // 手元の変更を、先に覚える（つながらない間に足した除外も、すぐに当てはめる）
+		if !slices.Contains(r.item.UnreadableExcludes, file) {
+			if err := e.noteExclude(f.Item, file); err != nil {
+				return false, err
+			}
+		}
+	}
+	if !e.online {
+		f.Unread = unreadOffline
+		return false, nil
+	}
+	f.Unread = unreadYet
+	for attempt := 0; attempt < 4; attempt++ {
+		tags, err := e.Vault.ListVersions(prefix)
+		if errors.Is(err, domain.ErrOffline) {
+			e.wentOffline(err)
+			return false, nil
+		}
+		if err != nil {
+			if x.failedAt.IsZero() {
+				x.failedAt = e.Clock.Now()
+			}
+			f.Unread = "除外の指定を保管庫から読み出せない：" + err.Error()
+			e.missed = true
+			return false, nil // この項目だけを止める
+		}
+		done, err := e.alignExcludes(f, r, files, tags)
+		if errors.Is(err, domain.ErrOffline) {
+			e.wentOffline(err)
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if done {
+			x.read, x.tags, x.failedAt = true, tags, time.Time{}
+			break
+		}
+	}
+	return false, nil
+}
+
+func (e *Engine) noteExclude(item domain.ItemName, file string) error {
+	online := e.online
+	e.online = false
+	defer func() { e.online = online }()
+	if err := e.reconcile(e.excludeTarget(item, file), false); err != nil && !isLocalRead(err) {
+		return err
+	}
+	return nil
+}
+
+// alignExcludes は、並べた記載と手元の記載の違うものをそろえます。違いが無ければ done です。
+func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []string, tags map[string]string) (done bool, err error) {
+	known := e.excludeFiles(f.Item)
+	for _, file := range local {
+		if known[file] == nil {
+			known[file] = nil
+		}
+	}
+	keys := map[string]string{}
+	for file := range known {
+		keys[e.excludeKey(f.Item, file)] = file
+	}
+	for k, tag := range f.Sealed {
+		if tags[k] != tag {
+			delete(f.Sealed, k) // 直ったか、替わった：読み直す
+		}
+	}
+	if len(f.Sealed) == 0 {
+		r.exclude.sealedAt, f.Told = time.Time{}, ""
+	}
+	todo := map[string]bool{}
+	for k, tag := range tags {
+		if _, sealed := f.Sealed[k]; sealed {
+			if r.exclude.sealedAt.IsZero() {
+				r.exclude.sealedAt = e.Clock.Now()
+			}
+			continue
+		}
+		file, ok := keys[k]
+		if ok {
+			if rf := known[file]; rf == nil || rf.VaultVersion != tag || rf.Unsent != nil {
+				todo[file] = true
+			}
+			continue
+		}
+		obj, err := e.Vault.Get(k)
+		if errors.Is(err, domain.ErrNotFound) {
+			continue
+		}
+		if errors.Is(err, domain.ErrOffline) {
+			return false, err
+		}
+		var env envelope
+		if err != nil || e.openJSON(obj.Data, &env) != nil {
+			e.seal(f, r, k, tag)
+			continue
+		}
+		if env.Kind == domain.ExcludeFile && env.Name == f.Item && safeEntryFile(env.Path) && e.excludeKey(f.Item, env.Path) == k {
+			todo[env.Path] = true
+		}
+	}
+	for file, rf := range known {
+		if _, there := tags[e.excludeKey(f.Item, file)]; !there && (rf != nil || !slices.Contains(r.item.UnreadableExcludes, file)) {
+			todo[file] = true
+		}
+	}
+	for _, file := range slices.Sorted(maps.Keys(todo)) {
+		if err := e.alignExclude(f, r, file, tags); err != nil {
+			return false, err
+		}
+	}
+	return len(todo) == 0, nil
+}
+
+func (e *Engine) excludeKey(item domain.ItemName, file string) string {
+	return e.objectKey(domain.ExcludeFile, domain.MemberName(item, file))
+}
+
+func (e *Engine) alignExclude(f *domain.FolderReplica, r *folderRun, file string, tags map[string]string) error {
+	t := e.excludeTarget(f.Item, file)
+	rf := e.replica(t.kind, t.name)
+	if rf.Place(t.locs[0]).Base == nil && slices.Contains(r.item.UnreadableExcludes, file) {
+		if err := e.FS.Remove(t.locs[0]); err != nil { // 読めない記載は変更に数えない：保管庫の版で置き直す
+			return err
+		}
+		delete(e.st.Observed, t.locs[0])
+	}
+	err := e.reconcile(t, true)
+	switch {
+	case err == nil, isLocalRead(err):
+		return nil
+	case errors.Is(err, domain.ErrOffline), errors.Is(err, domain.ErrRemoved):
+		return err
+	}
+	// 復号できない：この PC がそろえた版（外した印の無いもの）で書き直す。無ければ、直せる PC を待つ。
+	k := e.excludeKey(f.Item, file)
+	if p := rf.Place(t.locs[0]); p.Base != nil && p.Base.Exists {
+		content := rf.Contents[p.Base.Hash]
+		read := ssdomain.ReadExclude(r.item.Name, file, content)
+		if read.Err == nil && read.State() == ssdomain.Listed {
+			v := vaultSide{tag: tags[k]}
+			v.Known = true
+			env := envelope{Kind: t.kind, Name: t.name, Exists: true, Content: content, At: atOf(p.Base.At), Maker: p.Base.Maker, ID: newID()}
+			tag, err := e.putEnvelope(t, env, v)
+			if err == nil {
+				rf.Unsent, rf.VaultVersion = nil, tag
+				return nil
+			}
+			if !isPrecondition(err) {
+				return err
+			}
+			return nil
+		}
+	}
+	e.seal(f, r, k, tags[k])
+	return nil
+}
+
+func (e *Engine) seal(f *domain.FolderReplica, r *folderRun, key, tag string) {
+	if f.Sealed == nil {
+		f.Sealed = map[string]string{}
+	}
+	f.Sealed[key] = tag
+	if r.exclude.sealedAt.IsZero() {
+		r.exclude.sealedAt = e.Clock.Now()
+	}
+}
+
+// noticeSealed は、直せない記載が続いていることを、1 回だけ知らせます。
+func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
+	id := strings.Join(slices.Sorted(maps.Keys(f.Sealed)), ",")
+	if id == "" || id == f.Told || r.exclude.sealedAt.IsZero() || e.Clock.Now().Sub(r.exclude.sealedAt) < time.Minute {
+		return
+	}
+	f.Told = id
+	e.st.touchFolder(f.Item)
+	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, sealedNames(f), false)})
+}
+
+// ExcludeCount は、除外を足すと、同期をやめるファイルと、戻せなくなる版の数です（POL-0156-EXCLUDED-PURGED）。
+type ExcludeCount struct {
+	Files    int
+	Versions int
+}
+
+// ErrCountOffline は、保管庫につながっていないので、数えられないことを表します。
+var ErrCountOffline = errors.New("保管庫につながっていないので、同期をやめるファイルと、戻せなくなる版の数を数えられません。保管庫に残っている中身は、つながったときに消えて、戻せなくなります")
+
+// CountExcluded は、指定を足すと同期をやめることになるファイルと、戻せなくなる版を数えます。何も変えません。
+func (e *Engine) CountExcluded(name domain.ItemName, patterns []string) (ExcludeCount, error) {
+	var n ExcludeCount
+	if _, err := (domain.SyncItem{}).ExcluderIf(patterns); err != nil {
+		return n, err // 書き方の誤りは、ほかの確かめより先に断る
+	}
+	done, err := e.begin()
+	if err != nil {
+		return n, err
+	}
+	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return n, ErrNotJoined
+	}
+	if e.Cipher == nil {
+		return n, domain.ErrNotVerified
+	}
+	f := e.st.Folders[name]
+	if f == nil {
+		return n, nil // この PC では、まだ何も写していない
+	}
+	if _, err := e.items(); err != nil {
+		return n, err
+	}
+	var item domain.SyncItem
+	for _, it := range e.folders {
+		if domain.ItemName(it.Name) == name {
+			item = it
+		}
+	}
+	match, err := item.ExcluderIf(patterns)
+	if err != nil {
+		return n, err
+	}
+	hit := func(p string) bool { return match(p, false) }
+	if e.st.Link.cut() {
+		return n, ErrCountOffline
+	}
+	paths, err := e.pathsIn(f, prefixMember)
+	if errors.Is(err, domain.ErrOffline) {
+		return n, ErrCountOffline
+	}
+	if err != nil {
+		return n, err
+	}
+	files := map[string]bool{}
+	for p, ks := range paths {
+		if m := f.Members[p]; hit(p) && len(ks) > 0 && (m == nil || m.Meta == nil || m.Meta.Now.Exists) {
+			files[p] = true
+		}
+	}
+	for p, m := range f.Members {
+		for _, pl := range m.Places {
+			if hit(p) && pl.Base != nil && pl.Base.Exists {
+				files[p] = true
+			}
+		}
+	}
+	n.Files = len(files)
+	old, err := e.pathsIn(f, prefixMemberBackup)
+	if errors.Is(err, domain.ErrOffline) {
+		return n, ErrCountOffline
+	}
+	for p, ks := range old {
+		if hit(p) {
+			n.Versions += len(ks)
+		}
+	}
+	return n, err
+}
+
+// pathsIn は、保管庫の、項目の接頭辞の下にあるものを、中のファイルのパスごとにまとめます。知らない名前は、1 つ読んで確かめます。
+func (e *Engine) pathsIn(f *domain.FolderReplica, prefix string) (map[string][]string, error) {
+	base := e.folderPrefix(prefix, f.Item)
+	keys, err := e.Vault.List(base)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]string{}
+	for p := range f.Members {
+		known[e.memberID(f.Item, p)] = p
+	}
+	out := map[string][]string{}
+	for _, k := range keys {
+		id, _, _ := strings.Cut(strings.TrimPrefix(k, base), "/")
+		p, ok := known[id]
+		if !ok {
+			obj, err := e.Vault.Get(k)
+			if errors.Is(err, domain.ErrOffline) {
+				return nil, err
+			}
+			var rec struct {
+				Path string `json:"q"`
+			}
+			if err != nil || e.openJSON(obj.Data, &rec) != nil || e.memberID(f.Item, rec.Path) != id {
+				continue
+			}
+			p, known[id] = rec.Path, rec.Path
+		}
+		out[p] = append(out[p], k)
+	}
+	return out, nil
+}
+
+// memberID は、保管庫での名前のうち、中のファイルのパスから作る部分です。
+func (e *Engine) memberID(item domain.ItemName, p string) string {
+	return e.objectName(string(domain.FolderMember), string(domain.MemberName(item, p)))
+}
+
+// DiscardSealed は、復号できない除外の記載を、保管庫から消します（REQ-0012-16）。file は、状態に示した名前です。
+func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
+	done, err := e.begin()
+	if err != nil {
+		return err
+	}
+	defer done()
+	if e.st.Membership.State != domain.Joined {
+		return ErrNotJoined
+	}
+	if err := e.refuse(); err != nil {
+		return err
+	}
+	f := e.st.Folders[name]
+	if f == nil {
+		return fmt.Errorf("%s は%w", name, ErrItemRemoved)
+	}
+	k := ""
+	for key := range f.Sealed {
+		if key == file || shortSealed(key) == file {
+			k = key
+		}
+	}
+	if k == "" {
+		return fmt.Errorf("%s に、読めない除外の記載 %s はありません。tomonari status で確かめてください", name, file)
+	}
+	if err := e.ensureNotRemovedForWrite(); err != nil {
+		return err
+	}
+	if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return err
+	}
+	for file, rf := range e.excludeFiles(name) {
+		if e.excludeKey(name, file) == k {
+			delete(e.st.Replicas, replicaKey(rf.Kind, rf.Name))
+		}
+	}
+	delete(f.Sealed, k)
+	e.runOf(name).exclude.read = false
+	e.st.touchFolder(name)
+	return nil
+}
+
+// shortSealed は、復号できない記載を、利用者に示すときの名前です。
+func shortSealed(key string) string {
+	id := key[strings.LastIndex(key, "/")+1:]
+	return id[:min(len(id), 16)]
+}

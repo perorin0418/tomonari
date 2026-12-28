@@ -323,6 +323,10 @@ func (e *Engine) resetForRejoin() error {
 			rf.Place(l).Missing = true
 		}
 	}
+	for _, f := range e.st.Folders {
+		f.Rejoin()
+	}
+	e.fruns = nil
 	e.st.Unreadable, e.st.Broken = map[string]string{}, nil
 	e.asked = nil
 	e.st.Queue = map[string]*QueueEntry{}
@@ -347,6 +351,7 @@ func (e *Engine) Leave(force bool) error {
 	if removed, err := e.checkRemoved(); err == nil && removed {
 		return domain.ErrRemoved
 	}
+	e.dropFirstMarks()
 	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
@@ -367,6 +372,9 @@ func (e *Engine) Leave(force bool) error {
 			if rf.Unsent != nil && rf.Unsent.Exists {
 				rf.Unsent = nil // 捨てた消したことは、加え直したときに選ばせるために残す
 			}
+		}
+		for _, f := range e.st.Folders {
+			f.Out, f.Left = 0, 0 // 中のファイルは、加え直したときに、最初の突き合わせからやり直す
 		}
 		e.st.Membership.State = domain.Left
 		e.st.PendingLeave = true

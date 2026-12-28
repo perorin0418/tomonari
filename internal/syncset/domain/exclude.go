@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -235,4 +236,33 @@ func decodeExclude(data []byte) (ExcludeEntry, error) {
 		return ExcludeEntry{Item: item, Pattern: p, Removed: fields["removed"] == "true"}, nil
 	}
 	return ExcludeEntry{}, errors.New("記載の外した印を読めません")
+}
+
+// Excluder は、この項目の除外に、フォルダーの中のパスが当たるかを決める判定です。写しは、これを呼ぶだけで、書き方を読み解きません（REL-0001）。
+func (it SyncItem) Excluder() func(path string, folder bool) bool {
+	return NewExcludeSet(it.Excludes).Match
+}
+
+// ExcluderIf は、指定を足すと新しく当たるようになるパスの判定です。使えない書き方があれば、誤りを返します。
+func (it SyncItem) ExcluderIf(patterns []string) (func(path string, folder bool) bool, error) {
+	var ps []ExcludePattern
+	for _, s := range patterns {
+		p, err := NewExcludePattern(s)
+		if err != nil {
+			return nil, err
+		}
+		ps = append(ps, p)
+	}
+	add, now := NewExcludeSet(ps), NewExcludeSet(it.Excludes)
+	return func(path string, folder bool) bool { return add.Match(path, folder) && !now.Match(path, folder) }, nil
+}
+
+// ExcludesID は、除外の並びの違いによらない、除外の組の識別です（組が変わったかを確かめるため）。
+func (it SyncItem) ExcludesID() string {
+	var ss []string
+	for _, p := range it.Excludes {
+		ss = append(ss, string(p))
+	}
+	slices.Sort(ss)
+	return "=" + strings.Join(ss, "\n")
 }

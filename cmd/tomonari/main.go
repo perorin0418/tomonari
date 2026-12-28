@@ -132,9 +132,9 @@ func build() (*app, error) {
 		return nil, err
 	}
 	a.engine = &rapp.Engine{
-		FS: rinfra.OSFS{}, Clock: realClock{},
+		FS: rinfra.OSFS{Home: paths.Dir}, Clock: realClock{},
 		Store: &rinfra.StateFile{Path: paths.State()}, Lock: rinfra.FileLock(paths.Lock()),
-		EntryDir: filepath.ToSlash(paths.Entries()), Autostart: autostart(exe),
+		EntryDir: filepath.ToSlash(paths.Entries()), ExcludeDir: filepath.ToSlash(paths.Excludes()), Autostart: autostart(exe),
 		HoldForUpdate: true, // 加えた直後は、常駐が求める版の印を確かめるまで停止して始める
 		DaemonRunning: a.lock.Alive,
 		Events:        rapp.NoticeSender{Notify: rinfra.DesktopNotifier{}.Notify, OnError: onError, Tray: trayAvailable},

@@ -3,7 +3,9 @@ package infrastructure
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -96,7 +98,7 @@ func (c *MemoryCloud) publish(key string) {
 	if c.TopicCount == 0 || !contains(c.Notifications, NotificationName) {
 		return
 	}
-	if !(strings.HasPrefix(key, "f/") || strings.HasPrefix(key, "e/") || strings.HasPrefix(key, "u/") || strings.HasPrefix(key, "n/")) {
+	if !slices.ContainsFunc(watchedPrefixes, func(w watchedPrefix) bool { return strings.HasPrefix(key, w.prefix) }) {
 		return
 	}
 	for _, q := range c.subs {
@@ -181,6 +183,10 @@ type VaultTrouble struct {
 	NoticeErr  func(op string) error       // 知らせの呼び出しの誤り（"subscribe" など）
 	DeleteErr  func(key string) error      // 消すときの誤り
 	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
+	// Latency は、1 回の読み書きにかかる長さです（op は "get"・"put"）。過ぎる間、1 秒ごとに OnWait を呼びます。
+	Latency func(op, key string) time.Duration
+	OnWait  func(op, key string, elapsed time.Duration)
+	waiting bool
 
 	tick chan time.Time
 }
@@ -232,6 +238,29 @@ func (t *VaultTrouble) wait(ctx context.Context, length func() time.Duration) er
 	return nil
 }
 
+// slow は、1 回の読み書きにかかる時間だけ時計を進めます。待っている間に OnWait の中で起きたやり取りは、時間を取りません。
+func (t *VaultTrouble) slow(ctx context.Context, op, key string) error {
+	if t == nil || t.Latency == nil || t.waiting {
+		return nil
+	}
+	t.waiting = true
+	defer func() { t.waiting = false }()
+	for start, d := t.Clock.Now(), t.Latency(op, key); ; {
+		left := d - t.Clock.Now().Sub(start)
+		if left <= 0 {
+			return nil
+		}
+		t.Clock.Advance(min(left, time.Second))
+		if t.OnWait != nil {
+			t.OnWait(op, key, t.Clock.Now().Sub(start))
+		}
+		if ctx != nil && ctx.Err() != nil {
+			t.Cuts++
+			return fmt.Errorf("%w：%v", domain.ErrOffline, ctx.Err())
+		}
+	}
+}
+
 func (t *VaultTrouble) sendPrefix() string {
 	if t.SendOnly != "" {
 		return t.SendOnly
@@ -266,6 +295,9 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 			return domain.VaultObject{}, err
 		}
 	}
+	if err := v.Trouble.slow(v.ctx, "get", key); err != nil {
+		return domain.VaultObject{}, err
+	}
 	c := v.Cloud
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -291,6 +323,9 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 		if err := v.Trouble.send(v.ctx); err != nil {
 			return "", err
 		}
+	}
+	if err := v.Trouble.slow(v.ctx, "put", key); err != nil {
+		return "", err
 	}
 	c := v.Cloud
 	c.mu.Lock()
@@ -347,19 +382,32 @@ func (v MemoryVault) Delete(key string) error {
 
 // List は、接頭辞で中身の名前を並べます。
 func (v MemoryVault) List(prefix string) ([]string, error) {
+	m, err := v.ListVersions(prefix)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(m)), nil
+}
+
+// ListVersions は、接頭辞で並べて、名前ごとの版の識別を返します。
+func (v MemoryVault) ListVersions(prefix string) (map[string]string, error) {
 	if v.off() {
 		return nil, v.Gate.err()
+	}
+	if v.Trouble != nil && v.Trouble.GetErr != nil && strings.HasPrefix(prefix, "x/") {
+		if err := v.Trouble.GetErr(prefix); err != nil {
+			return nil, err
+		}
 	}
 	c := v.Cloud
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	var out []string
-	for k := range c.objects {
+	out := map[string]string{}
+	for k, o := range c.objects {
 		if strings.HasPrefix(k, prefix) {
-			out = append(out, k)
+			out[k] = o.Version
 		}
 	}
-	sort.Strings(out)
 	return out, nil
 }
 
@@ -520,16 +568,19 @@ type MemoryFS struct {
 	FailRead map[string]bool
 	// FailStat は、様子も見られないファイルです（親フォルダーの権限が無い）。
 	FailStat map[string]bool
+
+	memTree
 }
 
 type memFile struct {
 	data []byte
 	mod  time.Time
+	exec bool
 }
 
 // NewMemoryFS はファイルの場を作ります。
 func NewMemoryFS(clock domain.Clock) *MemoryFS {
-	return &MemoryFS{Clock: clock, files: map[string]memFile{}}
+	return &MemoryFS{Clock: clock, files: map[string]memFile{}, memTree: newMemTree()}
 }
 
 // Stat はファイルの様子を返します。
@@ -582,7 +633,7 @@ func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
 	if f.FailWrite[p] {
 		return fmt.Errorf("%s に書けません（権限がありません）", p)
 	}
-	f.files[p] = memFile{data: append([]byte(nil), b...), mod: mod}
+	f.files[p] = memFile{data: append([]byte(nil), b...), mod: mod, exec: f.files[p].exec}
 	return nil
 }
 

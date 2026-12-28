@@ -194,13 +194,24 @@ func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
 	if kind == "" {
 		kind = domain.BeforeDelete
 	}
-	data, err := e.sealJSON(backupRecord{Kind: domain.ConfigFile, Name: name, DeletedAt: b.DeletedAt, Content: b.Content, Why: kind, Maker: b.Maker})
+	key, data, opt, err := e.backupObject(name, b, kind)
 	if err != nil {
 		return err
 	}
-	key := e.backupPrefix(name) + e.objectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
-	_, err = e.Vault.Put(key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}})
+	_, err = e.Vault.Put(key, data, opt)
 	return err
+}
+
+func (e *Engine) backupObject(name domain.ItemName, b BackupToSend, kind domain.BackupKind) (key string, data []byte, opt domain.PutOptions, err error) {
+	rec := backupRecord{Kind: domain.ConfigFile, Name: name, DeletedAt: b.DeletedAt, Content: b.Content, Why: kind, Maker: b.Maker}
+	if item, path, ok := domain.SplitMember(name); ok {
+		rec.Kind, rec.Name, rec.Path, rec.Exec, rec.By, rec.ErasedAt = domain.FolderMember, item, path, b.Exec, b.By, b.ErasedAt
+	}
+	if data, err = e.sealJSON(rec); err != nil {
+		return "", nil, opt, err
+	}
+	key = e.backupPrefix(name) + e.objectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
+	return key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}}, nil
 }
 
 func (e *Engine) notePrefix(device string) string {
@@ -211,12 +222,21 @@ func (e *Engine) putNote(name domain.ItemName, n NoteToSend) error {
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
 	}
-	data, err := e.sealJSON(noteRecord{Item: name, Kind: n.Kind, At: n.At})
+	key, data, opt, err := e.noteObject(name, n)
 	if err != nil {
 		return err
 	}
-	_, err = e.Vault.Put(e.notePrefix(n.To)+newID(), data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(n.At, e.now())}})
+	_, err = e.Vault.Put(key, data, opt)
 	return err
+}
+
+func (e *Engine) noteObject(name domain.ItemName, n NoteToSend) (key string, data []byte, opt domain.PutOptions, err error) {
+	rec := noteRecord{Item: name, Kind: n.Kind, At: n.At}
+	if item, path, ok := domain.SplitMember(name); ok {
+		rec.Item, rec.Path = item, path
+	}
+	data, err = e.sealJSON(rec)
+	return e.notePrefix(n.To) + newID(), data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(n.At, e.now())}}, err
 }
 
 // readNotes は、自分あての負けた知らせを読み、通知を頼んでから保管庫から消します（INV-0132）。
@@ -237,6 +257,12 @@ func (e *Engine) readNotes(noticed map[string]bool, full bool) error {
 		keys = all
 	}
 	sort.Strings(keys)
+	folders := map[domain.OverwriteNoticeRequested]int{} // フォルダーの項目の分は、1 度に読んだ分を、項目と種類ごとに 1 回にまとめる（REQ-0013-04）
+	defer func() {
+		for _, n := range sortedNotices(folders) {
+			e.events().OverwriteNoticeRequested(n)
+		}
+	}()
 	for _, k := range keys {
 		obj, err := e.Vault.Get(k)
 		if errors.Is(err, domain.ErrNotFound) {
@@ -252,7 +278,11 @@ func (e *Engine) readNotes(noticed map[string]bool, full bool) error {
 				if err := e.save(); err != nil {
 					return err
 				}
-				e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: n.Item, Kind: n.Kind})
+				if n.Path != "" {
+					folders[domain.OverwriteNoticeRequested{Item: n.Item, Kind: n.Kind}]++
+				} else {
+					e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: n.Item, Kind: n.Kind})
+				}
 			}
 		}
 		if err := e.ensureNotRemovedForWrite(); err != nil {
@@ -290,6 +320,17 @@ func (e *Engine) pendingCount() int {
 		unsent := rf.Unsent != nil && !(rf.Kind == domain.ItemEntry && rf.Unsent.Resent)
 		if unsent || e.st.Queue[k] != nil {
 			n++
+		}
+	}
+	for item, f := range e.st.Folders {
+		if f.State == domain.Syncing {
+			n += f.Out
+		}
+		for k := range e.st.Queue {
+			_, unsent := f.Members[strings.TrimPrefix(k, replicaKey(domain.FolderMember, item+"/"))]
+			if strings.HasPrefix(k, replicaKey(domain.FolderMember, item+"/")) && !(unsent && f.State == domain.Syncing) {
+				n++
+			}
 		}
 	}
 	return n
@@ -392,6 +433,9 @@ func (e *Engine) expireOld() error {
 		err := e.openJSON(data, &b)
 		return b.DeletedAt, err == nil
 	}); err != nil {
+		return err
+	}
+	if err := e.expireMembers(); err != nil {
 		return err
 	}
 	if err := expire(prefixNote, func(data []byte) (time.Time, bool) {

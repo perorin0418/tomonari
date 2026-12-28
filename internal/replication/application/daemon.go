@@ -27,6 +27,8 @@ type Daemon struct {
 
 // Run は、ctx が終わるまで常駐します。
 func (d *Daemon) Run(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	d.Engine.endWith(ctx)
 	defer d.Engine.endWith(nil)
 	got := make(chan Received, 16)
@@ -82,6 +84,28 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.Engine.OnWarn == nil {
 		d.Engine.OnWarn = d.OnError
 	}
+	kick := make(chan struct{}, 1)
+	worked := make(chan struct{})
+	go func() { // フォルダーの項目の送り受け：長引いても、手元の見回りを待たせない（POL-0155-BULK-IN-SLICES）
+		defer close(worked)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-kick:
+			}
+			for more := true; more && ctx.Err() == nil; {
+				var err error
+				if more, err = d.Engine.WorkFolders(); err != nil && d.OnError != nil && ctx.Err() == nil {
+					d.OnError(err)
+				}
+			}
+		}
+	}()
+	defer func() {
+		stop() // 入れ替えて起動し直すときも、送り受けを打ち切って、済んでから終わる
+		<-worked
+	}()
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	first := true
@@ -113,6 +137,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 		last = now
 		if err := d.Engine.TickWith(r); err != nil && d.OnError != nil && ctx.Err() == nil {
 			d.OnError(err)
+		}
+		select {
+		case kick <- struct{}{}:
+		default:
 		}
 		if !d.Stay && d.Engine.finished() {
 			return nil // やめた PC の常駐は、やめたことを書き終えたら終わる（INV-0122）

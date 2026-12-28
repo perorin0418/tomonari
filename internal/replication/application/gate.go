@@ -145,9 +145,20 @@ func (e *Engine) RequestHold(reason string) error {
 	if err != nil {
 		return err
 	}
-	defer done()
 	e.st.Gate.Hold(reason)
+	done()
+	e.waitWork()
 	return nil
+}
+
+// workWaitLimit は、打ち切った中のファイルの送り受けが済むのを待つ長さの上限です。
+const workWaitLimit = 30 * time.Second
+
+// waitWork は、打ち切った中のファイルの送り受けが済むのを待ちます。済んでから、止まったと返すためです（POL-0155）。
+func (e *Engine) waitWork() {
+	for end := time.Now().Add(workWaitLimit); e.working.Load() && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // RequestRelease は、停止を解くよう頼みます。number は、最後に受けた RequiredVersionChanged の番号です（REL-0006 の公開の口）。

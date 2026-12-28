@@ -31,8 +31,8 @@ func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
 		return same
 	case p.Stale != nil && p.Stale.Same(v):
 		return stale
-	case !ls.exists && rf.Relisted:
-		return empty // 外れている間に無くなったファイルは、消したとはみなさない（INV-0115）
+	case !ls.exists && (rf.Relisted || p.Paused):
+		return empty // 外れている間・同期していなかった間に無くなったファイルは、消したとはみなさない（INV-0115・POL-0149）
 	}
 	return changed
 }
@@ -45,7 +45,11 @@ func (e *Engine) changeOf(rf *domain.ReplicaFile, ls localState) domain.Version 
 		v.At = domain.CompareTime(ls.mod, e.st.Skew, e.now())
 		return v
 	}
-	v.At = domain.DeletionTime(e.lastSeen(ls.loc), base.At, e.now())
+	seen := e.lastSeen(ls.loc)
+	if rf.Kind == domain.FolderMember {
+		seen = rf.Place(ls.loc).Gone // 初めて見つからなかったときに固定した時刻（POL-0147）
+	}
+	v.At = domain.DeletionTime(seen, base.At, e.now())
 	v.Before = base.Hash
 	return v
 }
@@ -359,7 +363,14 @@ func (e *Engine) keepLost(rf *domain.ReplicaFile, locals []localState, d domain.
 				content = b
 			}
 		}
-		e.queueBackup(rf, BackupToSend{DeletedAt: e.now(), Content: content, Kind: keptAs(d.Winner), Maker: c.Maker})
+		b := BackupToSend{DeletedAt: e.now(), Content: content, Kind: keptAs(d.Winner), Maker: c.Maker}
+		if rf.Kind == domain.FolderMember {
+			b.Exec = rf.Exec != nil && rf.Exec.On
+			if !d.Winner.Exists {
+				b.By, b.ErasedAt = d.Winner.Maker, d.Winner.At
+			}
+		}
+		e.queueBackup(rf, b)
 	}
 	return nil
 }
@@ -522,7 +533,7 @@ func (e *Engine) remembered(rf *domain.ReplicaFile, locals []localState, v vault
 	var out []domain.Candidate
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
-		if e.classify(rf, ls) != same || p.Vault == nil {
+		if ls.ghost || e.classify(rf, ls) != same || p.Vault == nil {
 			continue
 		}
 		b := *p.Base
@@ -724,6 +735,9 @@ const maxPrev = 16 // 置き換えてきた書き込みの識別を、いくつ�
 func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error) {
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return "", err
+	}
+	if item, path, ok := domain.SplitMember(env.Name); ok {
+		env.Name, env.Path = item, path
 	}
 	if v.env.ID != "" {
 		env.Prev = append(append([]string{}, v.env.Prev...), v.env.ID)

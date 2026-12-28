@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http/httptrace"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,6 +54,10 @@ const (
 	notificationIDEntries = NotificationName + "-e"
 	notificationIDUpdate  = NotificationName + "-u"
 	notificationIDNotes   = NotificationName + "-n"
+	// フォルダーの項目の、中のファイル・除外の記載・最初の分の印。
+	notificationIDMembers  = NotificationName + "-m"
+	notificationIDExcludes = NotificationName + "-x"
+	notificationIDFirst    = NotificationName + "-i"
 )
 
 // sqsMaxWait は、SQS の長いポーリングで待てる最大の秒数です。
@@ -285,20 +290,28 @@ func (v *S3Vault) Delete(key string) error {
 
 // List は、接頭辞で中身の名前を並べます（並べ替えて返します）。
 func (v *S3Vault) List(prefix string) ([]string, error) {
+	m, err := v.ListVersions(prefix)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(m)), nil
+}
+
+// ListVersions は、接頭辞で並べて、名前ごとの版の識別（ETag）を返します。
+func (v *S3Vault) ListVersions(prefix string) (map[string]string, error) {
 	ctx, cancel := v.callCtx()
 	defer cancel()
 	p := s3.NewListObjectsV2Paginator(v.Client, &s3.ListObjectsV2Input{Bucket: aws.String(v.Bucket), Prefix: aws.String(prefix)})
-	var out []string
+	out := map[string]string{}
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
 		if err != nil {
 			return nil, classify(err)
 		}
 		for _, o := range page.Contents {
-			out = append(out, aws.ToString(o.Key))
+			out[aws.ToString(o.Key)] = trimETag(o.ETag)
 		}
 	}
-	sort.Strings(out)
 	return out, nil
 }
 
@@ -341,7 +354,7 @@ func (v *S3Vault) EnsureExpiryRules(rules map[string]int) error {
 	for tv := range rules {
 		tvs = append(tvs, tv)
 	}
-	sort.Strings(tvs)
+	slices.Sort(tvs)
 	for _, tv := range tvs {
 		keep = append(keep, s3types.LifecycleRule{
 			ID:         aws.String(expiryRulePrefix + tv),
@@ -464,8 +477,12 @@ func (d policyDoc) String() string {
 	return string(b)
 }
 
-// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印・負けた知らせ）。
-var watchedPrefixes = []struct{ id, prefix string }{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}, {notificationIDNotes, "n/"}}
+type watchedPrefix struct{ id, prefix string }
+
+// watchedPrefixes は、変更の知らせを受ける保管庫の場所です（設定ファイル・項目の記載・求める版の印・負けた知らせと、フォルダーの
+// 中のファイル・除外の記載・最初の分の印）。
+var watchedPrefixes = []watchedPrefix{{notificationIDFiles, "f/"}, {notificationIDEntries, "e/"}, {notificationIDUpdate, "u/"}, {notificationIDNotes, "n/"},
+	{notificationIDMembers, "m/"}, {notificationIDExcludes, "x/"}, {notificationIDFirst, "i/"}}
 
 // addNotifications は、今の知らせの設定をすべて残したまま、足りない tomonari の分だけを足します（INV-0111・POL-0144）。
 func addNotifications(cur *s3.GetBucketNotificationConfigurationOutput, topicArn string) (*s3types.NotificationConfiguration, bool) {

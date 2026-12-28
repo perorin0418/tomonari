@@ -48,6 +48,14 @@ type EventLog struct {
 	mu         sync.Mutex
 	Overwrites []domain.OverwriteNoticeRequested
 	Pendings   []domain.PendingChoiceNoticeRequested
+	Folders    []domain.FolderNoticeRequested
+}
+
+// FolderNoticeRequested は、フォルダーの項目の通知の頼みを覚えます。
+func (l *EventLog) FolderNoticeRequested(e domain.FolderNoticeRequested) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.Folders = append(l.Folders, e)
 }
 
 // OverwriteNoticeRequested は、上書きの通知の頼みを覚えます。
@@ -122,7 +130,7 @@ func (w *World) NewDevice(name string) *Device {
 	d.Keys = &application.KeyService{Vault: vault, Notices: notices, Factory: w.Factory, Store: d.KeyStore}
 	d.Engine = &application.Engine{
 		Vault: vault, Notices: notices, FS: d.FS, Clock: clock, Store: &application.MemoryStateStore{},
-		Events: d.Events, EntryDir: EntryDir, Autostart: d.Autostart, Every: d.Trouble.Every,
+		Events: d.Events, EntryDir: EntryDir, ExcludeDir: ExcludeDir, Autostart: d.Autostart, Every: d.Trouble.Every,
 		Items: func() ([]domain.SyncItem, error) {
 			items, _, err := d.List.Reload()
 			return items, err
@@ -150,7 +158,7 @@ func (w *World) Terminal(d *Device) *Device {
 	vault := MemoryVault{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble, Clock: d.Clock}
 	notices := MemoryNotices{Cloud: w.Cloud, Gate: d.Gate, Trouble: d.Trouble}
 	c.Engine = &application.Engine{
-		Vault: vault, Notices: notices, FS: d.FS, Clock: d.Clock, Store: sharedStore{d.Engine}, Events: d.Events, EntryDir: EntryDir,
+		Vault: vault, Notices: notices, FS: d.FS, Clock: d.Clock, Store: sharedStore{d.Engine}, Events: d.Events, EntryDir: EntryDir, ExcludeDir: ExcludeDir,
 		Autostart: d.Autostart, Items: d.Engine.Items, DaemonRunning: d.Engine.DaemonRunning, HoldForUpdate: d.Engine.HoldForUpdate,
 	}
 	if k, err := d.Keys.Load(); err == nil {
@@ -177,7 +185,7 @@ func (w *World) Restart(d *Device) *Device {
 	old := d.Engine
 	d.Engine = &application.Engine{
 		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock, Store: old.Store, Events: old.Events,
-		Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart, Every: old.Every, Reconnect: old.Reconnect,
+		Items: old.Items, EntryDir: old.EntryDir, ExcludeDir: old.ExcludeDir, Autostart: old.Autostart, Every: old.Every, Reconnect: old.Reconnect,
 	}
 	d.Vault.Engine = d.Engine
 	return d
@@ -455,4 +463,34 @@ func (w *World) PutSealed(d *Device, key string, plain []byte) error {
 	}
 	_, err = d.Engine.Vault.Put(key, b, domain.PutOptions{})
 	return err
+}
+
+// AddFolder は、フォルダーの項目を足し、置き場所を指定します（除外は AddFolderWith）。
+func (d *Device) AddFolder(name string, locs ...string) { d.AddFolderWith(name, nil, locs...) }
+
+// AddFolderWith は、除外を付けてフォルダーの項目を足し、置き場所を指定します。
+func (d *Device) AddFolderWith(name string, excludes []string, locs ...string) {
+	if _, err := d.List.AddItem(name, ssdomain.FolderItem, excludes...); err != nil {
+		panic(err)
+	}
+	for _, l := range locs {
+		d.FS.Mkdir(l)
+		if err := d.SetLocation(name, l); err != nil {
+			panic(err)
+		}
+	}
+}
+
+// Folder は、フォルダーの項目の様子です。
+func (d *Device) Folder(name string) application.FolderView {
+	vs, err := d.Engine.Folders()
+	if err != nil {
+		panic(err)
+	}
+	for _, v := range vs {
+		if string(v.Name) == name {
+			return v
+		}
+	}
+	return application.FolderView{}
 }
