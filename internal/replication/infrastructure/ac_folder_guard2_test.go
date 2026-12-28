@@ -554,3 +554,45 @@ func TestUnopenableName(t *testing.T) {
 	t.Logf("実際: 飛ばしたもの=%q", got)
 	check(t, strings.Contains(got, "memo."), "状態に出ません")
 }
+
+// POL-0147・POL-0153：保管庫から読めないファイルがある間に、端末のコマンド（別のプロセス）で選んでも、無くなっていたファイルを選ばせずに書き戻さない。
+func TestChooseFromTerminalWhileUnreadable(t *testing.T) {
+	w, a, b := folderPair(t, "b.md", "b")
+	old := w.Cloud.Objects()
+	a.Write(F1+"/a.md", "a")
+	w.Until(time.Minute, func() bool { return b.Has(F1+"/a.md", "a") })
+	w.Settle()
+	target := ""
+	for k := range w.Cloud.Objects() {
+		if _, was := old[k]; !was && strings.HasPrefix(k, "m/") {
+			target = k
+		}
+	}
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(F1 + "/a.md")
+	b.Write(F1+"/b.md", "b2")
+	w.Step(time.Minute)
+	b.Tolerant = true
+	b.Trouble.GetErr = func(k string) error {
+		if k == target {
+			return errors.New("内部の誤り")
+		}
+		return nil
+	}
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(time.Minute)
+	before := asked(b)
+	check(t, target != "", "a.md の置き場所が分かりません")
+	choose(t, w.Terminal(b), application.Choice{Shared: true})
+	w.Step(80 * time.Second)
+	b.Trouble.GetErr = nil
+	w.Step(80 * time.Second)
+	was, back := asked(b), !b.Missing(F1+"/a.md")
+	t.Logf("実際: 選ぶ前の一覧=%q、読めるようになった後の一覧=%q、選ばせずに書き戻した=%v、b.md は共有の中身=%v", before, was, back, b.Has(F1+"/b.md", "b"))
+	check(t, before == "違う：b.md｜無い：" && was == "違う：｜無い：a.md" && !back && b.Has(F1+"/b.md", "b"), "選ばせずに書き戻しました")
+}

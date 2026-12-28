@@ -44,12 +44,12 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 		late(path)
 	}
 	for path, ls := range tv.files {
-		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) {
+		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.check[path] {
 			late(path)
 		}
 	}
 	for path, m := range f.Members { // 無くなっていたファイルも、保管庫の中身を読めるまで決められない：書き戻さずに待つ
-		if p := m.Places[root]; p != nil && p.Was != nil && (r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path)) {
+		if p := m.Places[root]; p != nil && p.Was != nil && (r.bad[e.keyOf(f, r, path)] != "" || r.check[path]) { // 続けて読めなかった回数は、別のプロセスでは分からない
 			p.Late = true
 		}
 	}

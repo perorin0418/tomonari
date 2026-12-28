@@ -431,13 +431,18 @@ async function itemsPage(root, alive) {
       off.length ? h("section", { class: "card" }, h("details", {}, h("summary", {}, `一覧から外した項目（${off.length} 件）`),
         h("ul", { class: "list" }, off.map((it) => {
           const err = h("div", {});
-          const again = h("button", { class: "quiet", onclick: () => act(again, err, async () => { const added = await call("item add", { name: it.name, kind: it.again || "file" }); toast(`${it.name} をもう一度足しました`); await settled(); told(notice, it.name, added); }) }, "もう一度足す");
+          const again = it.again.map((kind) => { // 前の版の PC が外したものは、種類が分からないことがある：選んで足す
+            const b = h("button", { class: "quiet", onclick: () => act(b, err, async () => { const added = await call("item add", { name: it.name, kind }); toast(`${it.name} をもう一度足しました`); await settled(); told(notice, it.name, added); }) }, it.again.length > 1 ? `${kindName[kind]}としてもう一度足す` : "もう一度足す");
+            return b;
+          });
           return h("li", {}, h("div", { class: "item-head" }, h("h3", {}, it.name), folderTag(it), h("span", { class: "tag off" }, "外した"), h("span", { class: "end" }, again)),
             it.notes.length ? h("ul", { class: "notes" }, it.notes.map((n) => h("li", {}, n))) : "", placeRows(it, err, settled), err);
         })))) : "");
   }
   await draw();
 }
+
+const kindName = { file: "ファイル", folder: "フォルダー" };
 
 // told は、項目を足した・置き場所を指定した結果に添える注意を、案内の下に足す。
 function told(box, name, result) {
@@ -474,7 +479,6 @@ function itemRow(it, redraw, notice, settled) {
   });
   const none = !it.locations.length;
   const more = h("button", { class: none ? "" : "quiet", onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) path.input.focus(); } }, none ? "置き場所を指定する" : "置き場所を足す");
-  const kindName = { file: "ファイル", folder: "フォルダー" };
   const fixes = !it.fixable ? [] : (it.hint ? [it.hint] : ["file", "folder"]).map((kind) => { // 種類が分からなければ、選んで直す
     const b = h("button", { onclick: () => act(b, err, async () => { const added = await call("item add", { name: it.name, kind }); toast(`${it.name} の記載を直しました`); await settled(); told(notice, it.name, added); }) }, `${kindName[kind]}として正しい記載に直す`);
     return b;

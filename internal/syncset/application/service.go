@@ -101,6 +101,7 @@ type ItemView struct {
 	State     domain.EntryState
 	Kind      domain.ItemKind
 	Locations []domain.Location
+	Again     []domain.ItemKind // 外した項目を、もう一度足せる種類（2 つあれば、利用者が選ぶ）
 	domain.ItemMarks
 }
 
@@ -259,6 +260,21 @@ func (s *Service) AddItem(rawName string, kind domain.ItemKind, excludes ...stri
 	})
 	out.SyncItemChanged = ev
 	return out, err
+}
+
+// kindsAgain は、外した項目を、もう一度足せる種類です。手がかりを読めなければ、黙って決めずに、どちらも示します。
+func (s *Service) kindsAgain(it domain.SyncItem) []domain.ItemKind {
+	if it.State != domain.Removed {
+		return nil
+	}
+	cur, file, err := s.read(it.Name)
+	if err == nil {
+		var h domain.KindHints
+		if h, err = s.hints(it.Name, file, cur); err == nil {
+			return domain.KindsAgain(cur, h)
+		}
+	}
+	return []domain.ItemKind{domain.FileItem, domain.FolderItem}
 }
 
 // hints は、項目の種類の手がかりを集めます（INV-0009）。除外のフォルダーは、記載だけでは種類が決まらないときだけ読みます
@@ -560,7 +576,7 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 	}
 	var out []ItemView
 	for _, it := range items {
-		out = append(out, ItemView{Name: it.Name, State: it.State, Kind: it.Kind, Locations: it.Locations, ItemMarks: it.ItemMarks})
+		out = append(out, ItemView{Name: it.Name, State: it.State, Kind: it.Kind, Locations: it.Locations, ItemMarks: it.ItemMarks, Again: s.kindsAgain(it)})
 	}
 	return out, problems, nil
 }

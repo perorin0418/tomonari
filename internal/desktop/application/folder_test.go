@@ -143,12 +143,60 @@ func TestReaddAfterOldVersion(t *testing.T) {
 	}
 	it := row()
 	notes := texts(it["notes"])
-	p.do("item add", map[string]any{"name": "skills", "kind": it["again"]})
+	p.do("item add", map[string]any{"name": "skills", "kind": "folder"})
 	w.Settle()
 	now := row()
 	t.Logf("実際: 状態=%v、案内=%q、足し直す種類=%v、足し直した後=%v・%v・案内 %v", it["state"], notes, it["again"], now["state"], now["kind"], texts(now["notes"]))
-	check(t, it["state"] == "removed" && len(notes) == 1 && strings.Contains(notes[0], "フォルダーの項目として足し直して"), "直し方が出ません")
+	check(t, it["state"] == "removed" && slices.Equal(texts(it["again"]), []string{"file", "folder"}) && len(notes) == 1 && strings.Contains(notes[0], "フォルダーの項目として足し直して"), "直し方が出ません")
 	check(t, now["state"] == "listed" && now["kind"] == "folder" && len(texts(now["notes"])) == 0, "フォルダーとして足し直せません")
+}
+
+// REQ-0011-02：もう一度足すときの種類は、決まっていれば 1 つ、分からなければ 2 つを示す。黙って種類を変えない。
+func TestReaddKinds(t *testing.T) {
+	again := func(p *trayPC) (string, []string) {
+		for _, it := range p.do("item list", nil).(map[string]any)["items"].([]any) {
+			if m := it.(map[string]any); m["name"] == "skills" {
+				return fmt.Sprint(m["state"]), texts(m["again"])
+			}
+		}
+		return "", nil
+	}
+	const old = "tomonari-entry 1\nname skills\nremoved true\n"
+	for _, c := range []struct {
+		name string
+		make func(w *rinfra.World, a *rinfra.Device)
+		want []string
+	}{
+		{"ファイルとして外した", func(_ *rinfra.World, a *rinfra.Device) { a.AddItem("skills"); takeOff(t, a, "skills") }, []string{"file"}},
+		{"フォルダーとして外した", func(_ *rinfra.World, a *rinfra.Device) { a.AddFolder("skills"); takeOff(t, a, "skills") }, []string{"folder"}},
+		{"フォルダーの置き場所が残っている", func(w *rinfra.World, a *rinfra.Device) {
+			a.FS.Mkdir(F1)
+			a.AddFolder("skills", F1)
+			w.Settle()
+			a.Write("/tomonari/entries/skills", old)
+		}, []string{"file", "folder"}},
+		{"置き場所は無く、除外の記載がある", func(w *rinfra.World, a *rinfra.Device) {
+			a.AddFolderWith("skills", []string{"*.log"})
+			w.Settle()
+			a.Write("/tomonari/entries/skills", old)
+		}, []string{"file", "folder"}},
+	} {
+		w := world()
+		a := w.AddDevice("desk", pass)
+		c.make(w, a)
+		p := withTray(t, w, a)
+		w.Settle()
+		state, got := again(p)
+		t.Logf("実際: %s：状態=%s、足し直せる種類=%v", c.name, state, got)
+		check(t, state == "removed" && slices.Equal(got, c.want), "足し直せる種類が違います")
+	}
+}
+
+func takeOff(t *testing.T, a *rinfra.Device, name string) {
+	t.Helper()
+	if _, err := a.List.Remove(name); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // AC-0011-30：種類が合わない置き場所は、端末と画面の状態に、直し方と一緒に出る。

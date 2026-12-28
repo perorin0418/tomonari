@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -323,6 +324,18 @@ var ErrKindRequired = errors.New("ファイルかフォルダーかを選んで�
 // ErrOtherKind は、項目の種類が、明示した種類と違うことを表します。
 var ErrOtherKind = errors.New("種類が違います")
 
+// KindsAgain は、外した項目を、もう一度足せる種類です（外した項目でなければ空）。
+// 前の版の PC がフォルダーの項目を外すと、ファイルの書き方になる：フォルダーだった手がかりがあれば、どちらでも足し直せる（INV-0009）。
+func KindsAgain(cur EntryRead, hints KindHints) []ItemKind {
+	switch {
+	case cur.State() != Removed:
+		return nil
+	case cur.Kind() == FileItem && (hints.Location == FolderItem || hints.Excludes):
+		return []ItemKind{FileItem, FolderItem}
+	}
+	return []ItemKind{cur.Kind()}
+}
+
 // AddEntry は、項目を種類 kind と明示して足したときの次の記載を決めます（INV-0004・INV-0009）。
 // 無い名前は listed で作り、removed は relist、invalid は repair で正しい中身に書き直します。
 // すでに listed で決まった書き方なら、何も変えません（write=false）。種類が違えば、誤りにして何も変えません。
@@ -334,8 +347,7 @@ func AddEntry(name ItemName, kind ItemKind, cur EntryRead, hints KindHints) (nex
 	switch cur.State() {
 	case Listed, Removed:
 		now = cur.Kind()
-		// 前の版の PC がフォルダーの項目を外すと、ファイルの書き方になる：フォルダーだった手がかりがあれば、足し直せる。
-		if cur.State() == Removed && now == FileItem && (hints.Location == FolderItem || hints.Excludes) {
+		if slices.Contains(KindsAgain(cur, hints), kind) {
 			now = kind
 		}
 	case Invalid:
