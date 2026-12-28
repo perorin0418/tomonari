@@ -153,7 +153,7 @@ func (d *Desk) deleteCheck(p params) (any, error) {
 		return DeleteCheckView{Kind: "busy", Text: Deleting}, nil
 	}
 	c := d.Engine.PreviewDelete(rapp.ItemName(p.Name))
-	return DeleteCheckView{Kind: string(c.Kind), Text: c.Text, Token: c.Token, Ask: c.Kind != rapp.DeleteRefused && c.Kind != rapp.DeleteNothing}, nil
+	return DeleteCheckView{Kind: string(c.Kind), Text: c.Text, Token: c.Token, Ask: c.Ask}, nil // 窓を出すかは写しが決める
 }
 
 // deleteFile は、確かめの窓で「消す」を選んだときに、写しの消す口を呼びます。答えを待つ間にもう一度頼まれても、呼びません。
@@ -174,7 +174,7 @@ func (d *Desk) deleteFile(p params) (any, error) {
 		d.mu.Unlock()
 	}()
 	ans := d.Engine.DeleteFile(rapp.ItemName(p.Name), p.Token)
-	return DeleteView{Kind: string(ans.Kind), Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}, nil
+	return DeleteView{Kind: string(ans.Kind), Text: ans.Text, Refused: ans.Refused}, nil
 }
 
 func (d *Desk) busy(name string) bool {

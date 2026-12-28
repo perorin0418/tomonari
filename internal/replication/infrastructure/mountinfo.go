@@ -1,6 +1,10 @@
 package infrastructure
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -61,4 +65,37 @@ func unescapeMount(s string) string {
 		b.WriteByte(s[i])
 	}
 	return b.String()
+}
+
+// mountOfPath は、置き場所 p の設定ファイルのフォルダー（無ければ、いちばん近くにある上のフォルダー）を、シンボリックリンクを
+// たどった実体のパスに直してから、mountinfo の中身（info が読む）と比べてマウントを求めます（INV-0148）。
+func mountOfPath(p string, info func() ([]byte, error)) (domain.MountRecord, bool, error) {
+	d := filepath.Dir(filepath.Clean(p))
+	for {
+		fi, err := os.Stat(d)
+		if err == nil && fi.IsDir() {
+			break
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.MountRecord{}, false, err // 読めない（権限・入出力の誤りなど）
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			break
+		}
+		d = up
+	}
+	real, err := filepath.EvalSymlinks(d) // リンクの先のマウントで比べる
+	if err != nil {
+		return domain.MountRecord{}, false, err
+	}
+	b, err := info()
+	if err != nil {
+		return domain.MountRecord{}, false, err
+	}
+	m, ok := mountContaining(string(b), filepath.ToSlash(real))
+	if !ok {
+		return domain.MountRecord{}, false, errors.New("置き場所を含むマウントが見つかりません")
+	}
+	return m, true, nil
 }

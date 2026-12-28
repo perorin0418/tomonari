@@ -280,10 +280,17 @@ func (e *Engine) mayRestore(rf *domain.ReplicaFile) bool {
 }
 
 // floorOf は、この PC のそろった版のうち、いちばん新しいものと、その置き場所が保管庫と最後にそろったときの版です。
+// 同じ秒のそろった版どうしは、作った PC の名前、置き場所の順に文字の並びで後の方を選びます（INV-0101）。
 func floorOf(rf *domain.ReplicaFile) (floor, origin *domain.Version) {
-	for _, p := range rf.Places {
-		if p.Base != nil && (floor == nil || p.Base.At.After(floor.At)) {
-			floor, origin = p.Base, p.Vault
+	at := ""
+	for loc, p := range rf.Places {
+		if p.Base == nil {
+			continue
+		}
+		later := floor == nil || p.Base.At.After(floor.At) ||
+			p.Base.At.Equal(floor.At) && (p.Base.Maker > floor.Maker || p.Base.Maker == floor.Maker && loc > at)
+		if later {
+			floor, origin, at = p.Base, p.Vault, loc
 		}
 	}
 	return floor, origin
@@ -462,6 +469,16 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		return err
 	}
 	e.settleTentative(t, v)
+	if rf.Pending != nil {
+		for _, ls := range locals {
+			if !ls.exists && !e.restoreDue(ls.loc) {
+				// 選び待ちの置き場所でファイルが無いと見えてから 2 秒たっていない（ほかのプログラムの名前の付け替えの途中かもしれない）：
+				// 選び待ちも、そろった版もそのままにして、2 秒たってから見回る（INV-0127・INV-0148）。
+				e.again = true
+				return errNotSettled
+			}
+		}
+	}
 	var sides []domain.LocalSide
 	vanished := false
 	for _, ls := range locals {
@@ -600,7 +617,8 @@ func (e *Engine) accept(t target, rf *domain.ReplicaFile, locals []localState, v
 		}
 	}
 	if !d.Winner.Exists && !late {
-		// 両方で消した：この PC で消した、消す前の版も残す（AC-0002-09）。
+		// 両方で消した：この PC の側の消したこと（届いていない消した印。設定ファイルでは消す操作か、前の tomonari の版の PC が置いた
+		// 消した印で起き、置き場所でファイルが無いことからは起きない。INV-0148・INV-0149）の、消す前の版も残す（AC-0002-09）。
 		for _, c := range e.candidates(rf, locals) {
 			if c.Exists || c.Before == "" || !c.Change || e.now().Sub(c.At) > domain.Retention {
 				continue
@@ -655,7 +673,9 @@ func (e *Engine) deliver(t target, rf *domain.ReplicaFile, locals []localState, 
 		if !win.Exists && !d.over && !d.late {
 			b.DeletedAt = win.At
 			if c, ok := rf.Contents[win.Before]; ok && win.Before != v.Hash {
-				b.Content, b.Maker = c, e.st.Membership.Name // 送る前にもう一度書き換えてから消した：最後の中身を残す
+				// 送る前にもう一度書き換えてから消した（消したことは、消す操作か届いた消した印。置き場所でファイルが無いことからは
+				// 起きない）：最後の中身を残す。
+				b.Content, b.Maker = c, e.st.Membership.Name
 			}
 		}
 		e.queueBackup(rf, b)
@@ -755,6 +775,15 @@ func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return "", err
 	}
+	w, err := e.envelopeWrite(t, env, v)
+	if err != nil {
+		return "", err
+	}
+	return e.Vault.Put(w.key, w.data, w.opt)
+}
+
+// envelopeWrite は、版か消した印を、保管庫の今の版 v をもとにした条件付きの書き込みの形にします。
+func (e *Engine) envelopeWrite(t target, env envelope, v vaultSide) (vaultWrite, error) {
 	if v.env.ID != "" {
 		env.Prev = append(append([]string{}, v.env.Prev...), v.env.ID)
 		if n := len(env.Prev); n > maxPrev {
@@ -763,13 +792,13 @@ func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error
 	}
 	data, err := e.sealJSON(env)
 	if err != nil {
-		return "", err
+		return vaultWrite{}, err
 	}
 	opt := domain.PutOptions{IfNoneMatch: !v.Known, IfMatch: v.tag}
 	if !env.Exists {
 		opt.Tags = map[string]string{ExpireTagKey: expireTag(env.DeletedAt, e.now())}
 	}
-	return e.Vault.Put(e.objectKey(t.kind, t.name), data, opt)
+	return vaultWrite{key: e.objectKey(t.kind, t.name), data: data, opt: opt}, nil
 }
 
 func expireTag(deletedAt, now time.Time) string {

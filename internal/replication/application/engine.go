@@ -305,6 +305,11 @@ type vaultSide struct {
 
 func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, error) {
 	obj, err := e.Vault.Get(e.objectKey(kind, name))
+	return e.decodeVault(obj, err)
+}
+
+// decodeVault は、保管庫から読んだ中身を、今の版にします（ErrNotFound なら版が無い）。
+func (e *Engine) decodeVault(obj domain.VaultObject, err error) (vaultSide, error) {
 	if errors.Is(err, domain.ErrNotFound) {
 		return vaultSide{}, nil
 	}

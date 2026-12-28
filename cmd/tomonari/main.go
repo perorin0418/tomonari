@@ -243,13 +243,12 @@ func itemCLI(list *ssapp.Service, e *rapp.Engine, compare func(...string) error,
 		PreviewDelete: func(name string) sspres.DeleteCheck {
 			p := e.PreviewDelete(rdomain.ItemName(name))
 			return sspres.DeleteCheck{
-				Text: p.Text, Token: p.Token, Refused: p.Kind == rapp.DeleteRefused,
-				Ask: p.Kind != rapp.DeleteRefused && p.Kind != rapp.DeleteNothing,
+				Text: p.Text, Token: p.Token, Refused: p.Refused, Ask: p.Ask, // 写しが決めたものを写すだけ
 			}
 		},
 		DeleteFile: func(name, token string) sspres.DeleteReply {
 			ans := e.DeleteFile(rdomain.ItemName(name), token)
-			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}
+			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Refused}
 		},
 	}
 }

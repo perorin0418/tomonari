@@ -73,6 +73,38 @@ func TestAC_0002_19_MountInfo(t *testing.T) {
 	}
 }
 
+// AC-0002-19-MOUNT-GONE（補助：置き場所のフォルダーがシンボリックリンクなら、リンクの先のマウントで見分け、リンクの先のマウントが
+// 外れたら、覚えたマウントと違うと分かる）
+func TestAC_0002_19_MountThroughSymlink(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("マウントを見分けるのは Linux だけ")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "pool")
+	if err := os.MkdirAll(filepath.Join(target, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	root := `22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw`
+	mounted := root + "\n" + `40 22 0:40 / ` + filepath.ToSlash(target) + ` rw,relatime shared:2 - fuse.mergerfs pool rw`
+	place := filepath.Join(link, ".claude", "settings.json")
+	info := mounted
+	read := func() ([]byte, error) { return []byte(info), nil }
+	memo, known, err := mountOfPath(place, read)
+	info = root // リンクの先のマウントが外れた
+	gone, _, gerr := mountOfPath(place, read)
+	t.Logf("実際: 付いているとき=%+v（%v・%v）、外れたとき=%+v（%v）", memo, known, err, gone, gerr)
+	if err != nil || !known || memo.Type != "fuse.mergerfs" || memo.Point != filepath.ToSlash(target) {
+		t.Fatal("リンクの先のマウントで見分けていません")
+	}
+	if gerr != nil || gone == memo {
+		t.Fatal("リンクの先のマウントが外れたことが分かりません")
+	}
+}
+
 // AC-0002-26-MOUNT-LEARN-UPGRADE（Linux の本物の /proc/self/mountinfo から、置き場所を含むマウントを求められる）
 func TestAC_0002_26_MountOfLinux(t *testing.T) {
 	if runtime.GOOS != "linux" {

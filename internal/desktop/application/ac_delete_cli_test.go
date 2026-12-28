@@ -9,8 +9,8 @@ import (
 
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
-	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
 
@@ -186,10 +186,17 @@ func TestAC_0011_22_ExitCodes(t *testing.T) {
 		a.Write(l2, "x-content")
 		_ = a.SetLocation("a", l2)
 		w.Settle()
+		if !a.IsPending("a") {
+			t.Fatal("前提：a が PC A で選び待ちになっていません")
+		}
 		r := runItem(a, "", true, "delete", "a", "--yes")
-		t.Logf("実際: 選び待ちだった=%v、出力=%q、終了コード=%d", !a.IsPending("a"), r.out, r.code)
+		ended := !a.IsPending("a")
+		t.Logf("実際: 出力=%q、終了コード=%d、消した後に選び待ちが終わった=%v", r.out, r.code, ended)
 		if !strings.Contains(r.out, "この PC から消しました") || r.code != 0 {
 			t.Fatal("「この PC だけ消した」で終了コード 0 になりません")
+		}
+		if !ended {
+			t.Fatal("消した後も選び待ちのままです")
 		}
 	})
 	t.Run("消す口が読んでいる間に新しい書き換え", func(t *testing.T) {
@@ -265,13 +272,29 @@ func deleteCLI(list *ssapp.Service, e *rapp.Engine, in *bufio.Reader, out *strin
 		PreviewDelete: func(name string) sspres.DeleteCheck {
 			p := e.PreviewDelete(rdomain.ItemName(name))
 			return sspres.DeleteCheck{
-				Text: p.Text, Token: p.Token, Refused: p.Kind == rapp.DeleteRefused,
-				Ask: p.Kind != rapp.DeleteRefused && p.Kind != rapp.DeleteNothing,
+				Text: p.Text, Token: p.Token, Refused: p.Refused, Ask: p.Ask, // 写しが決めたものを写すだけ
 			}
 		},
 		DeleteFile: func(name, token string) sspres.DeleteReply {
 			ans := e.DeleteFile(rdomain.ItemName(name), token)
-			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}
+			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Refused}
 		},
+	}
+}
+
+// AC-0011-03-COMMAND-NOT-TERMINAL（補助：印として読むのは --yes だけで、-y や -foo は項目の名前として扱う。INV-0001）
+func TestAC_0011_03_OnlyYesIsFlag(t *testing.T) {
+	_, a, _ := delPair(t)
+	short := runItem(a, "", false, "delete", "a", "-y")
+	dash := runItem(a, "", false, "delete", "-foo")
+	t.Logf("実際: delete a -y=%q（%d）、delete -foo=%q（%d）、A=%v", short.out, short.code, dash.out, dash.code, a.Has(delL1, "v1"))
+	if short.code != 1 || !strings.Contains(short.out, "使い方が違います") || short.deletes != 0 {
+		t.Error("-y を --yes として読んだか、2 つ目の名前を受け付けました")
+	}
+	if dash.code != 1 || !strings.Contains(dash.out, "-foo は一覧にありません") {
+		t.Error("-foo を項目の名前として扱っていません")
+	}
+	if !a.Has(delL1, "v1") {
+		t.Error("a が消えました")
 	}
 }

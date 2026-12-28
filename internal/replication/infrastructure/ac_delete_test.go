@@ -277,6 +277,70 @@ func TestAC_0011_14_UncopyableKept(t *testing.T) {
 	check(t, l1Gone && keptWhileBlocked && ok && putsTo(w, from, "f/") == 0, "L1 が消えないか、L2 が読めない間に変わったか、読めるようになって 10 秒以内に消えないか、保管庫に版を送りました")
 }
 
+// twoPlaces は、PC A が a を L1・L2 で、PC B が L1 で同期している試験の場です。
+func twoPlaces(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
+	t.Helper()
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Tolerant = true
+	a.Write(L1, "v1")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	_ = b.SetLocation("a", L1)
+	within(t, w, "前提：そろう", func() bool { return b.Has(L1, "v1") && a.Has(L2, "v1") })
+	return w, a, b
+}
+
+// AC-0011-14-UNCOPYABLE-KEPT（補助：消した印を置いた後、置き場所を消す直前に読めなくなった置き場所も、変えずに残す）
+func TestAC_0011_14_BlockedJustBefore(t *testing.T) {
+	w, a, _ := twoPlaces(t)
+	p := a.PreviewDelete("a")
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "f/") {
+			a.FS.FailStat = map[string]bool{L2: true} // 消す直前に読めなくなる
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.AfterPut = nil
+	delete(a.FS.FailStat, L2)
+	kept := a.Has(L2, "v1")
+	took, ok := w.Until(restoreIn, func() bool { return a.Missing(L2) })
+	t.Logf("実際: 答え=%s %q、L1 に無い=%v、読めない間 L2 が残った=%v、読めるようになってから消えるまで=%s（%v）", ans.Kind, ans.Text, a.Missing(L1), kept, took, ok)
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, "同期できない場所（"+L2+"）"), "答えに同期できない場所のことがありません")
+	check(t, kept && ok, "消す直前に読めなくなった L2 を消したか、読めるようになって 10 秒以内に消えません")
+}
+
+// AC-0011-14-UNCOPYABLE-KEPT（補助：書けない置き場所も、写せない置き場所として変えずに残し、書けるようになったら消す）
+func TestAC_0011_14_UnwritableKept(t *testing.T) {
+	w, a, b := twoPlaces(t)
+	a.FS.FailWrite = map[string]bool{L2: true}
+	b.Write(L1, "v2") // L2 には書けない
+	within(t, w, "前提：L1 は書き換わる", func() bool { return a.Has(L1, "v2") && a.Has(L2, "v1") })
+	ans := a.Delete("a")
+	keptWhileBlocked := a.Has(L2, "v1")
+	delete(a.FS.FailWrite, L2)
+	took, ok := w.Until(restoreIn, func() bool { return a.Missing(L2) })
+	t.Logf("実際: 答え=%s %q、書けない間 L2 が残った=%v、書けるようになってから消えるまで=%s（%v）", ans.Kind, ans.Text, keptWhileBlocked, took, ok)
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, "同期できない場所（"+L2+"）"), "答えに同期できない場所のことがありません")
+	check(t, keptWhileBlocked && ok, "書けない L2 を変えたか、書けるようになって 10 秒以内に消えません")
+}
+
+// AC-0011-15-UNPLACED（補助：置き場所を指定したばかりで、まだ保管庫と比べていない（untracked の）項目を消すと、syncing になる）
+func TestAC_0011_15_UntrackedBecomesSyncing(t *testing.T) {
+	w, a, b := twoPCs(t)
+	c := w.AddDevice("third", "P1")
+	w.Settle()
+	c.Stopped = true // 常駐が止まっていて、指定した置き場所をまだ比べていない
+	_ = c.SetLocation("a", L1)
+	before := c.Engine.State().Replicas["config-file|a"]
+	ans := c.Delete("a")
+	after := c.Engine.State().Replicas["config-file|a"]
+	within(t, w, "PC A・PC B から消える", gone(a, b))
+	t.Logf("実際: 答え=%s、状態=%v→%s", ans.Kind, before != nil && before.State == domain.Untracked, after.State)
+	check(t, ans.Kind == application.DeleteAll && after.State == domain.Syncing, "消した後に syncing になっていません")
+}
+
 // AC-0011-15-UNPLACED
 func TestAC_0011_15_Unplaced(t *testing.T) {
 	w, a, b := twoPCs(t)
@@ -331,19 +395,52 @@ func TestAC_0011_18_Timeout(t *testing.T) {
 	w, a, _ := twoPCs(t)
 	p := a.PreviewDelete("a")
 	start := w.Clock.Now()
+	a.Trouble.Hang = func(key string) bool { return strings.HasPrefix(key, "f/") } // a の版の返事が返らない（1 回の待ちは、付けた期限まで）
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.Hang = nil
+	took := w.Clock.Now().Sub(start)
+	t.Logf("実際: 答え=%s %q、かかった時間=%s、A の a=%q、消した印=%v、消す前の版=%d", ans.Kind, ans.Text, took, mustRead(a, L1), tombstone(w, a, "a"), countPrefix(w, "b/"))
+	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "保管庫に届かない"), "「保管庫に届かない」という理由で断っていません")
+	check(t, took >= 59*time.Second && took <= 61*time.Second, "60 秒を少し超えたくらいで断っていません（1 回の待ちが、残りの時間より長い）")
+	check(t, a.Has(L1, "v1") && !tombstone(w, a, "a") && countPrefix(w, "b/") == 0, "置き場所か保管庫が変わりました")
+}
+
+// AC-0011-19-WAITING（補助：消す口が保管庫の返事を待つ間は、状態のロックを持たない。常駐の見回りは止まらない）
+func TestAC_0011_19_UnlockedWhileWaiting(t *testing.T) {
+	_, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	free := map[string]bool{}
 	a.Trouble.GetErr = func(key string) error {
-		w.Clock.Advance(30 * time.Second)
-		return noAnswer
+		if strings.HasPrefix(key, "f/") {
+			free["読む間"] = lockFree(a)
+		}
+		return nil
 	}
 	a.Trouble.PutErr = func(key string) error {
-		w.Clock.Advance(30 * time.Second)
-		return noAnswer
+		if strings.HasPrefix(key, "b/") || strings.HasPrefix(key, "f/") {
+			free["置く間 "+key[:2]] = lockFree(a)
+		}
+		return nil
 	}
 	ans := a.DeleteFile("a", p.Token)
 	a.Trouble.GetErr, a.Trouble.PutErr = nil, nil
-	t.Logf("実際: 答え=%s %q、かかった時間=%s、A の a=%q、消した印=%v、消す前の版=%d", ans.Kind, ans.Text, w.Clock.Now().Sub(start), mustRead(a, L1), tombstone(w, a, "a"), countPrefix(w, "b/"))
-	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "保管庫に届かない"), "「保管庫に届かない」という理由で断っていません")
-	check(t, a.Has(L1, "v1") && !tombstone(w, a, "a") && countPrefix(w, "b/") == 0, "置き場所か保管庫が変わりました")
+	t.Logf("実際: 答え=%s、ロックを取れたか=%v", ans.Kind, free)
+	check(t, ans.Kind == application.DeleteAll && len(free) == 3, "消せないか、読む・置くの場面を通りませんでした")
+	for k, ok := range free {
+		check(t, ok, k+"に、状態のロックを持ったままでした")
+	}
+}
+
+// lockFree は、別の流れから状態のロックを 1 秒以内に取れるかを返します（取れなければ、待ちを放して false）。
+func lockFree(d *rinfra.Device) bool {
+	got := make(chan struct{})
+	go func() { _ = d.Engine.QueueLength(); close(got) }()
+	select {
+	case <-got:
+		return true
+	case <-time.After(time.Second):
+		return false
+	}
 }
 
 // AC-0011-23-PENDING-UNSHARED

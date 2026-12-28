@@ -25,13 +25,15 @@ func TestAC_0011_04_Button(t *testing.T) {
 		c := p.do("delete-check", map[string]any{"name": "a"}).(map[string]any)
 		writes := w.Cloud.Writes
 		w.Settle() // 「やめる」・閉じる：何も呼ばない
-		t.Logf("実際: %s → 確かめの窓を出す=%v、文=%q、保管庫へ書いた回数=%d、A=%v、B=%v", how, c["ask"], c["text"], w.Cloud.Writes-writes, a.Has(L1, "v1"), b.Has(L1, "v1"))
+		t.Logf("実際: %s → 確かめの窓を出す=%v、文=%q、消す口の呼び出し=%d、保管庫へ書いた回数=%d、A=%v、B=%v", how, c["ask"], c["text"], p.calls["item delete"], w.Cloud.Writes-writes, a.Has(L1, "v1"), b.Has(L1, "v1"))
+		check(t, p.calls["item delete"] == 0, "%s の後に、消す口を呼びました", how)
 		check(t, c["ask"] == true && w.Cloud.Writes == writes && a.Has(L1, "v1") && b.Has(L1, "v1"), "%s の後に変わりました", how)
 	}
 	c := p.do("delete-check", map[string]any{"name": "a"}).(map[string]any)
 	ans := p.do("item delete", map[string]any{"name": "a", "token": c["token"]}).(map[string]any)
 	p.until(time.Minute, "全 PC から消える", func() bool { return a.Missing(L1) && b.Missing(L1) })
-	t.Logf("実際: 「消す」の後の窓の文=%q（%v）", ans["text"], ans["kind"])
+	t.Logf("実際: 「消す」の後の窓の文=%q（%v）、消す口の呼び出し=%d", ans["text"], ans["kind"], p.calls["item delete"])
+	check(t, p.calls["item delete"] == 1, "「消す」で消す口を 1 回呼んでいません")
 	check(t, ans["kind"] == "delete" && strings.HasPrefix(str(ans["text"]), "a の設定ファイルを消しました"), "窓に答えの文「消した」が出ません")
 }
 

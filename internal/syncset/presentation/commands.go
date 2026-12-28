@@ -1,9 +1,6 @@
 package presentation
 
-import (
-	"errors"
-	"strings"
-)
+import "errors"
 
 type command struct {
 	usage    string
@@ -46,22 +43,20 @@ func (c *CLI) Run(args []string) error {
 	return cmd.run(c, args[1:])
 }
 
-// runDelete は、tomonari item delete <名前> [--yes] の引数を読みます（--yes は名前の前でも後でもよい）。
+// runDelete は、tomonari item delete <名前> [--yes] の引数を読みます。印として読むのは --yes だけで（名前の前でも後でもよい）、
+// ほかの引数はすべて名前として扱います（-y や -foo も正しい項目の名前。INV-0001）。
 func runDelete(c *CLI, a []string) error {
-	var name string
+	var names []string
 	yes := false
 	for _, s := range a {
-		switch {
-		case s == "--yes" || s == "-yes" || s == "-y":
+		if s == "--yes" {
 			yes = true
-		case name == "" && !strings.HasPrefix(s, "-"):
-			name = s
-		default:
-			return errors.New("使い方が違います。tomonari item delete <名前> [--yes]")
+			continue
 		}
+		names = append(names, s)
 	}
-	if name == "" {
+	if len(names) != 1 {
 		return errors.New("使い方が違います。tomonari item delete <名前> [--yes]")
 	}
-	return c.Delete(name, yes)
+	return c.Delete(names[0], yes)
 }

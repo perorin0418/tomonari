@@ -94,6 +94,22 @@ func addDifferentLocation(t *testing.T) (w *rinfra.World, a, b *rinfra.Device) {
 	return w, a, b
 }
 
+// AC-0009-30-CLEAR-LOCATION（補助：選び待ちの置き場所で、ほかのプログラムが名前を付け替えて一瞬ファイルが無くなっても、
+// 2 秒たつまでは選び待ちを終えず、共有の中身も置かない）
+func TestAC_0009_30_PendingRename(t *testing.T) {
+	w, a, b := addDifferentLocation(t)
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	a.Remove(L2) // 名前を付け替えるため、いったん消す
+	// 2 秒ごとの見回りが、無いことを 1 回は見る。無いと見えてから 2 秒たつ見回りは、この後になる。
+	gap := !stepWatch(w, 2*time.Second, func() bool { return !a.Missing(L2) || !a.IsPending("a") })
+	a.Write(L2, "different-2") // 付け替えた後の中身
+	w.Settle()
+	t.Logf("実際: 無い間に置かなかった=%v、選び待ち=%v、L2=%q、B=%q、通知 %s", gap, a.IsPending("a"), mustRead(a, L2), mustRead(b, L1), notices(a, b))
+	check(t, gap && a.IsPending("a") && a.Has(L2, "different-2") && b.Has(L1, "v1"), "2 秒たつ前に選び待ちを終えたか、共有の中身を置いたか、付け替えた中身を配りました")
+}
+
 // AC-0009-04-ADD-LOCATION・AC-0009-30-CLEAR-LOCATION
 func TestAC_0009_04_30_AddLocation(t *testing.T) {
 	w, a, b := addDifferentLocation(t)
@@ -393,8 +409,8 @@ func TestAC_0009_12_Recreated(t *testing.T) {
 // AC-0009-13-RECREATED-OFFLINE
 func TestAC_0009_13_RecreatedOffline(t *testing.T) {
 	w, a, b := twoPCs(t)
-	b.Remove(L1)
-	w.Settle()
+	mustDelete(t, b)
+	within(t, w, "前提：PC A・PC B から無くなる", gone(a, b))
 	w.Step(32 * 24 * time.Hour)
 	a.Offline()
 	w.Settle()

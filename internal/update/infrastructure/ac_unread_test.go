@@ -331,11 +331,13 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	w.setMark("v1.1.0")
 	content, _ := a.Read(L1)
 	writes := w.w.Cloud.Writes
+	check := a.Engine.PreviewDelete("a")         // 確かめの口
+	del := a.Engine.DeleteFile("a", check.Token) // 消す口（確かめの口が返した版の識別を添える）
 	for name, err := range map[string]error{
 		"戻す（restore）": a.Engine.Restore("a", ""), "別の PC を外す": a.Engine.RemoveOther("B"),
 		"参加をやめる（leave）": a.Engine.Leave(true), "選び待ちで選ぶ（choose）": a.ChooseShared("a"),
-		"項目の設定ファイルを消す（確かめの口）": deleteRefused(a.Engine.PreviewDelete("a").Kind, a.Engine.PreviewDelete("a").Text),
-		"項目の設定ファイルを消す（消す口）":   deleteRefused(a.Engine.DeleteFile("a", "").Kind, a.Engine.DeleteFile("a", "").Text),
+		"項目の設定ファイルを消す（確かめの口）": deleteRefused(check.Kind, check.Text),
+		"項目の設定ファイルを消す（消す口）":   deleteRefused(del.Kind, del.Text),
 	} {
 		lines := strings.Split(errString(err), "\n")
 		t.Logf("実際: %s → %q", name, err)

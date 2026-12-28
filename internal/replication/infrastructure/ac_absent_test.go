@@ -190,13 +190,15 @@ func TestAC_0002_17_RestoreInterrupted(t *testing.T) {
 	st, _ := a.Engine.Store.Load()
 	st.Restoring = map[string]application.RestoreNote{S: {Hash: hashHex(first), Size: int64(len(first))}}
 	_ = a.Engine.Store.Save(st)
-	writes := w.Cloud.Writes
+	writes, from := w.Cloud.Writes, len(w.Cloud.Ops)
 	w.Restart(a)
 	a.Stopped = false
 	took, ok := w.Until(restoreIn, func() bool { return a.HasBytes(S, []byte(first)) })
+	w.Settle()
 	_, _, shared := vaultOf(w, a, "a")
-	t.Logf("実際: 元の中身に戻るまで=%s（%v）、PC B の a=%q、保管庫の a=%q、保管庫への書き込み=%d→%d", took, ok, mustRead(b, S), shared, writes, w.Cloud.Writes)
+	t.Logf("実際: 元の中身に戻るまで=%s（%v）、PC B の a=%q、保管庫の a=%q、保管庫への書き込み=%d→%d（a の版への書き込み=%d）", took, ok, mustRead(b, S), shared, writes, w.Cloud.Writes, putsTo(w, from, "f/"))
 	check(t, ok && b.Has(S, first) && shared == first, "途中までの中身が変更とみなされたか、写し直されません")
+	check(t, putsTo(w, from, "f/") == 0, "途中までの中身か写し直した中身を、保管庫へ送りました")
 }
 
 // AC-0002-31-LEFTOVER-TEMP

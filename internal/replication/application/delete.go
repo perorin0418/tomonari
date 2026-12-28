@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -39,13 +40,28 @@ type DeletePreview struct {
 	Kind  DeleteKind
 	Text  string // 確かめの文。消すファイルが無い・断るときは、その文か理由
 	Token string
+	// Refused は、断ったことです。Ask は、確かめの窓・問いを出して消す口を呼ぶことです（消すファイルが無い・断るときは出さない）。
+	// 画面と端末は、これをそのまま使い、答えの種類から自分で決めません（POL-0003・INV-0309）。
+	Refused bool
+	Ask     bool
+}
+
+func preview(kind DeleteKind, text, token string) DeletePreview {
+	return DeletePreview{Kind: kind, Text: text, Token: token, Refused: kind == DeleteRefused, Ask: kind != DeleteRefused && kind != DeleteNothing}
 }
 
 // DeleteAnswer は、消す口の答えです。Text は利用者に見せる文で、画面と端末はそのまま出します。
 type DeleteAnswer struct {
-	Kind DeleteKind
-	Text string
+	Kind    DeleteKind
+	Text    string
+	Refused bool // 断った（端末は終了コード 1）
 }
+
+func answer(kind DeleteKind, text string) DeleteAnswer {
+	return DeleteAnswer{Kind: kind, Text: text, Refused: kind == DeleteRefused}
+}
+
+func refusedAnswer(text string) DeleteAnswer { return answer(DeleteRefused, text) }
 
 // deleteOp は、消す操作の対象です。
 type deleteOp struct {
@@ -66,94 +82,209 @@ type deletePlan struct {
 	local   bool               // この PC の置き場所にファイルがある
 }
 
-// PreviewDelete は、消す操作の確かめの口です。(1)〜(4) の判定だけを行い、保管庫も置き場所も変えません（INV-0149）。
-func (e *Engine) PreviewDelete(name domain.ItemName) DeletePreview {
+// locked は、状態のロックを取って f を行います（ほかのプロセスが書き換えていれば読み直してから）。
+// 保管庫とのやり取りは、なるべくこの外で行います（spec/detail/model-replication.md の消す操作の口）。
+// ロックを取れなければ、断る理由を返します。
+func (e *Engine) locked(f func() string) string {
 	done, err := e.begin()
 	if err != nil {
-		return DeletePreview{Kind: DeleteRefused, Text: deleteRefusal(err)}
+		return deleteRefusal(err)
 	}
 	defer done()
-	start, at := e.Clock.Now(), e.now()
-	op, why := e.deleteTarget(name)
-	if why != "" {
-		return DeletePreview{Kind: DeleteRefused, Text: why}
-	}
-	defer e.limitCalls()() // 入れ替え待ちの見張りを付けた後に包み、見張りを外す前に戻す
-	v, why := e.readForDelete(op.t, start)
-	if why != "" {
-		return DeletePreview{Kind: DeleteRefused, Text: why}
-	}
-	plan, err := e.planDelete(op, v, at)
-	if err != nil {
-		return DeletePreview{Kind: DeleteRefused, Text: deleteRefusal(err)}
-	}
-	text := confirmText(name, plan.kind, v.Known)
-	if plan.kind == DeleteNothing {
-		text = nothingText(name, !v.Known && plan.local)
-	}
-	token := v.tag
-	if !v.Known {
-		token = noVersion
-	}
-	return DeletePreview{Kind: plan.kind, Text: text, Token: token}
+	return f()
 }
 
-// DeleteFile は、消す操作の消す口です。token は、確かめの口が返した版の識別です（--yes で確かめていなければ空）。
-// 比べる時刻は、この口が呼ばれた時刻です（INV-0125・INV-0149）。
-func (e *Engine) DeleteFile(name domain.ItemName, token string) DeleteAnswer {
-	done, err := e.begin()
-	if err != nil {
-		return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
+// PreviewDelete は、消す操作の確かめの口です。(1)〜(4) の判定だけを行い、保管庫も置き場所も変えません（INV-0149）。
+// 確かめの口が「手元の書き換えの方が新しいので消さない」と答えるときも、確かめの文はふだんの文（全 PC から消します）にします
+// （消す口が判定し直すため。spec/detail/features.md の STORY-0005 の決め）。
+func (e *Engine) PreviewDelete(name domain.ItemName) DeletePreview {
+	var io deleteIO
+	var key string
+	var at time.Time
+	if why := e.locked(func() string {
+		at = e.now()
+		op, why := e.deleteTarget(name)
+		if why == "" {
+			io, key = e.deleteIO(e.Clock.Now()), e.objectKey(op.t.kind, op.t.name)
+		}
+		return why
+	}); why != "" {
+		return preview(DeleteRefused, why, "")
 	}
-	defer done()
-	start, at := e.Clock.Now(), e.now()
-	op, why := e.deleteTarget(name)
+	got, why := io.read(key)
 	if why != "" {
-		return DeleteAnswer{Kind: DeleteRefused, Text: why}
+		return preview(DeleteRefused, why, "")
 	}
-	defer e.limitCalls()()
-	for attempt := 0; ; attempt++ {
-		v, why := e.readForDelete(op.t, start)
+	var p DeletePreview
+	if why := e.locked(func() string {
+		op, why := e.deleteItem(name)
 		if why != "" {
-			return DeleteAnswer{Kind: DeleteRefused, Text: why}
+			return why
+		}
+		v, err := e.decodeVault(got.obj, got.err)
+		if err != nil {
+			return deleteRefusal(err)
 		}
 		plan, err := e.planDelete(op, v, at)
 		if err != nil {
-			return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
+			return deleteRefusal(err)
 		}
-		switch plan.kind {
-		case DeleteNothing:
-			return DeleteAnswer{Kind: DeleteNothing, Text: nothingText(name, !v.Known && plan.local)}
-		case DeleteLocalNewer:
-			return e.keepLocalNewer(op, v, plan)
-		case DeleteThisPC:
-			return e.deleteThisPC(op, v, plan, at)
+		text := confirmText(name, plan.kind, v.Known)
+		if plan.kind == DeleteNothing {
+			text = nothingText(name, !v.Known && plan.local)
 		}
-		placed, why, retry := e.placeTombstone(op, v, plan, token, start, at)
-		if retry && attempt < deleteRetries {
-			continue
+		token := v.tag
+		if !v.Known {
+			token = noVersion
 		}
-		if retry {
-			why = "ほかの PC の書き込みとぶつかり続けたので、消せませんでした（何も変えていません）。少し待ってから、もう一度試してください。"
+		p = preview(plan.kind, text, token)
+		return ""
+	}); why != "" {
+		return preview(DeleteRefused, why, "")
+	}
+	return p
+}
+
+// DeleteFile は、消す操作の消す口です。token は、確かめの口が返した版の識別です（--yes で確かめていなければ空）。
+// 比べる時刻は、この口が呼ばれた時刻です（INV-0125・INV-0149）。保管庫を読むことと (5) で置くことはロックの外で行い、
+// 判定・状態を書くこと・置き場所を消すことだけをロックの中で行います。
+func (e *Engine) DeleteFile(name domain.ItemName, token string) DeleteAnswer {
+	var start, at time.Time
+	left := map[string]bool{} // この操作の中で置いて、片付けられずに残った版（種類と指紋）。置き直さない（INV-0149 の (5)）
+	for attempt := 0; ; attempt++ {
+		// (1) 断る場面を確かめる。
+		var io deleteIO
+		var key string
+		if why := e.locked(func() string {
+			if start.IsZero() {
+				start, at = e.Clock.Now(), e.now()
+			}
+			op, why := e.deleteTarget(name)
+			if why != "" {
+				return why
+			}
+			if err := e.ensureNotRemovedForWrite(); err != nil {
+				return deleteRefusal(err)
+			}
+			io, key = e.deleteIO(start), e.objectKey(op.t.kind, op.t.name)
+			return ""
+		}); why != "" {
+			return refusedAnswer(why)
 		}
+		// (2) 保管庫の今の版を読む（ロックの外）。
+		got, why := io.read(key)
 		if why != "" {
-			return DeleteAnswer{Kind: DeleteRefused, Text: why}
+			return refusedAnswer(why)
 		}
-		return e.finishDelete(op, v, plan, placed)
+		// (3)・(4) の判定と、(5) で置くものの用意（ロックの中）。
+		var prep deletePrep
+		var done *DeleteAnswer
+		if why := e.locked(func() string {
+			op, why := e.deleteItem(name)
+			if why != "" {
+				return why
+			}
+			v, err := e.decodeVault(got.obj, got.err)
+			if err != nil {
+				return deleteRefusal(err)
+			}
+			plan, err := e.planDelete(op, v, at)
+			if err != nil {
+				return deleteRefusal(err)
+			}
+			switch plan.kind {
+			case DeleteNothing:
+				a := answer(DeleteNothing, nothingText(name, !v.Known && plan.local))
+				done = &a
+				return ""
+			case DeleteLocalNewer:
+				a := e.keepLocalNewer(op, v, plan) // 書き換えを送る（ふつうの送りと同じく、ロックの中で行う）
+				done = &a
+				return ""
+			}
+			prep, err = e.prepareDelete(op, v, plan, token, at, left)
+			if err != nil {
+				return deleteRefusal(err)
+			}
+			return ""
+		}); why != "" {
+			return refusedAnswer(why)
+		}
+		if done != nil {
+			return *done
+		}
+		// (5) 消す前の版を置き、続けて消した印を置く（ロックの外）。
+		r := e.placeOutside(io, prep)
+		// (6) 置けたら、状態を書いてから置き場所を消す（ロックの中。ほかのプロセスが書いた状態を読み直してから）。
+		var out DeleteAnswer
+		why = e.locked(func() string {
+			if r.unsure {
+				cur, err := e.decodeVault(r.got.obj, r.got.err)
+				if err == nil && cur.env.ID == prep.id {
+					r.tag, r.unsure = cur.tag, false // 返事が切れただけで、置けていた
+				} else {
+					r.why = deleteRefusal(r.cause)
+				}
+			}
+			if r.why != "" || r.retry {
+				e.dropTentative(target{kind: domain.ConfigFile, name: name}, prep.id)
+				return ""
+			}
+			op, why := e.deleteItem(name)
+			if why != "" {
+				// 置いた後に一覧での扱いが変わった：置き場所は変えず、記載の比べ合いと POL-0105 に任せる。
+				op = deleteOp{t: target{kind: domain.ConfigFile, name: name}, rf: e.replica(domain.ConfigFile, name), unplaced: true}
+			}
+			if prep.kind == DeleteThisPC {
+				out = e.finishThisPC(op, prep)
+			} else {
+				out = e.finishDelete(op, prep, r.tag)
+			}
+			return ""
+		})
+		if r.why != "" || r.retry {
+			io.cleanup(r.puts, left, e.warn) // その回に先に置いた版を片付ける
+		}
+		switch {
+		case why != "":
+			return refusedAnswer(why)
+		case r.retry && attempt < deleteRetries:
+			continue
+		case r.retry:
+			return refusedAnswer("ほかの PC の書き込みとぶつかり続けたので、消せませんでした（何も変えていません）。少し待ってから、もう一度試してください。")
+		case r.why != "":
+			return refusedAnswer(r.why)
+		}
+		return out
 	}
 }
 
 // deleteTarget は、(1) の断る場面を確かめ、消す対象を返します。断るときは理由の文を返します。
 func (e *Engine) deleteTarget(name domain.ItemName) (deleteOp, string) {
-	m := e.st.Membership
-	if m.State != domain.Joined {
-		if m.RemovedBy {
-			return deleteOp{}, domain.ErrRemoved.Error()
-		}
-		return deleteOp{}, ErrNotJoined.Error()
+	if why := e.notJoined(); why != "" {
+		return deleteOp{}, why
 	}
 	if err := e.refuse(); err != nil {
 		return deleteOp{}, err.Error()
+	}
+	return e.deleteItem(name)
+}
+
+func (e *Engine) notJoined() string {
+	m := e.st.Membership
+	if m.State == domain.Joined {
+		return ""
+	}
+	if m.RemovedBy {
+		return domain.ErrRemoved.Error()
+	}
+	return ErrNotJoined.Error()
+}
+
+// deleteItem は、同期の一覧の今の SyncItem から、消す対象を求めます（ロックを取り直したときにも使う）。
+func (e *Engine) deleteItem(name domain.ItemName) (deleteOp, string) {
+	if why := e.notJoined(); why != "" {
+		return deleteOp{}, why
 	}
 	items, err := e.items()
 	if err != nil {
@@ -179,24 +310,11 @@ func (e *Engine) deleteTarget(name domain.ItemName) (deleteOp, string) {
 	return deleteOp{}, fmt.Sprintf("%s は一覧にありません。tomonari item list で名前を確かめてください", name)
 }
 
-// readForDelete は、(2) 保管庫の今の版を読みます。返事が切れたら 3 回まで読み直し、読めなければ断る理由を返します。
-func (e *Engine) readForDelete(t target, start time.Time) (vaultSide, string) {
-	for tries := 0; ; tries++ {
-		if e.overLimit(start) {
-			return vaultSide{}, unreachableText
-		}
-		v, err := e.getVault(t.kind, t.name)
-		switch {
-		case err == nil:
-			return v, ""
-		case errors.Is(err, domain.ErrNoAnswer) && tries < deleteRetries && !e.interrupted():
-			continue
-		}
-		return v, deleteRefusal(err)
-	}
+// unwritable は、書けないと分かっている置き場所かを返します（INV-0148 の写せない置き場所の 1 つ）。
+func (e *Engine) unwritable(loc string) bool {
+	u := e.uncopy[loc]
+	return u != nil && u.reason == unwritable
 }
-
-func (e *Engine) overLimit(start time.Time) bool { return e.Clock.Now().Sub(start) > DeleteLimit }
 
 // planDelete は、(3)・(4) の判定をします。at は、口が呼ばれた時刻です。
 func (e *Engine) planDelete(op deleteOp, v vaultSide, at time.Time) (deletePlan, error) {
@@ -205,7 +323,9 @@ func (e *Engine) planDelete(op deleteOp, v vaultSide, at time.Time) (deletePlan,
 	for _, ls := range e.observePlaces(op.t.name, op.t.locs, true) {
 		if ls.blocked != "" {
 			e.markUncopyable(op.t.name, ls.loc, ls.blocked)
-			plan.blocked = append(plan.blocked, ls.loc)
+		}
+		if ls.blocked != "" || e.unwritable(ls.loc) {
+			plan.blocked = append(plan.blocked, ls.loc) // 書けない置き場所も、写せない置き場所として変えずに残す（INV-0148）
 			continue
 		}
 		plan.locals = append(plan.locals, ls)
@@ -256,7 +376,7 @@ func (e *Engine) planDelete(op deleteOp, v vaultSide, at time.Time) (deletePlan,
 		}
 	}
 	for i := range changes {
-		if c := &changes[i]; c.At.After(opAt) && (plan.newest == nil || c.At.After(plan.newest.At)) {
+		if c := &changes[i]; c.At.After(opAt) && (plan.newest == nil || laterChange(*c, *plan.newest)) {
 			plan.newest = c
 		}
 	}
@@ -290,122 +410,181 @@ func (e *Engine) candidateContent(rf *domain.ReplicaFile, locals []localState, c
 	return rf.Contents[c.Hash], nil
 }
 
-// placed は、置いた消した印です。
-type placed struct {
-	tag string
-	ver domain.Version
-	id  string // 消した印の書き込みの識別
+// laterChange は、変わった版 c が o より新しいかを返します。同じ秒なら、作った PC の名前、置き場所の順に文字の並びで後の方です
+// （INV-0101）。
+func laterChange(c, o domain.Candidate) bool {
+	switch {
+	case !c.At.Equal(o.At):
+		return c.At.After(o.At)
+	case c.Maker != o.Maker:
+		return c.Maker > o.Maker
+	}
+	return c.Loc > o.Loc
 }
 
-// placeTombstone は、(5) 消す前の版を先に置き、続けて条件付きの書き込みで消した印を置きます。
-// ほかの PC の書き込みとぶつかったら、先に置いた版を片付けて retry を返します。置けなければ、片付けて断る理由を返します。
-func (e *Engine) placeTombstone(op deleteOp, v vaultSide, plan deletePlan, token string, start, at time.Time) (placed, string, bool) {
-	t, rf, me := op.t, op.rf, e.st.Membership.Name
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return placed{}, deleteRefusal(err), false
-	}
-	if e.overLimit(start) {
-		return placed{}, unreachableText, false
-	}
-	have, err := e.keptKinds(t.name)
-	if err != nil {
-		return placed{}, deleteRefusal(err), false
-	}
-	now := e.now()
-	changed := token != "" && token != v.tag // 確かめた後に、ほかの PC の版が届いた（--yes で確かめていなければ空）
-	kept := []BackupToSend{{DeletedAt: now, Content: v.env.Content, Kind: domain.BeforeDelete, Maker: v.Maker}}
-	if changed {
-		kept[0].Kind = domain.Overwritten
-	}
-	for _, b := range plan.keep {
-		kept = append(kept, BackupToSend{DeletedAt: now, Content: b, Kind: domain.BeforeDelete, Maker: me})
-	}
-	var puts []string
-	cleanup := func() {
-		for _, k := range puts {
-			if err := e.Vault.Delete(k); err != nil && !errors.Is(err, domain.ErrNotFound) {
-				e.warn(fmt.Errorf("先に置いた %s の消す前の版を片付けられません（戻せる版が残るだけです）：%w", t.name, err))
-			}
+// deletePrep は、(5) で置くものを、ロックの中で前もって作ったものです。
+type deletePrep struct {
+	kind    DeleteKind // DeleteAll か DeleteThisPC
+	v       vaultSide  // 判定に使った保管庫の今の版
+	writes  []vaultWrite
+	tomb    *vaultWrite // 消した印（この PC だけ消すときは無い）
+	tombVer domain.Version
+	id      string // 消した印の書き込みの識別
+	keep    [][]byte
+	before  map[string]string // 置き場所ごとの、操作の前のそろった版の指紋
+	sig     string            // 判定したときの、置き場所ごとのそろった版
+	opAt    time.Time
+}
+
+// prepareDelete は、(5) で置く消す前の版と消した印を、暗号化して前もって作ります。left にある版（この操作の中で置いて、
+// 片付けられずに残ったもの）は置き直しません。前からある同じ中身の版は、この操作の版として置きます。
+func (e *Engine) prepareDelete(op deleteOp, v vaultSide, plan deletePlan, token string, at time.Time, left map[string]bool) (deletePrep, error) {
+	me, now := e.st.Membership.Name, e.now()
+	p := deletePrep{kind: plan.kind, v: v, keep: plan.keep, before: map[string]string{}, sig: placesSig(op.rf), opAt: domain.OperationTime(at, v.At)}
+	for _, l := range op.t.locs {
+		if pl := op.rf.Places[l]; pl != nil && pl.Base != nil && pl.Base.Exists {
+			p.before[l] = pl.Base.Hash
 		}
+	}
+	var kept []BackupToSend
+	changed := token != "" && token != v.tag // 確かめた後に、ほかの PC の版が届いた（--yes で確かめていなければ空）
+	if plan.kind == DeleteAll {
+		b := BackupToSend{DeletedAt: now, Content: v.env.Content, Kind: domain.BeforeDelete, Maker: v.Maker}
+		if changed {
+			b.Kind = domain.Overwritten
+		}
+		kept = append(kept, b)
+	}
+	for _, c := range plan.keep {
+		kept = append(kept, BackupToSend{DeletedAt: now, Content: c, Kind: domain.BeforeDelete, Maker: me})
 	}
 	for _, b := range kept {
-		if have[string(b.Kind)+hashOf(b.Content)] {
-			continue // 片付けられずに残った版や、前から同じ中身の版は、置き直さない
-		}
-		if e.overLimit(start) {
-			cleanup()
-			return placed{}, unreachableText, false
-		}
-		key, err := e.putBackupKey(t.name, b)
+		w, err := e.backupWrite(op.t.name, b)
 		if err != nil {
-			puts = append(puts, key) // 返事が切れただけで、置けているかもしれない
-			cleanup()
-			return placed{}, deleteRefusal(err), false
+			return p, err
 		}
-		puts = append(puts, key)
+		if !left[w.kind] {
+			p.writes = append(p.writes, w)
+		}
 	}
-	id := newID()
+	if plan.kind != DeleteAll {
+		return p, nil
+	}
+	p.id = newID()
 	if changed && v.Maker != "" && v.Maker != me {
-		e.queueNote(rf, NoteToSend{To: v.Maker, Kind: domain.NoticeOverwritten, At: now, For: id})
+		e.queueNote(op.rf, NoteToSend{To: v.Maker, Kind: domain.NoticeOverwritten, At: now, For: p.id})
 	}
-	opAt := domain.OperationTime(at, v.At)
-	tomb := domain.Version{At: opAt, Maker: me}
-	if e.overLimit(start) {
-		cleanup()
-		e.dropTentative(t, id)
-		return placed{}, unreachableText, false
+	p.tombVer = domain.Version{At: p.opAt, Maker: me}
+	w, err := e.envelopeWrite(op.t, envelope{Kind: op.t.kind, Name: op.t.name, DeletedAt: p.opAt, At: atOf(p.opAt), Maker: me, ID: p.id}, v)
+	if err != nil {
+		return p, err
 	}
-	tag, err := e.putEnvelope(t, envelope{Kind: t.kind, Name: t.name, DeletedAt: opAt, At: atOf(opAt), Maker: me, ID: id}, v)
+	p.tomb = &w
+	return p, nil
+}
+
+// placesSig は、置き場所ごとのそろった版と選び待ちを、比べられる文字にします。
+func placesSig(rf *domain.ReplicaFile) string {
+	var locs []string
+	for l := range rf.Places {
+		locs = append(locs, l)
+	}
+	sort.Strings(locs)
+	s := fmt.Sprintf("pending=%v;", rf.Pending != nil)
+	for _, l := range locs {
+		if b := rf.Places[l].Base; b != nil {
+			s += fmt.Sprintf("%s=%v:%s:%d;", l, b.Exists, b.Hash, b.At.Unix())
+		} else {
+			s += l + "=-;"
+		}
+	}
+	return s
+}
+
+// placeResult は、(5) を行った結果です。
+type placeResult struct {
+	puts   []vaultWrite // この回に置いた（置けたかもしれない）消す前の版
+	retry  bool         // ほかの PC の書き込みとぶつかったか、そろった版が変わった：(2) からやり直す
+	why    string       // 断る理由
+	unsure bool         // 消した印の返事が切れた：読み直した got で、置けたかを確かめる
+	got    fetched
+	cause  error
+	tag    string
+}
+
+// placeOutside は、ロックの外で、消す前の版を置き、続けて条件付きの書き込みで消した印を置きます。消した印を置く直前に
+// ロックを取り直して、判定したときからそろった版が変わっていないかを確かめ、変わっていれば (2) からやり直します。
+func (e *Engine) placeOutside(io deleteIO, p deletePrep) placeResult {
+	var r placeResult
+	for _, w := range p.writes {
+		if io.over() {
+			r.why = unreachableText
+			return r
+		}
+		err := io.call(false, func(v domain.Vault) error { _, err := v.Put(w.key, w.data, w.opt); return err })
+		r.puts = append(r.puts, w) // 返事が切れただけで、置けているかもしれない
+		if err != nil {
+			r.why = deleteRefusal(err)
+			return r
+		}
+	}
+	if p.tomb == nil {
+		return r
+	}
+	changed := false
+	if why := e.locked(func() string {
+		rf := e.st.Replicas[replicaKey(domain.ConfigFile, p.v.env.Name)]
+		changed = rf == nil || placesSig(rf) != p.sig
+		return ""
+	}); why != "" {
+		r.why = why
+		return r
+	}
+	if changed {
+		r.retry = true
+		return r
+	}
+	if io.over() {
+		r.why = unreachableText
+		return r
+	}
+	err := io.call(false, func(v domain.Vault) error {
+		var err error
+		r.tag, err = v.Put(p.tomb.key, p.tomb.data, p.tomb.opt)
+		return err
+	})
 	switch {
 	case err == nil:
 	case isPrecondition(err):
-		cleanup()
-		e.dropTentative(t, id)
-		return placed{}, "", true
+		r.retry = true
 	default:
-		// 返事が切れた：置けていれば続け、置けていなければ断る。
-		cur, gerr := e.getVault(t.kind, t.name)
-		if gerr != nil || cur.env.ID != id {
-			cleanup()
-			e.dropTentative(t, id)
-			return placed{}, deleteRefusal(err), false
-		}
-		tag = cur.tag
+		// 返事が切れた：読み直して、置けていれば続け、置けていなければ断る。
+		r.unsure, r.cause = true, err
+		r.got.err = io.call(true, func(v domain.Vault) error {
+			var err error
+			r.got.obj, err = v.Get(p.tomb.key)
+			return err
+		})
 	}
-	return placed{tag: tag, ver: tomb, id: id}, "", false
-}
-
-// keptKinds は、保管庫にある残した版の、種類と指紋の組です。
-func (e *Engine) keptKinds(name domain.ItemName) (map[string]bool, error) {
-	bs, err := e.backups(name)
-	if err != nil {
-		return nil, err
-	}
-	have := map[string]bool{}
-	for _, b := range bs {
-		have[string(b.Kind)+hashOf(b.Content)] = true
-	}
-	return have, nil
+	return r
 }
 
 // finishDelete は、消した印を置けた後の (6) です。60 秒を超えても最後まで続けます。
-func (e *Engine) finishDelete(op deleteOp, v vaultSide, plan deletePlan, p placed) DeleteAnswer {
+func (e *Engine) finishDelete(op deleteOp, p deletePrep, tag string) DeleteAnswer {
 	t, rf := op.t, op.rf
 	e.confirm(t, p.id) // 印を置けたので、負けた知らせを送れる
-	rf.VaultVersion, rf.Unsent, rf.Unseen, rf.Relisted = p.tag, nil, false, false
-	if rf.Pending != nil {
-		rf.ClearPending()
-	}
-	var kept []string
+	rf.VaultVersion, rf.Unsent, rf.Unseen, rf.Relisted = tag, nil, false, false
+	e.settleState(op)
+	var kept, blocked []string
 	if !op.unplaced {
 		allowed := map[string]bool{}
-		if v.Exists {
-			allowed[v.Hash] = true
+		if p.v.Exists {
+			allowed[p.v.Hash] = true
 		}
-		kept = e.removeLocals(rf, plan, p.ver, allowed)
+		kept, blocked = e.removeLocals(rf, t.locs, p, p.tombVer, true, allowed)
 	}
 	_ = e.save()
-	if _, err := e.sendTouch(t.name, p.ver.At); err != nil {
+	if _, err := e.sendTouch(t.name, p.tombVer.At); err != nil {
 		e.warn(fmt.Errorf("%s の記載の比べる時刻を送れません（常駐が送り直します）：%w", t.name, err))
 	}
 	if err := e.markShared(rf); err != nil {
@@ -417,111 +596,122 @@ func (e *Engine) finishDelete(op deleteOp, v vaultSide, plan deletePlan, p place
 	if len(kept) > 0 {
 		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: t.name, Kind: domain.NoticeDeletionReverted})
 	}
-	return DeleteAnswer{Kind: DeleteAll, Text: deletedText(t.name, plan.blocked, kept)}
+	return answer(DeleteAll, deletedText(t.name, blocked, kept))
 }
 
-// removeLocals は、写せる置き場所のそろった版を「無い」にして状態のファイルに書いてから、置き場所のファイルを消します。
-// 消す直前の中身が、残す対象・allowed・その置き場所の操作の前のそろった版のどれとも違えば消さず、そのパスを返します
-// （書き換えが消す操作より新しいとき。古いか同じ秒なら、消す前の版として残して消す）。写せない置き場所は変えません。
-func (e *Engine) removeLocals(rf *domain.ReplicaFile, plan deletePlan, tomb domain.Version, allowed map[string]bool) []string {
-	for _, b := range plan.keep {
+// settleState は、消した項目の状態を、遷移のとおりにします（選び待ちを終え、置き場所のある untracked は syncing にする）。
+func (e *Engine) settleState(op deleteOp) {
+	rf := op.rf
+	if rf.Pending != nil {
+		rf.ClearPending()
+	}
+	if rf.State == domain.Untracked && !op.unplaced {
+		rf.State = domain.Syncing
+	}
+}
+
+// finishThisPC は、(3) で保管庫の今の版が消した印か版が無いときに、消した印を置かずにこの PC だけを消します。
+func (e *Engine) finishThisPC(op deleteOp, p deletePrep) DeleteAnswer {
+	t, rf := op.t, op.rf
+	tomb := domain.Version{At: p.opAt}
+	if p.v.Known {
+		tomb = p.v.Version
+		rf.VaultVersion = p.v.tag
+	} else {
+		rf.VaultVersion = ""
+	}
+	rf.Unsent, rf.Unseen, rf.Relisted = nil, false, false
+	e.settleState(op)
+	kept, _ := e.removeLocals(rf, t.locs, p, tomb, p.v.Known, map[string]bool{})
+	_ = e.save()
+	if len(kept) > 0 {
+		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: t.name, Kind: domain.NoticeDeletionReverted})
+	}
+	return answer(DeleteThisPC, thisPCText(t.name, p.v.Known))
+}
+
+// placeNow は、消す直前の置き場所の見え方を、5 秒の見切りとマウントの覚えとの比べを通して求めます（INV-0148）。
+func (e *Engine) placeNow(loc string) (domain.LocalFile, uncopyable, error) {
+	fi, m, err := e.inspect(loc)
+	if err != nil {
+		return fi, unreadable, err
+	}
+	if memo, ok := e.st.Mounts[loc]; ok && m != nil && memo.MountRecord != *m {
+		return fi, mountGone, errMountGone
+	}
+	if e.unwritable(loc) {
+		return fi, unwritable, nil
+	}
+	return fi, "", nil
+}
+
+// removeLocals は、写せる置き場所のそろった版を「無い」（tomb）にして状態のファイルに書いてから、置き場所のファイルを消します。
+// 消す直前に見え方を問い（5 秒の見切りとマウントの覚えとの比べ）、写せない置き場所は、ファイルもそろった版も変えずに blocked に
+// 返します。消す直前の中身が、残す対象・allowed・その置き場所の操作の前のそろった版のどれとも違えば、書き換えが消す操作より
+// 新しいときは消さずに kept に返し、古いか同じ秒なら、消す前の版として残して消します。
+func (e *Engine) removeLocals(rf *domain.ReplicaFile, locs []string, p deletePrep, tomb domain.Version, vaultSet bool, allowed map[string]bool) (kept, blocked []string) {
+	for _, b := range p.keep {
 		allowed[hashOf(b)] = true
 	}
-	before := map[string]string{}
-	for _, ls := range plan.locals {
-		p := rf.Place(ls.loc)
-		if p.Base != nil && p.Base.Exists {
-			before[ls.loc] = p.Base.Hash
+	var ready []string
+	for _, loc := range locs {
+		if _, why, err := e.placeNow(loc); why != "" {
+			if why != unwritable {
+				e.markUncopyable(rf.Name, loc, why)
+			}
+			if err != nil {
+				e.warn(fmt.Errorf("%s：%w", loc, err))
+			}
+			blocked = append(blocked, loc)
+			continue
 		}
-		base := tomb
-		p.Base, p.Stale, p.Ask, p.Compared = copyOf(base), nil, false, true
-		if rf.VaultVersion != "" {
-			p.Vault = copyOf(base)
+		ready = append(ready, loc)
+	}
+	for _, loc := range ready {
+		pl := rf.Place(loc)
+		pl.Base, pl.Stale, pl.Ask, pl.Compared = copyOf(tomb), nil, false, true
+		if vaultSet {
+			pl.Vault = copyOf(tomb)
 		} else {
-			p.Vault = nil
+			pl.Vault = nil
 		}
 	}
 	rf.KeepContents()
 	if err := e.save(); err != nil {
 		e.warn(fmt.Errorf("状態を書けないので、%s の置き場所のファイルは常駐が消します：%w", rf.Name, err))
-		return nil
+		return nil, blocked
 	}
-	var kept []string
-	for _, ls := range plan.locals {
-		fi, err := e.FS.Stat(ls.loc)
-		if err != nil {
-			e.warn(err)
+	for _, loc := range ready {
+		fi, why, err := e.placeNow(loc)
+		if why != "" || err != nil {
+			e.warn(fmt.Errorf("%s を消す前に見え方が変わったので、常駐に任せます：%v", loc, err))
 			continue
 		}
-		delete(e.st.Observed, ls.loc)
+		delete(e.st.Observed, loc)
 		if !fi.Exists {
 			continue
 		}
-		b, err := e.FS.Read(ls.loc)
+		b, err := e.FS.Read(loc)
 		if err != nil {
 			e.warn(err)
 			continue
 		}
-		if h := hashOf(b); !allowed[h] && before[ls.loc] != h {
+		if h := hashOf(b); !allowed[h] && p.before[loc] != h {
 			// 消す間に、ほかのプログラムが書き換えた。
 			if domain.CompareTime(fi.ModTime, e.st.Skew, e.now()).After(tomb.At) {
-				kept = append(kept, ls.loc) // ふつうの変更として、常駐が全 PC に届ける
+				kept = append(kept, loc) // ふつうの変更として、常駐が全 PC に届ける
 				continue
 			}
 			e.queueBackup(rf, BackupToSend{DeletedAt: e.now(), Content: b, Kind: domain.BeforeDelete, Maker: e.st.Membership.Name})
 		}
-		if err := e.FS.Remove(ls.loc); err != nil {
+		if err := e.FS.Remove(loc); err != nil {
 			e.warn(err)
-			e.markUncopyable(rf.Name, ls.loc, unwritable)
+			e.markUncopyable(rf.Name, loc, unwritable)
 			continue
 		}
-		e.clearUncopyable(ls.loc, false)
+		e.clearUncopyable(loc, false)
 	}
-	return kept
-}
-
-// deleteThisPC は、(3) で保管庫の今の版が消した印か版が無いときに、消した印を置かずにこの PC だけを消します。
-func (e *Engine) deleteThisPC(op deleteOp, v vaultSide, plan deletePlan, at time.Time) DeleteAnswer {
-	t, rf := op.t, op.rf
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
-	}
-	have, err := e.keptKinds(t.name)
-	if err != nil {
-		return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
-	}
-	now := e.now()
-	var puts []string
-	for _, b := range plan.keep {
-		if have[string(domain.BeforeDelete)+hashOf(b)] {
-			continue
-		}
-		key, err := e.putBackupKey(t.name, BackupToSend{DeletedAt: now, Content: b, Kind: domain.BeforeDelete, Maker: e.st.Membership.Name})
-		puts = append(puts, key)
-		if err != nil {
-			for _, k := range puts {
-				if derr := e.Vault.Delete(k); derr != nil && !errors.Is(derr, domain.ErrNotFound) {
-					e.warn(derr)
-				}
-			}
-			return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
-		}
-	}
-	tomb := domain.Version{At: domain.OperationTime(at, v.At)}
-	if v.Known {
-		tomb = v.Version
-		rf.VaultVersion = v.tag
-	} else {
-		rf.VaultVersion = ""
-	}
-	rf.Unsent, rf.Unseen, rf.Relisted = nil, false, false
-	rf.ClearPending()
-	kept := e.removeLocals(rf, plan, tomb, map[string]bool{})
-	_ = e.save()
-	if len(kept) > 0 {
-		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: t.name, Kind: domain.NoticeDeletionReverted})
-	}
-	return DeleteAnswer{Kind: DeleteThisPC, Text: thisPCText(t.name, v.Known)}
+	return kept, blocked
 }
 
 // keepLocalNewer は、(4) で消す操作より新しい書き換えがあるときに、消さずに書き換えを全 PC に届けます。
@@ -529,71 +719,91 @@ func (e *Engine) keepLocalNewer(op deleteOp, v vaultSide, plan deletePlan) Delet
 	t, rf := op.t, op.rf
 	win := plan.newest.Version
 	if err := e.keepLost(rf, plan.locals, domain.Conflict{Winner: win, Lost: plan.lost}); err != nil {
-		return DeleteAnswer{Kind: DeleteRefused, Text: deleteRefusal(err)}
+		return refusedAnswer(deleteRefusal(err))
 	}
 	if err := e.deliver(t, rf, plan.locals, v, delivery{win: win, content: plan.content, over: true}); err != nil {
 		e.warn(fmt.Errorf("%s の書き換えを、まだ保管庫へ送れていません（常駐が送り直します）：%w", t.name, err))
 	}
 	e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: t.name, Kind: domain.NoticeDeletionReverted})
-	return DeleteAnswer{Kind: DeleteLocalNewer, Text: localNewerText(t.name)}
+	return answer(DeleteLocalNewer, localNewerText(t.name))
 }
 
-// limitCalls は、消す操作の間、保管庫とのやり取りを 1 回 DeleteCallLimit までにします。戻す関数を返します。
-func (e *Engine) limitCalls() (restore func()) {
-	iv, ok := e.realVault().(domain.InterruptibleVault)
-	if !ok || e.Vault == nil {
-		return func() {}
+// fetched は、保管庫から読んだ中身と誤り（ErrNotFound なら版が無い）です。復号はロックの中で行います。
+type fetched struct {
+	obj domain.VaultObject
+	err error
+}
+
+// deleteIO は、消す操作がロックの外で保管庫とやり取りする部品です。ロックの中で作り、状態には触れません。
+type deleteIO struct {
+	real  domain.Vault // 入れ替え待ちの見張りで包む前の保管庫
+	down  error        // つながらないと分かっている（印の確かめでつながらなかった）
+	clock domain.Clock
+	start time.Time
+}
+
+func (e *Engine) deleteIO(start time.Time) deleteIO {
+	io := deleteIO{real: e.realVault(), clock: e.Clock, start: start}
+	if w, ok := e.Vault.(interruptedVault); ok && w.ctx.Err() != nil {
+		io.down = w.why
 	}
-	saved := e.Vault
-	e.Vault = limitedVault{Vault: saved, real: iv, limit: DeleteCallLimit}
-	return func() { e.Vault = saved }
+	return io
 }
 
-// limitedVault は、呼び出しのたびに、待つ長さの上限を付けます。打ち切りの見張り（guard）は、そのまま引き継ぎます。
-type limitedVault struct {
-	domain.Vault // 外側（見張りで包んだもの）
-	real         domain.InterruptibleVault
-	limit        time.Duration
-}
+func (io deleteIO) over() bool { return io.clock.Now().Sub(io.start) > DeleteLimit }
 
-func (v limitedVault) with(call func(domain.Vault) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), v.limit)
+// call は、保管庫とのやり取りを 1 回行います。待つのは DeleteCallLimit と操作全体の残りの短い方までです（always なら残りを見ない）。
+func (io deleteIO) call(always bool, f func(domain.Vault) error) error {
+	if io.down != nil {
+		return io.down
+	}
+	limit := DeleteCallLimit
+	if rest := DeleteLimit - io.clock.Now().Sub(io.start); !always && rest < limit {
+		limit = rest
+	}
+	if limit <= 0 {
+		return fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
+	}
+	iv, ok := io.real.(domain.InterruptibleVault)
+	if !ok {
+		return f(io.real)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	inner := v.real.WithContext(ctx)
-	if w, ok := v.Vault.(interruptedVault); ok {
-		if err := w.check(w.ctx.Err()); err != nil {
-			return err
+	return f(iv.WithContext(ctx))
+}
+
+// read は、(2) 保管庫の今の版を読みます。返事が切れたら 3 回まで読み直し、読めなければ断る理由を返します。
+func (io deleteIO) read(key string) (fetched, string) {
+	for tries := 0; ; tries++ {
+		if io.over() {
+			return fetched{}, unreachableText
 		}
-		stop := context.AfterFunc(w.ctx, cancel)
-		defer stop()
-		return w.check(call(inner))
+		var got fetched
+		err := io.call(false, func(v domain.Vault) error {
+			var err error
+			got.obj, err = v.Get(key)
+			return err
+		})
+		switch {
+		case err == nil || errors.Is(err, domain.ErrNotFound):
+			got.err = err
+			return got, ""
+		case errors.Is(err, domain.ErrNoAnswer) && tries < deleteRetries:
+			continue
+		}
+		return fetched{}, deleteRefusal(err)
 	}
-	return call(inner)
 }
 
-func (v limitedVault) Get(key string) (o domain.VaultObject, err error) {
-	err = v.with(func(in domain.Vault) error { o, err = in.Get(key); return err })
-	return o, err
-}
-
-func (v limitedVault) Put(key string, data []byte, opt domain.PutOptions) (ver string, err error) {
-	err = v.with(func(in domain.Vault) error { ver, err = in.Put(key, data, opt); return err })
-	return ver, err
-}
-
-func (v limitedVault) Delete(key string) error {
-	return v.with(func(in domain.Vault) error { return in.Delete(key) })
-}
-
-func (v limitedVault) List(prefix string) (keys []string, err error) {
-	err = v.with(func(in domain.Vault) error { keys, err = in.List(prefix); return err })
-	return keys, err
-}
-
-// ClockSkew は、元の保管庫で計った時計のずれです。
-func (v limitedVault) ClockSkew() (time.Duration, bool) {
-	if m, ok := v.real.(domain.SkewMeter); ok {
-		return m.ClockSkew()
+// cleanup は、先に置いた消す前の版を片付けます。片付けられなかった版は left に覚え、この操作の中では置き直しません
+// （戻せる版が残るだけで害は無いので、ログに残す）。
+func (io deleteIO) cleanup(puts []vaultWrite, left map[string]bool, warn func(error)) {
+	for _, w := range puts {
+		err := io.call(true, func(v domain.Vault) error { return v.Delete(w.key) })
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			left[w.kind] = true
+			warn(fmt.Errorf("先に置いた消す前の版を片付けられません（戻せる版が残るだけです）：%w", err))
+		}
 	}
-	return 0, false
 }

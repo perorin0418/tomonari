@@ -182,6 +182,9 @@ type VaultTrouble struct {
 	DeleteErr  func(key string) error      // 消すときの誤り
 	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
 	AfterPut   func(key string)            // 書けた直後に呼ぶ（応答を返す前。その間に起きることを表す）
+	// Hang は、その名前の読み書きの返事が返らないことです。呼び出しに付いた期限（無ければ 30 秒）だけ試験の時計を進めて、
+	// 応答が無い誤りを返します。
+	Hang func(key string) bool
 
 	tick chan time.Time
 }
@@ -205,6 +208,21 @@ func (t *VaultTrouble) getMark() error {
 		}
 	}
 	return t.MarkErr
+}
+
+// hang は、返事が返らない呼び出しを表します。ctx の期限（本物の時計で残っている長さ）だけ、試験の時計を進めます。
+func (t *VaultTrouble) hang(ctx context.Context, key string) error {
+	if t.Hang == nil || !t.Hang(key) {
+		return nil
+	}
+	wait := 30 * time.Second
+	if ctx != nil {
+		if dl, ok := ctx.Deadline(); ok {
+			wait = time.Until(dl).Round(time.Second)
+		}
+	}
+	t.Clock.Advance(wait)
+	return fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
 }
 
 // send は、送り終えるまで時計を進めます。途中で打ち切られたら、その誤りを返します。
@@ -262,6 +280,11 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 			return domain.VaultObject{}, err
 		}
 	}
+	if v.Trouble != nil {
+		if err := v.Trouble.hang(v.ctx, key); err != nil {
+			return domain.VaultObject{}, err
+		}
+	}
 	if v.Trouble != nil && v.Trouble.GetErr != nil {
 		if err := v.Trouble.GetErr(key); err != nil {
 			return domain.VaultObject{}, err
@@ -282,6 +305,11 @@ func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
 func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string, error) {
 	if v.off() {
 		return "", v.Gate.err()
+	}
+	if v.Trouble != nil {
+		if err := v.Trouble.hang(v.ctx, key); err != nil {
+			return "", err
+		}
 	}
 	if v.Trouble != nil && v.Trouble.PutErr != nil {
 		if err := v.Trouble.PutErr(key); err != nil {

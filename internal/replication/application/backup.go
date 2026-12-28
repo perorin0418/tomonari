@@ -187,26 +187,37 @@ func (e *Engine) resendQueues() error { // 選び待ちと形の誤りの間も�
 }
 
 func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
-	_, err := e.putBackupKey(name, b)
+	if err := e.ensureNotRemovedForWrite(); err != nil {
+		return err
+	}
+	w, err := e.backupWrite(name, b)
+	if err != nil {
+		return err
+	}
+	_, err = e.Vault.Put(w.key, w.data, w.opt)
 	return err
 }
 
-// putBackupKey は、残す中身を保管庫に置き、置いた名前を返します（片付けるときに使う）。
-func (e *Engine) putBackupKey(name domain.ItemName, b BackupToSend) (string, error) {
-	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return "", err
-	}
+// vaultWrite は、保管庫へ書く 1 つの中身です（暗号化して名前を決めたもの。ロックの外で書くために前もって作る）。
+type vaultWrite struct {
+	key  string
+	data []byte
+	opt  domain.PutOptions
+	kind string // 残した版なら、種類と中身の指紋（この操作で置いたかを見分ける）
+}
+
+// backupWrite は、残す中身を、保管庫へ書く形にします。
+func (e *Engine) backupWrite(name domain.ItemName, b BackupToSend) (vaultWrite, error) {
 	kind := b.Kind
 	if kind == "" {
 		kind = domain.BeforeDelete
 	}
 	data, err := e.sealJSON(backupRecord{Kind: domain.ConfigFile, Name: name, DeletedAt: b.DeletedAt, Content: b.Content, Why: kind, Maker: b.Maker})
 	if err != nil {
-		return "", err
+		return vaultWrite{}, err
 	}
 	key := e.backupPrefix(name) + e.objectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
-	_, err = e.Vault.Put(key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}})
-	return key, err
+	return vaultWrite{key: key, data: data, opt: domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}}, kind: string(kind) + hashOf(b.Content)}, nil
 }
 
 func (e *Engine) notePrefix(device string) string {
