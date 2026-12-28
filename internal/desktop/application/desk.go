@@ -25,7 +25,9 @@ type Desk struct {
 	OpenFile func(path string) error
 	// PickFile は、ファイルを選ぶ窓を出し、選んだパスを返します（やめたら空）。
 	PickFile func() (string, error)
-	LogPath  string
+	// PickFolder は、フォルダーを選ぶ窓を出し、選んだパスを返します（やめたら空）。
+	PickFolder func() (string, error)
+	LogPath    string
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
 }
@@ -46,33 +48,52 @@ type params struct {
 	Passphrase domain.Passphrase `json:"passphrase"`
 	Again      domain.Passphrase `json:"again"`
 	Names      []string          `json:"names"`
-	Tokens     map[string]string `json:"tokens"` // 見せた項目ごとの、見せた版の識別
+	Tokens     map[string]string `json:"tokens"`   // 見せた項目ごとの、見せた版の識別
+	Kind       string            `json:"kind"`     // file・folder
+	Excludes   []string          `json:"excludes"` // 除外の指定
+	File       string            `json:"file"`     // 除外の記載の名前か、フォルダーの中のファイルのパス
+	Missing    string            `json:"missing"`  // 無くなっていたファイルの選び方（restore・delete）
+	All        bool              `json:"all"`      // 同期していないものをすべて出す
+	Together   bool              `json:"together"` // 一緒に消したものをまとめて戻す
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
-// 下の 5 つは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く・ファイルを選ぶ窓を出す・前の版の中身を見る）。
+// 下のかたまりは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く・選ぶ窓を出す・前の版や違うファイルの中身を見る）。
 var operations = map[string]func(d *Desk, p params) (any, error){
-	"status":              (*Desk).status,
-	"item list":           (*Desk).items,
-	"item add":            (*Desk).addItem,
-	"item remove":         func(d *Desk, p params) (any, error) { _, err := d.Items.Remove(p.Name); return nil, err },
-	"item set-location":   (*Desk).setLocation,
-	"item unset-location": func(d *Desk, p params) (any, error) { _, err := d.Items.UnsetLocation(p.Name, p.Path); return nil, err },
-	"pending":             (*Desk).pending,
-	"choose":              (*Desk).choose,
-	"versions":            (*Desk).versions,
-	"restore":             func(d *Desk, p params) (any, error) { return nil, d.Engine.Restore(rapp.ItemName(p.Name), p.Version) },
-	"devices":             (*Desk).devices,
-	"remove-device":       func(d *Desk, p params) (any, error) { return nil, d.Engine.RemoveOther(p.Name) },
-	"leave":               func(d *Desk, p params) (any, error) { return nil, d.Engine.Leave(p.Yes) },
-	"setup":               (*Desk).setup,
-	"join":                (*Desk).join,
+	"status":       (*Desk).status,
+	"start-now":    (*Desk).startNow,
+	"item exclude": (*Desk).exclude,
+	"item unexclude": func(d *Desk, p params) (any, error) {
+		_, err := d.Items.RemoveExcludes(p.Name, p.Excludes...)
+		return nil, err
+	},
+	"item discard-exclude": (*Desk).discardExclude,
+	"item list":            (*Desk).items,
+	"item add":             (*Desk).addItem,
+	"item remove":          func(d *Desk, p params) (any, error) { _, err := d.Items.Remove(p.Name); return nil, err },
+	"item set-location":    (*Desk).setLocation,
+	"item unset-location":  func(d *Desk, p params) (any, error) { _, err := d.Items.UnsetLocation(p.Name, p.Path); return nil, err },
+	"pending":              (*Desk).pending,
+	"choose":               (*Desk).choose,
+	"versions":             (*Desk).versions,
+	"restore":              (*Desk).restore,
+	"devices":              (*Desk).devices,
+	"remove-device":        func(d *Desk, p params) (any, error) { return nil, d.Engine.RemoveOther(p.Name) },
+	"leave":                func(d *Desk, p params) (any, error) { return nil, d.Engine.Leave(p.Yes) },
+	"setup":                (*Desk).setup,
+	"join":                 (*Desk).join,
 
-	"await":   (*Desk).await,
-	"shown":   (*Desk).shown,
-	"log":     func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
-	"browse":  func(d *Desk, p params) (any, error) { return d.PickFile() },
-	"version": (*Desk).version,
+	"await": (*Desk).await,
+	"shown": (*Desk).shown,
+	"log":   func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"browse": func(d *Desk, p params) (any, error) {
+		if p.Kind == folderKind {
+			return d.PickFolder()
+		}
+		return d.PickFile()
+	},
+	"pending file": (*Desk).pendingFile,
+	"version":      (*Desk).version,
 }
 
 // Operations は、画面から呼べる操作の名前です。
@@ -99,8 +120,9 @@ func (d *Desk) Do(op string, args json.RawMessage) (any, error) {
 	return run(d, p)
 }
 
-func (d *Desk) status(params) (any, error) {
+func (d *Desk) status(p params) (any, error) {
 	h := healthOf(d.Engine.Health())
+	h.Folders = "" // 項目ごとの Notes に、詳しく出す
 	m := d.Engine.Membership()
 	v := StatusView{Icon: h.Icon(), Title: h.Title(), Reading: h.NoticesOnly, Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
 		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, List: []ItemView{}, Troubles: []string{}, Log: d.LogPath}
@@ -113,7 +135,7 @@ func (d *Desk) status(params) (any, error) {
 		v.Troubles = append(v.Troubles, "保管庫の設定を読めません。設定を入れ直してください（"+err.Error()+"）") // 画面から直せるよう、残りは見せる
 	}
 	v.SetUp, v.Bucket, v.Region, v.Profile = ok && err == nil, set.Bucket, set.Region, set.Profile
-	list, err := d.items(params{})
+	list, err := d.items(params{All: p.All})
 	if err != nil {
 		v.Troubles = append(v.Troubles, err.Error())
 		v.Unlisted, list = true, ItemsView{Problems: []ProblemView{}}
@@ -140,45 +162,78 @@ func (d *Desk) update() UpdateView {
 	return updateOf(d.Update())
 }
 
-func (d *Desk) items(params) (any, error) {
+func (d *Desk) items(p params) (any, error) {
+	all := p.All
 	items, problems, err := d.Items.List()
 	if err != nil {
 		return nil, err
 	}
 	out := ItemsView{Items: []ItemView{}, Problems: []ProblemView{}}
-	pending, fixable := d.Engine.PendingNames(), map[domain.ItemName]bool{}
+	folders, err := d.Engine.Folders()
+	if err != nil {
+		return nil, err
+	}
+	pending, fixable, hints := d.Engine.PendingNames(), map[domain.ItemName]bool{}, map[domain.ItemName]string{}
 	for _, p := range problems {
 		if p.Fixable() {
-			fixable[domain.ItemName(p.Item)] = true
+			fixable[domain.ItemName(p.Item)], hints[domain.ItemName(p.Item)] = true, string(p.Hint)
 		}
 	}
 	for _, it := range items {
-		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)]}
+		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)],
+			Kind: string(it.Kind), Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}}
+		for _, x := range it.Excludes {
+			v.Excludes = append(v.Excludes, string(x))
+		}
+		if i := slices.IndexFunc(folders, func(f rapp.FolderView) bool { return string(f.Name) == string(it.Name) }); i >= 0 {
+			v.describe(folders[i], all)
+		}
 		for _, l := range it.Locations {
 			v.Locations = append(v.Locations, string(l))
 		}
 		out.Items = append(out.Items, v)
 	}
 	for _, p := range problems {
-		out.Problems = append(out.Problems, ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p, true)})
+		v := ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p, true)}
+		if p.Exclude && !p.Unread && p.Kind != ssapp.NotRewritten {
+			v.Discard = p.FileName
+		}
+		out.Problems = append(out.Problems, v)
 	}
 	return out, nil
 }
 
 func (d *Desk) addItem(p params) (any, error) {
-	if _, err := d.Items.Add(p.Name); err != nil || p.Path == "" {
+	if p.Kind != fileKind && p.Kind != folderKind {
+		return ItemAdded{}, errChooseKind // 種類はパスから決めない（INV-0309）
+	}
+	added, err := d.Items.AddItem(p.Name, ssapp.ItemKind(p.Kind), p.Excludes...)
+	if err != nil {
 		return ItemAdded{}, err
 	}
-	if _, err := d.Items.SetLocation(p.Name, p.Path); err != nil {
-		return ItemAdded{Refused: err.Error()}, nil // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
+	out := ItemAdded{}
+	for _, x := range added.Inherited {
+		out.Inherited = append(out.Inherited, string(x))
 	}
-	return ItemAdded{}, nil
+	if p.Path == "" {
+		return out, nil
+	}
+	if _, err := d.Items.SetLocation(p.Name, p.Path); err != nil {
+		out.Refused = err.Error() // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
+		return out, nil
+	}
+	out.Warnings = d.warnings(p.Kind, p.Name, p.Path)
+	return out, nil
 }
 
 // setLocation は、置き場所を指定し、項目が一覧から外されていればそれも返します（外れている間は同期しない）。
 func (d *Desk) setLocation(p params) (any, error) {
 	ev, err := d.Items.SetLocation(p.Name, p.Path)
-	return ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State)}, err
+	v := ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State), Kind: string(ev.Kind)}
+	if err == nil {
+		v.Warnings = d.warnings(v.Kind, p.Name, p.Path)
+	}
+	return v, err
 }
 
 func (d *Desk) pending(params) (any, error) {
@@ -224,11 +279,16 @@ func (d *Desk) choose(p params) (any, error) {
 	if p.Token == "" {
 		p.Token = rapp.NotSeen // 画面が共有の中身を見せられなかったときは、見せ直させる
 	}
-	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite})
+	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite, Missing: p.Missing})
 }
 
 func (d *Desk) versions(p params) (any, error) {
-	vs, err := d.Engine.Versions(rapp.ItemName(p.Name))
+	name := rapp.ItemName(p.Name)
+	if d.Engine.IsFolder(name) {
+		vs, err := d.Engine.VersionsIn(name, p.File)
+		return versionsOf(vs), err
+	}
+	vs, err := d.Engine.Versions(name)
 	return versionsOf(vs), err
 }
 

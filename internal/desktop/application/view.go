@@ -15,7 +15,7 @@ import (
 func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 	out := domain.SyncHealth{
 		Running: h.Running, Offline: h.Offline, NotJoined: h.NotJoined, Removed: h.Removed, LeavePending: h.LeavePending,
-		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason, NoticesOnly: h.NoticesOnly,
+		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason, NoticesOnly: h.NoticesOnly, Folders: h.Folders,
 	}
 	if h.Offline {
 		out.OfflineReason = domain.NetworkDown
@@ -29,7 +29,7 @@ func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 // Describe は、同期の様子を、端末の状態のコマンドに出す文にします（トレイのメニューと同じ文）。
 func Describe(h rapp.SyncHealth, daemon bool) []string {
 	v := healthOf(h)
-	v.Running = true
+	v.Running, v.Folders = true, "" // フォルダーの様子は、状態のコマンドが項目ごとに詳しく出す
 	lines := v.Lines()
 	if !daemon {
 		lines[len(lines)-1] = "常駐が動いていません"
@@ -95,6 +95,8 @@ type ProblemView struct {
 	Item   domain.ItemName `json:"item,omitempty"`
 	Reason string          `json:"reason"`
 	Remedy string          `json:"remedy"`
+	// Discard は、捨てられる除外の記載のファイル名です（除外の記載の誤りだけ）。
+	Discard string `json:"discard,omitempty"`
 }
 
 // ItemView は、同期の一覧の項目です。
@@ -104,11 +106,27 @@ type ItemView struct {
 	Locations []string        `json:"locations"`
 	Pending   bool            `json:"pending"` // どちらを使うか選ぶのを待っている
 	Fixable   bool            `json:"fixable"` // 記載が誤っていて、足し直せば直る
+	Kind      string          `json:"kind"`    // file・folder（記載が誤っていて分からなければ空）
+	Hint      string          `json:"hint"`    // 記載が誤っているときの、種類の手がかり（分からなければ空）
+	Excludes  []string        `json:"excludes"`
+	Notes     []string        `json:"notes"`              // 項目に起きていることの文（端末の状態のコマンドと同じ文）
+	More      bool            `json:"more"`               // 同期していないものを、すべては出していない
+	Waiting   []WaitingPlace  `json:"waiting"`            // ほかの PC が最初の分を送り終えるのを待っている置き場所
+	Sealed    []string        `json:"sealed"`             // 復号できない除外の記載の名前（捨てられる）
+	Warnings  []string        `json:"warnings,omitempty"` // 置き場所を指定した結果に添える注意
+}
+
+// WaitingPlace は、最初の分を待っている置き場所です。
+type WaitingPlace struct {
+	Location string `json:"location"`
+	Device   string `json:"device"`
 }
 
 // ItemAdded は、項目を足した結果です。置き場所だけが断られたときは、その理由を添えます（項目は足されている）。
 type ItemAdded struct {
-	Refused string `json:"refused,omitempty"`
+	Refused   string   `json:"refused,omitempty"`
+	Inherited []string `json:"inherited,omitempty"` // 外す前から引き継いだ除外
+	Warnings  []string `json:"warnings,omitempty"`
 }
 
 // ItemsView は、同期の一覧です。
@@ -137,6 +155,24 @@ type PendingView struct {
 	Locals []SideView      `json:"locals"`
 	Shared SideView        `json:"shared"`
 	Token  string          `json:"token"`
+	Folder *PendingFolder  `json:"folder,omitempty"` // フォルダーの項目の選び待ち
+}
+
+// PendingFolder は、フォルダーの項目の選び待ちです。違うファイルと、無くなっていたファイルを、それぞれまとめて 1 回で選びます。
+type PendingFolder struct {
+	Locations []string        `json:"locations"`
+	Differs   []PendingDiffer `json:"differs"`
+	Missing   []string        `json:"missing"`
+	NoShared  bool            `json:"noShared"` // 共有のものがまだ無い
+	Differed  bool            `json:"differed"` // 違うファイルの方は、もう選んだ
+	Decided   bool            `json:"decided"`  // 無くなっていたファイルの方は、もう選んだ
+}
+
+// PendingDiffer は、中身の違うファイルです。中身は pending file で見ます。
+type PendingDiffer struct {
+	Path   string     `json:"path"`
+	Locals []SideView `json:"locals"`
+	Shared SideView   `json:"shared"`
 }
 
 // WaitingView は、まだ保管庫と比べていない項目です。
@@ -164,22 +200,46 @@ func timeOf(t time.Time) *time.Time {
 func pendingOf(rep rapp.PendingReport) PendingList {
 	out := PendingList{Items: []PendingView{}, Waiting: []WaitingView{}}
 	for _, it := range rep.Items {
-		v := PendingView{Name: domain.ItemName(it.Name), Why: it.Why(), Token: it.Token, Shared: sideOf(it.Shared)}
-		v.Shared.Known, v.Shared.State = it.SharedOK, it.SharedState()
-		for _, l := range it.Locals {
-			s := sideOf(l)
-			s.Known, s.State = true, l.State()
-			if it.SharedOK {
-				s.Diff = rapp.UnifiedDiff("この PC", "共有の中身", l, it.Shared)
-			}
-			v.Locals = append(v.Locals, s)
-		}
-		out.Items = append(out.Items, v)
+		out.Items = append(out.Items, pendingView(it))
 	}
 	for _, w := range rep.Waiting {
 		out.Waiting = append(out.Waiting, WaitingView{Name: domain.ItemName(w.Name), Reason: w.Reason})
 	}
 	return out
+}
+
+func pendingView(it rapp.PendingItem) PendingView {
+	v := PendingView{Name: domain.ItemName(it.Name), Why: it.Why(), Token: it.Token, Shared: sideOf(it.Shared), Folder: folderOf(it.Folder)}
+	v.Shared.Known, v.Shared.State = it.SharedOK, it.SharedState()
+	for _, l := range it.Locals {
+		s := sideOf(l)
+		s.Known, s.State = true, l.State()
+		if it.SharedOK {
+			s.Diff = rapp.UnifiedDiff("この PC", "共有の中身", l, it.Shared)
+		}
+		v.Locals = append(v.Locals, s)
+	}
+	return v
+}
+
+func folderOf(p *rapp.PendingFolder) *PendingFolder {
+	if p == nil {
+		return nil
+	}
+	out := &PendingFolder{Locations: p.Locations, Differs: []PendingDiffer{}, Missing: append([]string{}, p.Missing...), NoShared: p.NoShared, Differed: p.Differed, Decided: p.Decided}
+	for _, d := range p.Differs {
+		v := PendingDiffer{Path: d.Path, Shared: stateOf(d.Shared), Locals: []SideView{}}
+		for _, l := range d.Locals {
+			v.Locals = append(v.Locals, stateOf(l))
+		}
+		out.Differs = append(out.Differs, v)
+	}
+	return out
+}
+
+// stateOf は、中身を読まずに分かる様子だけです。
+func stateOf(s rapp.PendingSide) SideView {
+	return SideView{Location: s.Location, Exists: s.Exists, State: s.State(), At: timeOf(s.At), Maker: s.Maker}
 }
 
 func sideOf(s rapp.PendingSide) SideView {
@@ -195,12 +255,15 @@ type VersionView struct {
 	Expires time.Time `json:"expires"`
 	Maker   string    `json:"maker"`
 	Size    int       `json:"size"`
+	Path    string    `json:"path,omitempty"` // フォルダーの項目での、中のファイルのパス
+	By      string    `json:"by,omitempty"`   // 消した PC（フォルダーの項目の、消す前の版だけ）
+	Deleted bool      `json:"deleted"`        // 消す前の版（まとめて戻せる）
 }
 
 func versionsOf(vs []rapp.BackupView) []VersionView {
 	out := []VersionView{}
 	for _, v := range vs {
-		out = append(out, VersionView{ID: v.ID, Kind: v.KindText(), At: v.At, Expires: v.Expires, Maker: v.Maker, Size: v.Size})
+		out = append(out, VersionView{ID: v.ID, Kind: v.KindText(), At: v.At, Expires: v.Expires, Maker: v.Maker, Size: v.Size, Path: v.Path, By: v.By, Deleted: v.Deleted()})
 	}
 	return out
 }

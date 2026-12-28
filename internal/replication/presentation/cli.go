@@ -198,7 +198,7 @@ func (c *CLI) Restore(item, version string) error {
 }
 
 // Status は、写しの状態を示します（ほかの PC から外されたことを含む。AC-0006-08）。
-func (c *CLI) Status() error {
+func (c *CLI) Status(all bool) error {
 	m := c.Engine.Membership()
 	switch {
 	case m.State == domain.Joined:
@@ -217,6 +217,9 @@ func (c *CLI) Status() error {
 	}
 	for _, line := range c.describe() {
 		fmt.Fprintf(c.Out, "様子: %s\n", line)
+	}
+	if err := c.folders(all); err != nil {
+		return err
 	}
 	if n := c.Engine.QueueLength(); n > 0 {
 		fmt.Fprintf(c.Out, "送り待ち: %d 件（保管庫につながると送ります）\n", n)

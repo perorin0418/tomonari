@@ -223,6 +223,10 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 			continue
 		}
 		if v.Known {
+			if p.Vault == nil && ls.version().Same(v.Version) { // 同じ中身：あったと覚え、選び待ちの間に消したら、消したこととして届ける（POL-0153）
+				p.Base, p.Was = copyOf(ls.version()), nil
+				e.st.touchFolder(f.Item)
+			}
 			continue
 		}
 		send[root] = true

@@ -16,6 +16,8 @@ type CLI struct {
 	Out     io.Writer
 	// Compare は、置き場所を指定した後に、共有の中身と比べて違えば選ばせる部品です（写しが受け持つ。無ければ何もしない）。
 	Compare func(items ...string) error
+	Hooks   Hooks
+	Input
 }
 
 func (c *CLI) compare(name string) error {
@@ -32,6 +34,11 @@ func (c *CLI) Add(name string, locations []string) error {
 		return err
 	}
 	fmt.Fprintf(c.Out, "項目 %s を一覧に足しました（状態: %s）。ほかの PC にも 1 分以内に届きます。\n", ev.ItemName, label(string(ev.State)))
+	return c.locate(name, locations)
+}
+
+// locate は、足した項目の置き場所を指定し、共有の中身と違えば選ばせます。
+func (c *CLI) locate(name string, locations []string) error {
 	for _, l := range locations {
 		if _, err := c.setLocation(name, l); err != nil {
 			return err
@@ -72,6 +79,11 @@ func (c *CLI) setLocation(name, path string) (listed bool, err error) {
 		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s でもう一度足すまで同期しません。\n", name, name)
 		return false, nil
 	}
+	if ev.Kind == domain.FolderItem && c.Hooks.Unknown != nil {
+		for _, s := range c.Hooks.Unknown(name, path) {
+			fmt.Fprintln(c.Out, s)
+		}
+	}
 	return true, nil
 }
 
@@ -103,16 +115,28 @@ func (c *CLI) List() error {
 			}
 			locs = strings.Join(ss, "\n    ")
 		}
-		fmt.Fprintf(c.Out, "%s  [%s]\n    %s\n", it.Name, label(string(it.State)), locs)
+		kind := ""
+		if it.Kind == domain.FolderItem {
+			kind = "  （フォルダー）"
+		}
+		fmt.Fprintf(c.Out, "%s%s  [%s]\n    %s\n", it.Name, kind, label(string(it.State)), locs)
+		if len(it.Excludes) > 0 {
+			fmt.Fprintf(c.Out, "    除外: %s\n", join(it.Excludes))
+		}
 	}
 	return c.printProblems(problems)
 }
 
 // Status は、記載の誤りを示します（状態を見るコマンドの一部。E2E-0012）。
 func (c *CLI) Status() error {
-	_, problems, err := c.Service.List()
+	items, problems, err := c.Service.List()
 	if err != nil {
 		return err
+	}
+	for _, it := range items {
+		for _, n := range application.KindNotes(it) {
+			fmt.Fprintf(c.Out, "種類の違い: %s：%s\n", it.Name, n)
+		}
 	}
 	return c.printProblems(problems)
 }

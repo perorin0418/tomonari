@@ -1,13 +1,13 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
-	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // ここは、フォルダーの項目の様子を、端末・画面・トレイに同じ文で出すための口です（REL-0005）。
@@ -141,6 +141,16 @@ func trayLines(f *domain.FolderReplica) []string {
 	return out
 }
 
+// IsFolder は、フォルダーの項目として写しているかを返します。
+func (e *Engine) IsFolder(name domain.ItemName) bool {
+	done, err := e.begin()
+	if err != nil {
+		return false
+	}
+	defer done()
+	return e.folderNamed(name) != nil
+}
+
 // Folders は、フォルダーの項目の様子を、名前の順に返します。何も変えません（REL-0005）。
 func (e *Engine) Folders() ([]FolderView, error) {
 	done, err := e.begin()
@@ -174,17 +184,29 @@ func viewOf(f *domain.FolderReplica) FolderView {
 	return v
 }
 
-// UnknownPlaces は、項目の置き場所のうち、ドライブが外れたことを見分けられないものを、指定した結果と一緒に示す文にします（REQ-0015-07）。
-func (e *Engine) UnknownPlaces(it domain.SyncItem) []string {
-	fs, ok := e.FS.(domain.FolderFS)
-	if !ok || it.Kind != ssdomain.FolderItem {
-		return nil
-	}
-	var out []string
-	for _, l := range it.Locations {
-		if _, known := fs.Drive(string(l)); !known {
-			out = append(out, unknownText(string(l)))
+// UnknownPlace は、置き場所が、ドライブが外れたことを見分けられない場所なら、指定した結果と一緒に示す文を返します（REQ-0015-07）。
+func (e *Engine) UnknownPlace(_, location string) []string {
+	if fs, ok := e.FS.(domain.FolderFS); ok {
+		if _, known := fs.Drive(location); !known {
+			return []string{unknownText(location)}
 		}
 	}
-	return out
+	return nil
 }
+
+// ExcludeCountText は、除外を足す前に見せる文です。端末と画面で同じ文を使います（REQ-0012-07）。
+func (e *Engine) ExcludeCountText(name domain.ItemName, patterns []string) (string, error) {
+	n, err := e.CountExcluded(name, patterns)
+	switch {
+	case errors.Is(err, ErrCountOffline):
+		return err.Error() + "。", nil
+	case errors.Is(err, ErrNotJoined):
+		return "この PC はまだ同期に加わっていないので、同期をやめるファイルの数は分かりません。保管庫に残っている中身は消えて、戻せなくなります。", nil
+	case err != nil:
+		return "", err
+	}
+	return fmt.Sprintf("この除外を足すと、%d 個のファイルの同期をやめます（どの PC のファイルもそのまま残ります）。保管庫の中身はすぐ消え、いま戻せる %d 個の版も戻せなくなります。", n.Files, n.Versions), nil
+}
+
+// StartNowText は、最初の分を待たずに始める前に見せる文です（REQ-0014-11）。
+const StartNowText = "待たずに始めると、いま届いている分とだけ比べます。まだ届いていないファイルは、後で違う中身が届いても選ばせずに、更新時刻の新しい方にします。送っている PC の側で、選ぶことになることもあります。"

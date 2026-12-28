@@ -185,6 +185,10 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 		f.Place(root)
 	}
 	if len(it.Locations) == 0 && it.State == ssdomain.Listed {
+		if f.Members != nil {
+			e.forgetRun(name, it) // 指定し直したときに、保管庫のすべてを調べ直す
+			r = e.runOf(name)
+		}
 		f.Members, f.Batch, f.Choice, f.Left, f.Out = nil, nil, nil, 0, 0
 	}
 	f.Settle(len(r.roots), it.State == ssdomain.Invalid || it.ExcludesUnreadable || len(f.Sealed) > 0)

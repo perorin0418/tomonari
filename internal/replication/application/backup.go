@@ -23,12 +23,18 @@ func (e *Engine) queueOf(rf *domain.ReplicaFile) *QueueEntry {
 }
 
 func (e *Engine) queueBackup(rf *domain.ReplicaFile, b BackupToSend) {
+	if rf.Kind == domain.ExcludeFile {
+		return // 除外の記載は、戻す対象にしない（POL-0148）
+	}
 	b.Content = append([]byte{}, b.Content...)
 	q := e.queueOf(rf)
 	q.Backups = append(q.Backups, b)
 }
 
 func (e *Engine) queueNote(rf *domain.ReplicaFile, n NoteToSend) {
+	if rf.Kind == domain.ExcludeFile {
+		return // 除外の記載は、上書きされても知らせない（POL-0148）
+	}
 	q := e.queueOf(rf)
 	q.Notes = append(q.Notes, n)
 }
@@ -475,6 +481,8 @@ type BackupView struct {
 	Maker   string
 	Expires time.Time
 	Size    int
+	Path    string // フォルダーの項目での、中のファイルのパス
+	By      string // 消した PC（フォルダーの項目の、消す前の版だけ）
 }
 
 type storedBackup struct {
@@ -593,6 +601,9 @@ func (e *Engine) CompareVersion(name domain.ItemName, id string) (old, now Pendi
 	if e.Cipher == nil {
 		return old, now, domain.ErrNotVerified
 	}
+	if e.folderNamed(name) != nil {
+		return e.compareMember(name, id)
+	}
 	bs, _, err := e.restorable(name)
 	if err != nil {
 		return old, now, err
@@ -626,6 +637,9 @@ func (e *Engine) Restore(name domain.ItemName, version string) error {
 	}
 	if err := e.refuse(); err != nil {
 		return err
+	}
+	if e.folderNamed(name) != nil {
+		return ErrChooseMember // フォルダーの項目は RestoreMember で戻す
 	}
 	it, err := e.listedItem(name)
 	if err != nil {

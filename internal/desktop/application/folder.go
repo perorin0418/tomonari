@@ -1,0 +1,110 @@
+package application
+
+import (
+	"errors"
+
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
+)
+
+// ここは、フォルダーの項目の操作です（INV-0309）。規則も、見せる数と注意の文も、端末のコマンドと同じ口から受け取ります。
+
+const (
+	fileKind   = "file"
+	folderKind = "folder"
+)
+
+var errChooseKind = errors.New("ファイルかフォルダーかを選んでください")
+
+// errConfirm は、続ける前に、利用者に見せて了承を得る文です。画面は、了承を得たら yes を付けて呼び直します。
+type errConfirm struct{ text string }
+
+func (e errConfirm) Error() string { return e.text }
+
+func (v *ItemView) describe(f rapp.FolderView, all bool) {
+	notes := f.Lines(all, true)
+	v.More = !all && len(f.Lines(true, true)) > len(notes)
+	v.Notes = append(v.Notes, notes...)
+	v.Sealed = append(v.Sealed, f.Sealed...)
+	for _, p := range f.Places {
+		if p.Waiting != "" {
+			v.Waiting = append(v.Waiting, WaitingPlace{Location: p.Location, Device: p.Waiting})
+		}
+	}
+}
+
+// warnings は、ドライブが外れたことを見分けられない置き場所の注意です（REQ-0015-07）。
+func (d *Desk) warnings(kind, name, path string) []string {
+	if kind != folderKind {
+		return nil
+	}
+	return d.Engine.UnknownPlace(name, path)
+}
+
+func (d *Desk) startNow(p params) (any, error) {
+	if !p.Yes {
+		return nil, errConfirm{rapp.StartNowText}
+	}
+	return nil, d.Engine.StartNow(rapp.ItemName(p.Name), p.Path)
+}
+
+func (d *Desk) exclude(p params) (any, error) {
+	more, err := d.Items.CheckExcludes(p.Name, p.Excludes...)
+	if err != nil || len(more) == 0 {
+		return nil, err
+	}
+	if !p.Yes {
+		text, err := d.Engine.ExcludeCountText(rapp.ItemName(p.Name), p.Excludes)
+		if err != nil {
+			return nil, err
+		}
+		return nil, errConfirm{text}
+	}
+	_, err = d.Items.AddExcludes(p.Name, p.Excludes...)
+	return nil, err
+}
+
+func (d *Desk) discardExclude(p params) (any, error) {
+	if !p.Yes {
+		return nil, errConfirm{ssapp.DiscardText}
+	}
+	_, err := d.Items.DiscardExclude(p.Name, p.File)
+	if errors.Is(err, ssapp.ErrNoSuchExclude) {
+		err = d.Engine.DiscardSealed(rapp.ItemName(p.Name), p.File)
+	}
+	return nil, err
+}
+
+// Restored は、戻したファイルの数です。
+type Restored struct {
+	Files int `json:"files"`
+}
+
+func (d *Desk) restore(p params) (any, error) {
+	name := rapp.ItemName(p.Name)
+	switch {
+	case !d.Engine.IsFolder(name):
+		return Restored{Files: 1}, d.Engine.Restore(name, p.Version)
+	case p.Version == "":
+		return nil, rapp.ErrChooseMember
+	case !p.Together:
+		return Restored{Files: 1}, d.Engine.RestoreMember(name, p.Version)
+	case !p.Yes:
+		plan, err := d.Engine.PlanRestore(name, p.Version)
+		if err != nil {
+			return nil, err
+		}
+		return nil, errConfirm{plan.Text()}
+	}
+	n, err := d.Engine.RestoreTogether(name, p.Version)
+	return Restored{Files: n}, err
+}
+
+// pendingFile は、選び待ちの、違うファイル 1 つの中身を返します。
+func (d *Desk) pendingFile(p params) (any, error) {
+	it, err := d.Engine.PendingFile(rapp.ItemName(p.Name), p.File)
+	if err != nil {
+		return nil, err
+	}
+	return pendingView(it), nil
+}

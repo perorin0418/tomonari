@@ -271,3 +271,19 @@ func (s *Service) rememberKinds(files map[string][]byte, now map[string]string, 
 	}
 	return nil
 }
+
+// DiscardText は、読めない除外の記載を捨てると失われるものの文です。
+const DiscardText = "この記載を捨てると、除外の指定が 1 つ失われます。その除外に当たっていたファイルは、保管庫とほかの PC へ送られるようになります。"
+
+// KindNotes は、種類が合わない置き場所で起きていることと、直し方の文です（REQ-0011-14）。
+func KindNotes(it ItemView) []string {
+	now, before := "フォルダー", "ファイル"
+	if it.Kind == domain.FileItem {
+		now, before = before, now
+	}
+	var out []string
+	for _, l := range it.KindMismatched {
+		out = append(out, fmt.Sprintf("%s は、項目 %s が%sから%sの項目に替わって種類が合わないので、同期していません。%sだったときの、30 日間戻せる版も消えました。%sの置き場所を指定し直すか、この置き場所の指定を外してください", l, it.Name, before, now, before, now))
+	}
+	return out
+}

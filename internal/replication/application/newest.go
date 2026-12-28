@@ -666,7 +666,7 @@ func (e *Engine) deliver(t target, rf *domain.ReplicaFile, locals []localState, 
 	if err := e.save(); err != nil {
 		return err
 	}
-	if !win.Resent {
+	if !win.Resent && t.kind != domain.ExcludeFile { // 除外の変更は、記載の比べる時刻に映さない（POL-0148）
 		// 記載の比べる時刻を先に進める。記載が、外した印に負けたら、設定ファイルは送らない（INV-0128・POL-0101）。
 		listed, err := e.sendTouch(t.name, win.At)
 		if err != nil {

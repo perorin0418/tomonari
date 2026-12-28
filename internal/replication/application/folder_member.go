@@ -630,7 +630,7 @@ func (e *Engine) execPlan(f *domain.FolderReplica, r *folderRun, path string, m 
 
 // putPlan は、勝った版を保管庫へ送る用意をします。置き換えられる中身と負けた知らせは、書く前に送り待ちに覚えます（INV-0105）。
 func (e *Engine) putPlan(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, locals []localState, v vaultSide, d domain.Conflict, content []byte, late bool) (*folderJob, error) {
-	win, over := d.Winner, d.VaultLost
+	win, over := d.Winner, d.VaultLost || m.Back && v.Known && v.Exists && !v.Same(d.Winner) // 戻す版は、いまの中身に必ず勝つ（REQ-0016-04）
 	replaces := v.Known && v.Exists && (over || !win.Exists)
 	var old []byte
 	if replaces {

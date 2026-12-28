@@ -48,6 +48,9 @@ type KindMemory interface {
 // ProblemKind は、記載の形の誤りの区分です（通知の覚えは、ファイル名と区分で持つ。INV-0007）。
 type ProblemKind = domain.ProblemKind
 
+// ItemKind は、項目の種類（file・folder）です。
+type ItemKind = domain.ItemKind
+
 // 記載の形の誤りの区分。
 const (
 	BadFileName  = domain.BadFileName

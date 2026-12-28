@@ -36,7 +36,7 @@ func TestAC_0006_08_RemovedStatus(t *testing.T) {
 	w.Settle()
 	var out bytes.Buffer
 	c := &presentation.CLI{Engine: b.Engine, Out: &out}
-	_ = c.Status()
+	_ = c.Status(false)
 	t.Logf("実際: 状態の表示=%q", out.String())
 	if !strings.Contains(out.String(), "ほかの PC から外されました") {
 		t.Fatal("ほかの PC から外されたと示されません")

@@ -2,6 +2,8 @@
 // 業務の規則は持たず、同期の様子の見せ方と、トレイが動き出して終わるまでだけを決めます（INV-0301）。
 package domain
 
+import "strings"
+
 // OfflineReason は、つながっていない理由です。
 type OfflineReason string
 
@@ -26,6 +28,7 @@ type SyncHealth struct {
 	OfflineReason OfflineReason
 	OfflineText   string // つながっていない理由の文（写しの文のまま）
 	HeldReason    string // 止めている理由の文（写しの文のまま）
+	Folders       string // 止めている・待っているフォルダーの文。1 行に 1 つ（写しの文のまま）。アイコンは変えない
 }
 
 // TrayIcon は、トレイに出すアイコンです。
@@ -116,6 +119,9 @@ func (h SyncHealth) Lines() []string {
 		if i != IconOK && h.has(i) {
 			out = append(out, h.line(i))
 		}
+	}
+	if h.Folders != "" {
+		out = append(out, strings.Split(h.Folders, "\n")...)
 	}
 	switch {
 	case h.Running && len(out) == 0:
