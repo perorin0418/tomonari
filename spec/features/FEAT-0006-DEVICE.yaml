@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0006-DEVICE
 title: PC の参加を始める・やめる
 purpose: 新しい PC を同期に加えたり、使わなくなった・無くした PC の参加をやめたりして、使う PC の顔ぶれが変わっても、ストーリーの「どの PC で作業しても同じ設定で使える」を保つ。AWS の画面での手作業は無くす（AI が決めた）
-stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY, STORY-0004-AWS-PROFILE]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY, STORY-0004-AWS-PROFILE, STORY-0006-EXPLICIT-DELETE]
 requirements:
   - id: REQ-0006-03-SETUP
     ears: 利用者が最初の設定で、保管庫に使う S3 のバケットとリージョンを指定したとき、システムはその PC の設定として覚え、AWS の認証情報は、プロファイル名の指定が無ければ AWS の標準の探し方（環境変数・認証情報ファイル）で、指定があればそのプロファイル（REQ-0006-11）で見つけなければならない
@@ -21,17 +21,17 @@ requirements:
     rationale: 人から聞いた：ログイン時に自動で起動する。Windows ではトレイに置き換える（STORY-0002）。AI が決めた：参加した時点で登録し、参加をやめた PC で常駐が動き続けないようにする（INV-0131）
     touches: { context: replication, elements: [DeviceMembership, INV-0122-LEAVE-NO-LOSS, INV-0131-AUTOSTART-TARGET], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-02-LEAVE
-    ears: 利用者がその PC の参加をやめたとき、システムは送り待ちがあれば先に送らなければならない。送れなければ送り待ちの件数を示して続けるか確かめ、続けないなら参加を残し、続けるなら送り待ちを捨てなければならない。参加をやめるときは、その PC の SQS キューと SNS の購読を消し（ネットが切れていて消せなければ、つながったら保管庫にやめたことを書き、ほかの PC が次の突き合わせで消す）、その PC の置き場所のファイルは残さなければならない。参加をやめた後の常駐は、やめたことを書く以外は、同じ PC の中へも写さず、送り待ちにもためてはならない
-    rationale: AI が決めた：答え「残して同期だけやめる」と同じくファイルは残す（INV-0112）。送り待ちを黙って捨てると、ほかの PC に届かずに失われるため
-    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0122-LEAVE-NO-LOSS], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 利用者がその PC の参加をやめたとき、システムは送り待ちがあれば先に送らなければならない。送れなければ送り待ちの件数を示して続けるか確かめ、続けないなら参加を残し、続けるなら送り待ちを捨てなければならない。参加をやめるときは、その PC の SQS キューと SNS の購読を消し（ネットが切れていて消せなければ、つながったら保管庫にやめたことを書き、ほかの PC が次の突き合わせで消す）、その PC の置き場所のファイルは残さなければならない。参加をやめた後の常駐は、やめたことを書く以外は、同じ PC の中へも写さず、置き場所で無くなったファイルも写し直さず、送り待ちにもためてはならない
+    rationale: AI が決めた：答え「残して同期だけやめる」と同じくファイルは残す（INV-0112）。送り待ちを黙って捨てると、ほかの PC に届かずに失われるため。人から聞いた（STORY-0006-EXPLICIT-DELETE）：置き場所でファイルが無いときは、消したとはみなさず、ほかの PC と同じ中身で作り直す。AI が決めた：写し直すのは同期に加わっている PC だけにする。参加をやめた PC は同期をやめているので、利用者が消したファイルを戻さない（INV-0150）
+    touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0122-LEAVE-NO-LOSS, INV-0150-ABSENT-RESTORE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-06-REMOVE-OTHER
     ears: 利用者が別の PC から、無くした・壊した PC の参加をやめさせたとき、システムは外された記録を保管庫に書き終えてから、その PC の SQS キューと SNS の購読を消し、以後その PC へ変更の知らせが届かないようにしなければならない
     rationale: 人から聞いた：別の PC から外せる（合言葉を変えて無くした PC で読めなくすることは今回は作らない）
     touches: { context: replication, elements: [DeviceMembership, INV-0112-QUEUE-PER-DEVICE, INV-0123-REMOVE-OTHER], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-07-REMOVED-RETURNS
-    ears: 別の PC から参加をやめさせられた PC で、常駐が動き出したとき・30 秒ごとに求める版の印を読むとき・保管庫と突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、システムはそのことを知って同期を止め、保管庫へ何も書かず、状態（Windows ではトレイも）に示し、もう一度加える操作をするまで再開してはならない
-    rationale: 人から聞いた：加え直すまで止める
-    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 別の PC から参加をやめさせられた PC で、常駐が動き出したとき・30 秒ごとに求める版の印を読むとき・保管庫と突き合わせるとき・保管庫へ書くときに保管庫の「外された」記録を見つけたら、システムはそのことを知って同期を止め（置き場所で無くなったファイルも写し直さない）、保管庫へ何も書かず、状態（Windows ではトレイも）に示し、もう一度加える操作をするまで再開してはならない
+    rationale: 人から聞いた：加え直すまで止める。人から聞いた（STORY-0006-EXPLICIT-DELETE）：置き場所でファイルが無いときは、ほかの PC と同じ中身で作り直す。AI が決めた：外された PC は同期を止めているので写し直さない（INV-0150 の、PC が joined でない間は写し直さない）
+    touches: { context: replication, elements: [DeviceMembership, POL-0104-VAULT-WRITE-GATE, INV-0121-REMOVED-STOPS, INV-0150-ABSENT-RESTORE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-08-LIST
     ears: 利用者が PC の一覧を見るコマンドを打ったとき、システムは加わっている PC の名前と、保管庫の全体といちばん新しく突き合わせた時刻を示さなければならない（PC の名前は保管庫では暗号化する）。PC の名前は最初の設定で指定し（既定はホスト名）、ほかの PC と同じ名前は受け付けてはならない
     rationale: AI が決めた：別の PC から参加をやめさせるときに、どの PC かを取り違えずに選べるようにするため。E2E-0009 に従い名前も暗号化する。時刻は保管庫の全体と突き合わせたとき（動き出したとき・つながり直したとき・24 時間ごと）だけ書き、書くたびに全 PC を起こさないよう、参加の一覧の変わりはファイルの取り込みの対象にしない
@@ -41,9 +41,9 @@ requirements:
     rationale: AI が決めた：キューは外す以外の理由でも無くなりうるので、外されたかは記録だけで決める（INV-0121）
     touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-10-REJOIN
-    ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（REQ-0009-04-REJOIN）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない
-    rationale: 人から聞いた：外された PC は加え直すまで止める。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため
-    touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 参加をやめた PC（自分でやめたときも、外されたときも）をもう一度加えたとき、システムは PC の中に残したやめたことの書き込みを送らずに捨て、送り待ちの版と各写すファイルのそろった版を捨てて新しい PC と同じ判定で始め（REQ-0009-04-REJOIN）、保管庫の自分のやめた記録・外された記録と PC の一覧の自分の古い中身を取り下げ、残っている古い SQS キューと購読を消し、PC の名前を取り直し（ほかの PC が同じ名前で加わっていれば別の名前を求める）、新しい SQS キューと購読を作り、ほかの PC がその新しいキューを消さないようにしなければならない。加え直した PC の置き場所の判定は、REQ-0009-04-REJOIN のとおりにしなければならない（やめている間に置き場所で無くなったファイルは、消したとはみなさず、選ばせずに、保管庫の今の版が中身の版ならその版を置き、消した印か版が無ければ何も置かない）
+    rationale: 人から聞いた：外された PC は加え直すまで止める。AI が決めた：加え直した PC の新しいキューを、古いやめた記録を見たほかの PC が消し続けないようにするため。人から聞いた（STORY-0006-EXPLICIT-DELETE、strategy の段）：同期をやめていた PC を加え直したとき、前に同期していたファイルが無かったら、選ばせずに作り直す（STORY-0001 の答え「黙って戻さず、戻すか全 PC で消すかを選ばせる」を覆した。INV-0127）。AI が決めた：加え直した PC はそろった版を捨てる（INV-0124・INV-0115）ので、無いファイルを置く道筋は、そろった版が無い置き場所へ保管庫の版を置く REQ-0009-02 で、INV-0150 の写し直し（restore_absent）ではない
+    touches: { context: replication, elements: [DeviceMembership, INV-0121-REMOVED-STOPS, INV-0122-LEAVE-NO-LOSS, INV-0124-REJOIN-CLEAN, INV-0127-PENDING-CHOICE, INV-0115-BASE-DROPPED-WHEN-UNTRACKED], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0006-11-PROFILE
     ears: 利用者が端末か画面の保管庫の設定で AWS のプロファイル名を指定したとき、システムはその名前（前後の空白は除く）を保管庫の設定として覚え、以後は端末のコマンド・画面・自動で起動した常駐のどれでも、環境変数の AWS_PROFILE やアクセスキーより優先して、そのプロファイルの認証情報で S3・SNS・SQS につなぎ、状態（画面と端末）に指定した名前を示さなければならない
     rationale: "ストーリー STORY-0004 から：トレイや自動起動には、端末で設定した AWS_PROFILE が渡らない。AI が決めた：指定した名前と違う認証情報でつながると、利用者が原因に気づけないので、指定を環境変数より優先し、状態にも名前を示す。残すのは名前だけで、認証情報は残さない"
@@ -103,3 +103,6 @@ acceptance:
   - { id: AC-0006-42-PROFILE-RENEW, requirement: REQ-0006-13-PROFILE-CHANGE, given: "work で加わっている PC で、常駐が動いたまま work の認証情報が期限切れになり「つながっていない」になっている", when: "プロファイル名は変えずに、認証情報ファイルの work の中身を有効なものに書き直す", then: "常駐を起動し直さずに、10 秒以内につながる" }
   - { id: AC-0006-43-ACCOUNT-UNKNOWN, requirement: REQ-0006-15-PROFILE-REJECT, given: "プロファイルの指定なしで加わっている PC で、S3 と SQS にはつながるが、AWS アカウントの確かめだけが応答しない", when: "常駐を動かし、ファイルを変える", then: "「つながっていない」にはならず、変更が保管庫に送られ、キューもトピックも新しく作られない" }
   - { id: AC-0006-44-LOCAL-COPY-CONTINUES, requirement: REQ-0006-15-PROFILE-REJECT, given: "項目 a の置き場所 L1 と L2 がある加わっている PC で、ネットが切れているか、常駐が別の AWS アカウントだと分かっている", when: "常駐を動かし、L1 を書き換える", then: "どちらの場合も、5 秒以内に L2 が同じ中身になる" }
+  - { id: AC-0006-45-REJOIN-ABSENT, requirement: REQ-0006-10-REJOIN, given: "PC A と PC B が項目 a を同期していた。PC B が参加をやめている間に、PC B の置き場所の a を消した（rm）。保管庫には a の中身の版がある", when: "PC B を加え直し、1 分待つ", then: "PC B の置き場所に保管庫の今の版とバイト単位で同じ a が置かれ、a は選び待ちにならず、PC A の a は変わらず、保管庫に a の消した印は置かれない" }
+  - { id: AC-0006-46-LEFT-NO-RESTORE, requirement: REQ-0006-02-LEAVE, given: "PC B が参加をやめた。PC B の常駐は動いていて、ネットにつながっている", when: "PC B の置き場所の a を消し（rm）、1 分待つ", then: "PC B の a は写し直されず、保管庫には何も書かれず、PC A の a は変わらない" }
+  - { id: AC-0006-47-REMOVED-NO-RESTORE, requirement: REQ-0006-07-REMOVED-RETURNS, given: "PC A から PC B の参加をやめさせ、PC B の常駐は外されたことを知って止まっている", when: "PC B の置き場所の a を消し（rm）、1 分待つ", then: "PC B の a は写し直されず、保管庫には何も書かれず、PC A の a は変わらず、状態を見るコマンドに「ほかの PC から外された」と出続ける" }

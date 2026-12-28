@@ -25,7 +25,7 @@ import (
 func (p *trayPC) terminal(input string, args ...string) (string, error) {
 	out := &bytes.Buffer{}
 	if args[0] == "item" {
-		hooks := sspres.Hooks{Unknown: p.Engine.UnknownPlace,
+		hooks := sspres.Hooks{
 			Count: func(item string, ps []string) (string, error) {
 				return p.Engine.ExcludeCountText(rapp.ItemName(item), ps)
 			},
@@ -85,7 +85,10 @@ func TestAC_0010_19_SameRefusal(t *testing.T) {
 	c.do("setup", map[string]any{"bucket": "tomonari-test", "region": "ap-northeast-1", "passphrase": pass})
 	refused(c, "使用中の PC の名前", "join", map[string]any{"name": "desk"}, "join", "--name", "desk")
 
-	a.Remove(L1)
+	// 消す前の版は、前の tomonari の版の PC が置いた形で保管庫に直接置いて表す（消す操作 FEAT-0017 は CHG-0001 のパート B）。
+	if err := w.PutOldTombstone(a, "a", w.Clock.Now(), w.Clock.Now(), "v1", "desk", w.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
 	w.Settle()
 	vs := p.do("versions", map[string]any{"name": "a"}).([]any)
 	id := vs[0].(map[string]any)["id"].(string)

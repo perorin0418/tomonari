@@ -1,0 +1,19 @@
+format: sdh/resolutions@1
+bundle: change:CHG-0001-EXPLICIT-DELETE
+entries:
+    - key: C1:chg-CHG-0001-EXPLICIT-DELETE
+      rule: C1
+      title: この変更は、判定の基準（通しの約束・法則・コンテキスト）を 11 件変えます。
+      how: accepted
+      note: '判定の基準を 11 件変えるのは、ストーリーが求めた方針の大きな変更（無いことは消したことではない）から当然出てくる結果です。覆した前の答え（STORY-0001 の加え直し、STORY-0005 のフォルダー、field と strategy の段の決まり、INV-0125・INV-0126 の書き換え）は、rationale に一つずつ書かれていて、人の答え（stage: change と strategy）が裏付けています。そのままでよいと判断します。'
+      by: ai-panel
+      at: "2026-12-28T19:12:14Z"
+      via: panel
+    - key: C2:chg-CHG-0001-EXPLICIT-DELETE
+      rule: C2
+      title: 影響範囲に、たどれない部分が 15 件あります。影響が無いとは言えないまま進めてよいですか。
+      how: accepted
+      note: たどれない 15 件のほとんどは、外部サービス・OS・画面の表示・起動の入口のような、もとから検査対象外の部分です。この変更に関係が深いのは、OS のファイル変更の知らせと更新時刻の記録、それに mergerfs の振る舞いです。ただし、ファイルが無いときは作り直すだけで消さない方向の変更なので、たどれなくても消える危険は増えません。ハードリンクを作れないときの書き方の危険も、受け容れた危険として明記されています。FLOW-0005 と ROUTE-CONSISTENT の照合ができないのは前からの規約不足で、この変更の内容とは関係しません。そのまま進めてよいと判断します。
+      by: ai-panel
+      at: "2026-12-28T19:12:14Z"
+      via: panel

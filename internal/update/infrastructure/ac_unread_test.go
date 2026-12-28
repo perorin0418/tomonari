@@ -2,11 +2,12 @@ package infrastructure_test
 
 import (
 	"errors"
-	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	"github.com/perorin0418/tomonari/internal/update/domain"
 )
 
@@ -330,9 +331,13 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	w.setMark("v1.1.0")
 	content, _ := a.Read(L1)
 	writes := w.w.Cloud.Writes
+	check := a.Engine.PreviewDelete("a")         // 確かめの口
+	del := a.Engine.DeleteFile("a", check.Token) // 消す口（確かめの口が返した版の識別を添える）
 	for name, err := range map[string]error{
 		"戻す（restore）": a.Engine.Restore("a", ""), "別の PC を外す": a.Engine.RemoveOther("B"),
 		"参加をやめる（leave）": a.Engine.Leave(true), "選び待ちで選ぶ（choose）": a.ChooseShared("a"),
+		"項目の設定ファイルを消す（確かめの口）": deleteRefused(check.Kind, check.Text),
+		"項目の設定ファイルを消す（消す口）":   deleteRefused(del.Kind, del.Text),
 	} {
 		lines := strings.Split(errString(err), "\n")
 		t.Logf("実際: %s → %q", name, err)
@@ -345,6 +350,17 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 常駐が比べ終えた後の戻す=%v（状態=%s）", err, a.u.State())
 	w.want(errors.Is(err, rapp.ErrNoBackup), "比べ終えても受け付けません") // 戻せる版が無い、という本来の答えまで進む
+	p := a.Engine.PreviewDelete("a")
+	t.Logf("実際: 常駐が比べ終えた後の消す操作の確かめ=%s、その後の保管庫の部品=%T", p.Kind, a.Engine.Vault)
+	w.want(p.Kind == rapp.DeleteAll && fmt.Sprintf("%T", a.Engine.Vault) == "infrastructure.MemoryVault", "消す操作を受け付けないか、見張りの後に保管庫の部品が元に戻りません")
+}
+
+// deleteRefused は、消す操作の答えを、断ったときだけ誤りにします（端末のコマンドが終了コード 1 で終える場面）。
+func deleteRefused(kind rapp.DeleteKind, text string) error {
+	if kind != rapp.DeleteRefused {
+		return nil
+	}
+	return errors.New(text)
 }
 
 // AC-0007-73-STALE-COMMAND-OLDER
@@ -387,14 +403,19 @@ func refusedUnchanged(t *testing.T, w *world, a *pc, want string) {
 	w.want(strings.Contains(errString(err), want) && !a.Engine.Gate().Held && w.w.Cloud.Writes == writes && !exists, "断っていないか、何かを変えました")
 }
 
-// deleted は、項目 a を消して、戻せる消す前の版がある PC A を作ります（常駐は止めておく）。
+// deleted は、項目 a が消されて、戻せる消す前の版がある PC A を作ります（常駐は止めておく）。
+// 置き場所でファイルを消しても、もう消したとはみなさない（INV-0150）ので、消した印と消す前の版は、前の tomonari の版の
+// PC が置いた形で保管庫に直接置いて表します（消す操作 FEAT-0017 は CHG-0001 のパート B）。
 func deleted(t *testing.T) (*world, *pc) {
 	t.Helper()
 	w, a := synced(t, "v1.0.0")
 	w.want(a.syncs(), "準備：同期していません")
-	a.Remove(L1)
-	a.Remove(L2)
+	content, _ := a.Read(L1)
+	if err := w.w.PutOldTombstone(a.Device, "a", w.now(), w.now(), content, "old-pc", w.now()); err != nil {
+		t.Fatal(err)
+	}
 	w.run(30 * time.Second)
+	w.want(a.Missing(L1) && a.Missing(L2), "準備：消した印が届いていません")
 	a.off = true
 	return w, a
 }
@@ -819,4 +840,44 @@ func TestFolderSendMarkUnread(t *testing.T) {
 	took := w.now().Sub(a.Trouble.MarkOKAt)
 	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）、理由=%q", took, held, a.status().Reason)
 	w.want(held && took <= time.Minute && a.stopped() && strings.Contains(a.status().Reason, unread), "1 分以内に止まっていません")
+}
+
+// AC-0007-69-STALE-COMMAND（補助：消す操作がロックの外で保管庫とやり取りしている間に、ほかの PC が印を上げたら、
+// 印の見張りがやり取りを打ち切り、消した印を置かずに断る。REQ-0007-17）
+func TestAC_0007_69_DeleteCutByMark(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	w.run(5 * time.Second)
+	w.want(a.syncs(), "準備：同期していません")
+	content, _ := a.Read(L1)
+	p := a.Engine.PreviewDelete("a")
+	w.want(p.Ask, "準備：確かめの口が「消す」と答えません（%s）", p.Text)
+	a.Trouble.SendOnly = "b/" // 消す前の版の送りが長引く
+	a.Trouble.SendTime = 100 * time.Hour
+	var at time.Time
+	a.Trouble.OnSend = func(d time.Duration) {
+		if d >= 5*time.Second && at.IsZero() {
+			at = w.now()
+			w.publish("v1.1.0")
+			w.setMark("v1.1.0") // ほかの PC が印を上げる
+		}
+		if d > 10*time.Minute {
+			a.Trouble.SendTime = 0 // 打ち切られない：試験を終わらせる
+		}
+	}
+	ans := a.Engine.DeleteFile("a", p.Token)
+	a.Trouble.SendTime, a.Trouble.OnSend, a.Trouble.SendOnly = 0, nil, ""
+	took := w.now().Sub(at)
+	t.Logf("実際: 答え=%s %q、印が変わってから打ち切るまで=%s、打ち切り=%d、L1=%v", ans.Kind, ans.Text, took, a.Trouble.Cuts, a.Has(L1, content))
+	w.want(ans.Refused && a.Trouble.Cuts > 0 && took <= time.Minute, "印が変わってもやり取りを打ち切らないか、断りません")
+	w.want(a.Has(L1, content) && countB(w) == 0, "置き場所が変わったか、消す前の版が残りました")
+}
+
+func countB(w *world) int {
+	n := 0
+	for k := range w.w.Cloud.Objects() {
+		if strings.HasPrefix(k, "b/") {
+			n++
+		}
+	}
+	return n
 }

@@ -142,60 +142,6 @@ func TestLearnSurvivesUnsettled(t *testing.T) {
 	check(t, hit && ok, "新しいファイルが届きません")
 }
 
-// REQ-0015-01・POL-0151：たくさん消したことを届けている途中でドライブが外れたら、残りは消した印を置かない。
-func TestDriveLostWhileErasing(t *testing.T) {
-	files := numbered(30, "A")
-	w, a, b := drivePair(t, false, files...)
-	a.FS.RemoveAll(EXT)
-	a.FS.Mkdir(EXT)
-	at := 0
-	a.Trouble.PutErr = func(k string) error { // 21 個目からは、同じ PC の中でそろえる前に届ける
-		if n := erasedMembers(w); strings.HasPrefix(k, "m/") && n >= 21 && at == 0 {
-			at = n
-			a.FS.Drives[EXT] = "home"
-		}
-		return nil
-	}
-	for range 20 { // 常駐と同じく、見回りを待たずに、続きがある限り届ける
-		w.Step(500 * time.Millisecond)
-		for more := true; more; {
-			more, _ = a.Engine.WorkFolders()
-		}
-	}
-	steps(w, 5*time.Minute)
-	_, left := b.Read(F1 + "/29.md")
-	t.Logf("実際: 外れたときの印=%d、置いた印=%d、PC B に残った最後のファイル=%v", at, erasedMembers(w), left)
-	check(t, at == 21 && erasedMembers(w) <= at+1 && left, "外れた後にも消した印を置きました")
-}
-
-// AC-0015-02・REQ-0015-01：同じ PC のほかの置き場所から消す前にも、消した側のドライブを確かめる。
-func TestDriveLostBeforeLocalErase(t *testing.T) {
-	w, a, _ := drivePair(t, false, three...)
-	a.FS.Mkdir(F2)
-	if err := a.SetLocation("skills", F2); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := w.Until(2*time.Minute, func() bool { return same(a, F2, three...) }); !ok {
-		t.Fatal("用意：L2 にそろいません")
-	}
-	w.Settle()
-	a.Offline()
-	w.Settle()
-	a.FS.RemoveAll(EXT)
-	a.FS.Mkdir(EXT)
-	calls := 0
-	a.FS.OnDrive = func(root string, _ int) { // 並べる前後の 2 回は同じドライブ
-		if root == EXT {
-			if calls++; calls == 3 {
-				a.FS.Drives[EXT] = "home"
-			}
-		}
-	}
-	w.Step(time.Minute)
-	t.Logf("実際: 識別を取った回数=%d、L2=%v", calls, same(a, F2, three...))
-	check(t, calls >= 3 && same(a, F2, three...), "ほかの置き場所から消えました")
-}
-
 // REQ-0016-06：まとめて戻す途中で版を読み出せなければ、止めて残りの数を示し、続きから戻せる。
 func TestRestoreReadError(t *testing.T) {
 	ten := numbered(10, "A")
@@ -224,8 +170,10 @@ func TestRestoreReadError(t *testing.T) {
 
 // AC-0016-14・REQ-0016-05：この PC に写せる置き場所が無ければ、何も変えずに断り、直し方を示す。
 func TestAC_0016_14_RefusedWhenDriveLost(t *testing.T) {
-	w, a, b := drivePair(t, false, three...)
-	b.Remove(F1 + "/a.md")
+	w, a, b := drivePair(t, three...)
+	if ans := b.Engine.DeleteFile("skills", "", "a.md"); ans.Refused {
+		t.Fatal("用意：消せません：", ans.Text)
+	}
 	if _, ok := w.Until(2*time.Minute, func() bool { return a.Missing(EXT + "/a.md") }); !ok {
 		t.Fatal("用意：消えません")
 	}

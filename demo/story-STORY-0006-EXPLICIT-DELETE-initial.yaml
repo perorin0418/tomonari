@@ -1,0 +1,280 @@
+# sdh demo が残したストーリーのデモの初期版（demo/story-STORY-0006-EXPLICIT-DELETE.yaml の最初の版）。書き直しません
+edition: initial
+date: 2026-12-28
+# 端末の出力と、図の中の時間・文・ファイル名は、テスト環境（模擬した S3・SNS・SQS と、進められる時計）で製品のコードを動かした結果（go run ./demo/scenes）。
+# 画面は、GitHub Actions の Windows で本物のウィンドウを動かして撮ったスクリーンショット（run 52294520731）。
+format: "sdh/demo@1"
+kind: "story"
+story: "STORY-0006-EXPLICIT-DELETE"
+title: "設定ファイルは、消す操作をしたときだけ消す"
+summary: "これまでの tomonari は、ほかのツールが設定ファイルを書き直す一瞬や、ネットワークのドライブが見えない間に、ファイルを消したと判断し、消していない設定を全 PC から消していました。今は、tomonari の画面かコマンドで消したときだけ消し、無くなったファイルは作り直します。"
+readings:
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "Claude Code", say: "クロードコード" }
+  - { word: "CLAUDE.md", say: "クロードエムディー" }
+  - { word: "claude-md", say: "クロードエムディー" }
+  - { word: "claude-setting", say: "クロードセッティング" }
+  - { word: "item delete", say: "アイテムデリート" }
+  - { word: "restore", say: "リストア" }
+  - { word: "--yes", say: "イエス" }
+  - { word: "rm", say: "アールエム" }
+  - { word: "y", say: "ワイ" }
+  - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "2 台", say: "にだい" }
+  - { word: "desk", say: "デスク" }
+  - { word: "laptop", say: "ラップトップ" }
+  - { word: "surface", say: "サーフェス" }
+scenes:
+  - title: "tomonari とは"
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "Claude Code の設定ファイルなどを、PC を何台も使う開発者が同期するのに使います。", focus: "who" }
+    points: ["PC を何台も使う開発者が、設定ファイルの同期に使います"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k='sync'><b>デスクトップ PC</b>CLAUDE.md を保存</div>
+        <span class="a"><i>→</i>自動で</span>
+        <div class="b ok" data-k='who'><b>ノート PC</b>同じ内容になる</div></div>
+      caption: "tomonari の役目を表した図。1 台で保存した設定ファイルが、ほかの PC でも同じ内容になる"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "これまでの tomonari は、設定ファイルが一瞬でも見えないと、利用者が消したと判断していました。" }
+      - { text: "たとえば Claude Code は、設定ファイルを書き直すとき、別の名前で書いてから付け替えます。", focus: "app" }
+      - { text: "付け替えの一瞬や、ネットワークのドライブが見えない間に、ファイルが無いように見えます。", focus: "gap" }
+      - { text: "すると tomonari は、消していない設定を、すべての PC から消していました。", focus: "all" }
+      - { text: "気づくまで、設定が欠けたまま作業することになり、同期を安心して使えませんでした。" }
+    points: ["一瞬見えなかっただけで、消していない設定が全 PC から消えていました"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k='app'><b>Claude Code</b>設定ファイルを書き直す</div>
+        <span class="a"><i>→</i>一瞬</span>
+        <div class="b ng" data-k='gap'><b>この PC</b>ファイルが無く見える</div>
+        <span class="a"><i>→</i>前の tomonari</span>
+        <div class="b ng" data-k='all'><b>すべての PC</b>設定ファイルが消える</div></div>
+      caption: "前の tomonari で起きていたことの図。一瞬ファイルが見えないだけで、全 PC から消えていた"
+  - title: "ファイルが無くなっても、作り直される"
+    lines:
+      - { text: "今の tomonari は、ファイルが無いことを、消したとは判断しません。" }
+      - { text: "ここでは、デスクトップ PC で、rm コマンドで CLAUDE.md を消しました。", focus: "del" }
+      - { text: "すると、3 秒後に、共有している内容で CLAUDE.md が作り直されました。", focus: "back" }
+      - { text: "ノート PC の CLAUDE.md は、そのまま残っています。", focus: "other" }
+      - { text: "見えなくなっただけのファイルで、ほかの PC の設定が消えることはありません。" }
+    points: ["ファイルが無いだけでは、どの PC からも消しません", "無くなったファイルは、共有している内容で作り直します"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k='del'><b>デスクトップ PC</b>rm で CLAUDE.md を消す</div>
+        <span class="a"><i>→</i>3 秒後</span>
+        <div class="b ok" data-k='back'><b>デスクトップ PC</b>CLAUDE.md が作り直された</div>
+        <span class="a"><i>→</i>その間</span>
+        <div class="b ok" data-k='other'><b>ノート PC</b>CLAUDE.md は残っている</div></div>
+      caption: "デスクトップ PC で消したファイルが、3 秒後に作り直された図。ノート PC のファイルは残っている"
+  - title: "ほかのツールが書き直す一瞬"
+    lines:
+      - { text: "次に、Claude Code のようなツールが、ファイルを付け替える場面です。" }
+      - { text: "付け替えの途中で、CLAUDE.md が 1 秒だけ無くなりました。", focus: "gap" }
+      - { text: "tomonari は、2 秒以上続けて無いときだけ作り直すので、この間は何もしません。", focus: "wait" }
+      - { text: "付け替えが終わると、ツールが書いた内容がそのまま残り、ノート PC にもそのまま同期されます。", focus: "done" }
+    points: ["2 秒以上続けて無いときだけ、作り直します", "ほかのツールの書き直しとぶつかりません"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k='gap'><b>デスクトップ PC</b>付け替えの途中で 1 秒だけ無い</div>
+        <span class="a"><i>→</i>2 秒たつまで</span>
+        <div class="b ok" data-k='wait'><b>tomonari</b>何もしない</div>
+        <span class="a"><i>→</i>付け替えの後</span>
+        <div class="b ok" data-k='done'><b>2 台とも</b>ツールが書いた内容のまま</div></div>
+      caption: "ほかのツールがファイルを付け替える間、tomonari が待つ図。付け替えた内容が残り、ほかの PC からも消えない"
+  - title: "画面からファイルを消す"
+    lines:
+      - { text: "では、本当に消したいときは、どうするのでしょうか。" }
+      - { text: "タスクトレイの tomonari のアイコンをクリックして画面を開き、「同期する項目」のページを開きます。", focus: "2.0,16.5,17.0,3.5" }
+      - { text: "項目とは、名前を付けて同期する 1 つの設定ファイルのことです。", focus: "24.4,28.0,69.3,43.0" }
+      - { text: "項目ごとに、赤い「ファイルを消す」ボタンがあります。", focus: "80.5,28.0,10.5,36.0" }
+      - { text: "押すと、消してよいかを確認されます。確認すると、すべての PC からファイルが消えます。" }
+      - { text: "項目は一覧に残るので、あとでファイルを作り直せば、また同期されます。", focus: "24.4,28.0,69.3,43.0" }
+    points: ["消すのは「ファイルを消す」ボタンを押したときだけです", "消す前に確認されます"]
+    screen:
+      kind: "image"
+      src: "assets/initial/STORY-0006-EXPLICIT-DELETE/items.png"
+      caption: "Windows で撮った「同期する項目」のページ。各項目の右に「ファイルを消す」ボタンがある"
+  - title: "コマンドでファイルを消す"
+    lines:
+      - { text: "コマンドでも消せます。tomonari item delete に、項目の名前を書きます。", focus: "2" }
+      - { text: "消す前に、何が起きるかが表示され、消してよいかを聞かれます。", focus: "3-4" }
+      - { text: "y を入力すると消え、ほかの PC には 1 分以内に届きます。", focus: "5-6" }
+      - { text: "消した後も、項目は一覧に残っています。", focus: "8-11" }
+      - { text: "確認を省きたいときは、--yes を付けます。" }
+    points: ["コマンドでも、確認してから消します", "消した後も、項目は一覧に残ります"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. 消すコマンドと結果】
+        [desk] $ tomonari item delete claude-md
+        claude-md の設定ファイルを全 PC から消します。消す前の中身は 30 日のあいだ戻せます。項目は一覧に残り、あとでファイルを作り直せばまた同期します。
+        消しますか [y/N]: y
+        消しています…
+        claude-md の設定ファイルを消しました（ほかの PC には 1 分以内に届きます）。消す前の中身は 30 日のあいだ戻せます。
+        【2. 一覧を見るコマンドと結果】
+        [desk] $ tomonari item list
+        claude-md  [同期する]
+            /home/u/.claude/CLAUDE.md
+            /home/u/work/CLAUDE.md
+      caption: "デスクトップ PC で、消すコマンドを実行した出力と、その後の一覧"
+  - title: "消した後でも元に戻せる"
+    lines:
+      - { text: "間違えて消しても、元に戻せます。" }
+      - { text: "10 日後、ノート PC で restore コマンドを実行しました。", focus: "2" }
+      - { text: "すると、0.5 秒後に、2 台とも消す前の内容に戻りました。", focus: "5" }
+      - { text: "戻せるのは、消してから 30 日以内です。画面では「前の版に戻す」のページから戻せます。" }
+    points: ["30 日以内なら、元に戻せます"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【10 日後に、ノート PC で戻すコマンドと結果】
+        [laptop] $ tomonari restore claude-md
+        claude-md を前の版に戻しました。ほかの PC にも 1 分以内に届きます。
+        【結果】
+        0.5 秒後、desk と laptop の CLAUDE.md が、消す前の中身に戻った
+      caption: "ノート PC で、消したファイルを戻すコマンドを実行した出力"
+  - title: "ネットが切れているときは消さない"
+    lines:
+      - { text: "ネットが切れているときに消そうとすると、理由を示して断ります。", focus: "2-3" }
+      - { text: "ほかの PC に、消したことを伝えられないためです。" }
+      - { text: "ノート PC のファイルは、そのまま残っています。", focus: "5" }
+      - { text: "ネットがつながってから、もう一度消します。" }
+    points: ["ネットが切れているときは、消さずに理由を伝えます"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【ネットが切れているときに、消すコマンドを実行した結果】
+        [desk] $ tomonari item delete claude-md --yes
+        tomonari: ネットにつながっていないので消せません。つながってからもう一度試してください。
+        【結果】
+        laptop の CLAUDE.md は残っている
+      caption: "ネットが切れているデスクトップ PC で、消すコマンドを実行した出力"
+  - title: "同期できない場所を知らせる"
+    lines:
+      - { text: "最後に、ネットワークのドライブのマウントが外れて、ファイルが見えなくなった場面です。" }
+      - { text: "マウントとは、ネットワークのドライブなどを、フォルダーとして使えるようにすることです。" }
+      - { text: "tomonari は、マウントが外れている間、ファイルを作り直さず、消しもせずに待ちます。" }
+      - { text: "1 分より長く続くと、状態を見るコマンドに、同期できない場所として表示します。", focus: "4-5" }
+      - { text: "理由と直し方も表示されます。画面の「状態」のページと、タスクトレイのメニューにも出ます。", focus: "5" }
+      - { text: "マウントし直すと、表示は消え、同期が続きます。", focus: "8-11" }
+    points: ["マウントが外れている間は、作り直さずに待ちます", "1 分より長く続くと、同期できない場所として表示します"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【マウントが外れて 1 分たったときの、状態を見るコマンドと結果】
+        [surface] $ tomonari status
+        参加: 加わっています（PC の名前: surface）
+        様子: 同期しています
+        同期できない場所（1 分より長く続いています）:
+          項目: claude-setting　置き場所: /mnt/pool/configs/.claude/settings.json　理由: マウントが外れている　直し方: マウントし直す。マウントを移したなら、置き場所の指定をし直す
+        保管庫の全体と突き合わせた時刻: 2026-01-05 09:00:00
+        【マウントし直した後の結果】
+        [surface] $ tomonari status
+        参加: 加わっています（PC の名前: surface）
+        様子: 同期しています
+        保管庫の全体と突き合わせた時刻: 2026-01-05 09:00:00
+      caption: "マウントが外れた PC で、状態を見るコマンドを実行した出力。下はマウントし直した後"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "ファイルが一瞬見えないだけで全 PC から消えることは、なくなりました。", focus: "r1" }
+      - { text: "消すのは、tomonari の画面かコマンドで消したときだけです。", focus: "r2" }
+      - { text: "同期できない場所があれば、理由と一緒に表示されます。", focus: "r3" }
+      - { text: "ただし、rm やエクスプローラーで消したファイルは、作り直されます。消すときは tomonari で消してください。", focus: "y1" }
+      - { text: "また、自動アップデートを止めた古い tomonari の PC が残っている間は、前と同じことが起きるので、すべての PC を新しいバージョンにしてください。", focus: "y2" }
+      - { text: "ここまでの結果はテスト環境と Windows の画面で確認したもので、本物の AWS では、まだ確認していません。", focus: "y3" }
+    points: ["消していない設定が、勝手に消えることはなくなりました"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t" data-k='tbl'><tr><th>これまで</th><th>今</th></tr>
+        <tr data-k='r1'><td>ファイルが一瞬見えないだけで、全 PC から消える</td><td>無くなったファイルは、共有している内容で作り直される</td></tr>
+        <tr data-k='r2'><td>消すつもりがなくても消える</td><td>消すのは「ファイルを消す」ボタンか、tomonari item delete を使ったときだけ</td></tr>
+        <tr data-k='r3'><td>見えない理由が分からない</td><td>同期できない場所と理由が表示される</td></tr></table>
+        <ul class="y" data-k='yet'><li data-k='y1'>rm やエクスプローラーで消したファイルは、作り直されます。消すときは tomonari で消してください</li><li data-k='y2'>自動アップデートを止めた古い tomonari の PC が残っている間は、その PC で見えなくなったファイルが、全 PC から消えることがあります</li><li data-k='y3'>ここまでの結果は、S3 と時計を模擬したテスト環境と、Windows の画面で確認したものです。本物の AWS では、まだ確認していません</li></ul></div>
+      caption: "これまでと今の比較表。下は、注意することと、まだ確認できていないこと"
+

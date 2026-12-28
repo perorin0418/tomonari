@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
@@ -30,7 +31,13 @@ type Desk struct {
 	LogPath    string
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
+
+	mu       sync.Mutex
+	deleting map[string]bool // 消す口の答えを待っている項目（その間は、もう一度押しても呼ばない）
 }
+
+// Deleting は、消す口の答えを待つ間に見せる文です（spec/detail/model-replication.md の消す操作の待ち方）。
+const Deleting = "消しています"
 
 // params は、画面の操作に添える値です。
 type params struct {
@@ -52,13 +59,14 @@ type params struct {
 	Kind       string            `json:"kind"`     // file・folder
 	Excludes   []string          `json:"excludes"` // 除外の指定
 	File       string            `json:"file"`     // 除外の記載の名前か、フォルダーの中のファイルのパス
-	Missing    string            `json:"missing"`  // 無くなっていたファイルの選び方（restore・delete）
+	Paths      []string          `json:"paths"`    // 消す操作で選んだ、フォルダーの中のパス（無ければ中のすべて）
 	All        bool              `json:"all"`      // 対象外のファイルをすべて出す
 	Together   bool              `json:"together"` // 一緒に消したものをまとめて戻す
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
-// 下のかたまりは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く・選ぶ窓を出す・前の版や違うファイルの中身を見る）。
+// 下のかたまりは、画面だけが使います（比べ終わるのを待つ・消す前に確かめる・一覧を見せたと返す・ログを開く・選ぶ窓を出す・
+// 前の版や違うファイルの中身を見る）。
 var operations = map[string]func(d *Desk, p params) (any, error){
 	"status":       (*Desk).status,
 	"start-now":    (*Desk).startNow,
@@ -73,6 +81,7 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"item remove":          func(d *Desk, p params) (any, error) { _, err := d.Items.Remove(p.Name); return nil, err },
 	"item set-location":    (*Desk).setLocation,
 	"item unset-location":  func(d *Desk, p params) (any, error) { _, err := d.Items.UnsetLocation(p.Name, p.Path); return nil, err },
+	"item delete":          (*Desk).deleteFile,
 	"pending":              (*Desk).pending,
 	"choose":               (*Desk).choose,
 	"versions":             (*Desk).versions,
@@ -83,9 +92,11 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"setup":                (*Desk).setup,
 	"join":                 (*Desk).join,
 
-	"await": (*Desk).await,
-	"shown": (*Desk).shown,
-	"log":   func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"await":        (*Desk).await,
+	"delete-check": (*Desk).deleteCheck,
+	"delete-list":  (*Desk).deleteList,
+	"shown":        (*Desk).shown,
+	"log":          func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
 	"browse": func(d *Desk, p params) (any, error) {
 		if p.Kind == folderKind {
 			return d.PickFolder()
@@ -143,7 +154,7 @@ func (d *Desk) status(p params) (any, error) {
 	l := list.(ItemsView)
 	v.Problems = l.Problems
 	for _, it := range l.Items {
-		if it.State != "removed" {
+		if it.State != string(ssapp.Removed) {
 			v.Items++
 			v.List = append(v.List, it)
 			if len(it.Locations) > 0 {
@@ -152,7 +163,66 @@ func (d *Desk) status(p params) (any, error) {
 		}
 	}
 	v.Pending = len(d.Engine.PendingNames())
+	v.Uncopyable = []UncopyableView{}
+	for _, u := range h.Uncopyable {
+		v.Uncopyable = append(v.Uncopyable, UncopyableView{Item: u.Item, Path: u.Path, Reason: u.Reason, Fix: u.Fix})
+	}
 	return v, nil
+}
+
+// deleteCheck は、「ファイルを消す」を押したときに、写しの確かめの口を呼びます（INV-0311）。答えはそのまま返します。
+func (d *Desk) deleteCheck(p params) (any, error) {
+	if d.busy(p.Name) {
+		return DeleteCheckView{Kind: "busy", Text: Deleting}, nil
+	}
+	c := d.Engine.PreviewDelete(rapp.ItemName(p.Name), p.Paths...)
+	return DeleteCheckView{Kind: string(c.Kind), Text: c.Text, Token: c.Token, Ask: c.Ask}, nil // 窓を出すかは写しが決める
+}
+
+// deleteFile は、確かめの窓で「消す」を選んだときに、写しの消す口を呼びます。答えを待つ間にもう一度頼まれても、呼びません。
+func (d *Desk) deleteFile(p params) (any, error) {
+	d.mu.Lock()
+	if d.deleting[p.Name] {
+		d.mu.Unlock()
+		return DeleteView{Kind: "busy", Text: Deleting}, nil
+	}
+	if d.deleting == nil {
+		d.deleting = map[string]bool{}
+	}
+	d.deleting[p.Name] = true
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.deleting, p.Name)
+		d.mu.Unlock()
+	}()
+	ans := d.Engine.DeleteFile(rapp.ItemName(p.Name), p.Token, p.Paths...)
+	return DeleteView{Kind: string(ans.Kind), Text: ans.Text, Refused: ans.Refused, Partial: ans.Partial}, nil
+}
+
+// OfflineDeleteNote は、選ぶ窓の一覧を、つながっていないので覚えている分から作ったときに添える文です。
+const OfflineDeleteNote = "つながっていないので、消す操作はできません"
+
+// deleteList は、フォルダーの項目の「ファイルを消す」を押したときに、写しの中のファイルの一覧を読む口を呼びます（INV-0311）。
+func (d *Desk) deleteList(p params) (any, error) {
+	l, err := d.Engine.ListDeletable(rapp.ItemName(p.Name))
+	if err != nil {
+		return nil, err
+	}
+	v := DeletableView{Paths: append([]string{}, l.Paths...)}
+	switch {
+	case l.Refused != "":
+		v.Refused = l.Refused // 消せない理由（一覧は空）
+	case l.Offline:
+		v.Note = OfflineDeleteNote
+	}
+	return v, nil
+}
+
+func (d *Desk) busy(name string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.deleting[name]
 }
 
 func (d *Desk) update() UpdateView {
@@ -181,7 +251,7 @@ func (d *Desk) items(p params) (any, error) {
 	}
 	for _, it := range items {
 		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)],
-			Kind: string(it.Kind), Again: []string{}, Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}, Traits: []string{}, Skipped: []SkippedView{}}
+			Kind: string(it.Kind), Again: []string{}, Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}, Skipped: []SkippedView{}}
 		v.Stopped = string(it.State) == "listed" && len(v.Notes) > 0 // 種類の合わない置き場所は、同期していない（REQ-0011-14）
 		for _, k := range it.Again {
 			v.Again = append(v.Again, string(k))
@@ -226,18 +296,13 @@ func (d *Desk) addItem(p params) (any, error) {
 		out.Refused = err.Error() // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
 		return out, nil
 	}
-	out.Warnings = d.warnings(p.Kind, p.Name, p.Path)
 	return out, nil
 }
 
 // setLocation は、置き場所を指定し、項目が一覧から外されていればそれも返します（外れている間は同期しない）。
 func (d *Desk) setLocation(p params) (any, error) {
 	ev, err := d.Items.SetLocation(p.Name, p.Path)
-	v := ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State), Kind: string(ev.Kind)}
-	if err == nil {
-		v.Warnings = d.warnings(v.Kind, p.Name, p.Path)
-	}
-	return v, err
+	return ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State), Kind: string(ev.Kind)}, err
 }
 
 func (d *Desk) pending(params) (any, error) {
@@ -283,7 +348,7 @@ func (d *Desk) choose(p params) (any, error) {
 	if p.Token == "" {
 		p.Token = rapp.NotSeen // 画面が共有の中身を見せられなかったときは、見せ直させる
 	}
-	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite, Missing: p.Missing})
+	return nil, d.Engine.Choose(rapp.ItemName(p.Name), rapp.Choice{Shared: p.Shared, Location: p.Location, Token: p.Token, Overwrite: p.Overwrite})
 }
 
 func (d *Desk) versions(p params) (any, error) {

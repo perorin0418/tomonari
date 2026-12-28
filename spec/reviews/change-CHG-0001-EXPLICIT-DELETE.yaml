@@ -1,0 +1,57 @@
+format: sdh/review@1
+bundle: change:CHG-0001-EXPLICIT-DELETE
+round: 1
+at: "2026-12-28T18:33:43Z"
+tool_version: 0.12.0
+files:
+    - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
+      blob: 1e8c15fcf179812d2bf261e85aa61e3ce7c1972d
+    - path: spec/contexts/desktop/model.yaml
+      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+    - path: spec/contexts/replication/model.yaml
+      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+    - path: spec/contexts/syncset/model.yaml
+      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 14912f34d743a476cebb99e98ab90db44be77bb6
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: 0a62f7ea8fb74b1e56e685afb84f0399b6674805
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: 5fab5dbaddac323ba743f4190213de0303015b61
+    - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
+      blob: a34e66c8e54506c48e335fbeda3521ab6ec7ca40
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: 4059fa22058c355bc60a0d6ca8d9f3e881f32d45
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+    - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
+      blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0
+    - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
+      blob: ea3bf4d9fdeecf81d2b2a8927dd2df3b69303126
+    - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
+      blob: de5e60560b4a5b179a5ff7dfffe24a2d3cd79c24
+    - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
+      blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
+    - path: spec/features/FEAT-0017-DELETE.yaml
+      blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: a6557f3e675701a2b68197317fc52f023bd556ae
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: e532c1f096403300b14738564cba1b426b404369
+    - path: spec/strategic/context-map.yaml
+      blob: 722c787574324096434f667da5dd58e3cfbde921
+reviews:
+    - reviewer: spec-reviewer
+      findings:
+          - summary: REQ-0004-04 の「版が混ざる間」の対象が、自動アップデートを止めた PC だけで、変更要求の rationale（自動アップデートを持たない版の PC も含む）と食い違う
+            at: spec/features/FEAT-0004-RESTORE.yaml
+            resolution: declined
+            reason: 承認済みの機能仕様で、振る舞いは変わらない。spec/detail/model-replication.md の持ち越しに入っている
+          - summary: affects に載せる新しい要素の基準がそろっていない
+            at: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
+            resolution: declined
+            reason: 影響範囲の結果に実害が無く、SPEC-LIVE-CHANGE も出ていない（人の指示「シンプルにして」）

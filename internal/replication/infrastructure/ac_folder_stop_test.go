@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -308,8 +309,8 @@ func TestAC_0012_40_43_NoLocation(t *testing.T) {
 		steps(w, 3*time.Minute)
 		_, problems, _ := c.List.List()
 		after := c.Engine.Health()
-		t.Logf("実際: 復号できない=%v：状態の誤り=%d 件・%q、様子が変わった=%v、通知=%d", sealed, len(problems), lines(c), before != after, len(c.Events.Folders)+c.BadNotes.Count())
-		check(t, before == after && len(c.Events.Folders)+c.BadNotes.Count() == 0, "トレイか通知に出ました")
+		t.Logf("実際: 復号できない=%v：状態の誤り=%d 件・%q、様子が変わった=%v、通知=%d", sealed, len(problems), lines(c), !reflect.DeepEqual(before, after), len(c.Events.Folders)+c.BadNotes.Count())
+		check(t, reflect.DeepEqual(before, after) && len(c.Events.Folders)+c.BadNotes.Count() == 0, "トレイか通知に出ました")
 		check(t, lines(c) == "" && (len(problems) == 0) == sealed, "状態の出し方が違います")
 	}
 }
@@ -490,7 +491,7 @@ func TestAC_0012_45_BackToChoice(t *testing.T) {
 // REQ-0016-05：覚えを読めずに止まっている項目では、前の版に戻す操作を断る。
 func TestRestoreRefusedWhenMemoryBroken(t *testing.T) {
 	w, a, b := folderPair(t, three...)
-	a.Remove(F1 + "/a.md")
+	erase(t, a, "a.md")
 	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/a.md") })
 	w.Settle()
 	id := versionOf(t, b, "a.md")

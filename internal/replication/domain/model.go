@@ -155,8 +155,6 @@ func (r *ReplicaFile) RemoveItem(self bool) {
 	if r.Pending != nil {
 		for _, p := range r.Places {
 			switch {
-			case p.Missing:
-				p.Missing = false
 			case r.Pending.Reason == PendingExpired:
 				p.Vault, p.Ask = nil, true
 			case p.Vault == nil:

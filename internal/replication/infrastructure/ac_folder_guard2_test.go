@@ -250,7 +250,7 @@ func folderObjectKeys(w *rinfra.World) (out []string) {
 	return out
 }
 
-// REQ-0013-02：並べた後、読むまでの間に消えたファイルは、消したこととして届く。
+// REQ-0013-02：並べた後、読むまでの間に消えたファイルも、消したとはみなさず、手元に持つ共有の中身を写し直す。
 func TestVanishedBeforeRead(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
 	gone := false
@@ -264,8 +264,8 @@ func TestVanishedBeforeRead(t *testing.T) {
 	w.Until(time.Minute, func() bool { return gone })
 	b.Write(F1+"/b.md", "b2")
 	w.Step(80 * time.Second)
-	t.Logf("実際: 読む直前に消えた=%v、a.md が無い=%v/%v、後回し=%q", gone, a.Missing(F1+"/a.md"), b.Missing(F1+"/a.md"), skipsOf(a))
-	check(t, gone && a.Missing(F1+"/a.md") && b.Missing(F1+"/a.md") && skipsOf(a) == "", "消したことが届かないか、書き戻しました")
+	t.Logf("実際: 読む直前に消えた=%v、a.md=%q/%q、後回し=%q、消した印=%d", gone, mustRead(a, F1+"/a.md"), mustRead(b, F1+"/a.md"), skipsOf(a), erasedMembers(w))
+	check(t, gone && a.Has(F1+"/a.md", "a") && b.Has(F1+"/a.md", "a") && skipsOf(a) == "" && erasedMembers(w) == 0, "写し直さないか、消したことになりました")
 }
 
 // POL-0140：ロックを取っている間の読み取りが終わらなくても、印を読めなくなったら 1 分以内に打ち切る。
@@ -372,8 +372,8 @@ func TestOneSilentMarkKeepsSend(t *testing.T) {
 	check(t, silent == 1 && !cut, "1 回応答が無いだけで打ち切りました")
 }
 
-// REQ-0014-04・POL-0147：無くなっていたファイルの、保管庫の中身を続けて読み出せなくても、黙って書き戻さず、読めたときに選ばせる。
-func TestMissingUnreadableIsAsked(t *testing.T) {
+// REQ-0014-04・POL-0147：無くなっていたファイルの、保管庫の中身を続けて読み出せない間は書き戻さず、読めたら選ばせずに共有の中身を写す。
+func TestMissingUnreadableIsCopied(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
 	if err := b.Engine.Leave(false); err != nil {
 		t.Fatal(err)
@@ -394,12 +394,9 @@ func TestMissingUnreadableIsAsked(t *testing.T) {
 	w.Step(time.Minute)
 	b.Trouble.GetErr = nil
 	w.Step(80 * time.Second)
-	was, back := asked(b), !b.Missing(F1+"/a.md")
-	choose(t, b, application.Choice{Missing: application.MissingDelete})
-	_, gone := w.Until(2*time.Minute, func() bool { return a.Missing(F1 + "/a.md") })
-	w.Step(80 * time.Second)
-	t.Logf("実際: 読めるようになった後の一覧=%q、選ぶ前に書き戻した=%v、消すを選んだ後：PC A から消えた=%v、残りの選び待ち=%q", was, back, gone, asked(b))
-	check(t, was == "違う：｜無い：a.md" && !back && gone && b.Missing(F1+"/a.md") && asked(b) == "", "選ばせずに書き戻しました")
+	w.Step(time.Minute)
+	t.Logf("実際: 読めるようになった後の一覧=%q、写った=%v、PC A の a.md=%q、消した印=%d", asked(b), b.Has(F1+"/a.md", "a"), mustRead(a, F1+"/a.md"), erasedMembers(w))
+	check(t, asked(b) == "" && b.Has(F1+"/a.md", "a") && a.Has(F1+"/a.md", "a") && erasedMembers(w) == 0, "読めた後に、共有の中身を写していません")
 }
 
 // POL-0147・POL-0152：引き継いだ PC で 1 つを読み出せなくても、ほかを送り終えたら、最初の分は終わる。
@@ -577,7 +574,7 @@ func TestUnopenableName(t *testing.T) {
 	check(t, strings.Contains(got, "memo."), "状態に出ません")
 }
 
-// POL-0147・POL-0153：保管庫から読めないファイルがある間に、端末のコマンド（別のプロセス）で選んでも、無くなっていたファイルを選ばせずに書き戻さない。
+// POL-0147・POL-0153：保管庫から読めないファイルがある間に、端末のコマンド（別のプロセス）で選んでも、無くなっていたファイルは読めてから写す。
 func TestChooseFromTerminalWhileUnreadable(t *testing.T) {
 	w, a, b := folderPair(t, "b.md", "b")
 	old := w.Cloud.Objects()
@@ -614,12 +611,12 @@ func TestChooseFromTerminalWhileUnreadable(t *testing.T) {
 	w.Step(80 * time.Second)
 	b.Trouble.GetErr = nil
 	w.Step(80 * time.Second)
-	was, back := asked(b), !b.Missing(F1+"/a.md")
-	t.Logf("実際: 選ぶ前の一覧=%q、読めるようになった後の一覧=%q、選ばせずに書き戻した=%v、b.md は共有の中身=%v", before, was, back, b.Has(F1+"/b.md", "b"))
-	check(t, before == "違う：b.md｜無い：" && was == "違う：｜無い：a.md" && !back && b.Has(F1+"/b.md", "b"), "選ばせずに書き戻しました")
+	was, back := asked(b), b.Has(F1+"/a.md", "a")
+	t.Logf("実際: 選ぶ前の一覧=%q、読めるようになった後の一覧=%q、共有の中身を写した=%v、b.md は共有の中身=%v", before, was, back, b.Has(F1+"/b.md", "b"))
+	check(t, before == "違う：b.md｜無い：" && was == "" && back && b.Has(F1+"/b.md", "b"), "読めた後に、共有の中身を写していません")
 }
 
-// POL-0153：最初の分を送り始める間に読めるようになった、無くなっていたファイルも、選ばせずに書き戻さない。
+// POL-0153：最初の分を送り始める間に読めるようになった、無くなっていたファイルも、選ばせずに共有の中身を写す。
 func TestMissingReadableWhileMarking(t *testing.T) {
 	w, a, b := folderPair(t, "b.md", "b")
 	old := w.Cloud.Objects()
@@ -663,8 +660,8 @@ func TestMissingReadableWhileMarking(t *testing.T) {
 		t.Fatal(err)
 	}
 	steps(w, 6*time.Minute)
-	t.Logf("実際: 印を取ろうとした回数=%d、一覧=%q、選ばせずに書き戻した=%v、new.md が届いた=%v", tries, asked(b), !b.Missing(F1+"/a.md"), a.Has(F1+"/new.md", "new"))
-	check(t, tries >= 3 && asked(b) == "違う：｜無い：a.md" && b.Missing(F1+"/a.md"), "選ばせずに書き戻しました")
+	t.Logf("実際: 印を取ろうとした回数=%d、一覧=%q、共有の中身を写した=%v、new.md が届いた=%v", tries, asked(b), b.Has(F1+"/a.md", "a"), a.Has(F1+"/new.md", "new"))
+	check(t, tries >= 3 && asked(b) == "" && b.Has(F1+"/a.md", "a"), "共有の中身を写していません")
 }
 
 // REQ-0012-16：復号できない除外の記載がほかにも残っている間は、再開すると示さない。
@@ -690,7 +687,7 @@ func TestDiscardedWhileAnotherSealed(t *testing.T) {
 func rejoinTwo(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	t.Helper()
 	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
-	b.FS.Drives[EXT] = "ext"
+	b.FS.Mount(extMount, "ext4")
 	b.FS.Mkdir(EXT)
 	if err := b.SetLocation("skills", EXT); err != nil {
 		t.Fatal(err)
@@ -707,23 +704,23 @@ func rejoinTwo(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	return w, a, b
 }
 
-// AC-0014-31・POL-0147・POL-0153：無くなっていたファイルを「消す」と選んでも、別の置き場所の書きかけの中身は消さずに、後で選ばせる。
-func TestDeleteKeepsUnsettled(t *testing.T) {
-	w, _, b := rejoinTwo(t)
+// AC-0014-31・POL-0147・POL-0153：無くなっていたファイルと同じパスが、別の置き場所で書きかけなら、写さずに待ち、書き終わってから選ばせる。
+func TestAC_0014_31_KeepUnsettled(t *testing.T) {
+	w, a, b := rejoinTwo(t)
+	b.Write(EXT+"/a.md", "a2 書きかけ")
+	b.FS.Busy[EXT+"/a.md"] = true
 	if err := b.Join(); err != nil {
 		t.Fatal(err)
 	}
-	w.Until(2*time.Minute, func() bool { return asked(b) != "" })
-	was := asked(b)
-	b.Write(EXT+"/a.md", "a2 書きかけ")
-	choose(t, b, application.Choice{Missing: application.MissingDelete})
-	kept := b.Has(EXT+"/a.md", "a2 書きかけ")
-	steps(w, 3*time.Minute)
-	t.Logf("実際: 初めの一覧=%q、選んだ直後に残っている=%v、3 分後=%v、その後の一覧=%q", was, kept, b.Has(EXT+"/a.md", "a2 書きかけ"), asked(b))
-	check(t, was == "違う：｜無い：a.md" && kept && b.Has(EXT+"/a.md", "a2 書きかけ") && asked(b) == "違う：a.md｜無い：", "書きかけの中身が消えました")
+	steps(w, 2*time.Minute)
+	waited := b.Missing(F1+"/a.md") && b.Has(EXT+"/a.md", "a2 書きかけ") && asked(b) == ""
+	b.FS.Busy[EXT+"/a.md"] = false
+	took, ok := w.Until(3*time.Minute, func() bool { return asked(b) == "違う：a.md｜無い：" })
+	t.Logf("実際: 書き終わるまで写さない=%v（L1 に a.md が無い=%v）、書き終わってから選び待ちまで=%s、一覧=%q、PC A の a.md=%q", waited, b.Missing(F1+"/a.md"), took, asked(b), mustRead(a, F1+"/a.md"))
+	check(t, waited && ok && b.Has(EXT+"/a.md", "a2 書きかけ") && a.Has(F1+"/a.md", "a"), "書きかけの中身を待たずに写しました")
 }
 
-// POL-0147：ドライブが外れている間に選んでも、外れている置き場所の、まだ比べていないファイルは、戻ってから選ばせる。
+// POL-0147：マウントが外れている置き場所の、まだ比べていないファイルは、戻ってから選ばせる。外れていない置き場所の無くなっていたファイルは、選ばせずに写す。
 func TestChooseWhileUnplugged(t *testing.T) {
 	w, a, b := rejoinTwo(t)
 	b.Write(EXT+"/a.md", "a2")
@@ -743,17 +740,16 @@ func TestChooseWhileUnplugged(t *testing.T) {
 	w.Step(10 * time.Second)
 	b.Trouble.GetErr = nil
 	steps(w, 2*time.Minute)
-	was := asked(b)
-	choose(t, b, application.Choice{Missing: application.MissingRestore})
-	w.Step(30 * time.Second)
+	was, back := asked(b), b.Has(F1+"/a.md", "a")
 	plug(b)
 	steps(w, 3*time.Minute)
-	t.Logf("実際: 外れている間の一覧=%q、F1 に戻った=%v、つなぎ直した後の一覧=%q、PC A の a.md=%q", was, b.Has(F1+"/a.md", "a"), asked(b), mustRead(a, F1+"/a.md"))
-	check(t, was == "違う：｜無い：a.md" && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a") && asked(b) == "違う：a.md｜無い：", "選ばせずに、時刻で決めました")
+	t.Logf("実際: 外れている間の一覧=%q、F1 に写った=%v、つなぎ直した後の一覧=%q、PC A の a.md=%q", was, back, asked(b), mustRead(a, F1+"/a.md"))
+	check(t, was == "" && back && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a") && asked(b) == "違う：a.md｜無い：", "選ばせずに、時刻で決めました")
 }
 
-// AC-0014-30（選んだ中身を消さない）・INV-0105・POL-0153：片方の置き場所で無くなり、もう片方で違う中身のファイルは、どちらを使うかだけを尋ね、選んだ中身を消さない。
-func TestMissingAndDiffersAskOnce(t *testing.T) {
+// AC-0014-30（L2 を選ぶ）・INV-0105・POL-0153：片方の置き場所で無くなり、もう片方で違う中身のファイルは、どちらを使うかだけを尋ね、
+// 無くなっていた置き場所にも選んだ中身を写す。片方にしか無いファイルは、共有の中身を写す。
+func TestAC_0014_30_AskOnce(t *testing.T) {
 	w, a, b := rejoinTwo(t)
 	b.Write(EXT+"/a.md", "a2")
 	b.Remove(F1 + "/b.md")
@@ -764,13 +760,12 @@ func TestMissingAndDiffersAskOnce(t *testing.T) {
 	w.Until(2*time.Minute, func() bool { return asked(b) != "" })
 	was := asked(b)
 	choose(t, b, application.Choice{Location: EXT})
-	choose(t, b, application.Choice{Missing: application.MissingDelete})
 	steps(w, 2*time.Minute)
-	t.Logf("実際: 一覧=%q、選んだ a2 がそろった=%v・%v・%v、b.md は消えた=%v・%v、残りの一覧=%q", was, b.Has(F1+"/a.md", "a2"), b.Has(EXT+"/a.md", "a2"), a.Has(F1+"/a.md", "a2"), a.Missing(F1+"/b.md"), b.Missing(EXT+"/b.md"), asked(b))
-	check(t, was == "違う：a.md｜無い：b.md" && b.Has(F1+"/a.md", "a2") && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a2") && a.Missing(F1+"/b.md") && asked(b) == "", "選んだ中身が消えました")
+	t.Logf("実際: 一覧=%q、選んだ a2 がそろった=%v・%v・%v、L1 に b.md が写った=%v、PC A の b.md=%q、残りの一覧=%q", was, b.Has(F1+"/a.md", "a2"), b.Has(EXT+"/a.md", "a2"), a.Has(F1+"/a.md", "a2"), b.Has(F1+"/b.md", "b"), mustRead(a, F1+"/b.md"), asked(b))
+	check(t, was == "違う：a.md｜無い：" && b.Has(F1+"/a.md", "a2") && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a2") && b.Has(F1+"/b.md", "b") && a.Has(F1+"/b.md", "b") && asked(b) == "", "選んだ中身が写っていません")
 }
 
-// AC-0014-30（共有か、無い置き場所を選ぶ）・POL-0153：違う中身があり、片方の置き場所で無くなっていたファイルで、共有のものを選ぶか、無くなった置き場所を選ぶと、尋ね直さずに共有の中身にそろう。
+// AC-0014-30（共有を選ぶ）・POL-0153：違う中身があり、片方の置き場所で無くなっていたファイルで、共有のものを選ぶか、無くなった置き場所を選ぶと、尋ね直さずに共有の中身にそろう。
 func TestMissingAndDiffersTakeShared(t *testing.T) {
 	for name, pick := range map[string]application.Choice{"共有": {Shared: true}, "無い置き場所": {Location: F1}} {
 		w, a, b := rejoinTwo(t)

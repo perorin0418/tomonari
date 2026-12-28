@@ -2,24 +2,24 @@ format: sdh/feature@1
 id: FEAT-0014-FOLDER-FIRST
 title: フォルダーの最初の突き合わせ
 purpose: 元からファイルの入ったフォルダーを持つ PC を加えたときに、どちらかの中身を知らないうちに失わず、選ぶ手間もフォルダー 1 つにつき 1 回で済むようにする（ストーリー STORY-0005-FOLDER-SYNC の答え「合わせて、違うものだけ選ぶ」）
-stories: [STORY-0005-FOLDER-SYNC]
+stories: [STORY-0005-FOLDER-SYNC, STORY-0006-EXPLICIT-DELETE]
 requirements:
   - id: REQ-0014-01-MERGE
     ears: まだ保管庫と突き合わせたことの無い置き場所のフォルダー（新しい PC・加え直した PC・新しく足した置き場所）の最初の突き合わせをするとき、システムは、片方にしか無いファイルと、同じ中身のファイルを、選ばせずに両方にそろえなければならない。実行権だけが違うファイルは、共有の実行権にそろえる
     rationale: 人から聞いた（STORY-0005）：片方にしか無いファイルは両方にそろえる
     touches: { context: replication, elements: [ReplicaFile, POL-0153-FOLDER-CHOICE, POL-0147-FOLDER-PLACE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-02-CHOOSE-ONCE
-    ears: 最初の突き合わせで、同じパスで中身が違うファイル・共有では消してあるファイル・全 PC で消して 30 日を過ぎたファイルのどれかが手元にあれば、システムは、フォルダーの項目を選び待ちにして、それらを一覧で示し、どの置き場所のフォルダーのものか共有のものかを、まとめて 1 回選ばせ、選ぶまで、その PC のその項目のどのファイルも、写さず、送らず、取り込んではならない。選び待ちの間に、集めていないファイルが消されたら、選び終えたときに、消したこととして届ける
-    rationale: 人から聞いた（STORY-0005）：同じ名前で中身が違うファイルがあるときだけ、どちらを使うかを、フォルダーでまとめて 1 回選ぶ
+    ears: 最初の突き合わせで、同じパスで中身が違うファイル・共有では消してあるファイル・全 PC で消して 30 日を過ぎたファイルのどれかが手元にあれば、システムは、フォルダーの項目を選び待ちにして、それらを一覧で示し、どの置き場所のフォルダーのものか共有のものかを、まとめて 1 回選ばせ、選ぶまで、その PC のその項目のどのファイルも、写さず、送らず、取り込んではならない。選び待ちの間に手元から無くなったファイルは、消したとはみなさず、選び終えたときに共有の中身で作り直さなければならない
+    rationale: 人から聞いた（STORY-0005）：同じ名前で中身が違うファイルがあるときだけ、どちらを使うかを、フォルダーでまとめて 1 回選ぶ。人が変えると決めた（STORY-0006 の change の段）：フォルダーでも、見えなくなったファイルは消さずに作り直す（POL-0153）
     touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, ReplicaFile, POL-0153-FOLDER-CHOICE, POL-0146-FOLDER-REPLICA, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-03-APPLY
     ears: 利用者がまとめて選んだとき、システムは、集めたファイルだけに選んだ方を当てはめ、選んだ置き場所に無いファイルは共有のものにし（保管庫にまだ置いたことの無いファイルなら、共有は選べず、残りの置き場所の中で更新時刻のいちばん新しいものにする）、選ばれなかった中身を 30 日残さなければならない。共有では消してあるファイルで共有を選んだら、この PC から消す。見せたときから、集めたファイルか保管庫の版が変わっていれば、当てはめずに見せ直す
     rationale: 人から聞いた（STORY-0005）：まとめて 1 回選ぶ。AI が決めた：選んだ場所に無いことを「消す」と読むと、選んだだけでほかの PC のファイルが消えるため（E2E-0029）
     touches: { context: replication, elements: [ReplicaFile, DeletedBackup, POL-0153-FOLDER-CHOICE, INV-0105-DELETE-KEEPS-BACKUP], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-04-MISSING
-    ears: 加え直した PC で、やめるまで写していた中のファイルが無くなっていて、保管庫に中身があるとき（ドライブが外れている置き場所と、見分けられない置き場所を除く）、システムは、違うファイルの選択とは分けて、戻すか全 PC から消すかを、まとめて 1 回選ばせ、両方を選び終えるまで選び待ちのままにしなければならない。同じパスが、ある置き場所では無くなっていて、別の置き場所には違う中身があるときは、違うファイルの選択にだけ出し、無くなっていたファイルの答えを当てはめてはならない。全 PC から消すを選んだときに、別の置き場所に書きかけの中身があれば、それは消さずに残し、落ち着いてから選ばせなければならない
-    rationale: 人から聞いた（STORY-0001）：加え直した PC で無くなっていたファイルは、黙って戻さずに選ばせる。AI が決めた：分けないと、「この PC のもの」を選んだだけで、ほかの PC のファイルまで消える（E2E-0029）。両方で尋ねると、選んだ中身がもう一方の答えで消え、見せていない書きかけの中身は戻せなくなる（POL-0153）
-    touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, ReplicaFile, POL-0153-FOLDER-CHOICE, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 加え直した PC で、やめるまで写していた中のファイルが無くなっていたとき、システムは、選ばせずに、保管庫の今の版で作り直さなければならない（写せない置き場所では、写せるようになるまで待つ）。同じパスが、ある置き場所では無くなっていて、別の置き場所には違う中身があるときは、システムは違うファイルの選択にだけ出し、選び終えてから、無くなっていた置き場所にも選んだ中身を写さなければならない。別の置き場所の中身がまだ書きかけなら、システムは、無くなっていた置き場所に写さずに待ち、書き終わってから判定しなければならない
+    rationale: 人が変えると決めた（STORY-0006 の change の段）：STORY-0001 の「加え直した PC で無くなっていたファイルは、黙って戻さずに選ばせる」は、ファイルの項目（STORY-0006 の strategy の段）と同じく覆ったので、フォルダーでも選ばせずに作り直し、「戻すか、全 PC から消すか」を選ばせることをやめた。AI が決めた：同じパスが別の置き場所で違う中身なら、違うファイルとして選ばせ、選んだ中身を作り直しで上書きしない。書きかけの中身があるうちに共有の中身を写すと、書き終わった中身と比べられなくなる（POL-0153・POL-0147）
+    touches: { context: replication, elements: [FolderReplica, ReplicaFile, POL-0153-FOLDER-CHOICE, POL-0151-DRIVE-LOST, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-05-LATER
     ears: 最初の突き合わせのときに、書きかけか、ほかのソフトが使っていて読めなかったファイルは、システムは、ほかのファイルを待たせずに後回しにし、読めるようになったときに共有と中身が違えば、時刻で決めずに選び待ちにしなければならない
     rationale: AI が決めた：読めなかったために、加えた PC の古いファイルや新しいファイルが、選ばせずに勝つのを防ぐ（POL-0147）
@@ -37,12 +37,12 @@ requirements:
     rationale: AI が決めた：最初の分を送る PC が止まったままでも、利用者が先へ進めるようにする（POL-0152・INV-0310）
     touches: { context: replication, elements: [ReplicaFile, POL-0152-FIRST-BATCH-MARK, POL-0147-FOLDER-PLACE, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-09-HANDOVER
-    ears: 最初の分を送っている PC が、参加をやめた・外された・置き場所の指定を外した・ドライブが外れた・加え直して別の登録になったとき、システムは、1 分以内に、待っている PC の 1 台に最初の分を送ることを引き継がせ、全 PC が待ち続けることがないようにしなければならない
+    ears: 最初の分を送っている PC が、参加をやめた・外された・置き場所の指定を外した・置き場所が写せなくなった（ドライブが外れたなど）・加え直して別の登録になったとき、システムは、1 分以内に、待っている PC の 1 台に最初の分を送ることを引き継がせ、全 PC が待ち続けることがないようにしなければならない
     rationale: AI が決めた：送る PC がいなくなると、だれも始められなくなるため（POL-0152）
     touches: { context: replication, elements: [FirstMark, INV-0149-FIRST-MARK-OWNER, ReplicaFile, POL-0152-FIRST-BATCH-MARK], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-10-TELL
-    ears: フォルダーの項目が選び待ちのとき、システムは、端末と画面の両方で、違うファイルと無くなっていたファイルを分けて一覧にし、それぞれの選び方を示し、加えたときと置き場所を指定したときは、比べ終わるのを 30 秒まで待ってその場で選ばせなければならない
-    rationale: 人から聞いた（STORY-0002）：参加のときに違うファイルがあれば一覧で見せて選ばせる
+    ears: フォルダーの項目が選び待ちのとき、システムは、端末と画面の両方で、違うファイルを一覧にし、選び方を示し、加えたときと置き場所を指定したときは、比べ終わるのを 30 秒まで待ってその場で選ばせなければならない
+    rationale: 人から聞いた（STORY-0002）：参加のときに違うファイルがあれば一覧で見せて選ばせる。人が変えると決めた（STORY-0006 の change の段）：加え直した PC で無くなっていたファイルを選ばせなくなったので、その一覧と選び方は無くした
     touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, INV-0307-JOIN-LEAVE-DAEMON], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0014-11-START-NOW-SHOWN
     ears: 最初の分を待っている置き場所があるとき、システムは、項目の名前・待っていること・送っている PC の名前・待たずに始めるやり方を、状態を見るコマンドと画面に出し、待っていることはトレイのメニューにも出さなければならない。待たずに始める操作では、まだ届いていない違うファイルは選ばせずに時刻で決まることと、送っている PC の側で選ぶことになりうることを示し、了承を得る
@@ -60,8 +60,8 @@ acceptance:
   - { id: AC-0014-09-CHOOSE-ABSENT, requirement: REQ-0014-03-APPLY, given: "新しい PC C の置き場所 L1 に a.md の違う中身、L2 に b.md の違う中身だけがある", when: "L1 を選ぶ", then: "a.md は L1 の中身、b.md は共有の中身で、すべての置き場所がそろい、L2 の b.md の中身が戻せる" }
   - { id: AC-0014-10-STALE, requirement: REQ-0014-03-APPLY, given: "選び待ちの一覧を見せた後に、PC A が a.md を書き換えて送った", when: "PC C の置き場所を選ぶ", then: "変わったことが示されて当てはめられず、見せ直した後に選べば当てはまる" }
   - { id: AC-0014-11-APPLY-RESUME, requirement: REQ-0014-03-APPLY, given: "違うファイル 10 個で PC C の置き場所を選び、4 つを届けたところで常駐が止まった", when: "常駐を動かす", then: "もう一度選ばせずに、残りの 6 つも PC C の中身で届く" }
-  - { id: AC-0014-12-MISSING, requirement: REQ-0014-04-MISSING, given: "PC B が参加をやめ、中のファイル a.md を消し、b.md を違う中身にした。保管庫には a.md と b.md がある", when: "PC B を加え直し、違うファイルだけを、PC B の置き場所のものと選ぶ", then: "a.md は無くなっていたファイルとして分けて出て、skills は選び待ちのままで、PC A の a.md は残る" }
-  - { id: AC-0014-13-MISSING-RESTORE, requirement: REQ-0014-04-MISSING, given: "AC-0014-12 の後である", when: "無くなっていたファイルを戻すと選ぶ。別の場合では、全 PC から消すと選ぶ", then: "戻す場合は 2 分以内に PC B に a.md が写り、消す場合は 2 分以内に PC A の a.md が消えて、30 日戻せる。どちらも b.md は PC B の中身でそろう" }
+  - { id: AC-0014-12-MISSING, requirement: REQ-0014-04-MISSING, given: "PC B が参加をやめ、中のファイル a.md を消し（rm）、b.md を違う中身にした。保管庫には a.md と b.md がある", when: "PC B を加え直し、選び待ちを見て、b.md で PC B の置き場所のものを選ぶ", then: "選び待ちの一覧には b.md だけが出て a.md は出ず、選ぶまで PC A の a.md も PC B の置き場所も変わらず、選んでから 2 分以内に、PC B に a.md が保管庫の中身で写り、両方の b.md が PC B の中身になる" }
+  - { id: AC-0014-13-MISSING-RESTORE, requirement: REQ-0014-04-MISSING, given: "PC B が参加をやめ、中のファイル a.md を消した（rm。ほかは変えていない）。保管庫には a.md がある", when: "PC B を加え直す", then: "選び待ちにならず、2 分以内に PC B に a.md が保管庫の中身で写り、PC A の a.md は残り、保管庫に a.md の消した印は置かれない" }
   - { id: AC-0014-14-LATER, requirement: REQ-0014-05-LATER, given: "PC A が a.md と b.md を同期していて、新しい PC C の a.md は違う中身で、ほかのソフトが使っていて読めない", when: "PC C を加えて置き場所を指定し、b.md が写った後に、a.md を読めるようにする", then: "b.md は a.md を待たずに写り、a.md が読めてから 1 分以内に選び待ちになり、PC A の a.md は変わらない" }
   - { id: AC-0014-15-LATER-SAME, requirement: REQ-0014-05-LATER, given: "AC-0014-14 と同じで、PC C の a.md が共有と同じ中身である", when: "a.md を読めるようにする", then: "選び待ちにならない" }
   - { id: AC-0014-16-LATER-OFFLINE, requirement: REQ-0014-05-LATER, given: "PC C の置き場所 L1 の a.md が、最初の突き合わせで読めずに後回しになり、L2 の a.md は共有の中身である。PC C がネットから切れた", when: "L1 の a.md を、共有と違う中身で読めるようにし、1 分待ってからつなぐ", then: "切れている間は L1 も L2 も変わらず、つないでから 1 分以内に選び待ちになる" }
@@ -71,12 +71,12 @@ acceptance:
   - { id: AC-0014-20-START-NOW-SHOWN, requirement: REQ-0014-11-START-NOW-SHOWN, given: "PC B が PC A の最初の分を待っている", when: "PC B で、端末の状態と、画面の状態と、トレイのメニューを見る", then: "どれにも、項目の名前と、PC A を待っていることが出て、端末には待たずに始めるコマンドが、画面には待たずに始める操作が出る" }
   - { id: AC-0014-21-HANDOVER, requirement: REQ-0014-09-HANDOVER, given: "PC A が最初の分を送っている途中で、PC B と PC C が待っている", when: "PC A が (1) 参加をやめる (2) 別の PC から外される (3) 置き場所の指定を外す (4) 置き場所のドライブが外れる", then: "4 つとも、1 分以内に PC B か PC C のどちらか 1 台が最初の分を送り始め、もう 1 台はその PC を待つ" }
   - { id: AC-0014-22-HANDOVER-REJOIN, requirement: REQ-0014-09-HANDOVER, given: "PC A が最初の分を送っている途中で、状態のフォルダーを失った。PC B が待っている", when: "PC B から PC A を外し、PC A を同じ名前で加え直して、置き場所を指定し直す", then: "1 分以内に、いずれかの PC が最初の分を送り始め、待ち続ける PC は残らない" }
-  - { id: AC-0014-23-TELL, requirement: REQ-0014-10-TELL, given: "違うファイル a.md・b.md と、無くなっていたファイル c.md がある", when: "PC B を加え直し、端末で答える。別の場合では、端末から答えを読めないようにする", then: "30 秒以内に、違うファイルと無くなっていたファイルが分けて出て、1 回ずつ尋ねられる。答えを読めないときは、それぞれを選ぶコマンドが出る" }
-  - { id: AC-0014-24-TELL-SCREEN, requirement: REQ-0014-10-TELL, given: "AC-0014-23 と同じ選び待ちがある", when: "画面の選び待ちの一覧を開く", then: "端末と同じファイルが、違うファイルと無くなっていたファイルに分かれて出て、それぞれをまとめて 1 回で選べる" }
-  - { id: AC-0014-25-PENDING-DELETE, requirement: REQ-0014-02-CHOOSE-ONCE, given: "skills が PC C で、a.md が違うために選び待ちで、c.md は両方で同じ中身である", when: "PC C で c.md を消し、1 分後に共有を選ぶ", then: "選ぶまで PC A の c.md は残り、選んでから 2 分以内に PC A の c.md も消えて、30 日戻せる" }
+  - { id: AC-0014-23-TELL, requirement: REQ-0014-10-TELL, given: "違うファイル a.md・b.md と、加え直す前に PC B で無くなった c.md がある", when: "PC B を加え直し、端末で答える。別の場合では、端末から答えを読めないようにする", then: "30 秒以内に、違うファイルとして a.md と b.md が出て 1 回尋ねられ、c.md は出ない。答えを読めないときは、選ぶコマンドが出る" }
+  - { id: AC-0014-24-TELL-SCREEN, requirement: REQ-0014-10-TELL, given: "AC-0014-23 と同じ選び待ちがある", when: "画面の選び待ちの一覧を開く", then: "端末と同じ a.md と b.md が出て、まとめて 1 回で選べ、無くなっていたファイルの一覧も、それを選ぶ操作も出ない" }
+  - { id: AC-0014-25-PENDING-ABSENT, requirement: REQ-0014-02-CHOOSE-ONCE, given: "skills が PC C で、a.md が違うために選び待ちで、c.md は両方で同じ中身である", when: "PC C で c.md を消し（rm）、1 分後に共有を選ぶ", then: "選ぶまで PC C の c.md は作り直されず、PC A の c.md は残り、選んでから 1 分以内に PC C に c.md が元の中身で作り直され、保管庫に c.md の消した印は置かれない" }
   - { id: AC-0014-26-CHOOSE-ABSENT-LOCAL, requirement: REQ-0014-03-APPLY, given: "まだだれも送っていない skills で、L1 と L2 の a.md が違い、L2（10:00）と L3（10:05）の b.md が違い、L1 に b.md は無い", when: "L1 を選ぶ", then: "すべての置き場所が、a.md は L1 の中身、b.md は L3 の中身でそろい、2 分以内に保管庫に置かれ、L2 の 2 つの中身が戻せる" }
   - { id: AC-0014-27-FIRST-BATCH-SAME-PC, requirement: REQ-0014-07-FIRST-BATCH, given: "PC B が、保管庫にまだ中身の無い skills を、L1 のファイル 20 個から送っている", when: "PC B で、同じ名前の違う中身が 3 個ある L2 を、置き場所に足す", then: "送り終えるまで L2 は変わらず、送り終えると、3 個で 1 回だけ選び待ちになる" }
   - { id: AC-0014-28-START-NOW-LATER, requirement: REQ-0014-08-START-NOW, given: "PC B が待たずに始めて、最初の突き合わせを済ませた。PC B の w.md は、切れている間に 10:00 に作ったもので、まだ送っていない", when: "PC A が、10:05 の更新時刻の、違う中身の w.md を送り、その後に PC B をつなぐ", then: "PC B では選び待ちにならず、1 分以内に両方が PC A の w.md になり、PC B の中身は上書きされた版として戻せる" }
   - { id: AC-0014-29-START-NOW-CONFIRM, requirement: REQ-0014-11-START-NOW-SHOWN, given: "PC B が PC A の最初の分を待っている", when: "端末と画面のそれぞれで、待たずに始める操作をして、了承しない。別の場合では、入れ替え待ちの停止の間に操作する", then: "了承しない場合は、時刻で決まることと、PC A で選ぶことになりうることが示されて待ち続け、停止の間は理由を示して断られる" }
-  - { id: AC-0014-30-ASK-ONCE, requirement: REQ-0014-04-MISSING, given: "置き場所 L1 と L2 のある PC B を加え直した。a.md は L1 に無く、L2 では違う中身で、b.md は L1 に無い", when: "選び待ちを見て、違うファイルは L2 を、無くなっていたファイルは全 PC から消すを選ぶ。別の場合では、違うファイルで共有か L1 を選ぶ", then: "a.md は違うファイルにだけ出る。L2 を選ぶと a.md は L2 の中身にそろい、b.md だけが全 PC から消える。共有か L1 を選ぶと、尋ね直さずに共有の中身にそろう" }
-  - { id: AC-0014-31-KEEP-UNSETTLED, requirement: REQ-0014-04-MISSING, given: "置き場所 L1 と L2 のある PC B を加え直した。a.md は L1 で無くなっていて、選び待ちになった後、L2 の a.md が書き換えられている途中", when: "無くなっていたファイルで、全 PC から消すを選ぶ", then: "L2 の書きかけの a.md は消えず、3 分以内に、違うファイルとして選び待ちに出る" }
+  - { id: AC-0014-30-ASK-ONCE, requirement: REQ-0014-04-MISSING, given: "置き場所 L1 と L2 のある PC B を加え直した。a.md は L1 に無く、L2 では違う中身で、b.md は L1 に無い（L2 では共有と同じ中身）", when: "選び待ちを見て、違うファイルで L2 を選ぶ。別の場合では、共有を選ぶ", then: "選び待ちには a.md だけが出る。L2 を選ぶと、L1・L2 と PC A の a.md が L2 の中身にそろい、共有を選ぶと、L1・L2 の a.md が共有の中身にそろう。どちらの場合も、L1 に b.md が共有の中身で写り、PC A の b.md は残る" }
+  - { id: AC-0014-31-KEEP-UNSETTLED, requirement: REQ-0014-04-MISSING, given: "置き場所 L1 と L2 のある PC B を加え直した。a.md は L1 に無く、L2 の a.md は書き換えられている途中で、まだ読めない", when: "L2 の a.md の書き換えが、共有と違う中身で終わる", then: "書き終わるまで L1 に a.md は写らず、L2 の a.md も変わらず、書き終わってから 3 分以内に、a.md が違うファイルとして選び待ちに出る" }

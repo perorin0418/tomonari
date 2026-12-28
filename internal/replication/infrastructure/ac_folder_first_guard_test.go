@@ -57,16 +57,14 @@ func TestFirstBatchSurvivesRestart(t *testing.T) {
 	check(t, before < 200 && asked(b) == "違う：99.md｜無い：" && a.Has(F1+"/99.md", "A99"), "送り終える前に比べ終えました")
 }
 
-// REQ-0013-02・INV-0105：届いていない書き換えの後に消し、ほかの PC も消していたら、その書き換えも戻せる。
+// REQ-0013-03・INV-0105：届いていない書き換えが、ほかの PC の消す操作に負けても、その書き換えは戻せる。
 func TestBothErasedKeepsUnsent(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a")
 	b.Offline()
 	w.Settle()
 	b.Write(F1+"/a.md", "v2")
 	w.Step(time.Minute)
-	b.Remove(F1 + "/a.md")
-	w.Step(time.Minute)
-	a.Remove(F1 + "/a.md")
+	erase(t, a, "a.md")
 	w.Step(time.Minute)
 	b.Online()
 	w.Step(80 * time.Second)

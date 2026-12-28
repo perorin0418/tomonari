@@ -99,57 +99,43 @@ func TestAC_0013_02_EditTwo(t *testing.T) {
 	}
 }
 
-// AC-0013-03：消すと、ほかの PC でも消え、空になったフォルダーも消える。前からある空のフォルダーは残る。
-func TestAC_0013_03_Delete(t *testing.T) {
-	w := rinfra.NewWorld()
-	a, b := w.AddDevice("PC-A", "correct horse battery"), w.AddDevice("PC-B", "correct horse battery")
-	a.Write(F1+"/x/a.md", "消す前")
-	a.FS.Mkdir(F1 + "/e")
-	b.FS.Mkdir(F1 + "/e")
-	a.AddFolder("skills", F1)
-	shareFolder(t, w, b, F1)
-	w.Until(2*time.Minute, func() bool { return b.Has(F1+"/x/a.md", "消す前") })
+// AC-0013-03：中のファイルを rm で消しても消したとはみなさず、2 秒より後、10 秒以内に、途中のフォルダーごと元の中身で写し直す。
+func TestAC_0013_03_AbsentRestore(t *testing.T) {
+	w, a, b := folderPair(t, "x/a.md", "消す前", "k.md", "k")
+	kept, notes := backupObjects(w), a.OverwriteNotices()
+	a.FS.RemoveAll(F1 + "/x")
+	early := stepWatch(w, 2*time.Second, func() bool { return a.Has(F1+"/x/a.md", "消す前") })
+	took, ok := w.Until(8*time.Second, func() bool { return a.Has(F1+"/x/a.md", "消す前") && a.FS.HasDir(F1+"/x") })
 	w.Settle()
-	a.Remove(F1 + "/x/a.md")
-	took, ok := w.Until(time.Minute, func() bool { return b.Missing(F1 + "/x/a.md") })
-	w.Settle()
-	t.Logf("実際: 消えるまで=%s、PC B の x=%v、e=%v、置き場所=%v、戻せる版=%s", took, b.FS.HasDir(F1+"/x"), b.FS.HasDir(F1+"/e"), b.FS.HasDir(F1), memberVersions(b, "x/a.md"))
-	if !ok || b.FS.HasDir(F1+"/x") || !b.FS.HasDir(F1+"/e") || !b.FS.HasDir(F1) || !strings.Contains(memberVersions(b, "x/a.md"), string(domain.BeforeDelete)) {
-		t.Fatal("消え方が違います")
+	t.Logf("実際: 2 秒までに写し直した=%v、写し直すまで=2s+%s（%v）、PC B=%q、消した印=%d、消す前の版=%d→%d、通知=%d", early, took, ok, mustRead(b, F1+"/x/a.md"), erasedMembers(w), kept, backupObjects(w), a.OverwriteNotices()-notes)
+	if early || !ok || !b.Has(F1+"/x/a.md", "消す前") || erasedMembers(w) != 0 || backupObjects(w) != kept || a.OverwriteNotices() != notes {
+		t.Fatal("写し直し方が違います")
 	}
 }
 
-// AC-0013-04：置き場所のフォルダーの名前を変えると、中のファイルがすべて消え、消す前の版が残る。
-func TestAC_0013_04_DeleteAll(t *testing.T) {
+// AC-0013-04：置き場所のフォルダーの名前を変えても消したとはみなさず、置き場所のフォルダーを作り直して、元の中身を置く。
+func TestAC_0013_04_FolderRenamed(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a", "b.md", "b", "x/c.md", "c")
-	a.FS.RenameAll(F1, "/home/u/other")
-	took, ok := w.Until(3*time.Minute, func() bool {
-		return b.Missing(F1+"/a.md") && b.Missing(F1+"/b.md") && b.Missing(F1+"/x/c.md")
-	})
+	a.FS.RenameAll(F1, F1+"-old")
+	took, ok := w.Until(time.Minute, func() bool { return same(a, F1, "a.md", "a", "b.md", "b", "x/c.md", "c") })
 	w.Settle()
-	vs := memberVersions(b, "a.md") + "｜" + memberVersions(b, "b.md") + "｜" + memberVersions(b, "x/c.md")
-	t.Logf("実際: 消えるまで=%s、PC B の置き場所=%v、戻せる版=%s", took, b.FS.HasDir(F1), vs)
-	if !ok || !b.FS.HasDir(F1) || strings.Count(vs, string(domain.BeforeDelete)) != 3 {
-		t.Fatal("消え方が違います")
+	t.Logf("実際: 作り直すまで=%s、PC B=%v、skills-old が残る=%v、消した印=%d", took, same(b, F1, "a.md", "a", "b.md", "b", "x/c.md", "c"), same(a, F1+"-old", "a.md", "a", "b.md", "b", "x/c.md", "c"), erasedMembers(w))
+	if !ok || !same(b, F1, "a.md", "a", "b.md", "b", "x/c.md", "c") || !same(a, F1+"-old", "a.md", "a", "b.md", "b", "x/c.md", "c") || erasedMembers(w) != 0 {
+		t.Fatal("名前を変えたときの扱いが違います")
 	}
 }
 
-// AC-0013-05：除外したファイルの入ったフォルダーは残る。
-func TestAC_0013_05_DeleteKeepsExcluded(t *testing.T) {
-	w := rinfra.NewWorld()
-	a, b := w.AddDevice("PC-A", "correct horse battery"), w.AddDevice("PC-B", "correct horse battery")
-	a.Write(F1+"/x/a.md", "a")
-	b.Write(F1+"/x/b.log", "記録")
-	a.AddFolderWith("skills", []string{"*.log"}, F1)
-	shareFolder(t, w, b, F1)
-	w.Until(2*time.Minute, func() bool { return b.Has(F1+"/x/a.md", "a") })
+// AC-0013-05：ほかのプログラムが名前を付け替えて無くし、1 秒後に新しい中身を置いたら、作り直さずに新しい中身を届ける。
+func TestAC_0013_05_RenameGap(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a", "k.md", "k")
+	a.FS.RenameAll(F1+"/a.md", "/home/u/a.md.bak")
+	w.Step(time.Second)
+	a.Write(F1+"/a.md", "新しい")
+	took, ok := w.Until(time.Minute, func() bool { return b.Has(F1+"/a.md", "新しい") })
 	w.Settle()
-	a.Remove(F1 + "/x/a.md")
-	took, ok := w.Until(time.Minute, func() bool { return b.Missing(F1 + "/x/a.md") })
-	w.Settle()
-	t.Logf("実際: 消えるまで=%s、b.log=%q、PC A の b.log は無い=%v", took, mustRead(b, F1+"/x/b.log"), a.Missing(F1+"/x/b.log"))
-	if !ok || !b.Has(F1+"/x/b.log", "記録") || !a.Missing(F1+"/x/b.log") {
-		t.Fatal("除外したファイルの扱いが違います")
+	t.Logf("実際: 届くまで=%s、PC A の a.md=%q、消した印=%d", took, mustRead(a, F1+"/a.md"), erasedMembers(w))
+	if !ok || !a.Has(F1+"/a.md", "新しい") || erasedMembers(w) != 0 {
+		t.Fatal("置き直されたファイルの扱いが違います")
 	}
 }
 
@@ -177,10 +163,10 @@ func TestAC_0013_06_Conflict(t *testing.T) {
 	}
 }
 
-// AC-0013-08：消したファイルを、ほかの PC で新しく作れば届く。
+// AC-0013-08：消す操作で消したファイルを、ほかの PC で新しく作れば届く。
 func TestAC_0013_08_Recreate(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a0", "k.md", "k")
-	a.Remove(F1 + "/a.md")
+	erase(t, a, "a.md")
 	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/a.md") })
 	w.Settle()
 	b.Write(F1+"/a.md", "作り直した")

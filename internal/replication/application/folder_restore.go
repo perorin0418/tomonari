@@ -448,7 +448,7 @@ func (e *Engine) restoreMember(f *domain.FolderReplica, r *folderRun, b memberBa
 	win := domain.Version{Exists: true, Hash: hashOf(b.Content), At: domain.OperationTime(now, v.At), Maker: e.st.Membership.Name}
 	kept := map[string]bool{win.Hash: true, v.Hash: v.Known && v.Exists}
 	for _, ls := range locals { // まだ送っていない手元の変更も、上書きされた版として残す
-		if !ls.exists || ls.ghost || kept[ls.hash] {
+		if !ls.exists || kept[ls.hash] {
 			continue
 		}
 		content, err := e.contentOf(ls)

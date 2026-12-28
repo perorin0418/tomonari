@@ -13,6 +13,7 @@ func restart(d *rinfra.Device) *application.Engine {
 	e := &application.Engine{
 		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock,
 		Store: old.Store, Events: old.Events, Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart,
+		Mono: old.Mono,
 	}
 	return e
 }

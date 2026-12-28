@@ -149,7 +149,8 @@ func (e *Engine) folderList() []*domain.FolderReplica {
 	return out
 }
 
-func placeKey(item domain.ItemName, root string) string { return "folder|" + string(item) + "|" + root }
+// memberLoc は、中のファイルの、置き場所のフォルダーの中のパスです（無いと見えた時刻と、写し直しの覚えに使う）。
+func memberLoc(root, path string) string { return root + "/" + path }
 
 // tendFolder は、項目の記載と置き場所の指定に、フォルダーの写しの状態を合わせます（POL-0146-FOLDER-REPLICA）。
 // 置き場所を並べてよければ ok=true です。
@@ -200,6 +201,9 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 	for _, root := range r.roots {
 		f.Place(root)
 	}
+	if f.Choice != nil && len(f.Choice.Differs) == 0 {
+		f.Choice = nil // 前の版の、無くなっていたファイルの選び待ち：もう選ばせない（POL-0153）
+	}
 	if len(it.Locations) == 0 && it.State == ssdomain.Listed {
 		r.exclude.sealedAt = nil // 知らせるまでの 1 分は、指定してから数える（REQ-0012-16）
 		if f.Members != nil {
@@ -248,8 +252,6 @@ func (e *Engine) forgetRoot(f *domain.FolderReplica, r *folderRun, root string) 
 	delete(r.trees, root)
 	delete(r.obs, root)
 	delete(r.blocked, root)
-	delete(e.st.Seen, placeKey(f.Item, root))
-	delete(e.seen, placeKey(f.Item, root))
 	if f.Batch != nil {
 		f.Batch.Places = slices.DeleteFunc(f.Batch.Places, func(s string) bool { return s == root })
 	}
@@ -300,35 +302,67 @@ func (e *Engine) scanFolder(f *domain.FolderReplica, r *folderRun) {
 	}
 }
 
-// driveOK は、置き場所のドライブが、覚えたものと同じかを確かめ直します。
-func (e *Engine) driveOK(f *domain.FolderReplica, r *folderRun, root string) bool {
+// mountOK は、置き場所のフォルダーのマウントが、覚えたものと違わないかを確かめ直します（POL-0151）。違えば、写せない置き場所
+// （マウントが外れている）にして、並べた結果を捨てます。
+func (e *Engine) mountOK(f *domain.FolderReplica, r *folderRun, root string) bool {
 	pl := f.Place(root)
 	if pl.Mode == domain.PlaceOverlapped {
 		return false
 	}
-	pl.CheckDrive(e.folderFS().Drive(root))
-	if pl.Mode == domain.PlaceDriveLost {
-		delete(r.trees, root)
+	if memo, ok := e.st.Mounts[root]; ok {
+		if m := e.rootMount(root); m != nil && memo.MountRecord != *m {
+			pl.Mode = domain.PlaceMountGone
+			delete(r.trees, root)
+			e.markUncopyable(f.Item, root, mountGone)
+			return false
+		}
 	}
-	return pl.Mode != domain.PlaceDriveLost
+	pl.Mode = domain.PlaceUsable
+	return true
+}
+
+// rootMount は、置き場所のフォルダー（無ければ、いちばん近くにある上のフォルダー）を含むマウントです。分からなければ nil です。
+func (e *Engine) rootMount(root string) *domain.MountRecord {
+	mt, ok := e.FS.(domain.MountTable)
+	if !ok {
+		return nil
+	}
+	m, known, err := mt.MountOf(root + "/_") // 中の名前を渡して、置き場所のフォルダーそのものから上へたどらせる
+	if err != nil || !known {
+		return nil
+	}
+	return &m
+}
+
+// learnRootMount は、覚えが空の置き場所のフォルダーのマウントを覚えます（POL-0151）。覚えがあれば覚え直しません。
+func (e *Engine) learnRootMount(item domain.ItemName, root string) {
+	if _, ok := e.st.Mounts[root]; ok {
+		return
+	}
+	if m := e.rootMount(root); m != nil {
+		e.learnMount(item, localState{loc: root, mount: m})
+	}
 }
 
 func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl *domain.FolderPlace, stop time.Time) {
-	if !e.driveOK(f, r, root) {
+	if !e.mountOK(f, r, root) {
 		return
 	}
 	tree, err := e.folderFS().Walk(root, func(p string) bool { return r.excluded(p, true) })
-	if !e.driveOK(f, r, root) {
+	if !e.mountOK(f, r, root) {
 		return
 	}
 	if err != nil {
 		pl.Error = err.Error()
 		delete(r.trees, root) // 読めないだけなので、消したとはみなさない
+		e.markUncopyable(f.Item, root, unreadable)
 		return
 	}
 	pl.Error = ""
-	key := placeKey(f.Item, root)
-	before := e.lastSeen(key)
+	e.clearUncopyable(root, true)
+	if tree.Exists {
+		e.learnRootMount(f.Item, root)
+	}
 	old := r.trees[root]
 	tv := &treeView{files: map[string]localState{}, exec: map[string]bool{}, unsure: map[string]bool{}, unread: map[string]bool{}, mods: map[string]time.Time{},
 		skip: map[string]string{}, fold: tree.CaseFold, bits: tree.ExecBits, looks: 1}
@@ -344,7 +378,6 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 		stop = least // 並べるのに時間がかかっても、少しずつ読み進める
 	}
 	obs := make(map[string]seenFile, len(tree.Entries))
-	hidden := false // 除外に当たるものがある
 	// まだ読んでいないもの、変わったもの（書き換えの直後で、もう一度確かめるものを含む）、計り直すだけのものの順に、前に読んだのが古いものから読む：
 	// 書かれ続ける大きなファイルが、毎回ほかを待たせず、計り直しが、書き換えたファイルを待たせないように。
 	rank := func(t domain.TreeEntry) int {
@@ -361,7 +394,6 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 	})
 	for _, t := range tree.Entries {
 		if r.excluded(t.Path, t.Type == domain.TreeDir) {
-			hidden = true
 			continue
 		}
 		switch t.Type {
@@ -378,8 +410,7 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 		}
 	}
 	r.obs[root], r.trees[root] = obs, tv
-	e.markGone(f, r, root, pl, tv, before, hidden)
-	e.sawFile(key)
+	pl.Skipped = r.skips(root, tv)
 }
 
 // lookFile は、並べたファイル 1 つの中身の指紋を決めます。前に見たときと同じなら、読み直しません。
@@ -423,33 +454,6 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 		obs[t.Path] = seenFile{size: t.Size, mod: t.ModTime, changed: t.Changed, hash: ls.hash, read: now}
 	}
 	tv.files[t.Path], tv.exec[t.Path] = ls, t.Exec
-}
-
-// markGone は、無くなったファイルの時刻を固定し（INV-0126）、見分けられない置き場所で、すべて無くなったかを見ます。
-func (e *Engine) markGone(f *domain.FolderReplica, r *folderRun, root string, pl *domain.FolderPlace, tv *treeView, before time.Time, hidden bool) {
-	missing := 0
-	for path, m := range f.Members {
-		p := m.Places[root]
-		if p == nil {
-			continue
-		}
-		_, there := tv.files[path]
-		if there || tv.unsure[path] || r.excluded(path, false) || tv.skipped(path) != "" {
-			p.Gone = time.Time{}
-			continue
-		}
-		if p.Base == nil || !p.Base.Exists || p.Stale != nil && !p.Stale.Exists {
-			continue
-		}
-		missing++
-		if p.Gone.IsZero() {
-			if p.Gone = before; before.IsZero() {
-				p.Gone = e.now()
-			}
-		}
-	}
-	pl.CheckVanished(len(tv.files)+len(tv.unsure), missing == 0 && (hidden || len(tv.skip) > 0))
-	pl.Skipped = r.skips(root, tv)
 }
 
 // skipped は、飛ばす理由を返します。途中のフォルダーが飛ばしたものなら、その下も同じです。
@@ -507,9 +511,9 @@ func (r *folderRun) usable(f *domain.FolderReplica) []string {
 func (e *Engine) localsAt(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, roots []string) []localState {
 	var out []localState
 	for _, root := range roots {
-		tv, pl, p := r.trees[root], f.Places[root], m.Place(root)
+		tv, p := r.trees[root], m.Place(root)
 		if tv == nil {
-			continue // 並べた後に、ドライブが外れたと分かった
+			continue // 並べた後に、マウントが外れたと分かった
 		}
 		why := tv.skipped(path)
 		if why == "" && !e.folderFS().ValidName(path) {
@@ -532,20 +536,9 @@ func (e *Engine) localsAt(f *domain.FolderReplica, r *folderRun, path string, m 
 			ls = localState{loc: root, path: path, settled: true}
 			if tv.unsure[path] {
 				ls.exists, ls.settled, ls.mod = true, false, tv.mods[path]
-			} else if pl.Unknown {
-				if p.Was != nil {
-					p.Base, p.Vault, p.Was = p.Was, copyOf(*p.Was), nil // 加え直した：無くなっていても選ばせず、書き戻さない（POL-0151）
-				}
-				if p.Base != nil && p.Base.Exists && p.Stale == nil && !p.Paused && p.Absent == nil {
-					p.Absent = copyOf(*p.Base)
-				}
-				if p.Absent != nil {
-					ls.exists, ls.hash, ls.ghost = true, p.Absent.Hash, true
-				}
 			}
-		} else {
-			p.Absent = nil
 		}
+		e.notePresence(memberLoc(root, path), ls.exists) // 無いと見えてから 2 秒たったら写し直す（POL-0151）
 		out = append(out, ls)
 	}
 	return out

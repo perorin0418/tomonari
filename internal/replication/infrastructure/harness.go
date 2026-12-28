@@ -134,6 +134,7 @@ func (w *World) NewDevice(name string) *Device {
 	d.Engine = &application.Engine{
 		Vault: vault, Notices: notices, FS: d.FS, Clock: clock, Store: &application.MemoryStateStore{},
 		Events: d.Events, EntryDir: EntryDir, ExcludeDir: ExcludeDir, Autostart: d.Autostart, Every: d.Trouble.Every,
+		Mono: w.Clock, // PC の時計（Ahead）を合わせ直しても進み方の変わらない時計
 		Items: func() ([]domain.SyncItem, error) {
 			items, _, err := d.List.Reload()
 			return items, err
@@ -163,6 +164,7 @@ func (w *World) Terminal(d *Device) *Device {
 	c.Engine = &application.Engine{
 		Vault: vault, Notices: notices, FS: d.FS, Clock: d.Clock, Store: sharedStore{d.Engine}, Events: d.Events, EntryDir: EntryDir, ExcludeDir: ExcludeDir,
 		Autostart: d.Autostart, Items: d.Engine.Items, DaemonRunning: d.Engine.DaemonRunning, HoldForUpdate: d.Engine.HoldForUpdate,
+		Mono: d.Engine.Mono,
 	}
 	if k, err := d.Keys.Load(); err == nil {
 		c.Engine.Cipher = k
@@ -189,6 +191,7 @@ func (w *World) Restart(d *Device) *Device {
 	d.Engine = &application.Engine{
 		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock, Store: old.Store, Events: old.Events,
 		Items: old.Items, EntryDir: old.EntryDir, ExcludeDir: old.ExcludeDir, Autostart: old.Autostart, Every: old.Every, Reconnect: old.Reconnect,
+		Mono: old.Mono, StatTimeout: old.StatTimeout,
 	}
 	d.Vault.Engine = d.Engine
 	return d
@@ -404,6 +407,26 @@ func (d *Device) ChooseShared(name string) error {
 	return d.Engine.Choose(domain.ItemName(name), application.Choice{Shared: true})
 }
 
+// PreviewDelete は、消す操作の確かめの口を呼びます。
+func (d *Device) PreviewDelete(name string) application.DeletePreview {
+	return d.Engine.PreviewDelete(domain.ItemName(name))
+}
+
+// DeleteFile は、消す操作の消す口を、確かめの口が返した版の識別 token を添えて呼びます。
+func (d *Device) DeleteFile(name, token string) application.DeleteAnswer {
+	return d.Engine.DeleteFile(domain.ItemName(name), token)
+}
+
+// Delete は、利用者が消す操作をしたことを表します（確かめの文を出して答えたところまで）。確かめの口が断る・消すファイルが無いと
+// 答えたときは、消す口を呼ばずにその答えを返します。
+func (d *Device) Delete(name string) application.DeleteAnswer {
+	p := d.PreviewDelete(name)
+	if !p.Ask {
+		return application.DeleteAnswer{Kind: p.Kind, Text: p.Text, Refused: p.Refused}
+	}
+	return d.DeleteFile(name, p.Token)
+}
+
 // WriteAt は、更新時刻を決めてファイルを書いたことを表します（古い更新時刻のファイルで置き換えるなど）。
 func (d *Device) WriteAt(p, content string, mod time.Time) { _ = d.FS.WriteAt(p, []byte(content), mod) }
 
@@ -521,4 +544,39 @@ func (d *Device) Folder(name string) application.FolderView {
 		}
 	}
 	return application.FolderView{}
+}
+
+// PutOldTombstone は、前の tomonari の版（v0.2.0 以前）の PC が置く形の消した印を、保管庫に直接置きます（spec/detail/features.md の
+// 「試験の場の作り方」。前の tomonari の版の PC は動かさない）。at は比べる時刻、deletedAt は期限を数える時刻です。before が空で
+// なければ、その中身の消す前の版も backupAt の時刻で置きます（maker はその中身を作った PC の名前）。d の鍵で暗号化して、d から置きます。
+func (w *World) PutOldTombstone(d *Device, name string, at, deletedAt time.Time, before, maker string, backupAt time.Time) error {
+	seal := func(v any) ([]byte, error) {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		return d.Engine.Cipher.Seal(b)
+	}
+	tag := func(from time.Time) map[string]string {
+		return map[string]string{application.ExpireTagKey: fmt.Sprintf("expire-in-%d", domain.ExpiryTagDays(from, w.Clock.Now()))}
+	}
+	obj := string(d.Engine.Cipher.ObjectName("config", name))
+	if before != "" {
+		rec := map[string]any{"k": string(domain.ConfigFile), "n": name, "d": backupAt, "c": []byte(before), "w": string(domain.BeforeDelete), "m": maker}
+		data, err := seal(rec)
+		if err != nil {
+			return err
+		}
+		key := "b/" + obj + "/" + string(d.Engine.Cipher.ObjectName("backup", fmt.Sprintf("%s|%d|old", name, backupAt.UnixNano())))
+		if _, err := d.Engine.Vault.Put(key, data, domain.PutOptions{Tags: tag(backupAt)}); err != nil {
+			return err
+		}
+	}
+	env := map[string]any{"k": string(domain.ConfigFile), "n": name, "e": false, "d": deletedAt, "t": at.Truncate(time.Second).UTC(), "m": "old-pc", "i": fmt.Sprintf("old-%d", at.UnixNano())}
+	data, err := seal(env)
+	if err != nil {
+		return err
+	}
+	_, err = d.Engine.Vault.Put("f/"+obj, data, domain.PutOptions{Tags: tag(deletedAt)})
+	return err
 }

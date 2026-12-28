@@ -1,0 +1,139 @@
+format: sdh/feature@1
+id: FEAT-0017-DELETE
+title: 設定ファイルを消す操作
+purpose: 複数の場所や PC で設定ファイルを同期している開発者が、消していない設定を一瞬見えなかっただけで全 PC から消されることなく、消したいときだけ確かめてから全 PC から消せるようにする（ストーリー STORY-0006-EXPLICIT-DELETE の「なぜなら」：消していない設定が勝手に全 PC から消えると、気づくまで設定が欠けたまま作業することになり、同期を安心して使えないから）
+stories: [STORY-0006-EXPLICIT-DELETE]
+requirements:
+  - id: REQ-0017-01-COMMAND
+    ears: 利用者が端末で tomonari item delete <名前> を実行したとき、システムは確かめの文を出し、端末から実行していれば「消しますか [y/N]」と聞いて y か yes（大文字小文字を問わない）と答えたときだけ消し、--yes が付いていれば聞かずに消し、端末から実行していなくて --yes が無ければ理由を示して断らなければならない。確かめの口の答えが「断る」なら、システムは聞かずに理由を示して終わり、「消すファイルが無い」なら、聞かずにその文を示して終わらなければならない。確かめの口の答えが「手元の書き換えの方が新しいので消さない」なら、システムはほかの答えと同じく確かめの文を出して聞かなければならない。消す口の答えを待つ間、システムは「消しています」と出さなければならない。終了コードは、断ったときと、フォルダーの項目で一部の中のファイルを消せなかったとき（REQ-0017-21）だけ 1、それ以外（消した・この PC だけ消した・手元の書き換えの方が新しいので消さなかった・消すファイルが無い・消さないと答えた）は 0 でなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：消す操作のコマンドは tomonari item delete <名前>。実行する前に確認を求める。AI が決めた：--yes は利用者が明示して確かめを省く指定。端末でないときに黙って消さないよう --yes を求める。断ったときだけ 1 にして、スクリプトから受け付けられなかったことを見分けられるようにする（POL-0009）。確かめの口が断る・消すファイルが無いと答えたときに聞かないのは、答えても結果が変わらない問いを出さないため。「手元の書き換えの方が新しいので消さない」のときに聞くのは、消す口が呼ばれた時刻で判定し直すので、答えの種類が変わりうるため（INV-0151）。待つ間の文は spec/detail/model-replication.md の消す操作の待ち方のとおり。確かめの口が呼ばれた時刻より新しい書き換えは前もって作れず、ほぼ起きない場面なので、この答えのときの受入基準は置かない
+    touches: { context: syncset, elements: [POL-0009-DELETE-COMMAND] }
+  - id: REQ-0017-02-BUTTON
+    ears: 利用者が画面の項目の「ファイルを消す」ボタンを押したとき、システムは確かめの窓に確かめの文を出し、「消す」を選んだときだけ消し、「やめる」か窓を閉じたときは何も変えず、消す口の答えか断った理由をそのまま見せなければならない。確かめの口の答えが「断る」か「消すファイルが無い」なら、システムは確かめの窓を出さずに、その理由か文を見せなければならない。確かめの口の答えが「手元の書き換えの方が新しいので消さない」なら、システムはほかの答えと同じく確かめの窓を出さなければならない。消す口の答えを待つ間、システムは「消しています」と出し、その項目の「ファイルを消す」ボタンを押せなくしなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：画面では項目の「ファイルを消す」ボタンで消す。実行する前に確認を求める。AI が決めた：答えと理由は replication の口が返した文をそのまま見せ、端末とずれないようにする（INV-0311）。待つ間にボタンを押せなくするのは、消す口を 2 回呼ばないため（spec/detail/model-replication.md の消す操作の待ち方）。「手元の書き換えの方が新しいので消さない」のときに窓を出すのは、消す口が判定し直して答えが変わりうるため（INV-0151）。確かめの口が呼ばれた時刻より新しい書き換えは前もって作れず、ほぼ起きない場面なので、この答えのときの受入基準は置かない
+    touches: { context: desktop, elements: [Tray, INV-0311-DELETE-CONFIRM, INV-0301-NO-BUSINESS-RULES] }
+  - id: REQ-0017-03-CONFIRM-TEXT
+    ears: システムが確かめの文を出すとき、システムはその文に、項目の名前、全 PC から設定ファイルを消すこと（この PC だけが消える場面ではそのこと）、消す前の中身は 30 日戻せること、項目は一覧に残り、あとでファイルを作り直せばまた同期することを入れ、「写す」という語を使ってはならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：消す前の中身は 30 日戻せる。項目は一覧に残り、あとでファイルを作り直せばまた同期する。利用者に見せる文では「写す」を使わない（model の段）。AI が決めた：文は replication が作り、画面と端末で同じにする（INV-0151）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-04-REFUSE
+    ears: 消す操作をしたとき、PC が加わっていない・ほかの PC から外された、同期の合言葉の鍵が確かめられていない、ネットが切れている、入れ替え待ちの停止の間、求める版の印が変わっていて確かめ終えていない、一覧に無い名前・外した項目、この PC で項目の記載の形が誤っている、保管庫の今の版を読めない（保管庫に届かない）、のどれかなら、システムは何も変えずに理由を示して断らなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE、strategy の段）：ネットが切れているときは理由を示して断り、つながってからやり直してもらう。AI が決めた：保管庫へ直接書く操作なので、版を戻す操作と同じ場面で断る（E2E-0035・INV-0151 の (1)・POL-0141）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-05-NOTHING
+    ears: 消す操作をしたとき、この PC でその項目が選び待ちでなく、保管庫の今の版がすでに消した印か、保管庫に版が無ければ、システムは何も変えずに「消すファイルが無い」と答えなければならない
+    rationale: AI が決めた：E2E-0035 のとおり。消すものが無いのに消した印を重ねて置かない（INV-0151 の (4)）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-06-PENDING
+    ears: この PC でその項目が選び待ちのときに消す操作をしたとき、システムは選び待ちを終え、手元の違うファイルを消す前の版として保管庫に 30 日残し、この PC の置き場所から消さなければならない。保管庫の今の版が中身の版ならすべての PC から消し、すでに消した印か版が無ければ、消した印は置かずにこの PC だけを消して「この PC だけ消した」と答えなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE、strategy の段）：選び待ちの項目で消す操作をしたら、選び待ちも終え、両方の中身を消す前の版として 30 日残してから消す（INV-0151 の (3)）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0127-PENDING-CHOICE, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-07-LOCAL-NEWER
+    ears: 消す操作をしたとき、この PC の置き場所に、消す操作より新しい、まだ送っていない書き換えがあれば、システムは消さずに書き換えを全 PC に届け、保管庫の今の版を上書きされた版として残し、この PC に「消したことが戻った」通知を頼み、「手元の書き換えの方が新しいので消さなかった」と答えなければならない。消す操作より古い書き換えは、消す前の版として残して消さなければならない。比べる時刻が消す操作と同じ秒の書き換えは、システムは消す操作より古いとみなさなければならない
+    rationale: 人から聞いた（STORY-0002）：常に新しいものを使う。AI が決めた：確かめに答えた後にほかのプログラムが書いた中身を失わない。消した印を置かないのは、ほかの PC で一瞬消えてまた戻るのを防ぐため（E2E-0035・INV-0151 の (4)）。答えの文には、もう一度消すときは消す操作をし直すことを添える
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0101-NEWEST-WINS, POL-0110-OVERWRITE-NOTICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-08-CHANGED-AFTER-CONFIRM
+    ears: 確かめの文に使った保管庫の版と、消す時点の保管庫の今の版が違う（ほかの PC の新しい版が届いた）とき、システムは消す操作の時刻で比べて消し、届いていた版の中身を上書きされた版として 30 日残し、その版を作った PC に通知を頼まなければならない
+    rationale: AI が決めた：E2E-0035 のとおり、確かめた後に届いた版も消す操作の時刻で比べ、負けた書き換えは残して知らせる。確かめの口が返した版の識別で見分ける（INV-0151 の (5)・INV-0132）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0132-LOSS-NOTE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-09-UNCOPYABLE-KEPT
+    ears: 消す操作をしたとき、この PC に写せない置き場所（読めない・マウントが外れている・書けない）があれば、システムはその置き場所のファイルとそろった版を変えずに残し（マウントが外れている置き場所では、マウント先の下のファイルを消さない）、写せるようになったら 10 秒以内に、届いている消した印を当てはめて消さなければならない
+    rationale: AI が決めた：マウントが外れている間にマウント先の下を消したり、写せるようになったときに残っていたファイルを新しい変更と取り違えたりしないため（INV-0151 の (6)）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0150-ABSENT-RESTORE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-10-UNPLACED
+    ears: この PC に置き場所が無い項目に消す操作をしたとき、システムは保管庫の今の版が中身の版なら全 PC から消し、そうでなければ「消すファイルが無い」と答えなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：項目を指定して全 PC からファイルを消す。AI が決めた：消す操作は項目に対するものなので、置き場所の無い PC からでも消せる（INV-0151 の delete_file_unplaced）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0117-NO-LOCATION-UNTRACKED], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-11-RECREATE
+    ears: 消す操作で消した項目で、利用者がそろった版のある置き場所に、更新時刻が消した時刻より古くないファイルを作ったとき、システムはそれを新しい変更として全 PC に届けなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：項目は一覧に残り、あとでファイルを作り直せばまた同期する（INV-0115）。AI が決めた：そろった版が無い置き場所は選び待ちになり（REQ-0009-01）、更新時刻が消した時刻より古いファイルは届けない（REQ-0008-03）ので、ここでは除く
+    touches: { context: replication, elements: [ReplicaFile, INV-0115-BASE-DROPPED-WHEN-UNTRACKED, INV-0101-NEWEST-WINS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-12-VAULT-FAIL
+    ears: 消す操作で保管庫に消した印を置けないとき（ほかの PC の書き込みとぶつかって 3 回やり直しても置けない、返事が無い、操作が 60 秒を超えた）、システムは先に置いた消す前の版を片付け、置き場所を変えずに「保管庫に届かない」などの理由を示して断らなければならない。消した印を置けたときは、システムは 60 秒を超えても、置き場所のファイルを消すところまで続けなければならない
+    rationale: AI が決めた：消した印を置けたときだけ手元を消し、置けなかったときに手元だけ消えたり、消す前の版が重なって残ったりしないため（INV-0151 の (2)・(5)）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, INV-0114-CONDITIONAL-WRITE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-13-WRITTEN-DURING
+    ears: 消す操作で置き場所のファイルを消すとき、その置き場所の中身が、残す対象にした中身・保管庫の今の版（消した印を置く前の版）・操作の前のそろった版のどれとも違えば、システムはその置き場所のファイルを消さず、その中身をふつうの変更として扱わなければならない。このときの答えは「消した」とし、システムは答えの文に、その置き場所のパスと、消す間に書き換えられたので残してその中身を全 PC に届けることを添え、この PC に「消したことが戻った」通知を 1 回頼まなければならない。書き換えの比べる時刻が消す操作の時刻より古いか同じ秒なら、システムは残した中身も届いた消した印に負けるものとして扱い、その置き場所も消さなければならない
+    rationale: AI が決めた：確かめに答えた後や消した印を置いている間に、ほかのプログラムが書いた中身を、利用者の見ていないまま消さないため（INV-0151 の (6)）。書き換えが消したことに勝つので、REQ-0017-07 と同じく「消したことが戻った」と知らせる（POL-0110）
+    touches: { context: replication, elements: [ReplicaFile, INV-0151-DELETE-OPERATION, POL-0110-OVERWRITE-NOTICE, INV-0101-NEWEST-WINS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-14-FOLDER-PATHS
+    ears: 利用者が端末で tomonari item delete <名前> [<中のパス>...] [--yes] を実行したとき、名前がフォルダーの項目なら、システムは、パスを書いたときはそのパスの中のファイル（パスがサブフォルダーならその下のすべての中のファイル）を、パスを書かなかったときはフォルダーの中のすべての中のファイルを全 PC から消し、置き場所のフォルダーと項目は残さなければならない。名前がファイルの項目でパスを書いたとき、またはパスが空・絶対パス・空の段・. か .. の段を含むときは、システムは何も変えずに、使い方の誤りという理由を示して断り、終了コードを 1 にしなければならない。確かめの聞き方・--yes・「消しています」の表示・断ったときの扱いは、システムは REQ-0017-01 と同じにしなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE、change の段）：フォルダーでも同じ決まりにそろえ、フォルダーの中で消したいときも tomonari の画面かコマンドで消す。人が変えると決めた（STORY-0006 の change の段）：STORY-0005 の答え「消したファイルはほかでも消える」を、消す操作をしたときだけに覆した。AI が決めた：パスを書かなければすべてにするのは、項目を指定して全 PC から消すというファイルの項目の答えと同じ形にするため。サブフォルダーを書けるのは、skills などの 1 つの設定が複数のファイルでできているため（INV-0152・POL-0009）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-15-FOLDER-BUTTON
+    ears: 利用者が画面のフォルダーの項目の「ファイルを消す」ボタンを押したとき、システムは、同期している中のファイル（保管庫に中身があり、除外に当たらないもの）のパスの一覧を、1 つずつ選べる形と「すべて」を選べる形で窓に出し、選んで進めたときだけ、選んだパス（「すべて」ならパス無し）について確かめの窓を出し、確かめの窓からは REQ-0017-02 と同じに扱わなければならない。選ぶ窓でやめたか窓を閉じたとき、システムは何も変えてはならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE、change の段）：フォルダーの中で消したいときも、tomonari の画面で消す。AI が決めた：どれが同期している中のファイルかは replication の口から受け取り、画面の側では決めない（INV-0311・INV-0301）
+    touches: { context: desktop, elements: [Tray, INV-0311-DELETE-CONFIRM, INV-0301-NO-BUSINESS-RULES] }
+  - id: REQ-0017-16-FOLDER-CONFIRM-TEXT
+    ears: システムがフォルダーの項目の確かめの文を出すとき、システムはその文に、REQ-0017-03 の内容に加えて、消すファイルの数と、置き場所のフォルダーは残ることを入れ、除外に当たる・まだ共有されていない・見つからないために消さないパスがあれば、そのパスと理由を入れなければならない
+    rationale: AI が決めた：まとめて消すときに、何個のファイルが全 PC から消えるかを、確かめる前に利用者が分かるようにする。消さないものの理由を示し、消したつもりで残ったと思わせない（INV-0152）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-17-FOLDER-NOT-TARGET
+    ears: フォルダーの項目で消す操作をしたとき、システムは、除外に当たる中のファイルと、保管庫に中身が無く手元にだけある中のファイルを、どの PC でも消してはならず、答えの文にそのパスと理由を添えなければならない。消す対象の中のファイルが 1 つも無ければ、システムは何も変えずに「消すファイルが無い」と答え、終了コードを 0 にしなければならない
+    rationale: AI が決めた：除外に当たるファイルは同期していないので、PC ごとに中身が違い（ログ・認証情報など）、全 PC で消すと利用者の見ていない中身を失う。手元にだけあるファイルは、ファイルの項目（AC-0017-24）と同じく、戻せる版を保管庫に残せない（INV-0152）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-18-FOLDER-REFUSE
+    ears: フォルダーの項目で消す操作をしたとき、REQ-0017-04 の場面のどれかか、その項目の除外の記載かこの PC の中の覚えが読めずに止まっている、除外をまだ読み終えていない、のどれかなら、システムは何も変えずに理由を示して断らなければならない
+    rationale: AI が決めた：除外を読み終えていないと、どのファイルが同期しているかが分からず、除外に当たるファイルまで消しうるため（INV-0152・POL-0148）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-19-FOLDER-SUBFOLDER
+    ears: 消す操作で中のファイルを消したことで空になったサブフォルダーを、システムはすべての置き場所で消し、置き場所のフォルダーそのものと、除外に当たるファイルか飛ばしたものが残るサブフォルダーと、初めから空のサブフォルダーは消してはならない
+    rationale: AI が決めた：消したファイルの入れ物だけが残らないようにし、同期していないものは残す（POL-0154）。人が変えると決めた（STORY-0006 の change の段）：前は中のファイルが置き場所で無くなったとき（REQ-0013-02 の前の決まり）に当てはめていたが、消すのは消す操作だけになったので、ここに移した
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, POL-0154-FOLDER-ROUND], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-20-FOLDER-PENDING
+    ears: この PC でフォルダーの項目が選び待ちのときに消す操作をしたとき、システムは、集めた違うファイルのうち消す対象に当たるものの手元の中身を消す前の版として 30 日残し、それらを選び待ちの一覧から外し、一覧が空になれば選び待ちを終えなければならない。消す対象に当たらない違うファイルは、システムは選び待ちのまま残さなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE、strategy の段）：選び待ちの項目で消す操作をしたら、選び待ちも終え、両方の中身を消す前の版として 30 日残してから消す。AI が決めた：フォルダーでは、消さないファイルの選び待ちまで勝手に終えない（INV-0152・POL-0153）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, POL-0153-FOLDER-CHOICE, INV-0127-PENDING-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-21-FOLDER-PARTIAL
+    ears: フォルダーの項目で消す操作をしたとき、一部の中のファイルで保管庫に消した印を置けなかったら（ほかの PC の書き込みとぶつかって 3 回やり直しても置けない・1 つの中のファイルで 60 秒を超えた）、システムは、そのファイルを置き場所に残し、ほかのファイルは消し、答えの文に残したファイルの数と理由を添え、端末の終了コードを 1 にしなければならない。同じ操作をもう一度したとき、システムは、残ったファイルを消さなければならない
+    rationale: AI が決めた：ファイルの多いフォルダーでも、1 つのぶつかりで全体を断らず、残りはもう一度の操作で消せるようにする。一部を消せなかったことを、スクリプトが終了コードで見分けられるようにする（INV-0152・POL-0009）
+    touches: { context: replication, elements: [ReplicaFile, FolderReplica, INV-0152-FOLDER-DELETE, INV-0151-DELETE-OPERATION], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0017-22-FOLDER-TOGETHER
+    ears: 1 回の消す操作でフォルダーの中のファイルを 2 つ以上消したとき、システムは、すべての消す前の版に、同じ消した PC の名前と同じ比べる時刻を添え、FEAT-0016 のまとめて戻す操作で、消したすべてを 1 回で戻せるようにしなければならない
+    rationale: 人から聞いた（STORY-0006-EXPLICIT-DELETE）：消す前の中身は 30 日戻せる。AI が決めた：まとめて消したものを 1 つずつ戻させない（INV-0152・POL-0157）
+    touches: { context: replication, elements: [DeletedBackup, INV-0152-FOLDER-DELETE, POL-0157-RESTORE-TOGETHER], flows: [FLOW-0003-FILE-PROPAGATE] }
+acceptance:
+  - { id: AC-0017-01-COMMAND-YES, requirement: REQ-0017-01-COMMAND, given: "PC A と PC B が項目 a を同期している。PC A の端末から実行する", when: "tomonari item delete a を実行し、「消しますか [y/N]」に Y と答える（y・yes・YES と答えたときも同じ）", then: "確かめの文が出た後に a が全 PC から消え（PC B では 1 分以内）、答えの文「消した」が出て、終了コードは 0" }
+  - { id: AC-0017-02-COMMAND-NO, requirement: REQ-0017-01-COMMAND, given: "AC-0017-01 と同じ", when: "tomonari item delete a を実行し、n と答える（空の答え、「はい」など y・yes 以外の答え、答えずに入力が終わった（EOF）ときも同じ）", then: "a はどこからも消えず、「消していません」と出て、終了コードは 0" }
+  - { id: AC-0017-03-COMMAND-NOT-TERMINAL, requirement: REQ-0017-01-COMMAND, given: "AC-0017-01 と同じで、標準入力が端末でない", when: "tomonari item delete a を --yes なしで実行し、続けて --yes を付けて実行する", then: "1 回目は理由を示して断り、a は消えず、終了コードは 1。2 回目は聞かずに a が全 PC から消え、終了コードは 0" }
+  - { id: AC-0017-04-BUTTON, requirement: REQ-0017-02-BUTTON, given: "PC A と PC B が項目 a を同期していて、PC A で画面を開いている", when: "a の「ファイルを消す」を押し、確かめの窓で「やめる」を選び、もう一度押して窓を閉じ、もう一度押して「消す」を選ぶ", then: "「やめる」の後と窓を閉じた後は a はどこからも消えず、「消す」の後は a が全 PC から消え、窓に答えの文「消した」が出る" }
+  - { id: AC-0017-05-CONFIRM-TEXT, requirement: REQ-0017-03-CONFIRM-TEXT, given: "PC A と PC B が項目 a を同期している", when: "a の確かめの文を出す（端末でも画面でも）", then: "文に a、全 PC から消えること、消す前の中身は 30 日戻せること、項目は一覧に残りファイルを作り直せばまた同期することが入り、「写す」という語は無く、端末と画面で同じ文になる" }
+  - { id: AC-0017-06-REFUSE-OFFLINE, requirement: REQ-0017-04-REFUSE, given: "PC A がネットから切れている", when: "PC A で a を消す操作をする", then: "何も変わらず（置き場所の a も保管庫も）、ネットが切れているので消せないという理由が出る" }
+  - { id: AC-0017-07-REFUSE-STATES, requirement: REQ-0017-04-REFUSE, given: "次のどれかの PC A：加わっていない、ほかの PC から外された、同期の合言葉の鍵が確かめられていない、入れ替え待ちの停止をしている、求める版の印がほかの PC で変えられて確かめ終えていない、a の記載の形が誤っている、保管庫の今の版の読み取りが応答しないままになる。または、一覧に無い名前 z、外した項目 r", when: "それぞれの場面で消す操作をする（a、z、r）", then: "どの場面でも何も変わらず、場面ごとの理由が出て、コマンドの終了コードは 1" }
+  - { id: AC-0017-08-NOTHING, requirement: REQ-0017-05-NOTHING, given: "PC B がすでに a を消す操作で消していて、PC A にも届いている", when: "PC A で a を消す操作をする", then: "答えは「消すファイルが無い」で、保管庫に消した印も消す前の版も増えない" }
+  - { id: AC-0017-09-PENDING-ALL, requirement: REQ-0017-06-PENDING, given: "PC A で a が選び待ち（手元の中身 X、保管庫の今の版は中身 Y）", when: "PC A で a を消す操作をする", then: "選び待ちが終わり、X と Y がどちらも消す前の版として戻せ、a が全 PC から消え、答えは「消した」" }
+  - { id: AC-0017-10-PENDING-THIS-PC, requirement: REQ-0017-06-PENDING, given: "PC A で a が選び待ち（手元の中身 X、保管庫の今の版は消した印）", when: "PC A で a を消す操作をする", then: "選び待ちが終わり、X が消す前の版として置いた時刻から 30 日戻せ、PC A の置き場所から a が無くなり、保管庫に新しい消した印は置かれず、答えは「この PC だけ消した」" }
+  - { id: AC-0017-11-LOCAL-NEWER, requirement: REQ-0017-07-LOCAL-NEWER, given: "PC A と PC B が a を同期していて、保管庫の読み取りを 2 秒遅らせてある。PC A で確かめの文を出して答えた", when: "消す口が保管庫の今の版を読んでいる間に、試験の時計を進め、ほかのプログラムが PC A の a を書き換える（まだ送っていない。書き換えの比べる時刻は、消す口が呼ばれた時刻より 1 秒以上後）", then: "a は消えず、書き換えた中身が 1 分以内に PC B に届き、元の中身は上書きされた版として戻せ、PC A に「消したことが戻った」通知が 1 回頼まれ、答えは「手元の書き換えの方が新しいので消さなかった」で、保管庫に消した印は置かれない" }
+  - { id: AC-0017-12-LOCAL-OLDER, requirement: REQ-0017-07-LOCAL-NEWER, given: "PC A の常駐が止まっている間に PC A の a を書き換えた（まだ送っていない。PC A はネットにつながっている）", when: "PC A の端末で a を消す操作をする", then: "書き換えた中身と保管庫の今の版がどちらも消す前の版として戻せ、a が全 PC から消える" }
+  - { id: AC-0017-13-CHANGED-AFTER-CONFIRM, requirement: REQ-0017-08-CHANGED-AFTER-CONFIRM, given: "PC B で a の確かめの文を出した", when: "答える前に PC A で a を書き換えて保管庫に届き、その後に PC B で確かめに答える", then: "a が全 PC から消え、PC A の書き換えた中身は上書きされた版として戻せ、PC A に通知が 1 回頼まれる" }
+  - { id: AC-0017-14-UNCOPYABLE-KEPT, requirement: REQ-0017-09-UNCOPYABLE-KEPT, given: "PC A の a の置き場所が L1・L2 で、L2 が読めない", when: "PC A で a を消す操作をし、その後に L2 を読めるようにする", then: "答えが返った時点で L1 に a が無く、L2 は読めない間は変えられず、読めるようになってから 10 秒以内に L2 からも無くなり、保管庫に新しい版は送られない" }
+  - { id: AC-0017-15-UNPLACED, requirement: REQ-0017-10-UNPLACED, given: "PC C は a の置き場所を指定していない。PC A・PC B は a を同期している", when: "PC C で a を消す操作をする", then: "a が PC A・PC B から 1 分以内に消え、保管庫に a の消す前の版が残る" }
+  - { id: AC-0017-16-RECREATE, requirement: REQ-0017-11-RECREATE, given: "a を消す操作で消した後で、項目 a は一覧に残っている", when: "PC A の置き場所に新しい中身の a を作る", then: "1 分以内に PC B の置き場所にも同じ中身の a ができる" }
+  - { id: AC-0017-17-VAULT-FAIL, requirement: REQ-0017-12-VAULT-FAIL, given: "PC A で a を消す操作をする。保管庫への消した印の書き込みが、ほかの PC の書き込みと 4 回続けてぶつかる", when: "消す操作を続ける", then: "置き場所の a は残り、先に置いた消す前の版は片付けられ（同じ中身の版が重なって残らない）、理由を示して断り、コマンドの終了コードは 1" }
+  - { id: AC-0017-18-TIMEOUT, requirement: REQ-0017-12-VAULT-FAIL, given: "PC A で a を消す操作をする。保管庫の返事が 30 秒ずつ返らない", when: "消す操作を続ける", then: "消した印を置く前に 60 秒を超えたら、置き場所の a は残り、「保管庫に届かない」という理由で断る" }
+  - { id: AC-0017-19-WAITING, requirement: REQ-0017-02-BUTTON, given: "PC A と PC B が項目 a を同期していて、保管庫の返事が 10 秒遅れる。PC A で画面を開いている", when: "a の「ファイルを消す」を押して「消す」を選び、答えが返る前にもう一度「ファイルを消す」を押す", then: "答えが返るまで画面に「消しています」と出て、ボタンは押せず、消す口の呼び出しは 1 回だけで、保管庫の a の消す前の版は 1 つだけ" }
+  - { id: AC-0017-20-PREVIEW-REFUSED, requirement: REQ-0017-01-COMMAND, given: "PC A がネットから切れている。別の場面で、PC B が a を消す操作で消していて、PC A にも届いている。どちらも PC A の端末から実行する", when: "それぞれの場面で tomonari item delete a を実行する", then: "どちらも「消しますか [y/N]」と聞かずに終わり、前者はネットが切れているので消せないという理由が出て終了コードは 1、後者は「消すファイルが無い」の文が出て終了コードは 0" }
+  - { id: AC-0017-21-PREVIEW-REFUSED-BUTTON, requirement: REQ-0017-02-BUTTON, given: "AC-0017-20 と同じ 2 つの場面で、PC A で画面を開いている", when: "それぞれの場面で a の「ファイルを消す」を押す", then: "どちらも確かめの窓は出ず、前者は断った理由、後者は「消すファイルが無い」の文が画面に出て、何も変わらない" }
+  - { id: AC-0017-22-EXIT-CODES, requirement: REQ-0017-01-COMMAND, given: "PC A の端末から --yes を付けて実行する。場面は、a が PC A で選び待ちで保管庫の今の版が消した印、AC-0017-11 と同じく消す口が保管庫を読んでいる間にほかのプログラムが消す口の呼ばれた時刻より 1 秒以上後の時刻で a を書き換える、保管庫に a の版が無い、の 3 つ", when: "それぞれの場面で tomonari item delete a --yes を実行する", then: "答えは順に「この PC だけ消した」「手元の書き換えの方が新しいので消さなかった」「消すファイルが無い」で、終了コードはどれも 0" }
+  - { id: AC-0017-23-PENDING-UNSHARED, requirement: REQ-0017-06-PENDING, given: "項目 a が外れている間に PC C で違う中身 X の a のある置き場所を足し、a を足し直して PC C で選び待ちになっている。保管庫に a の版が無い", when: "PC C で a を消す操作をする", then: "選び待ちが終わり、X が消す前の版として置いた時刻から 30 日戻せ、PC C の置き場所から a が無くなり、保管庫に消した印は置かれず、答えは「この PC だけ消した」で、文は「まだ共有されていないので、この PC からだけ消しました」を含む" }
+  - { id: AC-0017-24-NOT-YET-SENT, requirement: REQ-0017-05-NOTHING, given: "項目 a を足したばかりで、PC A の常駐が止まっていて、まだだれも a を送っていない（保管庫に a の版が無い）。PC A の置き場所に a がある", when: "PC A の端末で a を消す操作をする", then: "答えは「消すファイルが無い」で、文に「この PC のファイルは残っています。消すときは、ファイルを直接消してください（いまは共有されていないので、消しても tomonari が作り直すことはありません。ほかの PC から中身が届いたときは、その中身が置かれます）」が添えられ、PC A の置き場所の a は残り、保管庫には何も置かれず、終了コードは 0" }
+  - { id: AC-0017-25-SAME-SECOND, requirement: REQ-0017-07-LOCAL-NEWER, given: "PC A にまだ送っていない a の書き換えがあり、その比べる時刻が、消す口が呼ばれた時刻と同じ秒になる", when: "PC A で a を消す操作をする", then: "消す操作を新しいとみなして a が全 PC から消え、書き換えた中身は消す前の版として戻せ、答えは「消した」で、「消したことが戻った」通知は頼まれない" }
+  - { id: AC-0017-26-OVER-LIMIT, requirement: REQ-0017-12-VAULT-FAIL, given: "PC A で a を消す操作をする。消す前の版と消した印を置くまでに 55 秒かかり、その後の保管庫の返事も 10 秒ずつ遅れる", when: "消す操作を続ける", then: "操作が 60 秒を超えても断らずに続き、PC A の置き場所から a が無くなり、1 分以内に PC B からも無くなり、答えは「消した」" }
+  - { id: AC-0017-27-WRITTEN-DURING, requirement: REQ-0017-13-WRITTEN-DURING, given: "PC A と PC B が項目 a を同期していて、PC A の a の置き場所は L1", when: "PC A で a を消す操作をし、保管庫に消した印が置かれた時点で、tomonari が L1 を消す前に、ほかのプログラムが L1 に新しい中身の a を書く（試験の時計を進め、書き換えの比べる時刻は消す口が呼ばれた時刻より 1 秒以上後）", then: "L1 の a は消されず、その新しい中身が 1 分以内に PC B にも届き、保管庫の a の今の版はその中身になり、答えは「消した」で、文に「<L1 のパス> は消す間に書き換えられたので残し、その中身を全 PC に届けます」が添えられ、PC A に「消したことが戻った」通知が 1 回頼まれる" }
+  - { id: AC-0017-28-MOUNT-GONE, requirement: REQ-0017-09-UNCOPYABLE-KEPT, given: "Linux の PC A で、a の置き場所 L1 は同期したことのあるマウント（fuse.mergerfs）の下、L2 はマウントの外にあり、L1 のマウントが外れている。マウント先の下の同じパスには、ほかのプログラムが置いた別の a がある", when: "PC A で a を消す操作をし、その後に L1 をマウントし直す", then: "答えが返った時点で L2 に a が無く、マウント先の下の a は消されず、マウントし直してから 10 秒以内に L1 の a が無くなり、保管庫に新しい版は送られない" }
+  - { id: AC-0017-29-WAITING-COMMAND, requirement: REQ-0017-01-COMMAND, given: "PC A と PC B が項目 a を同期していて、保管庫の返事が 10 秒遅れる。PC A の端末から実行する", when: "tomonari item delete a --yes を実行する", then: "答えが返るまで端末に「消しています」と出て、答えの文「消した」が出た後に終わり、消す口の呼び出しは 1 回で、終了コードは 0" }
+  - { id: AC-0017-30-FOLDER-PATH, requirement: REQ-0017-14-FOLDER-PATHS, given: "PC A と PC B が skills（a.md・b.md・x/c.md）を同期している。PC A の端末から実行する", when: "tomonari item delete skills a.md を実行し、y と答える", then: "a.md が全 PC から消え（PC B では 1 分以内）、b.md と x/c.md と置き場所のフォルダーは残り、a.md の消す前の版が戻せ、項目 skills は一覧に残り、終了コードは 0" }
+  - { id: AC-0017-31-FOLDER-SUBFOLDER, requirement: REQ-0017-14-FOLDER-PATHS, given: "PC A と PC B が skills（a.md・x/c.md・x/y/d.md）を同期している", when: "PC A で tomonari item delete skills x --yes を実行する", then: "x/c.md と x/y/d.md が全 PC から消え、空になった x/y と x も全 PC で消え、a.md と置き場所のフォルダーは残る" }
+  - { id: AC-0017-32-FOLDER-ALL, requirement: REQ-0017-14-FOLDER-PATHS, given: "PC A と PC B が skills（a.md・b.md・x/c.md）を同期している", when: "PC A で tomonari item delete skills --yes を実行する", then: "3 つが全 PC から消え、どの PC でも置き場所のフォルダー skills は残り、項目 skills は一覧に残り、答えの文は 3 個のファイルを消したことを示し、終了コードは 0" }
+  - { id: AC-0017-33-FILE-ITEM-PATH, requirement: REQ-0017-14-FOLDER-PATHS, given: "ファイルの項目 a と、フォルダーの項目 skills を同期している", when: "tomonari item delete a x.md --yes を実行する。別の場合では、tomonari item delete skills ../out.md --yes（/etc/x・a//b・./a のときも同じ）を実行する", then: "どの場合も、置き場所も保管庫も変わらず、使い方の誤りという理由が出て、終了コードは 1" }
+  - { id: AC-0017-34-FOLDER-BUTTON, requirement: REQ-0017-15-FOLDER-BUTTON, given: "PC A と PC B が skills（a.md・b.md・c.md と、除外 *.log に当たる d.log）を同期していて、PC A で画面を開いている", when: "skills の「ファイルを消す」を押して、選ぶ窓でやめる。もう一度押して a.md と b.md を選んで進み、確かめの窓で「消す」を選ぶ", then: "選ぶ窓には a.md・b.md・c.md と「すべて」が出て d.log は出ず、やめたときは何も変わらず、確かめの窓の文には 2 個のファイルを消すことが出て、「消す」の後は a.md と b.md が全 PC から消え、c.md は残る" }
+  - { id: AC-0017-35-FOLDER-CONFIRM-TEXT, requirement: REQ-0017-16-FOLDER-CONFIRM-TEXT, given: "PC A と PC B が skills（a.md・b.md・c.md）を同期している", when: "skills の中のすべての確かめの文を出す（端末でも画面でも）", then: "文に skills、3 個のファイルを全 PC から消すこと、消す前の中身は 30 日戻せること、置き場所のフォルダーと項目は残り、ファイルを作り直せばまた同期することが入り、「写す」という語は無く、端末と画面で同じ文になる" }
+  - { id: AC-0017-36-FOLDER-EXCLUDED, requirement: REQ-0017-17-FOLDER-NOT-TARGET, given: "除外 *.log があり、PC A と PC B の skills の x に、a.md と、PC ごとに中身の違う b.log がある。PC A の x には、まだ送っていない新しいファイル n.md もある（PC A の常駐を止めてある）", when: "PC A の端末で tomonari item delete skills x --yes を実行する", then: "x/a.md が全 PC から消え、どの PC でも x/b.log はそのままの中身で残り、PC A の x/n.md も残り、x のフォルダーも残り、答えの文に x/b.log は除外に当たるので消さないこと、x/n.md はまだ共有されていないので消さないことが添えられる" }
+  - { id: AC-0017-37-FOLDER-NOTHING, requirement: REQ-0017-17-FOLDER-NOT-TARGET, given: "skills の中のファイルはすべて、ほかの PC で消す操作で消してある", when: "PC A で tomonari item delete skills --yes を実行する。別の場合では、中のファイルがある skills で、どの中のファイルにも当たらないパス z.md だけを書いて実行する", then: "どちらも答えは「消すファイルが無い」で、保管庫に消した印も消す前の版も増えず、終了コードは 0。z.md の場合は、見つからないパスとして z.md が示される" }
+  - { id: AC-0017-38-FOLDER-REFUSE, requirement: REQ-0017-18-FOLDER-REFUSE, given: "PC A の skills が (1) 除外の記載が読めずに止まっている (2) この PC の中の覚えが読めずに止まっている (3) 除外をまだ読み終えていない。別に (4) PC A がネットから切れている", when: "それぞれの場面で tomonari item delete skills --yes を実行し、画面からも消す操作をする", then: "どの場面でも置き場所も保管庫も変わらず、場面ごとの理由が出て、コマンドの終了コードは 1" }
+  - { id: AC-0017-39-FOLDER-SUBFOLDER-KEEP, requirement: REQ-0017-19-FOLDER-SUBFOLDER, given: "除外 *.log があり、skills の x に a.md と b.log、y に c.md、同期を始める前からある空のフォルダー e がある。PC B の y には、飛ばしたもの（シンボリックリンク）l もある", when: "PC A で tomonari item delete skills x/a.md y/c.md --yes を実行する", then: "どの PC でも x は b.log が残るので消えず、PC A の y は空になって消え、PC B の y は l が残るので消えず、e と置き場所のフォルダーは残る" }
+  - { id: AC-0017-40-FOLDER-PENDING, requirement: REQ-0017-20-FOLDER-PENDING, given: "PC C で skills が、a.md（手元の中身 X、保管庫の中身 Y）と b.md の違いで選び待ちになっている", when: "PC C で tomonari item delete skills a.md --yes を実行する。別の場合では、a.md と b.md の両方を書いて実行する", then: "1 つ目の場合は、a.md が全 PC から消え、X と Y が消す前の版として戻せ、skills は b.md だけで選び待ちのままになる。2 つ目の場合は、選び待ちが終わり、a.md と b.md が全 PC から消え、それぞれの手元の中身と保管庫の中身が消す前の版として戻せる" }
+  - { id: AC-0017-41-FOLDER-PARTIAL, requirement: REQ-0017-21-FOLDER-PARTIAL, given: "PC A と PC B が skills（a.md・b.md・c.md）を同期している。保管庫への b.md の消した印の書き込みが、ほかの PC の書き込みと 4 回続けてぶつかる（部品を差し替えて作る）", when: "PC A で tomonari item delete skills --yes を実行し、その後にぶつかりを止めて、同じコマンドをもう一度実行する", then: "1 回目は a.md と c.md が全 PC から消え、b.md は残り、b.md を消せなかったことと理由が出て終了コードは 1。2 回目は b.md が全 PC から消え、終了コードは 0" }
+  - { id: AC-0017-42-FOLDER-TOGETHER, requirement: REQ-0017-22-FOLDER-TOGETHER, given: "AC-0017-32 の後である", when: "PC B で、a.md の消す前の版を選んで、まとめて戻す", then: "戻すファイルが 3 個と示され、了承すると 3 分以内に、両方の PC に 3 つが消す前の中身で戻る" }
+  - { id: AC-0017-43-FOLDER-NOT-RESTORED, requirement: REQ-0017-14-FOLDER-PATHS, given: "PC A と PC B が skills を同期していて、PC A の常駐が動いている", when: "PC A の端末で tomonari item delete skills a.md --yes を実行し、30 秒待つ", then: "PC A の a.md は作り直されず、保管庫の a.md の今の版は消した印のままで、PC B の a.md も無い" }
+  - { id: AC-0017-44-FOLDER-UNCOPYABLE-KEPT, requirement: REQ-0017-09-UNCOPYABLE-KEPT, given: "Linux の PC A で、skills の置き場所 L1 は同期したことのあるマウントの下、L2 はマウントの外にあり、L1 のマウントが外れている", when: "PC A で tomonari item delete skills a.md --yes を実行し、その後に L1 をマウントし直す", then: "答えが返った時点で L2 に a.md が無く、マウント先の下は変えられず、マウントし直してから 10 秒以内に L1 の a.md も無くなり、保管庫に新しい版は送られない" }

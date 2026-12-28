@@ -221,12 +221,10 @@ func TestAC_0014_21_Handover(t *testing.T) {
 			a.Online()
 		}},
 		{"ドライブが外れる", func(_ *testing.T, _ *rinfra.World, a, _ *rinfra.Device) {
-			a.FS.RemoveAll(F1)
-			delete(a.FS.Drives, F1)
+			a.FS.Unmount(F1)
 		}},
 		{"ドライブが外れ、印を取り下げられないまま指定を外す", func(t *testing.T, w *rinfra.World, a, _ *rinfra.Device) {
-			a.FS.RemoveAll(F1)
-			delete(a.FS.Drives, F1)
+			a.FS.Unmount(F1)
 			tried := 0
 			a.Trouble.GetErr = func(k string) error {
 				if strings.HasPrefix(k, "i/") {
@@ -250,7 +248,7 @@ func TestAC_0014_21_Handover(t *testing.T) {
 			w := rinfra.NewWorld()
 			a, b, d := w.AddDevice("PC-A", pass), w.AddDevice("PC-B", pass), w.AddDevice("PC-C", pass)
 			w.Settle()
-			a.FS.Drives[F1] = "ext"
+			a.FS.Mount(F1, "ext4")
 			put(a, F1, numbered(6, "A")...)
 			put(b, F1, "b.md", "b")
 			put(d, F1, "c.md", "c")
@@ -370,7 +368,7 @@ func TestAC_0014_28_StartNowLater(t *testing.T) {
 // AC-0016-09 の (2)：選び待ちの間は戻せない。
 func TestAC_0016_09_RefusePending(t *testing.T) {
 	w, a, b := folderPair(t, three...)
-	a.Remove(F1 + "/b.md")
+	erase(t, a, "b.md")
 	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/b.md") })
 	w.Settle()
 	b.FS.Mkdir(F2)

@@ -378,3 +378,62 @@ func TestAC_0006_22_LeftIdle(t *testing.T) {
 		t.Fatal("やめた PC が写しました")
 	}
 }
+
+// AC-0006-45-REJOIN-ABSENT
+func TestAC_0006_45_RejoinAbsent(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(L1)
+	w.Settle()
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(time.Minute)
+	_, _, shared := vaultOf(w, a, "a")
+	t.Logf("実際: PC B の a=%q、保管庫の a=%q、選び待ち=%v、PC A の a=%q、消した印=%v", mustRead(b, L1), shared, b.IsPending("a"), mustRead(a, L1), tombstone(w, a, "a"))
+	check(t, b.HasBytes(L1, []byte(shared)) && shared == "v1", "保管庫の今の版が置かれません")
+	check(t, !b.IsPending("a") && a.Has(L1, "v1") && !tombstone(w, a, "a"), "選び待ちになったか、PC A か保管庫が変わりました")
+}
+
+// AC-0006-46-LEFT-NO-RESTORE
+func TestAC_0006_46_LeftNoRestore(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	writes := w.Cloud.Writes
+	b.Remove(L1)
+	restored := false
+	for i := 0; i < 120; i++ {
+		w.Step(500 * time.Millisecond)
+		restored = restored || !b.Missing(L1)
+	}
+	t.Logf("実際: 写し直した=%v、保管庫への書き込み=%d→%d、PC A の a=%q", restored, writes, w.Cloud.Writes, mustRead(a, L1))
+	check(t, !restored && w.Cloud.Writes == writes && a.Has(L1, "v1"), "参加をやめた PC で写し直したか、保管庫に書きました")
+}
+
+// AC-0006-47-REMOVED-NO-RESTORE
+func TestAC_0006_47_RemovedNoRestore(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if err := a.Engine.RemoveOther("laptop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.Until(time.Minute, func() bool { return b.Engine.Membership().RemovedBy }); !ok {
+		t.Fatal("前提：PC B が外されたことを知りません")
+	}
+	w.Settle()
+	writes := w.Cloud.Writes
+	b.Remove(L1)
+	restored := false
+	for i := 0; i < 120; i++ {
+		w.Step(500 * time.Millisecond)
+		restored = restored || !b.Missing(L1)
+	}
+	h := b.Engine.Health()
+	t.Logf("実際: 写し直した=%v、保管庫への書き込み=%d→%d、PC A の a=%q、状態の外された=%v", restored, writes, w.Cloud.Writes, mustRead(a, L1), h.Removed)
+	check(t, !restored && w.Cloud.Writes == writes && a.Has(L1, "v1") && h.Removed, "外された PC で写し直したか、保管庫に書いたか、外されたと出ません")
+}

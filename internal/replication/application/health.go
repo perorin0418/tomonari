@@ -2,6 +2,7 @@ package application
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"time"
 
@@ -41,6 +42,9 @@ func (e *Engine) healthOf(bad bool) domain.SyncHealth {
 		lines = append(lines, trayLines(f)...)
 	}
 	h.Folders = strings.Join(lines, "\n")
+	if len(e.st.Uncopyable) > 0 {
+		h.Uncopyable, h.UncopyablePlaces = true, append([]domain.UncopyablePlace(nil), e.st.Uncopyable...)
+	}
 	return h
 }
 
@@ -104,9 +108,14 @@ func (e *Engine) publishHealth() {
 		}
 		e.st.Link = Link{Offline: true, Auth: auth, Text: text}
 	}
+	if e.st.Membership.State == domain.Joined {
+		e.st.Uncopyable = e.uncopyableRows() // 1 分より長く同期できない置き場所（POL-0161）
+	} else {
+		e.st.Uncopyable = nil
+	}
 	h := e.healthOf(e.badEntries())
 	h.Running = true
-	same := e.lastHealth != nil && *e.lastHealth == h
+	same := e.lastHealth != nil && reflect.DeepEqual(*e.lastHealth, h)
 	e.lastHealth = &h
 	done()
 	if !same && e.OnHealth != nil {

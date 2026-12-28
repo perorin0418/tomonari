@@ -13,7 +13,7 @@ import (
 // AC-0004-01-RESTORE
 func TestAC_0004_01_Restore(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(10 * 24 * time.Hour)
 	err := b.Engine.Restore("a", "")
@@ -38,7 +38,7 @@ func tombstoned(w *rinfra.World, d *rinfra.Device) bool {
 // AC-0004-03-EXPIRE
 func TestAC_0004_03_Expire(t *testing.T) {
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(30*24*time.Hour + time.Hour)
 	_ = a.Engine.FullReconcile()
@@ -57,35 +57,47 @@ func backupTag(w *rinfra.World) string {
 	return ""
 }
 
+// overwrittenOffline は、PC A がネットから切れている間に、a の置き場所 L1 と L2 を同じ見回りの間に違う中身に書き換え、
+// 古い方の中身を上書きされた版として送り待ちに入れます（AC-0004-05・AC-0004-08 のはじめの状態）。
+func overwrittenOffline(t *testing.T) (*rinfra.World, *rinfra.Device) {
+	t.Helper()
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	a.Write(L1, "v1")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	a.Offline()
+	a.WriteAt(L1, "older", w.Clock.Now().Add(-time.Second))
+	a.Write(L2, "newer")
+	w.Settle()
+	if a.Engine.QueueLength() == 0 || !a.Has(L1, "newer") {
+		t.Fatalf("前提：上書きされた版が送り待ちに入りません（L1=%q、送り待ち=%d）", mustRead(a, L1), a.Engine.QueueLength())
+	}
+	return w, a
+}
+
 // AC-0004-05-EXPIRE-TAG
 func TestAC_0004_05_ExpireTag(t *testing.T) {
-	w, a, _ := twoPCs(t)
-	a.Offline()
-	a.Remove(L1)
-	w.Settle()
+	w, a := overwrittenOffline(t)
 	w.Step(10 * 24 * time.Hour)
 	a.Online()
 	w.Settle()
 	tag := backupTag(w)
 	n := w.Cloud.Rules[tag]
-	mark := w.Cloud.Objects()["f/"+string(a.Engine.Cipher.ObjectName("config", "a"))].Tags[application.ExpireTagKey]
-	t.Logf("実際: 消す前の版のタグ=%s、消した印のタグ=%s、保管庫の期限切れの設定=%d 日、S3 が消すのは消してから %d 日以上後", tag, mark, n, 10+n)
-	if tag != "expire-in-20" || mark != "expire-in-20" || n != 20 || 10+n < 30 {
+	t.Logf("実際: 上書きされた版のタグ=%s、保管庫の期限切れの設定=%d 日、S3 が消すのは上書きしてから %d 日以上後", tag, n, 10+n)
+	if tag != "expire-in-20" || n != 20 || 10+n < 30 {
 		t.Fatal("期限切れのタグか設定が違います")
 	}
 }
 
 // AC-0004-08-EXPIRE-TAG-EDGE
 func TestAC_0004_08_ExpireTagEdge(t *testing.T) {
-	w, a, _ := twoPCs(t)
-	a.Offline()
-	a.Remove(L1)
-	w.Settle()
+	w, a := overwrittenOffline(t)
 	w.Step(10*24*time.Hour + 23*time.Hour - 10*time.Second)
 	a.Online()
 	w.Settle()
 	tag := backupTag(w)
-	t.Logf("実際: タグ=%s、S3 が消すのは消してから %.2f 日以上後", tag, 10.96+float64(w.Cloud.Rules[tag]))
+	t.Logf("実際: タグ=%s、S3 が消すのは上書きしてから %.2f 日以上後", tag, 10.96+float64(w.Cloud.Rules[tag]))
 	if tag != "expire-in-20" || 10.96+float64(w.Cloud.Rules[tag]) < 30 {
 		t.Fatal("期限切れのタグが違います")
 	}
@@ -94,7 +106,7 @@ func TestAC_0004_08_ExpireTagEdge(t *testing.T) {
 // AC-0004-10-RESTORE-REMOVED
 func TestAC_0004_10_RestoreRemoved(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	_, _ = a.List.Remove("a")
 	w.Settle()
@@ -109,7 +121,7 @@ func TestAC_0004_10_RestoreRemoved(t *testing.T) {
 // AC-0004-06-RESTORE-EXPIRED
 func TestAC_0004_06_RestoreExpired(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	// どの PC の常駐も動いていない間に 30 日と 1 時間たった（保管庫に消す前の版が残っている）。
 	a.Stopped, b.Stopped = true, true
@@ -127,12 +139,12 @@ func TestAC_0004_07_RestoreLatest(t *testing.T) {
 	w, a, b := twoPCs(t)
 	a.Write(L1, "X")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(24 * time.Hour)
 	a.Write(L1, "Y")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	before := countPrefix(w, "b/")
 	err := b.Engine.Restore("a", "")

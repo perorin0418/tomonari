@@ -36,8 +36,7 @@ type PlaceMode string
 // 置き場所のフォルダーの様子。
 const (
 	PlaceUsable     PlaceMode = ""
-	PlaceDriveLost  PlaceMode = "drive-lost" // ドライブが外れている（POL-0151）
-	PlaceStopped    PlaceMode = "stopped"    // 見分けられない置き場所のファイルがすべて無くなったので、書くのを止めている
+	PlaceMountGone  PlaceMode = "mount-gone" // マウントが、覚えたものと違う（POL-0151。写せない置き場所の 1 つ）
 	PlaceOverlapped PlaceMode = "overlapped" // ほかの置き場所と重なっている（INV-0010）
 )
 
@@ -47,46 +46,15 @@ type Skip struct {
 	Reason string
 }
 
-// FolderPlace は、置き場所のフォルダー 1 つについて覚えることです（POL-0147）。
+// FolderPlace は、置き場所のフォルダー 1 つについて覚えることです（POL-0147）。マウントの覚えは、ここには持たず、
+// 置き場所ごとの記録として、写しの外に持ちます（POL-0151）。
 type FolderPlace struct {
 	First     bool      `json:",omitempty"` // 最初の突き合わせが済んだ
 	StartNow  bool      `json:",omitempty"` // 最初の分を待たずに始める
-	Drive     string    `json:",omitempty"` // 最初に並べたときの、ファイルシステムの識別
-	Unknown   bool      `json:",omitempty"` // 初めから識別を取れない（見分けられない置き場所）
-	Looked    bool      `json:",omitempty"` // 一度は並べた（Drive・Unknown が決まっている）
 	Mode      PlaceMode `json:",omitempty"`
 	Error     string    `json:",omitempty"` // 並べられない理由
 	Skipped   []Skip    `json:",omitempty"`
 	WaitingOn string    `json:",omitempty"` // 最初の分を送っている PC の名前（待っている間だけ）
-	Had       int       `json:",omitempty"` // 前に並べたときにあった、中のファイルの数
-}
-
-// CheckDrive は、今の識別と比べて、写せるかを決め直します（POL-0151-DRIVE-LOST）。
-func (p *FolderPlace) CheckDrive(id string, known bool) {
-	if !p.Looked {
-		p.Looked, p.Drive, p.Unknown = true, id, !known
-	}
-	lost := p.Unknown && known || !p.Unknown && (!known || id != p.Drive)
-	switch {
-	case lost:
-		p.Mode = PlaceDriveLost
-	case p.Mode != PlaceStopped:
-		p.Mode = PlaceUsable
-	}
-}
-
-// CheckVanished は、見分けられない置き場所で、あったファイルがすべて無くなったら書くのを止め、1 つでも戻れば再開します。
-// explained は、無くなったことが、除外に当たったか、飛ばしたものになった結果と分かっているかです（POL-0151-DRIVE-LOST）。
-func (p *FolderPlace) CheckVanished(found int, explained bool) {
-	switch {
-	case p.Mode == PlaceStopped && found > 0:
-		p.Mode = PlaceUsable
-	case p.Mode == PlaceUsable && p.Unknown && p.Had > 0 && found == 0 && !explained:
-		p.Mode = PlaceStopped
-	}
-	if p.Mode == PlaceUsable {
-		p.Had = found
-	}
 }
 
 // FirstBatch は、この PC が送っている最初の分です（POL-0152-FIRST-BATCH-MARK）。
@@ -107,18 +75,14 @@ type FirstMark struct {
 type FolderChoice struct {
 	Since           time.Time
 	Differs         map[string]PendingReason `json:",omitempty"` // 違うファイル（共有では消してあるものを含む）
-	Missing         map[string]bool          `json:",omitempty"` // 無くなっていたファイル
 	Shown, Noticed  bool
 	Token           string `json:",omitempty"`
-	DiffersLocation string `json:",omitempty"` // 先に答えた「違うファイル」の選び方
-	DiffersShared   bool   `json:",omitempty"`
-	MissingAnswer   string `json:",omitempty"` // 先に答えた「無くなっていたファイル」の選び方（restore か delete）
+	DiffersLocation string `json:",omitempty"` // 選んだ置き場所
+	DiffersShared   bool   `json:",omitempty"` // 共有のものを選んだ
 }
 
-// Answered は、両方とも選び終えたかです。
-func (c *FolderChoice) Answered() bool {
-	return (len(c.Differs) == 0 || c.DiffersShared || c.DiffersLocation != "") && (len(c.Missing) == 0 || c.MissingAnswer != "")
-}
+// Answered は、選び終えたかです。
+func (c *FolderChoice) Answered() bool { return c.DiffersShared || c.DiffersLocation != "" }
 
 // FolderReplica は、フォルダーの項目 1 つの、この PC での写しです（POL-0146-FOLDER-REPLICA）。
 type FolderReplica struct {
@@ -176,34 +140,13 @@ func (f *FolderReplica) Place(root string) *FolderPlace {
 	return p
 }
 
-// Rejoin は、加え直すときに、最初の突き合わせからやり直させます。やめるまで写していたファイルは、無くなっていたら
-// 選ばせるために覚えます（INV-0127 の (3)）。ドライブの識別は残します（POL-0151-DRIVE-LOST）。
+// Rejoin は、加え直すときに、そろった版を捨てて、最初の突き合わせからやり直させます。やめる前に写していたファイルが
+// 無くなっていても、片方にしか無いファイルとして共有の中身を写します（INV-0127・POL-0153）。
 func (f *FolderReplica) Rejoin() {
-	for path, m := range f.Members {
-		was := map[string]*Version{}
-		for root, p := range m.Places {
-			switch {
-			case p.Base != nil && p.Base.Exists:
-				was[root] = p.Base
-			case m.Unsent != nil && !m.Unsent.Exists && m.Unsent.Before != "":
-				was[root] = &Version{Exists: true, Hash: m.Unsent.Before} // 届けられなかった、消したこと
-			case p.Was != nil:
-				was[root] = p.Was
-			}
-		}
-		if len(was) == 0 {
-			delete(f.Members, path)
-			continue
-		}
-		*m = ReplicaFile{Name: m.Name, Kind: m.Kind, State: Syncing}
-		for root, v := range was {
-			m.Place(root).Was = v
-		}
-	}
 	for _, p := range f.Places {
 		p.First, p.StartNow, p.WaitingOn = false, false, ""
 	}
-	f.Withdraw, f.Lost = "", nil
+	f.Members, f.Withdraw, f.Lost = nil, "", nil
 	f.Choice, f.Batch, f.Restore, f.Done, f.EverRead, f.Left, f.Out, f.Sealed, f.Noticed = nil, nil, nil, false, false, 0, 0, nil, nil
 }
 
@@ -325,7 +268,5 @@ type FolderFS interface {
 	RemoveIn(root, path string) error // 同じ綴りのファイルが無ければ何もしない
 	SetExec(root, path string, on bool) error
 	RemoveEmptyDir(root, path string) error // 空でなければ何もしない
-	// Drive は、置き場所のあるファイルシステムの識別です。取れなければ known=false です（POL-0151）。
-	Drive(root string) (id string, known bool)
-	ValidName(path string) bool // この PC の OS で使える名前か
+	ValidName(path string) bool             // この PC の OS で使える名前か
 }

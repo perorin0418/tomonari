@@ -303,39 +303,6 @@ func (f OSFS) RemoveEmptyDir(root, p string) error {
 // ValidName は、この PC の OS で使える名前かです。
 func (OSFS) ValidName(p string) bool { return validOSPath(p) }
 
-// realNearest は、p か、残っているいちばん近い親の、リンクを辿った先です。フォルダーのある・無いで、違うファイルシステムを見ないようにします（POL-0151）。
-func realNearest(p string) string {
-	for range 255 {
-		if real, err := filepath.EvalSymlinks(p); err == nil {
-			return real
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return p
-		}
-		if to, err := os.Readlink(p); err == nil { // 辿った先が無いリンク
-			if !filepath.IsAbs(to) {
-				to = filepath.Join(filepath.Dir(p), to)
-			}
-			p = to
-			continue
-		}
-		if filepath.Dir(p) == p {
-			break
-		}
-		p = filepath.Dir(p)
-	}
-	return nearest(p)
-}
-
-// nearest は、p か、残っているいちばん近い親です。
-func nearest(p string) string {
-	for {
-		if _, err := os.Stat(p); err == nil || !errors.Is(err, fs.ErrNotExist) || filepath.Dir(p) == p {
-			return p
-		}
-		p = filepath.Dir(p)
-	}
-}
-
 var windowsDevices = []string{"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
 
 // validWindowsPath は、Windows で使える名前かです。

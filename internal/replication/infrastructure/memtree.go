@@ -13,27 +13,22 @@ import (
 
 // memTree は、MemoryFS のうち、フォルダーの項目の試験で使う様子です。パスはどれも絶対パスです。
 type memTree struct {
-	dirs    map[string]bool             // 作ってある、空かもしれないフォルダー
-	Links   map[string]string           // リンク → 先（先には入らない）
-	Denied  map[string]bool             // 読めない権限のファイルかフォルダー
-	Busy    map[string]bool             // ほかのソフトが使っているファイル
-	Mounts  map[string]bool             // 別のファイルシステムのサブフォルダー
-	Drives  map[string]string           // 置き場所 → ドライブの識別（無ければ "home"）
-	NoDrive map[string]bool             // 識別を取れない置き場所
-	Fold    bool                        // 大文字と小文字を区別しない
-	NoExec  bool                        // 実行権を付け外しできない
-	Windows bool                        // Windows の名前の決まり
-	WalkErr map[string]error            // 並べている途中の誤り
-	OnDrive func(root string, call int) // 識別を取るときに呼ぶ（call は、その置き場所で何回目か）
-	OnRead  func(full string)           // 写しが中のファイルを読む前に呼ぶ
-	driveN  map[string]int
-	Writes  map[string]int // 写しが WriteIn で書いた回数
+	dirs    map[string]bool   // 作ってある、空かもしれないフォルダー
+	Links   map[string]string // リンク → 先（先には入らない）
+	Denied  map[string]bool   // 読めない権限のファイルかフォルダー
+	Busy    map[string]bool   // ほかのソフトが使っているファイル
+	Mounts  map[string]bool   // 別のファイルシステムのサブフォルダー
+	Fold    bool              // 大文字と小文字を区別しない
+	NoExec  bool              // 実行権を付け外しできない
+	Windows bool              // Windows の名前の決まり
+	WalkErr map[string]error  // 並べている途中の誤り
+	OnRead  func(full string) // 写しが中のファイルを読む前に呼ぶ
+	Writes  map[string]int    // 写しが WriteIn で書いた回数
 }
 
 func newMemTree() memTree {
 	return memTree{dirs: map[string]bool{}, Links: map[string]string{}, Denied: map[string]bool{}, Busy: map[string]bool{},
-		Mounts: map[string]bool{}, Drives: map[string]string{}, NoDrive: map[string]bool{}, WalkErr: map[string]error{},
-		driveN: map[string]int{}, Writes: map[string]int{}}
+		Mounts: map[string]bool{}, WalkErr: map[string]error{}, Writes: map[string]int{}}
 }
 
 // Mkdir は、利用者がフォルダーを作ったことを表します。
@@ -112,7 +107,15 @@ func (f *MemoryFS) move(from, to string) {
 			links[n] = t
 		}
 	}
-	f.files, f.dirs, f.Links = files, dirs, links
+	made := map[string]bool{}
+	for q := range f.made {
+		if n, ok := in(q); !ok {
+			made[q] = true
+		} else if to != "" {
+			made[n] = true
+		}
+	}
+	f.files, f.dirs, f.Links, f.made = files, dirs, links, made
 }
 
 // Chmod は、利用者が実行権を変えたことを表します。
@@ -321,26 +324,6 @@ func (f *MemoryFS) RemoveEmptyDir(root, p string) error {
 		f.dirs[full] = true
 	}
 	return nil
-}
-
-// Drive は、差し替えた識別です。
-func (f *MemoryFS) Drive(root string) (string, bool) {
-	f.mu.Lock()
-	f.driveN[root]++
-	n, hook := f.driveN[root], f.OnDrive
-	f.mu.Unlock()
-	if hook != nil {
-		hook(root, n)
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.NoDrive[root] {
-		return "", false
-	}
-	if id := f.Drives[root]; id != "" {
-		return id, true
-	}
-	return "home", true
 }
 
 // ValidName は、この PC の OS で使える名前かです。

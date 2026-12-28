@@ -31,7 +31,8 @@ func same(d *rinfra.Device, root string, files ...string) bool {
 	return true
 }
 
-// asked は、選び待ちの一覧を「違う：…｜無い：…」の形で並べます。選び待ちでなければ空です。
+// asked は、選び待ちの一覧を「違う：…｜無い：」の形で並べます（無くなっていたファイルは、もう選ばせない。POL-0153）。
+// 選び待ちでなければ空です。
 func asked(d *rinfra.Device) string {
 	p, ok := d.Pending("skills")
 	if !ok || p.Folder == nil {
@@ -41,7 +42,7 @@ func asked(d *rinfra.Device) string {
 	for _, x := range p.Folder.Differs {
 		ds = append(ds, x.Path)
 	}
-	return "違う：" + strings.Join(ds, ",") + "｜無い：" + strings.Join(p.Folder.Missing, ",")
+	return "違う：" + strings.Join(ds, ",") + "｜無い："
 }
 
 func choose(t *testing.T, d *rinfra.Device, c application.Choice) {
@@ -147,9 +148,9 @@ func deletedLeft(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	put(a, F1, "x.md", "x", "y.md", "y", "k.md", "k")
 	a.AddFolder("skills", F1)
 	w.Step(time.Minute)
-	a.Remove(F1 + "/y.md")
+	erase(t, a, "y.md")
 	w.Step(30 * 24 * time.Hour)
-	a.Remove(F1 + "/x.md")
+	erase(t, a, "x.md")
 	w.Step(10 * 24 * time.Hour)
 	c := w.AddDevice("PC-C", pass)
 	put(c, F1, "x.md", "x", "y.md", "y")
@@ -319,36 +320,41 @@ func rejoined(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	return w, a, b
 }
 
-// AC-0014-12：やめている間に無くなったファイルは、分けて尋ねる。
+// AC-0014-12：やめている間に無くなったファイルは尋ねず、違うファイルを選んだ後に、共有の中身を写す。
 func TestAC_0014_12_Missing(t *testing.T) {
 	w, a, b := rejoined(t)
-	was := asked(b)
+	was, kept := asked(b), b.Missing(F1+"/a.md") && a.Has(F1+"/a.md", "a") && b.Has(F1+"/b.md", "Bb")
 	choose(t, b, application.Choice{Location: F1})
-	w.Step(time.Minute)
-	t.Logf("実際: 一覧=%q、違うファイルを選んだ後=%v（選び待ち=%v）、PC A の a.md=%q", was, asked(b), b.IsPending("skills"), mustRead(a, F1+"/a.md"))
-	if was != "違う：b.md｜無い：a.md" || !b.IsPending("skills") || !a.Has(F1+"/a.md", "a") {
+	took, ok := w.Until(2*time.Minute, func() bool {
+		return b.Has(F1+"/a.md", "a") && a.Has(F1+"/b.md", "Bb") && b.Has(F1+"/b.md", "Bb")
+	})
+	t.Logf("実際: 一覧=%q、選ぶまで変わらない=%v、選んでからそろうまで=%s、PC A の a.md=%q", was, kept, took, mustRead(a, F1+"/a.md"))
+	if was != "違う：b.md｜無い：" || !kept || !ok || !a.Has(F1+"/a.md", "a") {
 		t.Fatal("無くなっていたファイルの扱いが違います")
 	}
 }
 
-// AC-0014-13：無くなっていたファイルを戻すか、全 PC から消す。
+// AC-0014-13：やめている間に無くなったファイルは、選ばせずに共有の中身を写し、消した印は置かない。
 func TestAC_0014_13_MissingRestore(t *testing.T) {
-	for _, how := range []string{application.MissingRestore, application.MissingDelete} {
-		w, a, b := rejoined(t)
-		choose(t, b, application.Choice{Location: F1})
-		choose(t, b, application.Choice{Missing: how})
-		took, ok := w.Until(2*time.Minute, func() bool {
-			if how == application.MissingRestore {
-				return b.Has(F1+"/a.md", "a")
-			}
-			return a.Missing(F1 + "/a.md")
-		})
-		_, ok2 := w.Until(2*time.Minute, func() bool { return a.Has(F1+"/b.md", "Bb") })
-		w.Settle()
-		t.Logf("実際: %s：済むまで=%s、b.md がそろった=%v、a の戻せる版=%s", how, took, ok2, memberVersions(a, "a.md"))
-		if !ok || !ok2 || how == application.MissingDelete && !strings.Contains(memberVersions(a, "a.md"), string(domain.BeforeDelete)) {
-			t.Fatal("選んだとおりになっていません")
-		}
+	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(F1 + "/a.md")
+	w.Step(time.Minute)
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	pending := false
+	took, ok := w.Until(2*time.Minute, func() bool {
+		pending = pending || b.IsPending("skills")
+		return b.Has(F1+"/a.md", "a")
+	})
+	w.Settle()
+	t.Logf("実際: 選び待ち=%v、写るまで=%s、PC A の a.md=%q、消した印=%d", pending, took, mustRead(a, F1+"/a.md"), erasedMembers(w))
+	if pending || !ok || !a.Has(F1+"/a.md", "a") || erasedMembers(w) != 0 {
+		t.Fatal("無くなっていたファイルを写していません")
 	}
 }
 
@@ -381,8 +387,7 @@ func TestAC_0014_17_LongDeleted(t *testing.T) {
 	w, a, b := folderPair(t, "x.md", "x", "y.md", "y", "k.md", "k")
 	b.Stopped = true
 	w.Step(5 * 24 * time.Hour)
-	a.Remove(F1 + "/x.md")
-	a.Remove(F1 + "/y.md")
+	erase(t, a, "x.md", "y.md")
 	w.Step(35 * 24 * time.Hour)
 	b.Stopped = false
 	took, ok := w.Until(2*time.Minute, func() bool { return asked(b) != "" })
@@ -393,20 +398,20 @@ func TestAC_0014_17_LongDeleted(t *testing.T) {
 	}
 }
 
-// AC-0014-25：選び待ちの間に消したことは、選んだ後に届く。
-func TestAC_0014_25_PendingDelete(t *testing.T) {
+// AC-0014-25：選び待ちの間に rm で消したファイルは、消したとはみなさず、選んだ後に元の中身で作り直す。
+func TestAC_0014_25_PendingAbsent(t *testing.T) {
 	w, a, c := newcomer(t, []string{"a.md", "a", "c.md", "c"}, []string{"a.md", "Ca", "c.md", "c"})
 	w.Step(time.Minute)
 	was := asked(c)
 	c.Remove(F1 + "/c.md")
 	w.Step(time.Minute)
-	kept := a.Has(F1+"/c.md", "c")
+	waited := c.Missing(F1+"/c.md") && a.Has(F1+"/c.md", "c")
 	choose(t, c, application.Choice{Shared: true})
-	took, ok := w.Until(2*time.Minute, func() bool { return a.Missing(F1 + "/c.md") })
+	took, ok := w.Until(time.Minute, func() bool { return c.Has(F1+"/c.md", "c") })
 	w.Settle()
-	t.Logf("実際: 一覧=%q、選ぶまで残った=%v、消えるまで=%s、戻せる版=%s、通知=%s", was, kept, took, memberVersions(a, "c.md"), notices(a, c))
-	if was != "違う：a.md｜無い：" || !kept || !ok || a.OverwriteNotices() != 0 || !strings.Contains(memberVersions(a, "c.md"), string(domain.BeforeDelete)) {
-		t.Fatal("消したことの扱いが違います")
+	t.Logf("実際: 一覧=%q、選ぶまで作り直さず PC A に残った=%v、作り直すまで=%s（%v）、PC A の c.md=%q、消した印=%d", was, waited, took, ok, mustRead(a, F1+"/c.md"), erasedMembers(w))
+	if was != "違う：a.md｜無い：" || !waited || !ok || !a.Has(F1+"/c.md", "c") || erasedMembers(w) != 0 {
+		t.Fatal("選び待ちの間に無くなったファイルの扱いが違います")
 	}
 }
 

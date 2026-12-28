@@ -55,8 +55,6 @@ type Choice struct {
 	// Overwrite は、共有の中身がまだ届いていないときに、ほかの PC に残っている中身を置き換えて戻せなくなることを、
 	// 利用者が承知したことです（AC-0009-42）。
 	Overwrite bool
-	// Missing は、フォルダーの項目で、無くなっていたファイルをどうするか（MissingRestore か MissingDelete）です。
-	Missing string
 }
 
 // NotSeen は、共有の中身を見ていないことを表す Choice の Token です。
@@ -302,7 +300,7 @@ func (e *Engine) Choose(name domain.ItemName, c Choice) error {
 			pick = &locals[i]
 		}
 	}
-	if pick == nil || !pick.exists && !rf.Place(pick.loc).Missing {
+	if pick == nil || !pick.exists { // ファイルが無いこと（消したこと）は選べない（REQ-0009-05）
 		return ErrNotShown
 	}
 	if notArrived && !c.Overwrite {
