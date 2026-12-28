@@ -1,5 +1,6 @@
 # 端末の出力と、図の中の時間・文・ファイル名は、テスト環境（模擬した S3・SNS・SQS と、進められる時計）で製品のコードを動かした結果（go run ./demo/scenes）。
-# 画面は、GitHub Actions の Windows で本物のウィンドウを動かして撮ったスクリーンショット（run 52294520731）。
+# 画面は、GitHub Actions の Windows で本物のウィンドウを動かして撮ったスクリーンショット（run 52356289500）。
+# 消すファイルを選ぶ窓は、写しが無いので、画面の HTML（internal/desktop/presentation/screen の app.js・style.css）に合わせて写し、一覧と文は demo/scenes の「folder-pick」の出力から取った。
 format: "sdh/demo@1"
 kind: "story"
 story: "STORY-0006-EXPLICIT-DELETE"
@@ -23,6 +24,9 @@ readings:
   - { word: "desk", say: "デスク" }
   - { word: "laptop", say: "ラップトップ" }
   - { word: "surface", say: "サーフェス" }
+  - { word: "skills", say: "スキルズ" }
+  - { word: "release/SKILL.md", say: "リリースのスキルエムディー" }
+  - { word: "review/checklist.md", say: "レビューのチェックリストエムディー" }
 scenes:
   - title: "tomonari とは"
     lines:
@@ -147,11 +151,43 @@ scenes:
         <span class="a"><i>→</i>付け替えの後</span>
         <div class="b ok" data-k='done'><b>2 台とも</b>ツールが書いた内容のまま</div></div>
       caption: "ほかのツールがファイルを付け替える間、tomonari が待つ図。付け替えた内容が残り、ほかの PC からも消えない"
+  - title: "フォルダーの中で消しても、作り直される"
+    lines:
+      - { text: "tomonari では、フォルダーを丸ごと同期する項目も作れます。ここでは、skills というフォルダーを同期しています。" }
+      - { text: "フォルダーの中のファイルにも、同じ決まりが当てはまります。" }
+      - { text: "ノート PC で、rm コマンドで review/checklist.md を消しました。", focus: "del" }
+      - { text: "すると、3.5 秒後に、共有している内容で作り直されました。", focus: "back" }
+      - { text: "デスクトップ PC の review/checklist.md は、そのまま残っています。", focus: "other" }
+    points: ["フォルダーの中のファイルも、無いだけでは消しません"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ng" data-k='del'><b>ノート PC</b>rm で skills の中の review/checklist.md を消す</div>
+        <span class="a"><i>→</i>3.5 秒後</span>
+        <div class="b ok" data-k='back'><b>ノート PC</b>review/checklist.md が作り直された</div>
+        <span class="a"><i>→</i>その間</span>
+        <div class="b ok" data-k='other'><b>デスクトップ PC</b>review/checklist.md は残っている</div></div>
+      caption: "ノート PC でフォルダーの中のファイルを消すと、3.5 秒後に作り直された図。デスクトップ PC のファイルは残っている"
   - title: "画面からファイルを消す"
     lines:
       - { text: "では、本当に消したいときは、どうするのでしょうか。" }
       - { text: "タスクトレイの tomonari のアイコンをクリックして画面を開き、「同期する項目」のページを開きます。", focus: "2.0,16.5,17.0,3.5" }
-      - { text: "項目とは、名前を付けて同期する 1 つの設定ファイルのことです。", focus: "24.4,28.0,69.3,43.0" }
+      - { text: "項目とは、名前を付けて同期する 1 つの設定ファイルか、フォルダーのことです。", focus: "24.4,28.0,69.3,43.0" }
       - { text: "項目ごとに、赤い「ファイルを消す」ボタンがあります。", focus: "80.5,28.0,10.5,36.0" }
       - { text: "押すと、消してよいかを確認されます。確認すると、すべての PC からファイルが消えます。" }
       - { text: "項目は一覧に残るので、あとでファイルを作り直せば、また同期されます。", focus: "24.4,28.0,69.3,43.0" }
@@ -183,6 +219,72 @@ scenes:
             /home/u/.claude/CLAUDE.md
             /home/u/work/CLAUDE.md
       caption: "デスクトップ PC で、消すコマンドを実行した出力と、その後の一覧"
+  - title: "フォルダーの中のファイルを画面で消す"
+    lines:
+      - { text: "フォルダーの項目では、どのファイルを消すかを選びます。" }
+      - { text: "「同期する項目」のページで、skills の「ファイルを消す」を押すと、左の窓が開きます。", focus: "pick" }
+      - { text: "フォルダーの中のファイルが並ぶので、消すファイルにチェックを付けます。ここでは release/SKILL.md を選びました。", focus: "one" }
+      - { text: "いちばん上の「すべて」を選ぶと、中のファイルをすべて消せます。", focus: "all" }
+      - { text: "「次へ」を押すと、右の窓で、何個のファイルを消すかが表示されます。", focus: "text" }
+      - { text: "「消す」を押すと、すべての PC からそのファイルが消えます。フォルダーと項目は残ります。", focus: "yes" }
+    points: ["フォルダーの中から、消すファイルを選べます", "「すべて」を選ぶと、中のファイルをすべて消せます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center;background:#6b706e}
+        .w{display:flex;gap:18px;justify-content:center;align-items:flex-start;padding:18px;font:14px/1.65 "Segoe UI","Yu Gothic UI","Meiryo",system-ui,sans-serif;color:#17201c}
+        .d{border:1px solid #d8dedb;border-radius:12px;background:#fff;padding:22px 24px;width:400px;max-width:100%;box-sizing:border-box;box-shadow:0 16px 50px rgb(0 0 0 / .28);min-width:0}
+        .d h2{font-size:16px;font-weight:600;margin:0}
+        .files{list-style:none;margin:12px 0 20px;padding:0;border:1px solid #d8dedb;border-radius:8px}
+        .files li{border-top:1px solid #d8dedb;min-width:0}.files li:first-child{border-top:0}
+        .pick-row{display:flex;align-items:center;gap:10px;padding:7px 12px;min-width:0;overflow-wrap:anywhere}
+        .pick-row input{flex:none;margin:0;accent-color:#0b7a5b}
+        .files code{font-family:Consolas,ui-monospace,monospace;font-size:12.5px}
+        .body{margin:10px 0 20px;white-space:pre-line;overflow-wrap:anywhere}
+        .row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+        .btn{font:inherit;border-radius:7px;border:1px solid #7f8b86;background:#fff;color:#17201c;padding:6px 14px;min-height:34px;box-sizing:border-box;display:inline-flex;align-items:center}
+        .btn.primary{background:#0b7a5b;border-color:#0b7a5b;color:#fff;font-weight:600}
+        .btn.danger{color:#b3261e;border-color:#b3261e}
+        @media (max-width:560px){.w{flex-direction:column;align-items:stretch}.d{width:100%}}
+        </style>
+        <div class="w"><div class="d" data-k='pick'><h2>skills の中のファイルを消す</h2>
+        <ul class="files">
+        <li data-k='all'><label class="pick-row"><input type="checkbox"><strong>すべて</strong></label></li>
+        <li data-k='one'><label class="pick-row"><input type="checkbox" checked><code>release/SKILL.md</code></label></li>
+        <li><label class="pick-row"><input type="checkbox"><code>review/SKILL.md</code></label></li>
+        <li><label class="pick-row"><input type="checkbox"><code>review/checklist.md</code></label></li>
+        <li><label class="pick-row"><input type="checkbox"><code>test/SKILL.md</code></label></li></ul>
+        <div class="row"><span class="btn">やめる</span><span class="btn primary" data-k='next'>次へ</span></div></div>
+        <div class="d" data-k='ask'><h2>skills の設定ファイルを消しますか</h2>
+        <p class="body" data-k='text'>skills の中の 1 個のファイルを全 PC から消します。消す前の中身は 30 日のあいだ戻せます。フォルダーと項目は残り、あとでファイルを作り直せばまた同期します。</p>
+        <div class="row"><span class="btn">やめる</span><span class="btn danger" data-k='yes'>消す</span></div></div></div>
+      caption: "画面の HTML（app.js の選ぶ窓と確かめの窓）に合わせて写したもの。一覧と文は、テスト環境で製品のコードが返したもの。左で release/SKILL.md を選び、右が「次へ」の後の確かめ"
+  - title: "フォルダーの中のファイルをコマンドで消す"
+    lines:
+      - { text: "コマンドでは、項目の名前の後に、フォルダーの中のパスを書きます。", focus: "2" }
+      - { text: "release/SKILL.md の 1 個が、すべての PC から消えました。ノート PC からは 0.5 秒後に消えました。", focus: "3-5" }
+      - { text: "パスを書かないと、フォルダーの中のファイルをすべて消します。", focus: "7" }
+      - { text: "ここでは 3 個を消しました。除外しているファイルは、消さずに残します。", focus: "8-12" }
+      - { text: "どちらの場合も、消す前の中身は 30 日のあいだ戻せます。" }
+    points: ["パスを書くと、そのファイルだけを消します", "パスを書かないと、中のファイルをすべて消します"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【1. フォルダーの中のファイルを 1 つ消すコマンドと結果】
+        [desk] $ tomonari item delete skills release/SKILL.md --yes
+        skills の中の 1 個のファイルを全 PC から消します。消す前の中身は 30 日のあいだ戻せます。フォルダーと項目は残り、あとでファイルを作り直せばまた同期します。
+        消しています…
+        skills の中の 1 個のファイルを全 PC から消しました（ほかの PC には 1 分以内に届きます）。消す前の中身は 30 日のあいだ戻せます（まとめて戻すこともできます）。
+        【2. パスを書かずに、中のファイルをすべて消すコマンドと結果】
+        [desk] $ tomonari item delete skills
+        skills の中の 3 個のファイルを全 PC から消します。消す前の中身は 30 日のあいだ戻せます。フォルダーと項目は残り、あとでファイルを作り直せばまた同期します。
+        debug.log：除外に当たるので消しません
+        消しますか [y/N]: y
+        消しています…
+        skills の中の 3 個のファイルを全 PC から消しました（ほかの PC には 1 分以内に届きます）。消す前の中身は 30 日のあいだ戻せます（まとめて戻すこともできます）。
+        debug.log：除外に当たるので消しません
+      caption: "デスクトップ PC で、フォルダーの項目 skills の中のファイルを消すコマンドの出力。上は 1 つを指定、下はパスなしですべて"
   - title: "消した後でも元に戻せる"
     lines:
       - { text: "間違えて消しても、元に戻せます。" }
@@ -223,6 +325,7 @@ scenes:
       - { text: "1 分より長く続くと、状態を見るコマンドに、同期できない場所として表示します。", focus: "4-5" }
       - { text: "理由と直し方も表示されます。画面の「状態」のページと、タスクトレイのメニューにも出ます。", focus: "5" }
       - { text: "マウントし直すと、表示は消え、同期が続きます。", focus: "8-11" }
+      - { text: "フォルダーの項目で、外付けドライブが外れたときも同じように待ち、ほかの PC のファイルは消しません。" }
     points: ["マウントが外れている間は、作り直さずに待ちます", "1 分より長く続くと、同期できない場所として表示します"]
     screen:
       kind: "terminal"
@@ -245,10 +348,12 @@ scenes:
       - { text: "最後に、これまでと今を比較します。" }
       - { text: "ファイルが一瞬見えないだけで全 PC から消えることは、なくなりました。", focus: "r1" }
       - { text: "消すのは、tomonari の画面かコマンドで消したときだけです。", focus: "r2" }
+      - { text: "フォルダーの中のファイルも、同じです。消すときは、消すファイルを選びます。", focus: "r4" }
       - { text: "同期できない場所があれば、理由と一緒に表示されます。", focus: "r3" }
       - { text: "ただし、rm やエクスプローラーで消したファイルは、作り直されます。消すときは tomonari で消してください。", focus: "y1" }
       - { text: "また、自動アップデートを止めた古い tomonari の PC が残っている間は、前と同じことが起きるので、すべての PC を新しいバージョンにしてください。", focus: "y2" }
       - { text: "ここまでの結果はテスト環境と Windows の画面で確認したもので、本物の AWS では、まだ確認していません。", focus: "y3" }
+      - { text: "消すファイルを選ぶ窓は、Windows で撮った写しが無いので、画面の作りに合わせて写したものを見せました。", focus: "y3" }
     points: ["消していない設定が、勝手に消えることはなくなりました"]
     screen:
       kind: "html"
@@ -271,7 +376,8 @@ scenes:
         <div class="p"><table class="t" data-k='tbl'><tr><th>これまで</th><th>今</th></tr>
         <tr data-k='r1'><td>ファイルが一瞬見えないだけで、全 PC から消える</td><td>無くなったファイルは、共有している内容で作り直される</td></tr>
         <tr data-k='r2'><td>消すつもりがなくても消える</td><td>消すのは「ファイルを消す」ボタンか、tomonari item delete を使ったときだけ</td></tr>
+        <tr data-k='r4'><td>フォルダーの中で消したファイルも、全 PC から消える</td><td>作り直される。消すのは「ファイルを消す」で選ぶか、パスを指定したときだけ</td></tr>
         <tr data-k='r3'><td>見えない理由が分からない</td><td>同期できない場所と理由が表示される</td></tr></table>
-        <ul class="y" data-k='yet'><li data-k='y1'>rm やエクスプローラーで消したファイルは、作り直されます。消すときは tomonari で消してください</li><li data-k='y2'>自動アップデートを止めた古い tomonari の PC が残っている間は、その PC で見えなくなったファイルが、全 PC から消えることがあります</li><li data-k='y3'>ここまでの結果は、S3 と時計を模擬したテスト環境と、Windows の画面で確認したものです。本物の AWS では、まだ確認していません</li></ul></div>
+        <ul class="y" data-k='yet'><li data-k='y1'>rm やエクスプローラーで消したファイルは、フォルダーの中のものも、作り直されます。消すときは tomonari で消してください</li><li data-k='y2'>自動アップデートを止めた古い tomonari の PC が残っている間は、その PC で見えなくなったファイルが、全 PC から消えることがあります</li><li data-k='y3'>ここまでの結果は、S3 と時計を模擬したテスト環境と、Windows の画面で確認したものです。消すファイルを選ぶ窓は、写しが無いので、画面の作りに合わせて写しました。本物の AWS では、まだ確認していません</li></ul></div>
       caption: "これまでと今の比較表。下は、注意することと、まだ確認できていないこと"
 
