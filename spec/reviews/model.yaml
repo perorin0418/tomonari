@@ -1,23 +1,23 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-28T06:22:18Z"
+at: "2026-12-28T13:46:42Z"
 tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
       blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
     - path: spec/contexts/replication/model.yaml
-      blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d
+      blob: f003dcf2244e8872586d4211e4932c9d5a40d895
     - path: spec/contexts/syncset/model.yaml
-      blob: 2c17ca0d314b6dee6f3df666b4131c260493ccf1
+      blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
       blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: ef37dd181ff4213320329772d100694643d48323
+      blob: ae267f26bab66878145d102f169cd99330759da4
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
+      blob: d6f256d318971fcae4ccf43fd92fe60150921dcd
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
@@ -25,9 +25,9 @@ files:
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 87e4251c898aff40cd67cf06f346a0f55bf83899
+      blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0
     - path: spec/strategic/glossary.yaml
-      blob: 6025ab464297188d90b9a3b036e7247f44b1e703
+      blob: 811f43dbf39aa8eee2056dfd8a2eee37c12c02be
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
 reviews:

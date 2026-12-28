@@ -1,19 +1,19 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-28T06:30:34Z"
+at: "2026-12-28T13:46:43Z"
 tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
       blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
     - path: spec/contexts/replication/model.yaml
-      blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d
+      blob: f003dcf2244e8872586d4211e4932c9d5a40d895
     - path: spec/contexts/syncset/model.yaml
-      blob: 2c17ca0d314b6dee6f3df666b4131c260493ccf1
+      blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
-      blob: b59abdebc1af0299b3a9619ac7804961302f9dc0
+      blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
       blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
     - path: spec/features/FEAT-0004-RESTORE.yaml
@@ -31,21 +31,21 @@ files:
     - path: spec/features/FEAT-0010-TRAY.yaml
       blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
-      blob: 28654dc41f2b8fe89b2ad1dd22268714911d4867
+      blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
-      blob: 085811afab76663ed374da8e14404b32a9e3f68e
+      blob: 4e003430168aa649fbdf7f9b3fae32535e86cf48
     - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
-      blob: 7223c2306756d2d1baf6549a3ae74dcf8be3920c
+      blob: a72625d8629cd005274be2178fed9ff4c774d696
     - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
-      blob: cf94d927d8f56ff3a4a8cb194d6ea40612496ee8
+      blob: c0edeb9d15027807b0f25cd67d61e76725605fc3
     - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
-      blob: 421e65bba1e14c27291c75dcd0cf8fe15e5a39cf
+      blob: 35ebfb989f623eae20845167027193d9ba047d89
     - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
-      blob: 56ff48fdb35b4108cefea118e843d602bcb6ec9a
+      blob: e35a6a9d6c7e28741d8c0887e0a7f5efa9da5504
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: ef37dd181ff4213320329772d100694643d48323
+      blob: ae267f26bab66878145d102f169cd99330759da4
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
+      blob: d6f256d318971fcae4ccf43fd92fe60150921dcd
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
