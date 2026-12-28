@@ -65,13 +65,13 @@ requirements:
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：止めている間は、置き場所へ書く操作を断る（E2E-0022・POL-0002）
     touches: { context: syncset, elements: [ExcludeEntry, ItemEntry, POL-0002-ASK-BEFORE-WRITE], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0012-16-UNDECRYPTABLE
-    ears: 保管庫の除外の記載を復号できないとき、システムは、この PC にそろえた正しい記載があり、それが外した印の付いていないものなら、それで保管庫の記載を書き直して同期を続け、そうでなければ、そのフォルダーの項目をすぐに REQ-0012-14 と同じに止めて、記載の名前と直し方を状態に、項目の名前と止めていることをトレイに出し、記載 1 つにつき、止めてから 1 分続いたら 1 回だけ通知を頼み（同時に 1 分に達した分は、1 つの通知にまとめる）、ほかの PC が直したら自動で再開しなければならない。この PC に置き場所の無い項目では、止めず、状態にもトレイにも出さず、通知も頼まず、置き場所が指定されたら、そのときに止めて同じに扱う。利用者は、止まっている項目でだけ、除外が 1 つ失われて当たっていたファイルが送られることを示されて了承したら、その記載を保管庫から捨てられなければならない。了承の後、消す直前に、見せたときの記載から変わっていれば、消さずに、別の復号できない記載なら見せ直し、直っていればそのことを示して終える。置き場所の無い項目と、つながっていないときと、入れ替え待ちの停止の間は、捨てる操作を、理由を示して断る
+    ears: 保管庫の除外の記載を復号できないとき、システムは、この PC にそろえた正しい記載があり、それが外した印の付いていないものなら、それで保管庫の記載を書き直して同期を続け、そうでなければ、そのフォルダーの項目をすぐに REQ-0012-14 と同じに止めて、記載の名前と直し方を状態に、項目の名前と止めていることをトレイに出し、記載 1 つにつき、見つけてから（置き場所の無い間に見つけたものは、置き場所が指定されて止めてから）1 分続いたら 1 回だけ通知を頼み（同時に 1 分に達した分は、1 つの通知にまとめる）、ほかの PC が直したら自動で再開しなければならない。この PC に置き場所の無い項目では、止めず、状態にもトレイにも出さず、通知も頼まず、置き場所が指定されたら、そのときに止めて同じに扱う。利用者は、止まっている項目でだけ、除外が 1 つ失われて当たっていたファイルが送られることを示されて了承したら、その記載を保管庫から捨てられなければならない。了承の後、消す直前に、見せたときの記載から変わっていれば、消さずに、別の復号できない記載なら見せ直し、直っていればそのことを示して終える。置き場所の無い項目と、つながっていないときと、入れ替え待ちの停止の間は、捨てる操作を、理由を示して断る
     rationale: AI が決めた：保管庫の中だけの壊れは、正しい記載を持つ PC が直せる。外した印の付いた記載で直すと、長く切れていた PC の古い記載で、後から足し直した除外が消えうるので使わない。直せないときも、除外なしとは扱わない（POL-0148・E2E-0030）。通知を 1 分待つのは、ほかの PC がすぐに直すことが多いため。消す直前に比べるのは、ほかの PC が直したばかりの除外を消して、秘密のファイルを送らないため
     touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, ReplicaFile, POL-0148-EXCLUDES-READ-FIRST, POL-0146-FOLDER-REPLICA, POL-0106-HEALTH-NOTICE, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0012-17-BAD-VIEW
     ears: 除外が読めないか復号できずにフォルダーの項目が止まっているとき、システムは、読めない記載と直し方を、状態を見るコマンドと画面に同じ内容で出さなければならない。トレイのメニューには、形の誤りなら項目の名前の無い共通の文を、復号できないなら項目の名前を添えた文を出す
     rationale: AI が決めた：止まっている理由と直し方に気づけるようにする。端末と画面で違うことを言わない（INV-0310・POL-0106）
-    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0004-SYNC-HEALTH] }
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, POL-0301-ICON-PRIORITY], flows: [FLOW-0004-SYNC-HEALTH] }
 acceptance:
   - { id: AC-0012-01-NAME, requirement: REQ-0012-01-MATCH, given: "ファイル a.log・x/a.log・x/y/.log・a.LOG・a.log.md と、フォルダー b.log の中の c.md", when: "指定 *.log で判定する", then: "a.log・x/a.log・x/y/.log・b.log/c.md が当たり、a.LOG・a.log.md は当たらない" }
   - { id: AC-0012-02-FOLDER, requirement: REQ-0012-01-MATCH, given: "ファイル projects/a.md・x/projects/b/c.md・projects2/a.md と、projects という名前の普通のファイル x/y/projects", when: "指定 projects/ で判定する", then: "projects/a.md・x/projects/b/c.md が当たり、projects2/a.md と、普通のファイル x/y/projects は当たらない" }
