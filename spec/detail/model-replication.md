@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: ReplicaFile, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: DeletedBackup, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: FirstMark, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: FolderReplica, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: DeviceMembership, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0102-LOCAL-FIRST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0103-RECONCILE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0106-HEALTH-NOTICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0108-ONE-DAEMON, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0109-CLOCK-SKEW, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: VersionMark, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: SyncGate, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0140-MARK-RECHECK, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0142-START-HELD, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0146-FOLDER-REPLICA, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0147-FOLDER-PLACE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0150-SKIPPED, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0151-DRIVE-LOST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0153-FOLDER-CHOICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0154-FOLDER-ROUND, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0155-BULK-IN-SLICES, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0158-KIND-CONFLICT, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0159-EXEC-BIT, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
-  - { id: POL-0160-MEMBER-PATH, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: VaultKey, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: ReplicaFile, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: DeletedBackup, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: FirstMark, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: FolderReplica, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: DeviceMembership, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0102-LOCAL-FIRST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0103-RECONCILE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0106-HEALTH-NOTICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0108-ONE-DAEMON, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0109-CLOCK-SKEW, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: VersionMark, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: SyncGate, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0140-MARK-RECHECK, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0142-START-HELD, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0146-FOLDER-REPLICA, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0147-FOLDER-PLACE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0150-SKIPPED, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0151-DRIVE-LOST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0153-FOLDER-CHOICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0154-FOLDER-ROUND, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0155-BULK-IN-SLICES, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0158-KIND-CONFLICT, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0159-EXEC-BIT, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: POL-0160-MEMBER-PATH, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -118,12 +118,12 @@ derives_from:
 |---|---|---|
 | untracked | 置き場所があり、listed | syncing |
 | syncing | 選ぶもの（違うファイルか、無くなっていたファイル）が見つかった | pending_choice |
-| untracked | 置き場所が戻り、覚えていた選ぶものが残っていた | pending_choice |
-| どれでも | この PC の中の覚えを読めない | suspended（置き場所の指定をすべて外すと、覚えを捨てて untracked） |
+| untracked | 種類の合う置き場所が戻り、覚えていた選ぶものが残っていた（種類の合わない置き場所だけになっていた間は、選ぶものを残す） | pending_choice |
 | pending_choice | 両方とも選び終えた・選ぶものが無くなった | syncing |
-| syncing・pending_choice | 記載か除外が読めない | suspended |
+| untracked（置き場所がある）・syncing・pending_choice | 記載か除外が読めない | suspended |
 | suspended | 読めるようになった | 止める前の状態（syncing か pending_choice） |
-| どれでも | 外した印・置き場所が 0・種類が変わった | untracked |
+| どれでも | 外した印・置き場所が 0・種類が変わった | untracked（ほかのどれより先に見る。覚えを読めなければ捨てる） |
+| どれでも | 上に当たらず、この PC の中の覚えを読めない | suspended |
 
 置き場所のフォルダー（置き場所ごと。POL-0147・POL-0151）
 
