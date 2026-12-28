@@ -1,85 +1,61 @@
 format: sdh/review@1
 bundle: verify
-round: 2
-at: "2026-12-28T13:46:44Z"
-tool_version: 0.10.0
+round: 1
+at: "2026-12-28T18:26:16Z"
+tool_version: 0.12.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
+      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
     - path: spec/contexts/replication/model.yaml
-      blob: f003dcf2244e8872586d4211e4932c9d5a40d895
+      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
     - path: spec/contexts/syncset/model.yaml
-      blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7
+      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
-      blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
+      blob: 14912f34d743a476cebb99e98ab90db44be77bb6
     - path: spec/features/FEAT-0004-RESTORE.yaml
-      blob: d067a00b85021e8e5fc678dd04a874097181dd74
+      blob: 0a62f7ea8fb74b1e56e685afb84f0399b6674805
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: 6116e58a097eb09b4ae823b1bf2eef2cb855c17b
+      blob: 5fab5dbaddac323ba743f4190213de0303015b61
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
-      blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
+      blob: a34e66c8e54506c48e335fbeda3521ab6ec7ca40
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
-      blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5
+      blob: 4059fa22058c355bc60a0d6ca8d9f3e881f32d45
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
-      blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
+      blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
+      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
       blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
-      blob: 4e003430168aa649fbdf7f9b3fae32535e86cf48
+      blob: 1c7c8243c580ee05d370fa1545ac530ff5cabcd6
     - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
-      blob: a72625d8629cd005274be2178fed9ff4c774d696
+      blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0
     - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
-      blob: c0edeb9d15027807b0f25cd67d61e76725605fc3
+      blob: ea3bf4d9fdeecf81d2b2a8927dd2df3b69303126
     - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
-      blob: 35ebfb989f623eae20845167027193d9ba047d89
+      blob: de5e60560b4a5b179a5ff7dfffe24a2d3cd79c24
     - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
-      blob: e35a6a9d6c7e28741d8c0887e0a7f5efa9da5504
+      blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
+    - path: spec/features/FEAT-0017-DELETE.yaml
+      blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: ae267f26bab66878145d102f169cd99330759da4
+      blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: d6f256d318971fcae4ccf43fd92fe60150921dcd
+      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c3304ed0bd751b828341cc4900250c19f0f46134
+      blob: e532c1f096403300b14738564cba1b426b404369
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: code#field
-      blob: a14cea27009ad402ea244bc47dd48876d41ec21e
+      blob: e93802a94e2f65a1007383c8859d8c70b94e7751
 reviews:
     - reviewer: code-reviewer
-      findings:
-          - summary: '[replication] 任意：書かれ続ける、読むのに 1 秒を超えるファイルがあると、1 時間ごとの計り直しが進まず、Windows で更新時刻を戻す書き換えに気づかない（spec-reviewer も同じ指摘）'
-            at: internal/replication/application/folder.go:349
-            resolution: declined
-            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。この作業の差分で入れた・直し残した不具合と見ている。指摘は正しい。影響は、大きさも更新時刻も変わらない書き換えに限る
-          - summary: '[replication] 任意：届いていないまま残した書き換えに付ける実行権が、その版ではなく保管庫の今の版のものになることがある'
-            at: internal/replication/application/folder_member.go:741
-            resolution: declined
-            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。指摘は正しい。実行権だけが違い、中身は失われない
-          - summary: '[desktop] 任意（3 回目から）：選び待ちの画面で、端末で先に選んで断られたとき、理由は出るが古いカードが残る'
-            at: internal/desktop/presentation/screen/app.js:558
-            resolution: declined
-            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。理由は表示され、画面を開き直せば消えるので、影響は小さいと見ている
-          - summary: '[replication] 任意：ほかの PC の新しいファイルの知らせと、この PC で使用中の同じ名前の新しいファイルを初めて見つけるのが、同じ見回りで重なり、その後この PC のファイルが一度も読めずに消えると、届くのが次の知らせか全体の突き合わせまで遅れる'
-            at: internal/replication/application/folder_first.go:283
-            resolution: declined
-            reason: まれな重なりで、中身は失われず、後で届く。人の答え「レアケースを作りすぎ」に従い、場合分けを足さない。レビュアーも受け入れてよいとした
+      findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: 使われていない型 Device・Tombstone がある（2 回目の指摘）
-            at: internal/replication/domain/names.go
-            resolution: declined
-            reason: 今回の作業より前からあり、この機能に関わらないので直さない
-    - reviewer: spec-reviewer
-      findings:
-          - summary: 任意：覚えを読めない項目で、常駐を動かし直すともう 1 回通知することに、受入基準が無い
-            at: spec/features/FEAT-0012-EXCLUDE.yaml:68
-            resolution: declined
-            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。指摘は正しい。動きは仕様に書いてある
+      findings: []
