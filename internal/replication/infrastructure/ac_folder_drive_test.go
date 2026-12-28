@@ -199,7 +199,7 @@ func TestAC_0015_07_Rejoin(t *testing.T) {
 	}
 }
 
-// AC-0015-08・09：見分けられない置き場所で消しても、ほかでは消えず、書き戻さない。書き換えと追加は届く。
+// AC-0015-08・AC-0015-09：見分けられない置き場所で消しても、ほかでは消えず、書き戻さない。書き換えと追加は届く。
 func TestAC_0015_08_09_Unknown(t *testing.T) {
 	w, a, b := drivePair(t, true, "a.md", "a", "b.md", "b", "c.md", "c", "d.md", "d")
 	a.Remove(EXT + "/a.md")

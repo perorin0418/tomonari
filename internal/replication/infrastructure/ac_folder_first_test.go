@@ -352,7 +352,7 @@ func TestAC_0014_13_MissingRestore(t *testing.T) {
 	}
 }
 
-// AC-0014-14・15：読めないファイルは後回しにし、読めたときに違えば尋ねる。同じなら尋ねない。
+// AC-0014-14・AC-0014-15：読めないファイルは後回しにし、読めたときに違えば尋ねる。同じなら尋ねない。
 func TestAC_0014_14_15_Later(t *testing.T) {
 	for _, body := range []string{"Ca", "a"} {
 		w := rinfra.NewWorld()
