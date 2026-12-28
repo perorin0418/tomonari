@@ -738,7 +738,7 @@ func (e *Engine) putPlan(f *domain.FolderReplica, r *folderRun, path string, m *
 		}
 		e.queueBackup(m, b)
 		if over && had && !win.Exists && !late && !m.Chosen && win.Before != "" && e.unsentBefore(m, win.Before, v.Version) {
-			e.queueBackup(m, BackupToSend{DeletedAt: win.At, Content: before, Kind: domain.BeforeDelete, Maker: win.Maker, For: id, By: win.Maker, ErasedAt: win.At}) // 届いていない書き換えの後に消した
+			e.queueBackup(m, BackupToSend{DeletedAt: win.At, Content: before, Kind: domain.BeforeDelete, Maker: win.Maker, For: id, Exec: exec, By: win.Maker, ErasedAt: win.At}) // 届いていない書き換えの後に消した
 		}
 	case had && !win.Exists && win.Before != "" && !late:
 		e.queueBackup(m, BackupToSend{DeletedAt: win.At, Content: before, Kind: domain.BeforeDelete, Maker: win.Maker, For: id, By: win.Maker, ErasedAt: win.At})

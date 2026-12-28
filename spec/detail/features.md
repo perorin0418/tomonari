@@ -10,12 +10,12 @@ derives_from:
   - { id: FEAT-0008-NEWEST-WINS, blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5 }
   - { id: FEAT-0009-PENDING-CHOICE, blob: 61a7065dbb96b5890466560ea0223a7c93ad942a }
   - { id: FEAT-0010-TRAY, blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308 }
-  - { id: FEAT-0011-FOLDER-ITEM, blob: 41e65d098cf5d28d158a83df26a0d25a3c9b735a }
-  - { id: FEAT-0012-EXCLUDE, blob: 8894fcbc81720388b3b5935ad1d0abc1fbe5f6b1 }
+  - { id: FEAT-0011-FOLDER-ITEM, blob: 984eec7467e566daa1e1ef064499ba2b02884813 }
+  - { id: FEAT-0012-EXCLUDE, blob: f5d2d4b9f6a4b61d590d718a886cea186e8c7e4e }
   - { id: FEAT-0013-FOLDER-DELIVER, blob: 7223c2306756d2d1baf6549a3ae74dcf8be3920c }
   - { id: FEAT-0014-FOLDER-FIRST, blob: cf94d927d8f56ff3a4a8cb194d6ea40612496ee8 }
   - { id: FEAT-0015-DRIVE-LOST, blob: 80d405ace4ba70d0ffe94871fa7577abdafff526 }
-  - { id: FEAT-0016-FOLDER-RESTORE, blob: 6c7bc33daf0c7fd01c712047a4cdd811c30d7b08 }
+  - { id: FEAT-0016-FOLDER-RESTORE, blob: e35a6a9d6c7e28741d8c0887e0a7f5efa9da5504 }
 ---
 # 機能仕様の詳細
 

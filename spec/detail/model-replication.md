@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: ReplicaFile, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: DeletedBackup, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: FirstMark, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: FolderReplica, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: DeviceMembership, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0102-LOCAL-FIRST, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0103-RECONCILE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0106-HEALTH-NOTICE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0108-ONE-DAEMON, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0109-CLOCK-SKEW, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: VersionMark, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: SyncGate, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0140-MARK-RECHECK, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0142-START-HELD, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0146-FOLDER-REPLICA, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0147-FOLDER-PLACE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0150-SKIPPED, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0151-DRIVE-LOST, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0153-FOLDER-CHOICE, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0154-FOLDER-ROUND, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0155-BULK-IN-SLICES, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0158-KIND-CONFLICT, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0159-EXEC-BIT, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
-  - { id: POL-0160-MEMBER-PATH, blob: afc6b252a7592770b0c7c71e2ac62de859ac328e }
+  - { id: VaultKey, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: ReplicaFile, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: DeletedBackup, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: FirstMark, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: FolderReplica, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: DeviceMembership, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0103-RECONCILE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0108-ONE-DAEMON, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0109-CLOCK-SKEW, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: VersionMark, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: SyncGate, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0140-MARK-RECHECK, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0142-START-HELD, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0147-FOLDER-PLACE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0150-SKIPPED, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0151-DRIVE-LOST, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0154-FOLDER-ROUND, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0158-KIND-CONFLICT, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0159-EXEC-BIT, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
+  - { id: POL-0160-MEMBER-PATH, blob: 3f834261cb06b7a0daf405c401ea64434c08e423 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -175,12 +175,12 @@ derives_from:
 
 ### 並べ方と読み方
 
-- 見回りのたびに、フォルダーを並べて、大きさ・更新時刻・実行権（Linux では状態の変わった時刻も）が前に見たときと同じファイルは、中身を読み直さない。ただし、更新時刻が、前に読んだ時刻より 3 秒以上前でなければ読み直す（更新時刻が 2 秒単位のファイルシステムで、続けて書いたことを見落とさないため）。1 時間に 1 回と動き出したときは、すべての中身の指紋を計り直す（更新時刻を戻す道具で書き換えたときに気づくため）。1 秒で読み切れなければ、まだ読んでいないもの、前に読んだのが古いものの順に、次の見回りで続ける（書かれ続ける大きなファイルが、ほかのファイルを待たせないため）。並べてから読むまでの間に消えたファイルは、次に並べたときに決める。
+- 見回りのたびに、フォルダーを並べて、大きさ・更新時刻・実行権（Linux では状態の変わった時刻も）が前に見たときと同じファイルは、中身を読み直さない。ただし、更新時刻が、前に読んだ時刻より 3 秒以上前でなければ読み直す（更新時刻が 2 秒単位のファイルシステムで、続けて書いたことを見落とさないため）。1 時間に 1 回と動き出したときは、すべての中身の指紋を計り直す（更新時刻を戻す道具で書き換えたときに気づくため）。1 秒で読み切れなければ、まだ読んでいないもの、変わったもの（書き換えの直後で、もう一度確かめるものを含む）、計り直すだけのものの順に（同じ中では、前に読んだのが古いものから）、次の見回りで続ける（書かれ続ける大きなファイルが、ほかのファイルを待たせないため）。並べてから読むまでの間に消えたファイルは、次に並べたときに決める。
 - 1 回の区切り（POL-0155）は、すべてのフォルダーの項目を合わせて、写す・送る・取り込む・消す中のファイルを 20 個までか、1 秒まで。どちらかに達したら、ほかの項目に移り、次の見回りで続ける。中のファイルの保管庫との送り受けは、状態のロックを放して行い、その間も手元の見回りと同じ PC の中の写しを進める。終わったらロックを取り直し、始めたときから変わっていなければ結果を覚える（変わっていれば比べ直す）。止めるときの待ち方は POL-0155 のとおりで、待つのは、今の停止と同じく、長引けばやり取りを打ち切って 1 分以内に収める。同じ PC の中の 5 秒は、フォルダーを届けている間の別の項目でもテストする。数は実装で計って変えてよい（QLT-0009・QLT-0010 を満たす範囲で）。
 - 保管庫の中のファイルは、項目の接頭辞で並べて、名前と版の識別（ETag）を得て、前にそろえたときと違うものだけを読む。
 - 送る直前の除外の確かめ（POL-0148）は、`x/<項目>/` を 1 回並べて、名前と版の識別を比べる。確かめてから送るまでの間に、ほかの PC で除外が足されることは残る。そのときの版は、POL-0156 の「見つけたときに消す」で消える（約束 E2E-0030 の「除外を受け取った PC からは送らない」には反しない）。
 
-- 保管庫の中のファイルを読み出せない誤りが続くときは、ほかのファイルを先に進め、続けて 3 回誤りになったものは、最初の突き合わせでも後回しにする（後で読めたときに比べ、違えば選ばせる）。
+- 保管庫の中のファイルを読み出せない誤りが続くときは、ほかのファイルを先に進め、続けて 3 回誤りになったものは、最初の突き合わせでも後回しにする（後で読めたときに比べ、違えば選ばせる。加え直す前から無くなっていたファイルは、読めるまで書き戻さずに待つ。最初の分を送り終えたかも、これを待たない）。
 - 覚えを読めない項目で、復号できない除外の記載があることを知らせたかは、状態のファイルに残せないので、常駐を動かし直すともう 1 回通知される。
 
 ### ドライブの識別（POL-0151）

@@ -221,6 +221,9 @@ func (e *Engine) readyToRestore(name domain.ItemName) (*domain.FolderReplica, *f
 		why := "この PC の置き場所を、まだ保管庫と比べ終えていません。少し待ってから、もう一度行ってください"
 		for _, root := range r.roots {
 			if p := f.Places[root]; p != nil {
+				if p.WaitingOn != "" {
+					why = fmt.Sprintf("%s が最初の分を送り終えるのを待っています。送り終えるのを待つか、待たずに始めて（tomonari start-now %s %s）から、もう一度行ってください", p.WaitingOn, name, root)
+				}
 				why = cmp.Or(placeText(p, root), why)
 			}
 		}

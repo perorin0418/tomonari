@@ -344,9 +344,19 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 	}
 	obs := make(map[string]seenFile, len(tree.Entries))
 	hidden := false // 除外に当たるものがある
-	// 読んでいないもの・前に読んだのが古いものから読む：書かれ続ける大きなファイルが、毎回ほかを待たせないように。
+	// まだ読んでいないもの、変わったもの（書き換えの直後で、もう一度確かめるものを含む）、計り直すだけのものの順に、前に読んだのが古いものから読む：
+	// 書かれ続ける大きなファイルが、毎回ほかを待たせず、計り直しが、書き換えたファイルを待たせないように。
+	rank := func(t domain.TreeEntry) int {
+		switch prev, had := last[t.Path]; {
+		case !had:
+			return 0
+		case prev.size != t.Size || !prev.mod.Equal(t.ModTime) || !prev.changed.Equal(t.Changed) || prev.read.Sub(t.ModTime) < rereadMargin:
+			return 1
+		}
+		return 2
+	}
 	slices.SortFunc(tree.Entries, func(a, b domain.TreeEntry) int {
-		return cmp.Or(last[a.Path].read.Compare(last[b.Path].read), strings.Compare(a.Path, b.Path))
+		return cmp.Or(rank(a)-rank(b), last[a.Path].read.Compare(last[b.Path].read), strings.Compare(a.Path, b.Path))
 	})
 	for _, t := range tree.Entries {
 		if r.excluded(t.Path, t.Type == domain.TreeDir) {
@@ -395,6 +405,10 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 	default:
 		tv.reads++
 		b, err := e.folderFS().ReadIn(root, t.Path)
+		if errors.Is(err, fs.ErrNotExist) && !e.folderFS().ValidName(t.Path) {
+			tv.skip[t.Path] = skipName // この OS では開けない名前：並べると見えるが、読めない
+			return
+		}
 		if errors.Is(err, domain.ErrBusy) || errors.Is(err, fs.ErrNotExist) { // 並べた後に消えた：次に並べたときに決める
 			tv.unsure[t.Path] = true
 			return

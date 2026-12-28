@@ -20,6 +20,7 @@ type excludeRun struct {
 	tags     map[string]string    // 読み終えたときの、保管庫での名前 → 版の識別
 	local    string               // そのときの、手元の記載の様子
 	sealedAt map[string]time.Time // 直せない記載ごとの、見つけた時刻（つながっていて、止めていない見回りで数える）
+	told     map[string]bool      // 覚えを読めない項目の、通知を頼んだ記載（状態のファイルに残せない）
 	failedAt time.Time            // つながっているのに読み終えられない間の、始まりの時刻
 }
 
@@ -415,12 +416,15 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 	gone := func(k string) bool { _, still := f.Sealed[k]; return !still }
 	maps.DeleteFunc(x.sealedAt, func(k string, _ time.Time) bool { return gone(k) })
 	if x.read {
+		maps.DeleteFunc(x.told, func(k string, _ bool) bool { return gone(k) })
+	}
+	if x.read {
 		maps.DeleteFunc(f.Noticed, func(k string, _ bool) bool { return gone(k) }) // 直ったものだけ、知らせたことを忘れる
 	}
 	var due []string
 	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
 		switch at, seen := x.sealedAt[k]; {
-		case f.Noticed[k]:
+		case f.Noticed[k] || x.told[k]:
 		case !seen:
 			x.sealedAt[k] = e.Clock.Now()
 		case e.Clock.Now().Sub(at) >= time.Minute:
@@ -430,11 +434,17 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 	if len(due) == 0 {
 		return
 	}
+	if x.told == nil {
+		x.told = map[string]bool{}
+	}
 	if f.Noticed == nil {
 		f.Noticed = map[string]bool{}
 	}
 	for _, k := range due {
 		f.Noticed[k] = true
+		if f.Damaged != "" {
+			x.told[k] = true
+		}
 	}
 	e.st.touchFolder(f.Item)
 	names, patterns := e.sealedNames(f, due)
@@ -671,7 +681,7 @@ func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
 	e.runOf(name).exclude.read = false
 	e.st.touchFolder(name)
 	if version == "" {
-		return fmt.Errorf("%s の除外の記載 %s は、すでに捨てられています（ほかの PC で捨てたか、項目を外しました）。このまま同期を再開します", name, file)
+		return fmt.Errorf("%s の除外の記載 %s は、すでに捨てられています（ほかの PC で捨てたか、項目を外しました）。%s", name, file, afterSealed(f))
 	}
 	return nil
 }
@@ -694,10 +704,18 @@ func (e *Engine) sealedUnchanged(f *domain.FolderReplica, k, shown string) (vers
 	var env envelope
 	if e.openJSON(obj.Data, &env) == nil {
 		delete(f.Sealed, k)
-		return "", fmt.Errorf("%s の除外の記載 %s は、もう直っています（ほかの PC が正しい記載に書き直しました）。捨てずに、このまま同期を再開します", f.Item, shown)
+		return "", fmt.Errorf("%s の除外の記載 %s は、もう直っています（ほかの PC が正しい記載に書き直しました）。捨てていません。%s", f.Item, shown, afterSealed(f))
 	}
 	f.Seal(k, obj.Version)
 	return "", fmt.Errorf("%s の除外の記載 %s は、確かめている間に別の中身に変わったので、捨てていません。今の記載は %s です。捨てるなら、この名前でもう一度操作してください", f.Item, shown, sealedName(k, obj.Version))
+}
+
+// afterSealed は、読めない記載が無くなった後にどうなるかの文です。
+func afterSealed(f *domain.FolderReplica) string {
+	if f.Damaged != "" {
+		return "この項目は、この PC の中の同期の覚えも読めないので、置き場所を指定し直すまで止まったままです"
+	}
+	return "このまま同期を再開します"
 }
 
 // sealedID は、復号できない記載の、保管庫での名前から作る部分です。

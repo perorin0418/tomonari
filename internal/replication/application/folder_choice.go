@@ -265,7 +265,9 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 			e.writeMember(f, r, path, m, e.localsAt(f, r, path, m, roots), win, nil, nil)
 		}
 		for _, p := range m.Places {
-			p.Was = nil
+			if p.Was != nil {
+				p.Was, p.Late = nil, false
+			}
 		}
 	}
 	f.Choice = nil

@@ -48,6 +48,11 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 			late(path)
 		}
 	}
+	for path, m := range f.Members { // 無くなっていたファイルも、保管庫の中身を読めるまで決められない：書き戻さずに待つ
+		if p := m.Places[root]; p != nil && p.Was != nil && (r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path)) {
+			p.Late = true
+		}
+	}
 }
 
 // unreachable は、保管庫の中身を続けて読み出せなかった中のファイルかです：後回しにして、ほかを先に進めます（POL-0147）。
@@ -130,7 +135,7 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 	for _, root := range ready {
 		e.compareFirst(f, r, root, ready, differs, missing, send)
 	}
-	e.askAgain(f, r, differs)
+	e.askAgain(f, r, differs, missing)
 	if len(differs)+len(missing) > 0 {
 		c := f.Choice
 		if c == nil {
@@ -243,7 +248,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 	}
 	for path, m := range f.Members {
 		p := m.Places[root]
-		if p == nil || p.Was == nil || r.excluded(path, false) || r.unreachable(path) || tv.unsure[path] || tv.skipped(path) != "" {
+		if p == nil || p.Was == nil || r.excluded(path, false) || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) || tv.unsure[path] || tv.skipped(path) != "" {
 			continue
 		}
 		if _, there := tv.files[path]; there || pl.Unknown {
@@ -258,7 +263,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 }
 
 // askAgain は、最初の突き合わせが済んだ置き場所と、最初の分を送っている置き場所で、選ばせるものを集めます。
-func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[string]domain.PendingReason) {
+func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[string]domain.PendingReason, missing map[string]bool) {
 	roots := r.active(f)
 	for path, m := range f.Members {
 		if r.excluded(path, false) || r.check[path] || r.bad[e.keyOf(f, r, path)] != "" {
@@ -272,6 +277,17 @@ func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[str
 			}
 			ls, there := r.trees[root].files[path]
 			if there && !ls.settled || r.trees[root].unsure[path] {
+				continue
+			}
+			if !there && p.Late && p.Was != nil { // 後回しにしていた、無くなっていたファイル
+				if f.Places[root].Unknown || r.trees[root].skipped(path) != "" {
+					continue
+				}
+				if v.Known && v.Exists {
+					missing[path] = true
+				} else {
+					p.Was, p.Late = nil, false
+				}
 				continue
 			}
 			if why := askReason(f.Places[root].First, m, p, ls, v); why != "" {
@@ -329,7 +345,7 @@ func (e *Engine) trimBatch(f *domain.FolderReplica, r *folderRun) {
 	roots := r.active(f)
 	for path := range b.Rest {
 		m := f.Members[path]
-		if m == nil || r.excluded(path, false) || r.bad[e.keyOf(f, r, path)] != "" {
+		if m == nil || r.excluded(path, false) || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) {
 			delete(b.Rest, path)
 			continue
 		}

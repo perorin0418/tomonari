@@ -306,13 +306,18 @@ func TestSealedOnDamaged(t *testing.T) {
 	before := len(b.Events.Folders)
 	unreadable(t, w, 0)
 	steps(w, 3*time.Minute)
+	told := len(b.Events.Folders) - before
+	if err := b.Engine.Load(); err != nil { // 別のプロセスが状態のファイルを書き換えたときと同じ、読み直し
+		t.Fatal(err)
+	}
+	steps(w, 3*time.Minute)
 	v := b.Folder("skills")
 	var notes []string
 	for _, n := range v.Notes(false) {
 		notes = append(notes, n.Text)
 	}
 	all := strings.Join(notes, "／")
-	t.Logf("実際: 状態=%q、メニュー=%q、通知=%d 件", all, lines(b), len(b.Events.Folders)-before)
+	t.Logf("実際: 状態=%q、メニュー=%q、通知=%d 件、読み直した後=%d 件", all, lines(b), told, len(b.Events.Folders)-before)
 	check(t, strings.Contains(all, "覚えを読めない") && strings.Contains(all, "除外") && strings.Contains(lines(b), "共有の中身から読めない") && len(b.Events.Folders)-before == 1, "除外の記載を読めないことが示されません")
 }
 
@@ -365,4 +370,187 @@ func TestOneSilentMarkKeepsSend(t *testing.T) {
 		<-worked
 	}
 	check(t, silent == 1 && !cut, "1 回応答が無いだけで打ち切りました")
+}
+
+// REQ-0014-04・POL-0147：無くなっていたファイルの、保管庫の中身を続けて読み出せなくても、黙って書き戻さず、読めたときに選ばせる。
+func TestMissingUnreadableIsAsked(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(F1 + "/a.md")
+	w.Step(time.Minute)
+	b.Tolerant = true
+	b.Trouble.GetErr = func(k string) error {
+		if strings.HasPrefix(k, "m/") {
+			return errors.New("内部の誤り")
+		}
+		return nil
+	}
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(time.Minute)
+	b.Trouble.GetErr = nil
+	w.Step(80 * time.Second)
+	was, back := asked(b), !b.Missing(F1+"/a.md")
+	choose(t, b, application.Choice{Missing: application.MissingDelete})
+	_, gone := w.Until(2*time.Minute, func() bool { return a.Missing(F1 + "/a.md") })
+	w.Step(80 * time.Second)
+	t.Logf("実際: 読めるようになった後の一覧=%q、選ぶ前に書き戻した=%v、消すを選んだ後：PC A から消えた=%v、残りの選び待ち=%q", was, back, gone, asked(b))
+	check(t, was == "違う：｜無い：a.md" && !back && gone && b.Missing(F1+"/a.md") && asked(b) == "", "選ばせずに書き戻しました")
+}
+
+// POL-0147・POL-0152：引き継いだ PC で 1 つを読み出せなくても、ほかを送り終えたら、最初の分は終わる。
+func TestBatchEndsWithUnreadable(t *testing.T) {
+	w := rinfra.NewWorld()
+	a, b, c := w.AddDevice("PC-A", pass), w.AddDevice("PC-B", pass), w.AddDevice("PC-C", pass)
+	put(a, F1, "x.md", "x", "z.md", "z")
+	put(b, F1, "x.md", "x", "y.md", "y")
+	w.Step(10 * time.Second)
+	stall(a, 1)
+	a.AddFolder("skills", F1)
+	w.Until(time.Minute, func() bool { return folderObjects(w)["m"] == 1 })
+	sent := ""
+	for _, k := range folderObjectKeys(w) {
+		if strings.HasPrefix(k, "m/") {
+			sent = k
+		}
+	}
+	b.Tolerant = true
+	b.Trouble.GetErr = func(k string) error {
+		if k == sent {
+			return errors.New("内部の誤り")
+		}
+		return nil
+	}
+	shareFolder(t, w, b, F1)
+	w.Step(5 * time.Second)
+	waited := waitingFor(b)
+	if err := a.Engine.Leave(true); err != nil {
+		t.Fatal(err)
+	}
+	steps(w, 5*time.Minute) // PC B が引き継いで、送れるものを送り終える
+	put(c, F1, "c.md", "c")
+	shareFolder(t, w, c, F1)
+	_, ok := w.Until(2*time.Minute, func() bool { return c.Has(F1+"/y.md", "y") && waitingFor(c) == "" })
+	t.Logf("実際: PC B が待っていた相手=%q、PC C に y.md が届いて待ち終えた=%v、残りの相手=%q", waited, ok, waitingFor(c))
+	check(t, waited == "PC-A" && ok, "最初の分が終わらず、待ち続けています")
+}
+
+// INV-0105：残した書き換えには、実行権も付いている。
+func TestErasedUnsentKeepsExec(t *testing.T) {
+	w, a, b := folderPair(t, "run.sh", "v1")
+	a.FS.SetExec(F1, "run.sh", true)
+	w.Until(time.Minute, func() bool { return b.FS.IsExec(F1 + "/run.sh") })
+	w.Settle()
+	b.Offline()
+	w.Settle()
+	b.Write(F1+"/run.sh", "v2")
+	w.Step(time.Minute)
+	a.Write(F1+"/run.sh", "v3")
+	w.Step(time.Minute)
+	b.Remove(F1 + "/run.sh")
+	w.Step(time.Minute)
+	b.Online()
+	w.Step(80 * time.Second)
+	id := ""
+	for _, v := range folderVersions(t, a, "run.sh") {
+		if v.Maker == "PC-B" {
+			id = v.ID
+		}
+	}
+	err := a.Engine.RestoreMember("skills", id)
+	w.Step(time.Minute)
+	t.Logf("実際: 戻した結果=%v、run.sh=%q、実行権=%v/%v", err, mustRead(a, F1+"/run.sh"), a.FS.IsExec(F1+"/run.sh"), b.FS.IsExec(F1+"/run.sh"))
+	check(t, err == nil && a.Has(F1+"/run.sh", "v2") && a.FS.IsExec(F1+"/run.sh") && b.FS.IsExec(F1+"/run.sh"), "実行権が外れました")
+}
+
+// REQ-0013-01：1 時間ごとの計り直しの途中でも、書き換えたファイルを先に読む。
+func TestChangedReadBeforeRehash(t *testing.T) {
+	w, a, _ := folderPair(t, append(numbered(12, "A"), "z.md", "z")...)
+	a.FS.Mkdir(F2)
+	if err := a.SetLocation("skills", F2); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(2*time.Minute, func() bool { return a.Has(F2+"/z.md", "z") })
+	w.Settle()
+	steps(w, 50*time.Minute)
+	a.Write(F1+"/z.md", "z2") // いちばん後に読んだファイルになる
+	w.Step(20 * time.Second)
+	reads := 0
+	a.FS.OnRead = func(string) { reads++; time.Sleep(1050 * time.Millisecond) } // 1 回の見回りに 1 つずつ読む
+	w.Until(30*time.Minute, func() bool { return reads > 0 })
+	before := reads
+	a.Write(F1+"/z.md", "z3")
+	took, ok := w.Until(20*time.Second, func() bool { return a.Has(F2+"/z.md", "z3") })
+	a.FS.OnRead = nil
+	t.Logf("実際: 計り直しで読んだ数=%d、その途中で書き換えてから、同じ PC の中で届くまで=%s（%v）", before, took, ok)
+	check(t, ok && took <= 5*time.Second, "5 秒以内に届きません")
+}
+
+// AC-0011-41：中のファイルを読み終えるのに 1 分を超えても、読み終えてから、外したことと比べる。
+func TestAC_0011_41_SlowRead(t *testing.T) {
+	w, a, b := folderPair(t, append(numbered(5, "A"), "z.md", "z")...)
+	b.Stopped = true
+	removeItem(t, a, "skills")
+	w.Step(time.Minute)
+	b.Write(F1+"/z.md", "B の z")
+	w.Step(time.Minute)
+	b.Stopped = false
+	w.Restart(b)
+	b.FS.OnRead = func(string) { time.Sleep(1050 * time.Millisecond) }
+	start, reading := w.Clock.Now(), time.Duration(0)
+	for range 8 { // 1 回の見回りに 1 つずつ、15 秒おきに読む
+		w.Clock.Advance(15 * time.Second)
+		_ = b.Engine.Tick(true)
+		if !listed(t, a) && listed(t, b) {
+			reading = w.Clock.Now().Sub(start)
+		}
+	}
+	b.FS.OnRead = nil
+	w.Step(time.Minute)
+	t.Logf("実際: 比べずに待った長さ=%s、一覧にある=%v/%v、PC A の z.md=%q", reading, listed(t, a), listed(t, b), mustRead(a, F1+"/z.md"))
+	check(t, reading > time.Minute && listed(t, a) && listed(t, b) && a.Has(F1+"/z.md", "B の z"), "読み終える前に、外したことに負けました")
+}
+
+// AC-0016-14・REQ-0016-05：ほかの PC の最初の分を待っている間は、直し方を示して断り、何も変えない。
+func TestAC_0016_14_RefusedWhileWaiting(t *testing.T) {
+	w := rinfra.NewWorld()
+	a, b := w.AddDevice("PC-A", pass), w.AddDevice("PC-B", pass)
+	put(a, F1, numbered(6, "A")...)
+	put(b, F1, "b.md", "b")
+	w.Step(10 * time.Second)
+	a.AddFolder("skills", F1)
+	stall(a, 3)
+	w.Until(time.Minute, func() bool { return folderObjects(w)["m"] == 3 })
+	shareFolder(t, w, b, F1)
+	w.Step(10 * time.Second)
+	before := memberState(w)
+	one := b.Engine.RestoreMember("skills", "どれか")
+	_, all := b.Engine.RestoreTogether("skills", "どれか")
+	t.Logf("実際: 待っている相手=%q、1 つ=%v、まとめて=%v", waitingFor(b), one, all)
+	for _, err := range []error{one, all} {
+		check(t, err != nil && strings.Contains(err.Error(), "PC-A が最初の分") && strings.Contains(err.Error(), "start-now"), "断られないか、直し方がありません")
+	}
+	check(t, before == memberState(w), "保管庫が変わりました")
+}
+
+// POL-0150：この OS では開けない名前のファイルは、理由を出して飛ばす。
+func TestUnopenableName(t *testing.T) {
+	w, a, _ := folderPair(t, "a.md", "a")
+	a.FS.Windows = true
+	a.FS.OnRead = func(p string) {
+		if strings.HasSuffix(p, "memo.") {
+			a.Remove(p)
+		}
+	}
+	for range 8 {
+		a.Write(F1+"/memo.", "x")
+		w.Step(500 * time.Millisecond)
+	}
+	got := skipsOf(a)
+	t.Logf("実際: 飛ばしたもの=%q", got)
+	check(t, strings.Contains(got, "memo."), "状態に出ません")
 }
