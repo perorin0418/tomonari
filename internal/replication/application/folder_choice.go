@@ -347,6 +347,8 @@ func (e *Engine) chooseMember(f *domain.FolderReplica, r *folderRun, path string
 			p.Base, p.Stale = nil, nil
 			if ls.exists && !ls.ghost {
 				p.Base, p.Vault = copyOf(ls.version()), copyOf(ls.version())
+			} else if !ls.exists {
+				p.Was, p.Late = nil, false // 共有のものに決まった：無くなっていたことを、もう一度尋ねない
 			}
 		}
 	}

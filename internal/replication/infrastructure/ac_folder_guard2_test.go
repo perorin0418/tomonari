@@ -747,3 +747,22 @@ func TestMissingAndDiffersAskOnce(t *testing.T) {
 	t.Logf("実際: 一覧=%q、選んだ a2 がそろった=%v・%v・%v、b.md は消えた=%v・%v、残りの一覧=%q", was, b.Has(F1+"/a.md", "a2"), b.Has(EXT+"/a.md", "a2"), a.Has(F1+"/a.md", "a2"), a.Missing(F1+"/b.md"), b.Missing(EXT+"/b.md"), asked(b))
 	check(t, was == "違う：a.md｜無い：b.md" && b.Has(F1+"/a.md", "a2") && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a2") && a.Missing(F1+"/b.md") && asked(b) == "", "選んだ中身が消えました")
 }
+
+// POL-0153：違う中身があり、片方の置き場所で無くなっていたファイルで、共有のものを選ぶか、無くなった置き場所を選ぶと、尋ね直さずに共有の中身にそろう。
+func TestMissingAndDiffersTakeShared(t *testing.T) {
+	for name, pick := range map[string]application.Choice{"共有": {Shared: true}, "無い置き場所": {Location: F1}} {
+		w, a, b := rejoinTwo(t)
+		b.Write(EXT+"/a.md", "a2")
+		w.Step(time.Minute)
+		if err := b.Join(); err != nil {
+			t.Fatal(err)
+		}
+		w.Until(2*time.Minute, func() bool { return asked(b) != "" })
+		was := asked(b)
+		choose(t, b, pick)
+		steps(w, 2*time.Minute)
+		same := b.Has(F1+"/a.md", "a") && b.Has(EXT+"/a.md", "a") && a.Has(F1+"/a.md", "a")
+		t.Logf("実際: %sを選ぶ：初めの一覧=%q、すべて a にそろった=%v、残りの一覧=%q", name, was, same, asked(b))
+		check(t, was == "違う：a.md｜無い：" && same && asked(b) == "", "決めたのに、もう一度尋ねました")
+	}
+}
