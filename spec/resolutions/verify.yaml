@@ -25,3 +25,11 @@ entries:
       by: ai-panel
       at: "2026-12-22T02:24:13Z"
       via: panel
+    - key: V6:verify-receipt
+      rule: V6
+      title: テストのコマンドが、ほかで作ったテストの結果のファイルを 1 件読んでいます。その結果は、どこで作られたものか確認しましたか。
+      how: fixed
+      note: GitHub Actions run 52356289500 の head SHA が 326566d（受領証のコミット）と同じであることを gh run view で確かめた
+      by: 16815485+perorin0418@users.noreply.github.com
+      at: "2026-12-28T18:26:36Z"
+      via: resolve
