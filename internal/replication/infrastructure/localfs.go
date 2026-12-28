@@ -143,9 +143,6 @@ func (s *StateFile) Load() (*application.State, error) {
 		return nil, err
 	}
 	s.seen, s.last = stampOf(s.Path), sha256.Sum256(b)
-	if len(st.Legacy) > 0 && st.LegacySavedAt.IsZero() {
-		st.LegacySavedAt = s.seen.mod // 前の版では、このときまでファイルがあったとみなす（INV-0126）
-	}
 	return st.Clone(), nil
 }
 

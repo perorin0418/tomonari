@@ -510,40 +510,193 @@ func (n MemoryNotices) QueueExists(q string) (bool, error) {
 }
 
 // MemoryFS は、試験の場の 1 台の PC のファイルです（更新時刻は時計から取る）。
+// フォルダー・マウントの表・ファイルの識別を持ち、ほかのプログラムの割り込みと、書き込みの途中の失敗を表せます
+// （spec/detail/features.md の「試験の場の作り方」）。
 type MemoryFS struct {
 	mu    sync.Mutex
 	Clock domain.Clock
-	files map[string]memFile
+	files map[string]memFile // マウント先 + "|" + パス → ファイル（マウントが外れると見えなくなる）
+	dirs  map[string]bool    // マウント先 + "|" + パス → フォルダー
+	// mounts は、付いているマウント（マウント先 → ファイルシステムの種類）です。/ は ext4 で、いつも付いています。
+	mounts map[string]string
+	ino    uint64
 	// FailWrite は、書けない置き場所です（試験で、書き込みの失敗を表す）。
 	FailWrite map[string]bool
 	// FailRead は、読めないファイルです（権限が無い、ファイルでない）。
 	FailRead map[string]bool
 	// FailStat は、様子も見られないファイルです（親フォルダーの権限が無い）。
 	FailStat map[string]bool
+	// FailMkdir は、作れないフォルダー（とその下）です（Windows でドライブを外した）。
+	FailMkdir map[string]bool
+	// PartialWrite は、その置き場所への書き込みが、指定のバイト数を書いたところで失敗することです（空き不足）。
+	PartialWrite map[string]int
+	// NoMounts は、マウントを見分けない PC です（Windows）。
+	NoMounts bool
+	// NoLink は、ハードリンクが使えない（EPERM など）ので、無いときだけ作る形で開いて書くことです。
+	NoLink bool
+	// BeforeLink は、無いときだけ置く書き方で、名前を付ける直前に呼びます（ほかのプログラムの割り込みを表す）。
+	BeforeLink func(p string)
+	// BeforeCleanup は、無いときだけ作る形で書いて途中で失敗し、書きかけを片付ける直前に呼びます。
+	BeforeCleanup func(p string)
+	hang          map[string]chan struct{}
 }
 
 type memFile struct {
 	data []byte
 	mod  time.Time
+	ino  uint64 // ファイルの識別（作り直すと変わる）
 }
 
 // NewMemoryFS はファイルの場を作ります。
 func NewMemoryFS(clock domain.Clock) *MemoryFS {
-	return &MemoryFS{Clock: clock, files: map[string]memFile{}}
+	return &MemoryFS{Clock: clock, files: map[string]memFile{}, dirs: map[string]bool{}, mounts: map[string]string{"/": "ext4"}}
+}
+
+// mountOf は、パスを含む、付いているマウントのマウント先です（いちばん長く一致するもの）。
+func (f *MemoryFS) mountOf(p string) string {
+	best := "/"
+	for mp := range f.mounts {
+		if (p == mp || strings.HasPrefix(p, strings.TrimSuffix(mp, "/")+"/")) && len(mp) > len(best) {
+			best = mp
+		}
+	}
+	return best
+}
+
+func (f *MemoryFS) key(p string) string { p = path.Clean(p); return f.mountOf(p) + "|" + p }
+
+func (f *MemoryFS) dirExists(d string) bool {
+	d = path.Clean(d)
+	if d == "/" || d == "." {
+		return true
+	}
+	if _, ok := f.mounts[d]; ok {
+		return true
+	}
+	return f.dirs[f.key(d)]
+}
+
+func (f *MemoryFS) mkdirAll(d string) error {
+	d = path.Clean(d)
+	if f.dirExists(d) {
+		return nil
+	}
+	if err := f.mkdirAll(path.Dir(d)); err != nil {
+		return err
+	}
+	for bad := range f.FailMkdir {
+		if d == bad || strings.HasPrefix(d, bad+"/") {
+			return fmt.Errorf("フォルダー %s を作れません（ドライブがありません）", d)
+		}
+	}
+	f.dirs[f.key(d)] = true
+	return nil
+}
+
+func (f *MemoryFS) put(p string, b []byte, mod time.Time, ino uint64) {
+	if ino == 0 {
+		f.ino++
+		ino = f.ino
+	}
+	f.files[f.key(p)] = memFile{data: append([]byte(nil), b...), mod: mod, ino: ino}
 }
 
 // Stat はファイルの様子を返します。
 func (f *MemoryFS) Stat(p string) (domain.LocalFile, error) {
 	f.mu.Lock()
+	h := f.hang[p]
+	f.mu.Unlock()
+	if h != nil {
+		<-h // 返らない（止まったネットワークのマウント）
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.FailStat[p] {
 		return domain.LocalFile{}, fmt.Errorf("%s を見られません（権限がありません）", p)
 	}
-	m, ok := f.files[p]
+	m, ok := f.files[f.key(p)]
 	if !ok {
 		return domain.LocalFile{}, nil
 	}
 	return domain.LocalFile{Exists: true, Size: int64(len(m.data)), ModTime: m.mod}, nil
+}
+
+// HangStat は、p の様子を問い合わせても返らないようにします。返す関数で元に戻します。
+func (f *MemoryFS) HangStat(p string) (release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.hang == nil {
+		f.hang = map[string]chan struct{}{}
+	}
+	ch := make(chan struct{})
+	f.hang[p] = ch
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.mu.Lock()
+			delete(f.hang, p)
+			f.mu.Unlock()
+			close(ch)
+		})
+	}
+}
+
+// MountOf は、設定ファイルのフォルダー（無ければ、いちばん近くにある上のフォルダー）を含むマウントを返します。
+func (f *MemoryFS) MountOf(p string) (domain.MountRecord, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.NoMounts {
+		return domain.MountRecord{}, false, nil
+	}
+	d := path.Dir(path.Clean(p))
+	for !f.dirExists(d) {
+		d = path.Dir(d)
+	}
+	mp := f.mountOf(d)
+	return domain.MountRecord{Point: mp, Type: f.mounts[mp]}, true, nil
+}
+
+// Mount は、マウント先にファイルシステムを付けます（前にそこに付いていたファイルが、また見えます）。
+func (f *MemoryFS) Mount(point, typ string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	point = path.Clean(point)
+	if err := f.mkdirAll(point); err != nil {
+		panic(err)
+	}
+	f.mounts[point] = typ
+}
+
+// Unmount は、マウントを外します（その下のファイルとフォルダーは見えなくなります）。
+func (f *MemoryFS) Unmount(point string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.mounts, path.Clean(point))
+}
+
+// DirExists は、フォルダーがあるかを返します。
+func (f *MemoryFS) DirExists(d string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.dirExists(d)
+}
+
+// RemoveAll は、フォルダーごと消したことを表します。
+func (f *MemoryFS) RemoveAll(d string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d = path.Clean(d)
+	under := func(p string) bool { return p == d || strings.HasPrefix(p, d+"/") }
+	for k := range f.files {
+		if _, p, _ := strings.Cut(k, "|"); under(p) && f.key(p) == k {
+			delete(f.files, k)
+		}
+	}
+	for k := range f.dirs {
+		if _, p, _ := strings.Cut(k, "|"); under(p) && f.key(p) == k {
+			delete(f.dirs, k)
+		}
+	}
 }
 
 // Read は中身を読みます。
@@ -553,7 +706,7 @@ func (f *MemoryFS) Read(p string) ([]byte, error) {
 	if f.FailRead[p] {
 		return nil, fmt.Errorf("%s を読めません（権限がありません）", p)
 	}
-	m, ok := f.files[p]
+	m, ok := f.files[f.key(p)]
 	if !ok {
 		return nil, fmt.Errorf("%s がありません", p)
 	}
@@ -572,7 +725,7 @@ func (f *MemoryFS) Rewrite(p string, b []byte) error {
 	return f.WriteAt(p, b, fi.ModTime)
 }
 
-// WriteAt は、更新時刻を決めて中身を書きます。
+// WriteAt は、更新時刻を決めて中身を書きます。フォルダーが無ければ作ります。
 func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
 	if mod.IsZero() {
 		mod = f.Clock.Now()
@@ -582,7 +735,72 @@ func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
 	if f.FailWrite[p] {
 		return fmt.Errorf("%s に書けません（権限がありません）", p)
 	}
-	f.files[p] = memFile{data: append([]byte(nil), b...), mod: mod}
+	if err := f.mkdirAll(path.Dir(p)); err != nil {
+		return err
+	}
+	f.put(p, b, mod, 0)
+	return nil
+}
+
+// CreateNew は、同じ名前のファイルが無いときだけ置きます（OSFS と同じ手順：別名で書いてから名前を付ける。
+// NoLink なら、無いときだけ作る形で開いて書く）。
+func (f *MemoryFS) CreateNew(p string, b []byte, mod time.Time) error {
+	if mod.IsZero() {
+		mod = f.Clock.Now()
+	}
+	f.mu.Lock()
+	if f.FailWrite[p] {
+		f.mu.Unlock()
+		return fmt.Errorf("%s に書けません（権限がありません）", p)
+	}
+	if err := f.mkdirAll(path.Dir(p)); err != nil {
+		f.mu.Unlock()
+		return err
+	}
+	n, partial := f.PartialWrite[p]
+	if f.NoLink {
+		if _, ok := f.files[f.key(p)]; ok {
+			f.mu.Unlock()
+			return domain.ErrExists
+		}
+		if !partial {
+			f.put(p, b, mod, 0)
+			f.mu.Unlock()
+			return nil
+		}
+		f.put(p, b[:min(n, len(b))], f.Clock.Now(), 0)
+		ino := f.files[f.key(p)].ino
+		hook := f.BeforeCleanup
+		f.mu.Unlock()
+		if hook != nil {
+			hook(p)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if m, ok := f.files[f.key(p)]; ok && m.ino == ino {
+			delete(f.files, f.key(p)) // 自分が作った書きかけだけを消す
+		}
+		return fmt.Errorf("%s に書き終えられません（空きがありません）", p)
+	}
+	tmp := path.Join(path.Dir(p), "~"+path.Base(p)+".tomonari~")
+	if partial {
+		f.mu.Unlock()
+		return fmt.Errorf("%s に書き終えられません（空きがありません）", tmp)
+	}
+	f.put(tmp, b, mod, 0)
+	hook := f.BeforeLink
+	f.mu.Unlock()
+	if hook != nil {
+		hook(p)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := f.files[f.key(tmp)]
+	delete(f.files, f.key(tmp))
+	if _, ok := f.files[f.key(p)]; ok {
+		return domain.ErrExists
+	}
+	f.files[f.key(p)] = t
 	return nil
 }
 
@@ -590,7 +808,7 @@ func (f *MemoryFS) WriteAt(p string, b []byte, mod time.Time) error {
 func (f *MemoryFS) Remove(p string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	delete(f.files, p)
+	delete(f.files, f.key(p))
 	return nil
 }
 
@@ -599,8 +817,8 @@ func (f *MemoryFS) List(dir string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string
-	for p := range f.files {
-		if path.Dir(p) == path.Clean(dir) {
+	for k := range f.files {
+		if _, p, _ := strings.Cut(k, "|"); path.Dir(p) == path.Clean(dir) && f.key(p) == k {
 			out = append(out, path.Base(p))
 		}
 	}

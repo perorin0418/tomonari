@@ -2,7 +2,6 @@ package infrastructure_test
 
 import (
 	"bytes"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -129,6 +128,7 @@ func TestAC_0002_05_Partial(t *testing.T) {
 
 // AC-0002-06-DELETE
 func TestAC_0002_06_Delete(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	took, ok := w.Until(time.Minute, func() bool { return b.Missing(L1) })
@@ -136,33 +136,6 @@ func TestAC_0002_06_Delete(t *testing.T) {
 	t.Logf("実際: PC B で無くなるまで=%s（%v）、保管庫の消す前の版=%d 件", took, ok, backups)
 	if !ok || backups != 1 {
 		t.Fatalf("消したことが届かないか、消す前の版が残っていません")
-	}
-}
-
-// AC-0002-07-OFFLINE
-func TestAC_0002_07_Offline(t *testing.T) {
-	w := rinfra.NewWorld()
-	a := w.AddDevice("desk", "P1")
-	b := w.AddDevice("laptop", "P1")
-	pa, pb := "/home/u/a.txt", "/home/u/b.txt"
-	a.Write(pa, "a1")
-	a.Write(pb, "b1")
-	a.AddItem("a", pa)
-	a.AddItem("b", pb)
-	w.Settle()
-	_ = b.SetLocation("a", pa)
-	_ = b.SetLocation("b", pb)
-	w.Until(time.Minute, func() bool { return b.Has(pa, "a1") && b.Has(pb, "b1") })
-	a.Offline()
-	a.Write(pa, "a2")
-	w.Settle()
-	a.Remove(pb)
-	w.Settle()
-	a.Online()
-	took, ok := w.Until(time.Minute, func() bool { return b.Has(pa, "a2") && b.Missing(pb) })
-	t.Logf("実際: つないでから PC B で a=新しい中身・b=無し になるまで=%s（%v）、消す前の版=%d 件", took, ok, countPrefix(w, "b/"))
-	if !ok || countPrefix(w, "b/") != 1 {
-		t.Fatalf("つないだ後に届かないか、消す前の版がありません")
 	}
 }
 
@@ -186,6 +159,7 @@ func TestAC_0002_08_Catchup(t *testing.T) {
 
 // AC-0002-09-BOTH-DELETED
 func TestAC_0002_09_BothDeleted(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Offline()
 	b.Remove(L1)
@@ -212,6 +186,7 @@ func TestAC_0002_09_BothDeleted(t *testing.T) {
 
 // AC-0002-11-BOTH-DELETED-LATE
 func TestAC_0002_11_BothDeletedLate(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Offline()
 	b.Remove(L1)
@@ -237,39 +212,6 @@ func countPrefix(w *rinfra.World, prefix string) int {
 		}
 	}
 	return n
-}
-
-// AC-0002-07-OFFLINE（ネットが切れている間に、消す→作り直す→消すをしたとき、最後の中身と時刻だけを残す）
-func TestAC_0002_07_OfflineDeleteRecreate(t *testing.T) {
-	w, a, b := twoPCs(t)
-	a.Offline()
-	a.Remove(L1)
-	w.Settle()
-	a.Write(L1, "Z")
-	w.Settle()
-	a.Remove(L1)
-	second := w.Clock.Now()
-	w.Settle()
-	a.Online()
-	w.Until(time.Minute, func() bool { return b.Missing(L1) })
-	var contents []string
-	var at []time.Time
-	for k, o := range w.Cloud.Objects() {
-		if strings.HasPrefix(k, "b/") {
-			plain, _ := a.Engine.Cipher.Open(o.Data)
-			var rec struct {
-				D time.Time `json:"d"`
-				C []byte    `json:"c"`
-			}
-			_ = json.Unmarshal(plain, &rec)
-			contents = append(contents, string(rec.C))
-			at = append(at, rec.D)
-		}
-	}
-	t.Logf("実際: 消す前の版=%q、消した時刻=%v（2 回目に消したのは %v ごろ）", contents, at, second)
-	if len(contents) != 1 || contents[0] != "Z" || at[0].Before(second.Add(-5*time.Second)) {
-		t.Fatal("最後の中身と時刻の消す前の版だけが残りません")
-	}
 }
 
 // AC-0002-01-LOCAL（置き場所の 1 つに書けなくても、ほかの置き場所とほかの PC には写り続ける）

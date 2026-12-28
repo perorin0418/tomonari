@@ -3,6 +3,8 @@ package application
 import (
 	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -24,8 +26,6 @@ func (it PendingItem) Why() string {
 	switch it.Reason {
 	case domain.PendingExpired:
 		return "すべての PC で消してから 30 日を過ぎた項目のファイルが、この PC に残っています。もう一度配るか、この PC からも消すかを選んでください"
-	case domain.PendingMissing:
-		return "参加をやめている間に、この PC からファイルが無くなっています。すべての PC から消すか、共有の中身を戻すかを選んでください"
 	case domain.PendingNotArrived:
 		return "共有の中身がまだ届いていません。中身を持っている PC がつながるのを待つか、この PC の中身を選んでください"
 	}
@@ -70,4 +70,25 @@ func (b BackupView) KindText() string {
 		return "消す前の版"
 	}
 	return "上書きされた版"
+}
+
+// uncopyableText は、同期できない置き場所 1 つの、メニュー用の短い文と表用の欄です（POL-0145）。
+// 利用者に見せる文では「同期できない場所」と書きます。
+func uncopyableText(item domain.ItemName, loc string, why uncopyable) domain.UncopyablePlace {
+	reason, fix, short := "読めない", "権限を確かめる。ネットワークや FUSE のマウントなら、マウントし直す", "権限を確かめてください"
+	switch why {
+	case mountGone:
+		reason, fix, short = "マウントが外れている", "マウントし直す。マウントを移したなら、置き場所の指定をし直す", "マウントし直すか、置き場所を指定し直してください"
+	case unwritable:
+		reason, fix, short = "書けない", "書き込みの権限と空きを確かめる", "空きと権限を確かめてください"
+	}
+	slash := strings.ReplaceAll(loc, `\`, "/") // Windows の置き場所も、末尾のフォルダー名とファイル名に縮める
+	tail := path.Base(slash)
+	if dir := path.Base(path.Dir(slash)); dir != "/" && dir != "." && !strings.HasSuffix(dir, ":") {
+		tail = dir + "/" + tail
+	}
+	return domain.UncopyablePlace{
+		Item: item, Path: loc, Reason: reason, Fix: fix,
+		Menu: fmt.Sprintf("同期できない場所：%s（%s、%s。%s）", item, tail, reason, short),
+	}
 }

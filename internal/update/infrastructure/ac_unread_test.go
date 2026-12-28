@@ -387,14 +387,19 @@ func refusedUnchanged(t *testing.T, w *world, a *pc, want string) {
 	w.want(strings.Contains(errString(err), want) && !a.Engine.Gate().Held && w.w.Cloud.Writes == writes && !exists, "断っていないか、何かを変えました")
 }
 
-// deleted は、項目 a を消して、戻せる消す前の版がある PC A を作ります（常駐は止めておく）。
+// deleted は、項目 a が消されて、戻せる消す前の版がある PC A を作ります（常駐は止めておく）。
+// 置き場所でファイルを消しても、もう消したとはみなさない（INV-0148）ので、消した印と消す前の版は、前の tomonari の版の
+// PC が置いた形で保管庫に直接置いて表します（消す操作 FEAT-0011 は CHG-0001 のパート B）。
 func deleted(t *testing.T) (*world, *pc) {
 	t.Helper()
 	w, a := synced(t, "v1.0.0")
 	w.want(a.syncs(), "準備：同期していません")
-	a.Remove(L1)
-	a.Remove(L2)
+	content, _ := a.Read(L1)
+	if err := w.w.PutOldTombstone(a.Device, "a", w.now(), w.now(), content, "old-pc", w.now()); err != nil {
+		t.Fatal(err)
+	}
 	w.run(30 * time.Second)
+	w.want(a.Missing(L1) && a.Missing(L2), "準備：消した印が届いていません")
 	a.off = true
 	return w, a
 }

@@ -22,6 +22,7 @@ func pick(vs []application.BackupView, k domain.BackupKind) (application.BackupV
 
 // AC-0004-02-RECREATED
 func TestAC_0004_02_Recreated(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -43,65 +44,66 @@ func TestAC_0004_02_Recreated(t *testing.T) {
 }
 
 // AC-0004-04-LATE-DELETE
+// PC A は前の tomonari の版（v0.2.0）で動き、切れている間に a が無いのを見て消したとみなした。31 日後につないで、
+// 消した印（期限は置いた時刻から）と消す前の版を置く。前の tomonari の版は動かさず、その形で保管庫に直接置いて表す。
 func TestAC_0004_04_LateDelete(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Offline()
-	a.Remove(L1)
-	w.Settle()
+	a.Stopped = true
+	deleted := w.Clock.Now()
 	w.Step(31 * day)
-	a.Online()
-	online := w.Clock.Now()
-	within(t, w, "PC B の a も無くなる", gone(a, b))
+	put := w.Clock.Now()
+	oldTombstone(t, w, b, "a", deleted, put, "v1", "desk", put)
+	within(t, w, "PC B の a も無くなる", func() bool { return b.Missing(L1) })
 	vs := versions(t, b, "a")
-	t.Logf("実際: つないだ後の版=%s", kinds(vs))
+	t.Logf("実際: 置かれた後の版=%s", kinds(vs))
 	if len(vs) == 0 {
 		t.Fatal("消えた中身が残っていません")
 	}
-	left := vs[0].Expires.Sub(online)
+	left := vs[0].Expires.Sub(put)
 	w.Step(29 * day)
 	late := versions(t, b, "a")
-	t.Logf("実際: つないだ日から戻せる長さ=%s、29 日後に戻せる版=%d", left, len(late))
-	check(t, left > 30*day-time.Hour && len(late) == 1 && restores(t, w, b, late[0], "v1"), "つないだ日から 30 日戻せません")
+	t.Logf("実際: 置かれた時刻から戻せる長さ=%s、29 日後に戻せる版=%d", left, len(late))
+	check(t, left > 30*day-time.Hour && len(late) == 1 && restores(t, w, b, late[0], "v1"), "置かれた時刻から 30 日戻せません")
 }
 
 // AC-0004-11-LATE-DELETE-WITHIN
+// PC A は前の tomonari の版（v0.2.0）で動き、31 日切れていて、つなぐ前日に a が無いのを見て消したとみなした。
 func TestAC_0004_11_LateDeleteWithin(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Offline()
+	a.Stopped = true
 	w.Step(30 * day)
-	a.Remove(L1)
-	w.Settle()
 	deleted := w.Clock.Now()
 	w.Step(day)
-	a.Online()
-	within(t, w, "PC B の a も無くなる", gone(a, b))
+	oldTombstone(t, w, b, "a", deleted, deleted, "v1", "desk", deleted)
+	within(t, w, "PC B の a も無くなる", func() bool { return b.Missing(L1) })
 	v, ok := pick(versions(t, b, "a"), domain.BeforeDelete)
 	t.Logf("実際: 消す前の版=%v、消した時刻から戻せる長さ=%s", ok, v.Expires.Sub(deleted))
-	check(t, ok && v.Expires.Sub(deleted) > 30*day-time.Minute && restores(t, w, b, v, "v1"), "消した時刻から 30 日戻せる版が残っていません")
+	check(t, ok && v.Expires.Sub(deleted) > 30*day-time.Minute && v.Expires.Sub(deleted) <= 30*day && restores(t, w, b, v, "v1"), "消した時刻から 30 日戻せる版が残っていません")
 }
 
 // AC-0004-14-LATE-DELETE-OLDER
+// PC A は前の tomonari の版（v0.2.0）で動き、切れている間に a が無いのを見て消したとみなしたが、その後に PC B が書き換えた。
+// 前の tomonari の版の PC は、つないでも負けるので消した印を置かない：保管庫に何も置かずに、新しい版の PC が消さないことを確かめる。
 func TestAC_0004_14_LateDeleteOlder(t *testing.T) {
 	w, a, b := twoPCs(t)
-	a.Offline()
-	a.Remove(L1)
-	w.Settle()
+	a.Stopped = true
 	w.Step(time.Hour)
 	b.Write(L1, "from-b")
 	w.Settle()
 	w.Step(31 * day)
-	a.Online()
-	within(t, w, "PC A に PC B の中身が戻る", both(a, b, "from-b"))
 	w.Settle()
-	t.Logf("実際: 通知 %s", notices(a, b))
-	check(t, a.Overwritten("a", domain.NoticeDeletionReverted) == 1 && a.OverwriteNotices() == 1 && b.OverwriteNotices() == 0, "「消したことが戻った」と 1 回だけ通知されていません")
+	_, _, shared := vaultOf(w, b, "a")
+	t.Logf("実際: PC B の a=%q、保管庫の a=%q、消した印=%v、通知 %s", mustRead(b, L1), shared, tombstone(w, b, "a"), notices(b))
+	check(t, b.Has(L1, "from-b") && shared == "from-b" && !tombstone(w, b, "a") && b.OverwriteNotices() == 0, "新しい tomonari の版の PC が a を消したか、通知されました")
 }
 
 // AC-0004-09-RESTORE-STOPPED
 func TestAC_0004_09_RestoreStopped(t *testing.T) {
-	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	w, a, b := twoPCs(t)
+	a.Stopped = true // 消す前の版は、前の tomonari の版の PC が置いた形で表す（消す操作はパート B）
+	oldTombstone(t, w, b, "a", w.Clock.Now(), w.Clock.Now(), "v1", "desk", w.Clock.Now())
 	w.Settle()
+	a.Stopped = false
 	c := w.AddDevice("third", "P1")
 	c.Write(L1, "local-of-c")
 	w.Settle()
@@ -131,7 +133,8 @@ func TestAC_0004_12_Versions(t *testing.T) {
 	w.Step(21 * day)
 	over("Y", "Y2")
 	w.Step(5 * day)
-	a.Remove(L1)
+	// 消す前の版は、前の tomonari の版の PC が置いた形で表す（消す操作はパート B）。
+	oldTombstone(t, w, b, "a", w.Clock.Now(), w.Clock.Now(), "Y2", "laptop", w.Clock.Now())
 	w.Settle()
 	all := kinds(versions(t, a, "a"))
 	a.Stopped, b.Stopped = true, true // 期限切れの片付けをする常駐が動いていなくても、期限を過ぎた版は出さない

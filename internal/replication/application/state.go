@@ -64,7 +64,6 @@ type State struct {
 	Replicas      map[string]*domain.ReplicaFile
 	Observed      map[string]Observation
 	Queue         map[string]*QueueEntry
-	Seen          map[string]time.Time `json:",omitempty"` // 置き場所にファイルがあると最後に確かめた時刻（ずれを引いたもの。INV-0126）
 	Skew          time.Duration        // この PC の時計の進み（POL-0109）
 	Noted         map[string]time.Time `json:",omitempty"` // 通知を頼んだ、負けた知らせの識別
 	Unreadable    map[string]string    `json:",omitempty"` // 読めなくて比べられていない項目と、その理由
@@ -79,7 +78,24 @@ type State struct {
 	Mark          domain.VersionMark        // 最後に読んだ・自分が書いた求める版の印（POL-0140）
 	MarkUnsettled bool                      // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
 	Legacy        map[string]*legacyReplica `json:",omitempty"` // 前の版の状態のうち、まだ移していないもの
-	LegacySavedAt time.Time                 `json:",omitzero"`  // 前の版の状態が最後に書かれた時刻
+	// Mounts は、置き場所のパスごとのマウントの覚えです（INV-0148。ReplicaFile の外に持ち、加え直しても忘れない）。
+	Mounts map[string]MountMemo `json:",omitempty"`
+	// Restoring は、写し直しを始めて、まだ終えていない置き場所と、書く中身です（INV-0148）。
+	Restoring map[string]RestoreNote `json:",omitempty"`
+	// Uncopyable は、1 分より長く同期できない置き場所の行です。常駐が書き、状態を見るコマンドが読みます（POL-0145）。
+	Uncopyable []domain.UncopyablePlace `json:",omitempty"`
+}
+
+// MountMemo は、置き場所 1 つのマウントの覚えと、それを指定している項目です（項目の指定を外したときに忘れるため）。
+type MountMemo struct {
+	domain.MountRecord
+	Item domain.ItemName
+}
+
+// RestoreNote は、写し直しで書く中身の指紋と大きさです（書きかけを片付けるため）。
+type RestoreNote struct {
+	Hash string
+	Size int64
 }
 
 // legacyReplica は、ぶつかりで止めていた前の版が覚えていた、写すファイルの様子です。
@@ -152,16 +168,22 @@ func (s *State) fill() {
 	if s.Purged == nil {
 		s.Purged = map[string]bool{}
 	}
-	if s.Seen == nil {
-		s.Seen = map[string]time.Time{}
-	}
 	if s.Noted == nil {
 		s.Noted = map[string]time.Time{}
 	}
 	if s.Unreadable == nil {
 		s.Unreadable = map[string]string{}
 	}
+	for _, rf := range s.Replicas {
+		if rf.Pending != nil && rf.Pending.Reason == legacyPendingMissing {
+			// 前の版の「加え直す前に写していたファイルが無い」選び待ちは、もう選ばせない（INV-0127。写し直しへ）。
+			rf.ClearPending()
+		}
+	}
 }
+
+// legacyPendingMissing は、前の版の、加え直す前に写していたファイルが無いことの選び待ちの理由です。
+const legacyPendingMissing domain.PendingReason = "missing"
 
 // Clone は、状態の深い写しを作ります（保存のため）。
 func (s *State) Clone() *State {

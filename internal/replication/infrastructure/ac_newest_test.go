@@ -192,6 +192,7 @@ func TestAC_0008_04_SameSecondOne(t *testing.T) {
 
 // AC-0008-05-DELETE-NEWER
 func TestAC_0008_05_DeleteNewer(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	b.Offline()
 	goTo(w, 10, 0)
@@ -211,6 +212,7 @@ func TestAC_0008_05_DeleteNewer(t *testing.T) {
 
 // AC-0008-06-EDIT-NEWER
 func TestAC_0008_06_EditNewer(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	b.Offline()
 	goTo(w, 10, 0)
@@ -227,20 +229,20 @@ func TestAC_0008_06_EditNewer(t *testing.T) {
 // AC-0008-07-DELETE-WHILE-STOPPED
 func TestAC_0008_07_DeleteWhileStopped(t *testing.T) {
 	w, a, b := twoPCs(t)
-	w.Step(30 * time.Second)
 	b.Stopped = true
 	goTo(w, 10, 0)
 	a.Write(L1, "from-a")
 	goTo(w, 11, 0)
 	b.Remove(L1)
 	b.Engine, b.Stopped = restart(b), false
-	within(t, w, "PC B に PC A の中身が戻る", both(a, b, "from-a"))
-	t.Logf("実際: 通知 %s", notices(a, b))
-	check(t, b.Overwritten("a", domain.NoticeDeletionReverted) == 1 && b.OverwriteNotices() == 1 && a.OverwriteNotices() == 0, "「消したことが戻った」が PC B で 1 回だけ頼まれていません")
+	within(t, w, "PC B に PC A の中身が写し直される", both(a, b, "from-a"))
+	t.Logf("実際: 消した印=%v、通知 %s", tombstone(w, a, "a"), notices(a, b))
+	check(t, !tombstone(w, a, "a") && quiet(a, b), "消した印が置かれたか、通知が頼まれました")
 }
 
 // AC-0008-08-DELETE-JUST-AFTER
 func TestAC_0008_08_DeleteJustAfter(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	goTo(w, 10, 0)
 	a.Write(L1, "v2")
@@ -262,15 +264,17 @@ func TestAC_0008_09_DeleteWhileHeld(t *testing.T) {
 	w.Step(30 * time.Second)
 	b.Remove(L1)
 	w.Settle()
-	still := a.Has(L1, "from-a")
+	w.Step(time.Minute)
+	quietWhileHeld := b.Missing(L1) && a.Has(L1, "from-a") && !tombstone(w, a, "a")
 	_ = b.Engine.RequestRelease(b.Engine.Gate().Number)
-	within(t, w, "両方から無くなる", gone(a, b))
-	t.Logf("実際: 停止の間 PC A は変わらない=%v、通知 %s", still, notices(a, b))
-	check(t, still, "停止の間に消したことが届きました")
+	within(t, w, "停止が解けてから PC B に PC A の中身が写し直される", both(a, b, "from-a"))
+	t.Logf("実際: 停止の間は何も起きない=%v、PC A の a=%q、消した印=%v、通知 %s", quietWhileHeld, mustRead(a, L1), tombstone(w, a, "a"), notices(a, b))
+	check(t, quietWhileHeld && a.Has(L1, "from-a") && !tombstone(w, a, "a"), "停止の間に何か起きたか、PC A の a が残りません")
 }
 
 // AC-0008-40-DELETE-WHILE-BAD
 func TestAC_0008_40_DeleteWhileBad(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Write(rinfra.EntryPath("a"), "壊れた記載")
 	w.Settle()
@@ -302,6 +306,7 @@ func TestAC_0008_10_OldMtime(t *testing.T) {
 
 // AC-0008-41-OLD-RECREATED
 func TestAC_0008_41_OldRecreated(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Remove(L1)
 	w.Settle()
@@ -506,6 +511,7 @@ func TestAC_0008_21_NotifyLater(t *testing.T) {
 
 // AC-0008-22-NOTIFY-DELETE
 func TestAC_0008_22_NotifyDelete(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	b.Offline()
 	goTo(w, 10, 0)
@@ -569,6 +575,7 @@ func TestAC_0008_24_NoteCrash(t *testing.T) {
 
 // AC-0008-25-UNCHANGED-DELETED
 func TestAC_0008_25_UnchangedDeleted(t *testing.T) {
+	skipPartB(t)
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	a.Remove(L1)
@@ -651,7 +658,8 @@ func runRemoveCase(t *testing.T, c removeCase) (*rinfra.World, *rinfra.Device, *
 // AC-0008-28-REMOVE-NEWER・AC-0008-29-EDIT-NEWER・AC-0008-30-EDIT-NEWER-FIRST・AC-0008-31-EDIT-WHILE-STOPPED・AC-0008-32-DELETE-NEWER
 // （外す × 変える・消す × どちらが新しい × どちらが先に届く × B の常駐の様子、のすべての組）
 func TestAC_0008_28_29_30_31_32_RemoveVersusChange(t *testing.T) {
-	for _, del := range []bool{false, true} {
+	// 消す（AC-0008-32・AC-0008-42）は、消す操作（FEAT-0011）を使うので、CHG-0001 のパート B で消す操作の形に書き直す。
+	for _, del := range []bool{false} {
 		for _, bNewer := range []bool{false, true} {
 			for _, aFirst := range []bool{true, false} {
 				for _, while := range []string{"動いている", "止まっている", "停止中"} {
@@ -779,6 +787,7 @@ func TestAC_0008_35_RelistNewFirst(t *testing.T) {
 
 // AC-0008-36-RELIST-DELETED（どちらが先につながっても同じ）
 func TestAC_0008_36_RelistDeleted(t *testing.T) {
+	skipPartB(t)
 	for _, first := range []string{"A", "B"} {
 		t.Run(first+" が先", func(t *testing.T) {
 			w, a, b := twoPCs(t)

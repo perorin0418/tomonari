@@ -16,8 +16,9 @@ const (
 	same    placeClass = iota // そろった版のまま
 	empty                     // そろった版が無く、ファイルも無い（写す先）
 	fresh                     // そろった版が無く、ファイルがある
-	changed                   // そろった版から変わった（消したことを含む）
+	changed                   // そろった版から変わった（項目の記載では、消したことを含む）
 	stale                     // そろった版をまだ書けていない（書き直す）
+	absent                    // 中身のあるそろった版があるのに、ファイルが無い（消したとはみなさない。INV-0148）
 )
 
 func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
@@ -29,10 +30,10 @@ func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
 		return fresh
 	case p.Base.Same(v):
 		return same
+	case !ls.exists && rf.Kind == domain.ConfigFile:
+		return absent // 設定ファイルが無いことは、消したとはみなさない（INV-0148・INV-0115）
 	case p.Stale != nil && p.Stale.Same(v):
 		return stale
-	case !ls.exists && rf.Relisted:
-		return empty // 外れている間に無くなったファイルは、消したとはみなさない（INV-0115）
 	}
 	return changed
 }
@@ -45,7 +46,10 @@ func (e *Engine) changeOf(rf *domain.ReplicaFile, ls localState) domain.Version 
 		v.At = domain.CompareTime(ls.mod, e.st.Skew, e.now())
 		return v
 	}
-	v.At = domain.DeletionTime(e.lastSeen(ls.loc), base.At, e.now())
+	// 項目の記載のファイルが無くなった：気づいた時刻を比べる時刻にする（最後にあると確かめた時刻は覚えない。INV-0126）。
+	if v.At = e.now().Truncate(time.Second).UTC(); v.At.Before(base.At) {
+		v.At = base.At
+	}
 	v.Before = base.Hash
 	return v
 }
@@ -75,12 +79,8 @@ func (e *Engine) noteChange(it domain.SyncItem) {
 	if rf.Unsent != nil && !rf.Unsent.Resent {
 		at = rf.Unsent.At
 	}
-	locals, err := e.observe(t.locs)
-	if err != nil {
-		return
-	}
-	for _, ls := range locals {
-		if e.classify(rf, ls) != changed || rf.Place(ls.loc).Vault == nil {
+	for _, ls := range e.observePlaces(t.name, t.locs, true) {
+		if ls.blocked != "" || e.classify(rf, ls) != changed || rf.Place(ls.loc).Vault == nil {
 			continue
 		}
 		if v := e.changeOf(rf, ls); !v.At.Before(rf.Place(ls.loc).Base.At) && v.At.After(at) {
@@ -181,9 +181,24 @@ func localsID(locals []localState) string {
 func (e *Engine) reconcileConfig(t target, needVault bool) error {
 	k := replicaKey(t.kind, t.name)
 	rf := e.replica(t.kind, t.name)
-	locals, err := e.observe(t.locs)
-	if err != nil {
-		return err
+	// 写せない置き場所（読めない・マウントが外れている）は、変わったとも消したともみなさず、書かずに待つ。
+	// ほかの置き場所と保管庫との同期は続け、写せるようになったら保管庫と比べ直す（INV-0148）。
+	var locals []localState
+	var blocked error
+	for _, ls := range e.observePlaces(t.name, t.locs, true) {
+		if ls.blocked != "" {
+			e.markUncopyable(t.name, ls.loc, ls.blocked)
+			blocked = errors.Join(blocked, fmt.Errorf("%s：%w", ls.loc, ls.why))
+			continue
+		}
+		e.clearUncopyable(ls.loc, true)
+		locals = append(locals, ls)
+	}
+	if blocked != nil {
+		blocked = localReadError{blocked}
+		if len(locals) == 0 {
+			return blocked
+		}
 	}
 	compared := true
 	for _, ls := range locals {
@@ -192,15 +207,28 @@ func (e *Engine) reconcileConfig(t target, needVault bool) error {
 			e.again = true
 			return errNotSettled // 書きかけは写さない（INV-0104）
 		}
+		if ls.exists && c != stale {
+			e.clearUncopyable(ls.loc, false) // 書く必要が無くなった
+		}
 		compared = compared && rf.Place(ls.loc).Compared
-		if c == changed || c == fresh || c == empty && rf.Relisted {
+		if c == changed || c == fresh || (c == empty || c == absent) && rf.Relisted {
 			needVault = needVault || e.asked[k] != localsID(locals)
 		}
 	}
 	if !e.online {
 		delete(e.asked, k)
-		return e.alignInPC(rf, locals)
+		return errors.Join(e.alignInPC(rf, locals), blocked)
 	}
+	err := e.reconcileWithVault(t, rf, locals, compared, needVault)
+	if err != nil || blocked == nil {
+		return err
+	}
+	return blocked
+}
+
+// reconcileWithVault は、写せる置き場所を、必要なら保管庫と比べてそろえます。
+func (e *Engine) reconcileWithVault(t target, rf *domain.ReplicaFile, locals []localState, compared, needVault bool) error {
+	k := replicaKey(t.kind, t.name)
 	if !compared || rf.Unsent != nil && rf.Pending == nil || e.hasTentative(k) || rf.Pending != nil && e.asked[k] != localsID(locals) {
 		needVault = true
 	}
@@ -235,12 +263,20 @@ func (e *Engine) refill(rf *domain.ReplicaFile, locals []localState) error {
 	}
 	for _, ls := range locals {
 		c := e.classify(rf, ls)
-		if c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !rf.Relisted {
+		if c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !rf.Relisted ||
+			c == absent && floor.Exists && e.mayRestore(rf) && e.restoreDue(ls.loc) {
 			e.writeLocals(rf, locals, *floor, rf.Contents[floor.Hash], origin)
 			return nil
 		}
 	}
 	return nil
+}
+
+// mayRestore は、ファイルが無い置き場所に、共有の今の中身を写し直してよい項目かを返します（INV-0148）。
+// 選び待ち・止めている・一覧に戻って比べ終えていない・まだ保管庫とそろっていない項目は、写し直しません
+// （PC が加わっていない間と、入れ替え待ちの停止の間は、見回りがここまで来ない）。
+func (e *Engine) mayRestore(rf *domain.ReplicaFile) bool {
+	return rf.State == domain.Syncing && rf.Pending == nil && !rf.Relisted && rf.Compared()
 }
 
 // floorOf は、この PC のそろった版のうち、いちばん新しいものと、その置き場所が保管庫と最後にそろったときの版です。
@@ -288,9 +324,6 @@ func (e *Engine) alignInPC(rf *domain.ReplicaFile, locals []localState) error {
 	}
 	for i, ls := range locals {
 		p := rf.Place(ls.loc)
-		if p.Missing && !ls.exists {
-			return nil // 加え直す前に写していたファイルが無い：比べられるまで待つ
-		}
 		if e.classify(rf, ls) != fresh || p.Vault != nil {
 			continue
 		}
@@ -433,10 +466,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	vanished := false
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
-		switch {
-		case ls.exists:
-			p.Missing = false
-		case rf.Pending != nil && !p.Missing:
+		if !ls.exists && rf.Pending != nil {
 			p.Base, p.Vault, p.Stale, p.Ask = nil, nil, nil, false // 選び待ちの間に無くなった：消したとはみなさない（INV-0127）
 			vanished = true
 		}
@@ -755,12 +785,6 @@ func (e *Engine) migrate(t target) {
 	}
 	delete(e.st.Legacy, k)
 	rf := e.replica(t.kind, t.name)
-	for _, loc := range t.locs {
-		e.st.Seen[loc] = e.st.LegacySavedAt.Add(-e.st.Skew)
-		if l.RejoinDeleted {
-			rf.Place(loc).Missing = true
-		}
-	}
 	if l.Base == nil {
 		return // 保管庫とそろったことが無い：新しく足した置き場所と同じに扱う
 	}

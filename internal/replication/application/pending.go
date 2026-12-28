@@ -280,7 +280,7 @@ func (e *Engine) Choose(name domain.ItemName, c Choice) error {
 			pick = &locals[i]
 		}
 	}
-	if pick == nil || !pick.exists && !rf.Place(pick.loc).Missing {
+	if pick == nil || !pick.exists { // ファイルが無いこと（消したこと）は選べない（REQ-0009-05）
 		return ErrNotShown
 	}
 	if notArrived && !c.Overwrite {

@@ -218,6 +218,13 @@ func (c *CLI) Status() error {
 	for _, line := range c.describe() {
 		fmt.Fprintf(c.Out, "様子: %s\n", line)
 	}
+	if h := c.Engine.Health(); len(h.UncopyablePlaces) > 0 {
+		// 同期できない場所（POL-0145）：replication が作った欄をそのまま出す。
+		fmt.Fprintln(c.Out, "同期できない場所（1 分より長く続いています）:")
+		for _, r := range h.UncopyablePlaces {
+			fmt.Fprintf(c.Out, "  項目: %s　置き場所: %s　理由: %s　直し方: %s\n", r.Item, r.Path, r.Reason, r.Fix)
+		}
+	}
 	if n := c.Engine.QueueLength(); n > 0 {
 		fmt.Fprintf(c.Out, "送り待ち: %d 件（保管庫につながると送ります）\n", n)
 	}
