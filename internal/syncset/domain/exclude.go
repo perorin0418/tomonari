@@ -35,7 +35,15 @@ func NewExcludePattern(s string) (ExcludePattern, error) {
 		if name == "" {
 			return "", badPattern(s, "/ だけでは指定できません")
 		}
-		return "", badPattern(s, fmt.Sprintf("先頭の / は使えません。いちばん上のフォルダーだけなら「%s/**」、どの深さのフォルダーでもなら「%s/」と書いてください", name, name))
+		how := fmt.Sprintf("いちばん上のフォルダーだけなら「%s/**」、どの深さのフォルダーでもなら「%s/」と書いてください", name, name)
+		switch {
+		case strings.HasSuffix(p, "/"):
+		case strings.Contains(name, "/"):
+			how = fmt.Sprintf("先頭の / を取って「%s」と書いてください（置き場所のフォルダーからのパスになります）", name)
+		default:
+			how = fmt.Sprintf("ファイルなら「%s」（どの深さの同じ名前にも当たります）、いちばん上のフォルダーだけなら「%s/**」と書いてください", name, name)
+		}
+		return "", badPattern(s, "先頭の / は使えません。"+how)
 	case strings.ContainsAny(p, "[]{}"):
 		return "", badPattern(s, "[ ] { } は使えません。指定を分けるか、? か * を使ってください（その文字を名前に含むファイルは、その文字を ? にすると指定できます）")
 	}

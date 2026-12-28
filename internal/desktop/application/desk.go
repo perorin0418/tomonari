@@ -182,7 +182,7 @@ func (d *Desk) items(p params) (any, error) {
 	for _, it := range items {
 		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)],
 			Kind: string(it.Kind), Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}, Traits: []string{}, Skipped: []SkippedView{}}
-		v.Stopped = len(v.Notes) > 0 // 種類の合わない置き場所は、同期していない（REQ-0011-14）
+		v.Stopped = string(it.State) == "listed" && len(v.Notes) > 0 // 種類の合わない置き場所は、同期していない（REQ-0011-14）
 		for _, x := range it.Excludes {
 			v.Excludes = append(v.Excludes, string(x))
 		}

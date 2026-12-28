@@ -457,6 +457,16 @@ func TestExcludeNoticeOnce(t *testing.T) {
 	fs.files[path.Join(exDir, "skills", file)] = []byte("壊れた")
 	reload()
 	first := len(nt.n)
+	fs.noList = path.Join(exDir, "skills")
+	reload()
+	closed := len(nt.n) // フォルダーを開けないことを 1 回知らせる
+	fs.noList = ""
+	reload()
+	t.Logf("実際: 開けなくなった=%d、また開けた=%d", closed, len(nt.n))
+	if closed != 2 || len(nt.n) != 2 {
+		t.Fatal("直っていない誤りを、もう一度知らせました")
+	}
+	nt.n = nt.n[:1]
 	_, err := s.UnsetLocation("skills", "/home/u/skills")
 	must(t, err)
 	reload()
@@ -512,7 +522,24 @@ func TestExcludeFolderTrouble(t *testing.T) {
 	if err != nil || len(items) != 2 || len(problems) != 1 || !s.HasBadEntry() {
 		t.Fatal("ほかの項目まで止まるか、印が出ません")
 	}
+	for _, it := range items {
+		if it.Name == "skills" && (!it.ExcludesUnreadable || len(it.Excludes) != 0) {
+			t.Fatal("除外を読めないのに、読めたものとして写しに渡します")
+		}
+	}
+	entry := fs.files[path.Join(dir, "skills")]
+	fs.files[path.Join(dir, "skills")] = []byte("こわれた")
+	items, problems, err = s.Reload()
+	t.Logf("実際: 記載も壊れた：項目=%d、誤り=%+v、%v", len(items), problems, err)
+	if err != nil || len(items) != 2 || len(problems) != 1 || problems[0].Hint != domain.FolderItem {
+		t.Fatal("記載も壊れると、ほかの項目まで止まります")
+	}
+	fs.files[path.Join(dir, "skills")] = entry
+	_, err = s.Remove("skills")
+	t.Logf("実際: 開けないまま外す=%v", err)
+	must(t, err)
 	fs.noList = ""
+	addFolder(t, s, "skills")
 	f := path.Join(exDir, "skills", domain.ExcludePattern("*.log").FileName())
 	fs.files[f] = append(fs.files[f], '\n', '\n')
 	fs.full = true
@@ -536,5 +563,42 @@ func TestAgainKeepsFolder(t *testing.T) {
 	t.Logf("実際: 端末=%q、画面=%q", cli, tray)
 	if !strings.Contains(cli, "item add --folder skills") || !strings.Contains(tray, "フォルダーとして足し直して") {
 		t.Fatal("案内どおりにすると、ファイルの項目になります")
+	}
+}
+
+// REQ-0012-02：断るときに示す書き方は、断った指定が指していたものに当たる。
+func TestLeadingSlashAdvice(t *testing.T) {
+	for p, want := range map[string]string{"/secret.key": "secret.key", "/x/a.md": "x/a.md"} {
+		_, err := domain.NewExcludePattern(p)
+		refused(t, p, err, "「"+want+"」")
+		q, err := domain.NewExcludePattern(want)
+		must(t, err)
+		if hit := domain.NewExcludeSet([]domain.ExcludePattern{q}).Match(want, false); !hit {
+			t.Fatalf("案内した %s が %s に当たりません", q, want)
+		}
+	}
+	_, err := domain.NewExcludePattern("/projects/")
+	refused(t, "/projects/", err, "projects/**", "「projects/」")
+}
+
+// INV-0009・REQ-0011-02：前の版の PC が外したフォルダーの項目は、替わったと言わず、足し直せることを示す。
+func TestRemovedByOldVersion(t *testing.T) {
+	s, fs, _ := newFolderService()
+	addFolder(t, s, "skills")
+	_, err := s.SetLocation("skills", "/w/skills")
+	must(t, err)
+	old, from, _ := newService()
+	_, err = old.Add("skills")
+	must(t, err)
+	_, err = old.Remove("skills")
+	must(t, err)
+	fs.files[path.Join(dir, "skills")] = from.files[path.Join(dir, "skills")]
+	_, _, err = s.Reload()
+	must(t, err)
+	notes := application.KindNotes(view(t, s, "skills"))
+	_, again := s.AddItem("skills", domain.FolderItem)
+	t.Logf("実際: 案内=%q、足し直し=%v", notes, again)
+	if len(notes) != 1 || !strings.Contains(notes[0], "フォルダーの項目として足し直して") || again != nil {
+		t.Fatal("案内どおりに足し直せません")
 	}
 }

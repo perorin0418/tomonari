@@ -223,7 +223,7 @@ func (s *Service) AddItem(rawName string, kind domain.ItemKind, excludes ...stri
 		if err != nil {
 			return domain.SyncItemChanged{}, err
 		}
-		hints, err := s.hints(name, file)
+		hints, err := s.hints(name, file, cur)
 		if err != nil {
 			return domain.SyncItemChanged{}, err
 		}
@@ -261,8 +261,9 @@ func (s *Service) AddItem(rawName string, kind domain.ItemKind, excludes ...stri
 	return out, err
 }
 
-// hints は、項目の種類の手がかりを集めます（INV-0009）。
-func (s *Service) hints(name domain.ItemName, file string) (domain.KindHints, error) {
+// hints は、項目の種類の手がかりを集めます（INV-0009）。除外のフォルダーは、記載だけでは種類が決まらないときだけ読みます
+// （開けなくても、正しい記載の項目を外せるように）。
+func (s *Service) hints(name domain.ItemName, file string, cur domain.EntryRead) (domain.KindHints, error) {
 	locs, err := s.Locations.Load()
 	if err != nil {
 		return domain.KindHints{}, err
@@ -275,7 +276,8 @@ func (s *Service) hints(name domain.ItemName, file string) (domain.KindHints, er
 		}
 		h.Last = domain.ItemKind(kinds[file])
 	}
-	if s.Excludes != nil {
+	sure := cur.State() == domain.Listed || cur.State() == domain.Removed && cur.Kind() == domain.FolderItem
+	if s.Excludes != nil && !sure {
 		files, err := s.Excludes(file).List()
 		if err != nil {
 			return h, err
@@ -299,7 +301,7 @@ func (s *Service) remove(rawName string) (domain.SyncItemChanged, error) {
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
-	hints, err := s.hints(name, file)
+	hints, err := s.hints(name, file, cur)
 	if err != nil {
 		return domain.SyncItemChanged{}, err
 	}
@@ -496,7 +498,11 @@ func (s *Service) notifyOnce(items []domain.SyncItem, problems []Problem) error 
 	}
 	now := map[string]domain.ProblemKind{}
 	byFile := map[string]Problem{}
+	closed := map[domain.ItemName]bool{} // 除外のフォルダーを開けない項目
 	for _, p := range problems {
+		if p.Exclude && p.FileName == domain.EncodeFileName(p.Item) {
+			closed[p.Item] = true
+		}
 		if p.Quiet {
 			if prev[p.key()] == p.Kind {
 				now[p.key()] = p.Kind // 前に知らせた誤りが直っていない：指定し直しても、もう知らせない
@@ -506,8 +512,8 @@ func (s *Service) notifyOnce(items []domain.SyncItem, problems []Problem) error 
 		now[p.key()] = p.Kind
 		byFile[p.key()] = p
 	}
-	for _, it := range items { // 今は除外を読んでいない項目（外した・記載が読めない）：直ったとは確かめていないので、覚えを残す
-		if it.State == domain.Listed {
+	for _, it := range items { // 今は除外を読んでいない項目（外した・記載が読めない・除外のフォルダーを開けない）：直ったとは確かめていないので、覚えを残す
+		if it.State == domain.Listed && !closed[it.Name] {
 			continue
 		}
 		for k, kind := range prev {
