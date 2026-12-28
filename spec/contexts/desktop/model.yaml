@@ -2,7 +2,7 @@ format: sdh/model@1
 context: desktop
 value_objects:
   - name: SyncHealth
-    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice|update-held", combine: set, offline-reason: "network|auth", held-reason: "text from replication, shown as is", scope: device }
+    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice|update-held|uncopyable-location", combine: set, offline-reason: "network|auth", held-reason: "reason text passed through as is", uncopyable-detail: "menu text and table fields built by replication, shown as is", scope: device }
   - name: Passphrase
     convention: { kept: none, vault: never, log: never, state-file: never, use: derive-key-then-discard }
   - name: ItemName
@@ -18,7 +18,7 @@ aggregates:
     terminal: [exited]
     invariants:
       - id: INV-0301-NO-BUSINESS-RULES
-        statement: トレイと画面は、業務の規則を持たない。操作ごとに上流の application 層の口（同期の一覧の編集は syncset、保管庫の設定・join・置き場所の選び待ちを選ぶ・PC の一覧・やめる・やめさせる・戻す・様子・ログ・常駐は replication、版と入れ替えの進み具合を読むことは update）を呼び、受け付けなかったときは、上流が返した理由をそのまま見せる
+        statement: トレイと画面は、業務の規則を持たない。操作ごとに上流の application 層の口（同期の一覧の編集は syncset、保管庫の設定・join・置き場所の選び待ちを選ぶ・PC の一覧・やめる・やめさせる・戻す・項目の設定ファイルを消す・様子・ログ・常駐は replication、版と入れ替えの進み具合を読むことは update）を呼び、受け付けなかったときは、上流が返した理由をそのまま見せる
         rationale: ストーリー STORY-0002-GUI-TRAY から：コマンドを覚えずに、画面から同じことができるようにする。AI が決めた：規則を画面の側で持ち直すと、端末と画面で受け付けるものがずれるため（E2E-0017）
       - id: INV-0302-PASSPHRASE-PASS-THROUGH
         statement: 画面で入れた合言葉は、replication の口へそのまま渡し、渡し終えたら捨てる。トレイの中に保たず、ログに出さない。画面の入力欄は伏せ字にし、WebView2 の合言葉の保存と自動入力を切り、HTML の自動入力も切る。画面を閉じたら、入力欄の中身も捨てる
@@ -41,6 +41,9 @@ aggregates:
       - id: INV-0308-UPDATE-VIEW
         statement: 状態の画面には、update の様子を読む口から受け取った、今の版・求める版・入れ替えの進み具合・失敗や待ちの理由・注意（自動アップデートを止めて動いている、資格の無い版で動いている）を、端末の状態のコマンドと同じ中身でそのまま出す。desktop は版を比べず、入れ替えや停止を頼まない
         rationale: ストーリー STORY-0002-GUI-TRAY から：状態の確認を画面から行える。AI が決めた：入れ替えに失敗した通知は同じ版に 1 回だけなので、見逃しても画面で分かるようにする（REL-0007）
+      - id: INV-0309-DELETE-CONFIRM
+        statement: 画面の項目ごとの「ファイルを消す」ボタンは、押すと replication の確かめの口（INV-0149）を呼び、返った確かめの文を確かめの窓に出す。「消す」を選んだときだけ、replication の消す口を、項目の名前と確かめの口が返した版の識別を添えて呼ぶ。「やめる」・窓を閉じたときは何も呼ばない。口が断ったときと、消す口の答え（消した・この PC だけ消した・手元の書き換えの方が新しいので消さなかった・消すファイルが無い）は、返した文をそのまま見せる。押せるかどうかと確かめの文の中身を、画面の側では決めない
+        rationale: 人から聞いた（STORY-0005-EXPLICIT-DELETE）：画面では項目の「ファイルを消す」ボタンで消す。実行する前に確かめる。消す前の中身は 30 日戻せ、項目は一覧に残る。AI が決めた：断る規則と確かめの文を画面の側で持つと、端末のコマンドとずれるので、replication の口に任せる（INV-0301・E2E-0028）
     commands:
       - name: start
         from: [starting]
@@ -54,5 +57,5 @@ aggregates:
 policies:
   - id: POL-0301-ICON-PRIORITY
     name: IconPriority
-    statement: アイコンは、同期の様子の印から、外された・置き場所の選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す。示さなかった印は、メニューの状態の文にすべて出す。つながっていないの理由が AWS の認証の失敗なら、アイコンは同じで、メニューの文でその理由を示す。入れ替え待ちの停止は、replication から受け取った理由の文をメニューに出す。選び待ちと重なったら、停止が解けたら選べると、つながっていないと重なったら、つながったら選べると添える
-    rationale: 人から聞いた（STORY-0002）：アイコンは直しにくい順に出し、出さなかったものはメニューの文にすべて出す。認証の失敗は同じアイコンで、文で理由を分ける。置き場所の選び待ちは外されたの次。AI が決めた：入れ替え待ちの停止は、つながらなければ確かめも入れ替えも進まないので、つながっていないの次に置いた（E2E-0013）
+    statement: アイコンは、同期の様子の印から、外された・置き場所の選び待ち・つながっていない・入れ替え待ちの停止・やめたことをまだ書けていない・項目の記載の形が誤っている・加わっていない・動いている、の順で最初に当たるものを示す。示さなかった印は、メニューの状態の文にすべて出す。つながっていないの理由が AWS の認証の失敗なら、アイコンは同じで、メニューの文でその理由を示す。入れ替え待ちの停止は、replication から受け取った理由の文をメニューに出す。選び待ちと重なったら、停止が解けたら選べると、つながっていないと重なったら、つながったら選べると添える。写せない置き場所がある（uncopyable-location）は、この順に入れず、アイコンを変えない。メニューには replication が作った短い文（項目・置き場所の末尾・理由・短い直し方）を、状態の画面には replication が作った表の欄（項目・置き場所のパス・理由・直し方）を、置き場所ごとにそのまま出す
+    rationale: 人から聞いた（STORY-0002）：アイコンは直しにくい順に出し、出さなかったものはメニューの文にすべて出す。認証の失敗は同じアイコンで、文で理由を分ける。置き場所の選び待ちは外されたの次。人から聞いた（STORY-0005-EXPLICIT-DELETE、strategy の段）：写せずに待っている置き場所は、状態の画面・tomonari status・トレイのメニューの文に出し、アイコンとデスクトップ通知は変えない。AI が決めた：入れ替え待ちの停止は、つながらなければ確かめも入れ替えも進まないので、つながっていないの次に置いた（E2E-0013）

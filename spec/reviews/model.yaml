@@ -1,47 +1,67 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-22T03:23:47Z"
-tool_version: 0.9.5
+at: "2026-12-28T08:05:57Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: f8990287252c066e9867de090b726c3323a7b4da
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: ae35967ca1d150683e03a573f59a3baea82ece63
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 6d45e03f285061b690e522741349f3b840008cdd
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
       blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: 0cde02bcde7db288e0a95838caa4b369bd53d99e
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: 613ec7ce3800e8bc8e42882cec049cd999ac3129
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc
+      blob: 623d5ceffb163a9c7c9fff17f0936952fac3e853
     - path: spec/strategic/glossary.yaml
-      blob: f2349fc9d564eea47473e57de61401573fd8d564
+      blob: 53ae7650222959fa34ecfa137ca5d965538be07a
     - path: spec/strategic/quality.yaml
       blob: be4b470d9eaa9c1d4aebca318603d7fb36fa3bc4
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: 戦略設計の文（E2E-0003・E2E-0019 の「選んだ時刻」、QLT-0004 の「消した日」）が、戦術設計の例外（choose_shared は保管庫を変えない、30 日を過ぎて届いた消したことは置いた日から数える）を書いていない
-            at: spec/detail/model-replication.md
+          - summary: 用語集の「共有の今の中身」（保管庫の版として最後に知った中身）が、INV-0148 の定義（この PC のそろった版のうち、いちばん新しい版の中身）より狭い。同じ秒の版の選び方も無い
+            at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 戦略設計を直すと、その確かめをやり直すことになる。読み方を spec/detail/model-replication.md の末尾「次に戦略設計を直すときに合わせること」に書いた
+            reason: 用語集は審査済みの戦略設計にあり、直すと審査をやり直すことになる。INV-0148 に定義を書き、用語集の書き直しと同じ秒の選び方（INV-0101 の決め方）を spec/detail/model-replication.md の「次に戦略設計を直すときに合わせること」に持ち越した
     - reviewer: domain-reviewer
       findings:
-          - summary: 参加をやめたときの Rollout に、止めるための状態（stop）が無い
-            at: spec/contexts/update/model.yaml
+          - summary: 用語集の「写したことのある置き場所」「写せない置き場所」の書き方が、INV-0148 のマウントの覚え方（覚えが空のときにファイルがあると見えたら覚え、最初に覚えたマウントと比べる）とずれている
+            at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 状態は足さず、入口（cmd/tomonari）が Rollout と UpdateHold を捨てる形にした（POL-0108・spec/detail/model-update.md）。2 回目のレビューで、この形で足りると確かめた
+            reason: 用語集は審査済みの戦略設計にある。書き直しを spec/detail/model-replication.md の持ち越しに書き、次に戦略設計を直すときにそろえる
+          - summary: REL-0001 に、置き場所の指定を外したことを写しへ伝える口（OnUnset）が書かれていない
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: 前からある口で、この変更では振る舞いを変えない。次に戦略設計を直すときに書き足すと spec/detail/model-replication.md に書いた
+          - summary: syncset での「消す操作」の意味が用語集に無い
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: syncset は replication の確かめの口が返した文を出し、消す口を呼ぶだけで、消す操作の規則を持たない（POL-0003）。用語集の replication の意味で足りる
+          - summary: マウントの覚えに当たる値オブジェクト（LocationMount）が model で宣言されていない
+            at: spec/contexts/replication/model.yaml
+            resolution: declined
+            reason: sdh check の MODEL-CODE-NAME が、コードに型の無い値オブジェクトをエラーにする。実装で型を作るときに足すと INV-0148 に書いた
     - reviewer: flow-reviewer
-      findings: []
+      findings:
+          - summary: Windows ではマウントを覚えないので、フォルダーにボリュームをマウントした置き場所で E2E-0003 の約束より狭い
+            at: spec/contexts/replication/model.yaml
+            resolution: declined
+            reason: 戦略設計（spec/detail/strategy.md「マウントの見分けは Linux でだけ行う」）と、人の答え（STORY-0005 の strategy の段の最後の問い：Windows はマウントを見分けず、作れなければ待つ）に従う
+          - summary: 確かめの口と消す口が行き来させる版の識別・確かめの文・答えの種類が、REL-0001・REL-0005 の carries に無い
+            at: spec/strategic/context-map.yaml
+            resolution: declined
+            reason: 確かめの文と答えの文は画面に出すだけの文、版の識別は中身を解釈しない値で、REL-0005 の「画面に出すだけの文は運ぶ値に書かない（REL-0007 と同じ扱い）」に当たる。2 つの口の書き足しは、次に戦略設計を直すときに回すと spec/detail/model-replication.md に書いた
