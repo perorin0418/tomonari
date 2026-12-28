@@ -1,4 +1,4 @@
-package main
+package application_test
 
 import (
 	"bufio"
@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
+	ssapp "github.com/perorin0418/tomonari/internal/syncset/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
@@ -45,7 +47,7 @@ type termRun struct {
 
 func runItem(d *rinfra.Device, input string, terminal bool, args ...string) termRun {
 	var out strings.Builder
-	c := itemCLI(d.List, d.Engine, nil, bufio.NewReader(strings.NewReader(input)), &out, terminal)
+	c := deleteCLI(d.List, d.Engine, bufio.NewReader(strings.NewReader(input)), &out, terminal)
 	r := termRun{}
 	del := c.DeleteFile
 	c.DeleteFile = func(name, token string) sspres.DeleteReply { r.deletes++; return del(name, token) }
@@ -253,5 +255,23 @@ func TestAC_0011_29_WaitingCommand(t *testing.T) {
 	t.Logf("実際: 出力=%q、終了コード=%d、消す口の呼び出し=%d、PC B から消えた=%v", r.out, r.code, r.deletes, ok)
 	if wi < 0 || di < wi || r.deletes != 1 || r.code != 0 || !ok {
 		t.Fatal("「消しています」が答えの前に出ないか、消す口を 1 回だけ呼んでいないか、終了コードが 0 ではありません")
+	}
+}
+
+// deleteCLI は、入口（cmd/tomonari の itemCLI）と同じ組み立てで、同期の一覧の端末のコマンドに写しの確かめの口と消す口を渡します。
+func deleteCLI(list *ssapp.Service, e *rapp.Engine, in *bufio.Reader, out *strings.Builder, terminal bool) *sspres.CLI {
+	return &sspres.CLI{
+		Service: list, Out: out, In: in, Terminal: terminal,
+		PreviewDelete: func(name string) sspres.DeleteCheck {
+			p := e.PreviewDelete(rdomain.ItemName(name))
+			return sspres.DeleteCheck{
+				Text: p.Text, Token: p.Token, Refused: p.Kind == rapp.DeleteRefused,
+				Ask: p.Kind != rapp.DeleteRefused && p.Kind != rapp.DeleteNothing,
+			}
+		},
+		DeleteFile: func(name, token string) sspres.DeleteReply {
+			ans := e.DeleteFile(rdomain.ItemName(name), token)
+			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}
+		},
 	}
 }

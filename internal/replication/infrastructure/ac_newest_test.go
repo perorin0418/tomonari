@@ -651,7 +651,7 @@ func runRemoveCase(t *testing.T, c removeCase) (*rinfra.World, *rinfra.Device, *
 	return w, a, b
 }
 
-// AC-0008-28-REMOVE-NEWER・AC-0008-29-EDIT-NEWER・AC-0008-30-EDIT-NEWER-FIRST・AC-0008-31-EDIT-WHILE-STOPPED・AC-0008-32-DELETE-NEWER
+// AC-0008-28-REMOVE-NEWER・AC-0008-29-EDIT-NEWER・AC-0008-30-EDIT-NEWER-FIRST・AC-0008-31-EDIT-WHILE-STOPPED・AC-0008-32-DELETE-NEWER・AC-0008-42-DELETE-THEN-REMOVE
 // （外す × 変える・消す × どちらが新しい × どちらが先に届く × B の常駐の様子、のすべての組）
 func TestAC_0008_28_29_30_31_32_RemoveVersusChange(t *testing.T) {
 	// 消す（AC-0008-32・AC-0008-42）は、消す操作（FEAT-0011）を使う。消す操作は、つながっていて停止していない PC でしかできない
