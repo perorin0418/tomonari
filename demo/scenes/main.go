@@ -11,6 +11,7 @@ import (
 
 	dapp "github.com/perorin0418/tomonari/internal/desktop/application"
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
@@ -42,7 +43,16 @@ func (d *pc) run(keys string, args ...string) {
 		Describe: func(h rapp.SyncHealth) []string { return dapp.Describe(h, true) }}
 	var err error
 	if args[0] == "item" {
-		err = (&sspres.CLI{Service: d.List, Out: b, Compare: cli.Compare}).Run(args[1:])
+		e := d.Engine
+		err = (&sspres.CLI{Service: d.List, Out: b, Compare: cli.Compare, In: bufio.NewReader(strings.NewReader(keys)), Terminal: keys != "",
+			PreviewDelete: func(name string) sspres.DeleteCheck {
+				p := e.PreviewDelete(rdomain.ItemName(name))
+				return sspres.DeleteCheck{Text: p.Text, Token: p.Token, Refused: p.Refused, Ask: p.Ask}
+			},
+			DeleteFile: func(name, token string) sspres.DeleteReply {
+				ans := e.DeleteFile(rdomain.ItemName(name), token)
+				return sspres.DeleteReply{Text: ans.Text, Refused: ans.Refused}
+			}}).Run(args[1:])
 	} else {
 		err = cli.Run(args[0], args[1:])
 	}
@@ -131,17 +141,40 @@ func main() {
 	took, _ = w.Until(time.Minute, func() bool { return third.Has(md, text) })
 	say("（%s 後）tablet の CLAUDE.md が、共有の中身になった", took)
 
-	section("restore")
+	section("absent")
 	desk.Remove(md)
-	desk.Remove(second)
-	say("[desk] CLAUDE.md を消した")
+	say("[desk] rm で CLAUDE.md を消した（tomonari の消す操作ではない）")
+	took, _ = w.Until(time.Minute, func() bool { return desk.Has(md, text) })
+	say("（%s 後）desk の CLAUDE.md が、共有の中身で作り直された。laptop の CLAUDE.md は消えていない=%v", took, laptop.Has(md, text))
+
+	section("rename")
+	tmp := md + ".tmp"
+	desk.Write(tmp, text)
+	desk.Remove(md)
+	say("[desk] ほかのプログラムが、CLAUDE.md を消して、別名で書いたファイルを付け替えようとしている（この瞬間 CLAUDE.md は無い）")
+	w.Step(time.Second)
+	desk.Write(md, text)
+	desk.Remove(tmp)
+	say("（1 秒後）付け替えが終わった")
+	w.Settle()
+	say("desk の CLAUDE.md は付け替えたとおり=%v、laptop の CLAUDE.md は消えていない=%v", desk.Has(md, text), laptop.Has(md, text))
+
+	section("restore")
+	desk.run("y\n", "item", "delete", "claude-md")
 	w.Until(time.Minute, func() bool { return laptop.Missing(md) })
 	say("laptop の CLAUDE.md も無くなった")
+	desk.run("", "item", "list")
 	w.Step(10 * 24 * time.Hour)
 	say("（10 日後）")
 	laptop.run("", "restore", "claude-md")
 	took, _ = w.Until(time.Minute, func() bool { return desk.Has(md, text) && laptop.Has(md, text) })
 	say("（%s 後）desk と laptop の CLAUDE.md が、消す前の中身に戻った", took)
+
+	section("refuse")
+	desk.Offline()
+	desk.run("", "item", "delete", "claude-md", "--yes")
+	desk.Online()
+	say("laptop の CLAUDE.md は残っている=%v", laptop.Has(md, text))
 
 	section("vault")
 	n := 0
@@ -234,6 +267,27 @@ func main() {
 	setup("--profile", "wrok")
 	setup("--profile", "private")
 	home.run("", "status")
+
+	section("mount")
+	w4 := rinfra.NewWorld()
+	surface := wire(w4, w4.AddDevice("surface", "my-passphrase"))
+	tower := wire(w4, w4.AddDevice("tower", "my-passphrase"))
+	const pooled = "/mnt/pool/configs/.claude/settings.json"
+	surface.FS.Mount("/mnt/pool", "fuse.mergerfs")
+	surface.Write(pooled, "{\"theme\": \"dark\"}\n")
+	surface.run("", "item", "add", "claude-setting", pooled)
+	w4.Settle()
+	tower.run("", "item", "set-location", "claude-setting", "/home/u/.claude/settings.json")
+	w4.Settle()
+	surface.Tolerant = true // 見回りの誤り（マウントが外れている）を、試験の場で止めずに続ける
+	surface.FS.Unmount("/mnt/pool")
+	say("[surface] /mnt/pool のマウントが外れた")
+	w4.Step(70 * time.Second)
+	surface.run("", "status")
+	say("tower の settings.json は残っている=%v", !tower.Missing("/home/u/.claude/settings.json"))
+	surface.FS.Mount("/mnt/pool", "fuse.mergerfs")
+	w4.Settle()
+	surface.run("", "status")
 
 	fmt.Print(out.String())
 }

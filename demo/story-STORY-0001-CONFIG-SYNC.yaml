@@ -319,12 +319,12 @@ scenes:
       caption: "後で選ぶことにした項目を、pending で確認し、choose で共有している内容を選んだ結果"
   - title: "削除したファイルを復元する"
     lines:
-      - { text: "ファイルを削除すると、ほかの PC からも削除されます。" }
-      - { text: "ここでは、デスクトップ PC で、CLAUDE.md を誤って削除してしまいました。", focus: "del" }
+      - { text: "tomonari の消すコマンドでファイルを消すと、ほかの PC からも消えます。" }
+      - { text: "ここでは、デスクトップ PC で、tomonari item delete を実行して、CLAUDE.md を誤って消してしまいました。", focus: "del" }
       - { text: "10 日後、ノート PC で restore コマンドを実行しました。", focus: "res cmd" }
-      - { text: "すると、0.5 秒後に、2 台ともファイルが削除前の内容に復元されました。", focus: "both" }
-      - { text: "復元できるのは、削除してから 30 日以内です。" }
-    points: ["削除も、ほかの PC に反映されます", "30 日以内なら、コマンド 1 つで復元できます"]
+      - { text: "すると、0.5 秒後に、2 台ともファイルが消す前の内容に復元されました。", focus: "both" }
+      - { text: "復元できるのは、消してから 30 日以内です。" }
+    points: ["消すコマンドで消すと、ほかの PC からも消えます", "30 日以内なら、コマンド 1 つで復元できます"]
     screen:
       kind: "html"
       body: |-
@@ -343,12 +343,12 @@ scenes:
         .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
         @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
         </style>
-        <div class="f"><div class="b ng" data-k="del"><b>デスクトップ PC</b>CLAUDE.md を削除<br>ノート PC からも削除される</div>
+        <div class="f"><div class="b ng" data-k="del"><b>デスクトップ PC</b>消すコマンドで CLAUDE.md を消す<br>ノート PC からも消える</div>
         <span class="a"><i>→</i>10 日後</span>
         <div class="b ok" data-k="res"><b>ノート PC</b>復元するコマンドを実行</div>
         <span class="a"><i>→</i>0.5 秒後</span>
         <div class="b ok" data-k="both"><b>2 台とも</b><span class="n">CLAUDE.md が復元された</span></div></div><div class="m" data-k="cmd"><b>ノート PC で実行したコマンドと結果</b><br><code>$ tomonari restore claude-md</code><br>claude-md を前の版に戻しました。ほかの PC にも 1 分以内に届きます。</div>
-      caption: "デスクトップ PC で削除したファイルを、10 日後にノート PC で復元した図。下は、実行したコマンドと結果"
+      caption: "デスクトップ PC で消すコマンドを使って消したファイルを、10 日後にノート PC で復元した図。下は、実行したコマンドと結果"
   - title: "1 か所だけ同期をやめる"
     lines:
       - { text: "ある保存場所だけ、同期をやめたいこともあります。" }
@@ -478,7 +478,6 @@ scenes:
       - { text: "コピー忘れによる食い違いがなくなり、どの PC でも同じ設定で作業できます。", focus: "r2" }
       - { text: "間違えて上書きや削除をしても、30 日以内なら復元できます。", focus: "r3" }
       - { text: "ただし、ここまでの結果はテスト環境で動かしたもので、本物の AWS では、まだ確認していません。", focus: "y1" }
-      - { text: "また、保存場所のある外付けドライブを取り外すと、削除と見なされるので、注意が必要です。", focus: "y2" }
     points: ["設定ファイルを直したら、保存するだけです"]
     screen:
       kind: "html"
@@ -502,5 +501,5 @@ scenes:
         <tr data-k="r1"><td>直すたびに、ほかの場所や PC へ手でコピーする</td><td>保存するだけで、すべての場所に反映される</td></tr>
         <tr data-k="r2"><td>コピーを忘れて、PC ごとに動きが変わる</td><td>どの PC でも同じ設定で使える</td></tr>
         <tr data-k="r3"><td>間違えて上書き・削除すると、復元できない</td><td>30 日以内なら復元できる</td></tr></table>
-        <ul class="y" data-k="yet"><li data-k="y1">ここまでの結果は、S3 と時計を模擬したテスト環境で動かしたものです。本物の AWS では、まだ確認していません</li><li data-k="y2">保存場所のある外付けドライブを取り外すと、削除と見なされ、ほかの PC からも削除されます（30 日以内なら復元できます）</li></ul></div>
-      caption: "これまでと今の比較表。下は、まだ確認できていないことと、注意すること"
+        <ul class="y" data-k="yet"><li data-k="y1">ここまでの結果は、S3 と時計を模擬したテスト環境で動かしたものです。本物の AWS では、まだ確認していません</li></ul></div>
+      caption: "これまでと今の比較表。下は、まだ確認できていないこと"
