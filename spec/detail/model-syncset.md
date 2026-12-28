@@ -1,15 +1,15 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: ItemEntry, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: ExcludeEntry, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: DeviceLocations, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0008-TELL-UNSET-FIRST, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0003-EXCLUDE-MATCH, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
-  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: f7a1a7babb7254059088a04f75aef81fd361d26a }
+  - { id: ItemEntry, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: ExcludeEntry, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: DeviceLocations, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0008-TELL-UNSET-FIRST, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0003-EXCLUDE-MATCH, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
+  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7 }
 ---
 # 同期の一覧（syncset）の戦術設計の詳細
 

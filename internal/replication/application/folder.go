@@ -48,14 +48,14 @@ type seenFile struct {
 type treeView struct {
 	files  map[string]localState
 	exec   map[string]bool
-	unsure map[string]bool   // あるが、まだ中身が分からない（書きかけ・使用中・まだ読んでいない）
-	unread map[string]bool   // unsure のうち、1 秒の区切りで読み切れなかったもの
-	skip   map[string]string // 飛ばしたもの → 理由。フォルダーなら、その下も飛ばす
+	unsure map[string]bool      // あるが、まだ中身が分からない（書きかけ・使用中・まだ読んでいない）
+	unread map[string]bool      // unsure のうち、1 秒の区切りで読み切れなかったもの
+	mods   map[string]time.Time // unsure の更新時刻（外したことと比べるのに使う）
+	skip   map[string]string    // 飛ばしたもの → 理由。フォルダーなら、その下も飛ばす
 	fold   bool
 	bits   bool // 実行権を付け外しできる
 	looks  int  // この置き場所を、続けて何回並べたか
 	reads  int  // 今回読んだファイルの数
-	unseen int  // unread のうち、動き出してから 1 度も読んでいないものの数
 }
 
 // folderRun は、フォルダーの項目 1 つについて、このプロセスが動いている間だけ覚えることです。
@@ -329,7 +329,7 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 	key := placeKey(f.Item, root)
 	before := e.lastSeen(key)
 	old := r.trees[root]
-	tv := &treeView{files: map[string]localState{}, exec: map[string]bool{}, unsure: map[string]bool{}, unread: map[string]bool{},
+	tv := &treeView{files: map[string]localState{}, exec: map[string]bool{}, unsure: map[string]bool{}, unread: map[string]bool{}, mods: map[string]time.Time{},
 		skip: map[string]string{}, fold: tree.CaseFold, bits: tree.ExecBits, looks: 1}
 	if old != nil {
 		tv.looks = old.looks + 1
@@ -395,11 +395,9 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 		ls.hash = prev.hash
 		obs[t.Path] = prev
 	case tv.reads > 0 && time.Now().After(stop):
-		tv.unsure[t.Path], tv.unread[t.Path] = true, true
+		tv.unsure[t.Path], tv.unread[t.Path], tv.mods[t.Path] = true, true, t.ModTime
 		if had {
 			obs[t.Path] = prev
-		} else {
-			tv.unseen++
 		}
 		return
 	default:
@@ -411,6 +409,9 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 		}
 		if errors.Is(err, domain.ErrBusy) || errors.Is(err, fs.ErrNotExist) { // 並べた後に消えた：次に並べたときに決める
 			tv.unsure[t.Path] = true
+			if errors.Is(err, domain.ErrBusy) {
+				tv.mods[t.Path] = t.ModTime
+			}
 			return
 		}
 		if err != nil {
@@ -529,7 +530,7 @@ func (e *Engine) localsAt(f *domain.FolderReplica, r *folderRun, path string, m 
 		if !there {
 			ls = localState{loc: root, path: path, settled: true}
 			if tv.unsure[path] {
-				ls.exists, ls.settled = true, false
+				ls.exists, ls.settled, ls.mod = true, false, tv.mods[path]
 			} else if pl.Unknown {
 				if p.Was != nil {
 					p.Base, p.Vault, p.Was = p.Was, copyOf(*p.Was), nil // 加え直した：無くなっていても選ばせず、書き戻さない（POL-0151）
@@ -614,7 +615,8 @@ func (r *folderRun) meet(f *domain.FolderReplica) {
 	}
 }
 
-// newestChange は、届けることになる変更のうち、いちばん新しいものの比べる時刻です。
+// newestChange は、届けることになる変更のうち、いちばん新しいものの比べる時刻です。中身をまだ読めないファイル（使用中・
+// まだ読んでいない）も、更新時刻だけで数えます（REQ-0011-09）。
 func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 	var at time.Time
 	newer := func(v domain.Version) {
@@ -631,10 +633,14 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 		}
 		for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
 			p := m.Place(ls.loc)
-			if p.Late || ls.exists && ls.hash == "" {
+			unread := ls.exists && ls.hash == ""
+			if p.Late || unread && ls.mod.IsZero() {
 				continue
 			}
 			c, v := e.classify(m, ls), e.changeOfAny(m, ls)
+			if unread && c == changed && !v.At.After(p.Base.At) {
+				continue // 更新時刻が、そろった版のまま
+			}
 			if !ls.settled && c == fresh && e.Clock.Now().Sub(ls.mod) < StableAfter {
 				continue // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
 			}

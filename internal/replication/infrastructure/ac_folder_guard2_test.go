@@ -74,7 +74,7 @@ func TestResetFromTerminal(t *testing.T) {
 	check(t, ok, "指定し直しても、同期が始まりません")
 }
 
-// REQ-0011-09：書かれ続ける大きなファイルがあっても、ほかのファイルを読み終えて、外したことと比べる（後の書き換えが勝つ）。
+// REQ-0011-09：書かれ続ける大きなファイルがあっても、待たずに、外したことと比べる（後の書き換えが勝つ）。
 func TestUnreadFirst(t *testing.T) {
 	w, a, b := folderPair(t, "0.bin", "0", "a.md", "a", "b.md", "b")
 	b.Stopped = true
@@ -94,7 +94,7 @@ func TestUnreadFirst(t *testing.T) {
 	}
 	b.FS.OnRead = nil
 	t.Logf("実際: 比べ終えるまでの見回り=%d 回、一覧にある=%v/%v", n, listed(t, a), listed(t, b))
-	check(t, n < 12, "読み終えるのを待ったまま、外したことと比べません")
+	check(t, n < 12, "外したことと比べません")
 }
 
 // REQ-0014-07：1 秒で読み切れないフォルダーで動かし直しても、並べられない間があっても、最初の分を送り終えるまで、ほかの PC は待つ。
@@ -490,7 +490,7 @@ func TestChangedReadBeforeRehash(t *testing.T) {
 	check(t, ok && took <= 5*time.Second, "5 秒以内に届きません")
 }
 
-// AC-0011-41：中のファイルを読み終えるのに 1 分を超えても、読み終えてから、外したことと比べる。
+// AC-0011-41：中のファイルを読み終えるのに 1 分を超えても、待たずに、更新時刻で外したことと比べる。
 func TestAC_0011_41_SlowRead(t *testing.T) {
 	w, a, b := folderPair(t, append(numbered(5, "A"), "z.md", "z")...)
 	b.Stopped = true
@@ -500,19 +500,21 @@ func TestAC_0011_41_SlowRead(t *testing.T) {
 	w.Step(time.Minute)
 	b.Stopped = false
 	w.Restart(b)
-	b.FS.OnRead = func(string) { time.Sleep(1050 * time.Millisecond) }
-	start, reading := w.Clock.Now(), time.Duration(0)
-	for range 8 { // 1 回の見回りに 1 つずつ、15 秒おきに読む
+	reads := 0
+	b.FS.OnRead = func(string) { reads++; time.Sleep(1050 * time.Millisecond) }
+	start, back, unread := w.Clock.Now(), time.Duration(0), 0
+	for range 4 { // 1 回の見回りに 1 つずつ、15 秒おきに読む
 		w.Clock.Advance(15 * time.Second)
 		_ = b.Engine.Tick(true)
-		if !listed(t, a) && listed(t, b) {
-			reading = w.Clock.Now().Sub(start)
+		_ = a.Engine.Tick(true)
+		if back == 0 && listed(t, a) {
+			back, unread = w.Clock.Now().Sub(start), 6-reads
 		}
 	}
 	b.FS.OnRead = nil
 	w.Step(time.Minute)
-	t.Logf("実際: 比べずに待った長さ=%s、一覧にある=%v/%v、PC A の z.md=%q", reading, listed(t, a), listed(t, b), mustRead(a, F1+"/z.md"))
-	check(t, reading > time.Minute && listed(t, a) && listed(t, b) && a.Has(F1+"/z.md", "B の z"), "読み終える前に、外したことに負けました")
+	t.Logf("実際: PC A の一覧に戻るまで=%s（そのとき読んでいない数=%d）、一覧にある=%v/%v、PC A の z.md=%q", back, unread, listed(t, a), listed(t, b), mustRead(a, F1+"/z.md"))
+	check(t, back > 0 && back <= time.Minute && unread > 0 && listed(t, a) && listed(t, b) && a.Has(F1+"/z.md", "B の z"), "外したことに負けたか、読み終えるのを待ちました")
 }
 
 // AC-0016-14・REQ-0016-05：ほかの PC の最初の分を待っている間は、直し方を示して断り、何も変えない。
@@ -767,19 +769,33 @@ func TestMissingAndDiffersTakeShared(t *testing.T) {
 	}
 }
 
-// AC-0011-43：使用中で読めないファイルが読めるようになるのを待たずに、外したことが届き、書き換えた中身は手元に残る。
+// AC-0011-43：使用中で読めないファイルも、更新時刻で、外したことと比べる。後に書き換えていれば項目は戻り、前なら外れる。
 func TestRemovedWhileBusy(t *testing.T) {
-	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
-	b.Offline()
-	removeItem(t, a, "skills")
-	w.Step(10 * time.Second)
-	b.Write(F1+"/a.md", "a2")
-	b.FS.Busy[F1+"/a.md"] = true
-	b.Online()
-	at, ok := w.Until(2*time.Minute, func() bool { return b.ItemState("skills") == "removed" })
-	steps(w, 2*time.Minute)
-	state := b.ItemState("skills")
-	delete(b.FS.Busy, F1+"/a.md")
-	t.Logf("実際: 外れた=%v（%v 後）、その後の状態=%q、PC B の a.md=%q", ok, at, state, mustRead(b, F1+"/a.md"))
-	check(t, ok && state == "removed" && b.Has(F1+"/a.md", "a2"), "使用中のファイルを待って、外したことが届きません")
+	for _, after := range []bool{true, false} {
+		w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+		b.Offline()
+		rewrite := func() {
+			b.Write(F1+"/a.md", "a2")
+			b.FS.Busy[F1+"/a.md"] = true
+			w.Step(10 * time.Second)
+		}
+		if !after {
+			rewrite()
+		}
+		removeItem(t, a, "skills")
+		w.Step(10 * time.Second)
+		want := "removed"
+		if after {
+			rewrite()
+			want = "listed"
+		}
+		b.Online()
+		at, ok := w.Until(2*time.Minute, func() bool { return a.ItemState("skills") == want && b.ItemState("skills") == want })
+		steps(w, 2*time.Minute)
+		state := a.ItemState("skills") + "・" + b.ItemState("skills")
+		delete(b.FS.Busy, F1+"/a.md")
+		_, came := w.Until(2*time.Minute, func() bool { return a.Has(F1+"/a.md", "a2") })
+		t.Logf("実際: 外した後に書き換えた=%v：そろうまで=%v（%v）、2 台の状態=%q、PC B の a.md=%q、読めた後に PC A へ届いた=%v", after, at, ok, state, mustRead(b, F1+"/a.md"), came)
+		check(t, ok && state == want+"・"+want && b.Has(F1+"/a.md", "a2") && came == after, "使用中のファイルの更新時刻で決まっていません")
+	}
 }

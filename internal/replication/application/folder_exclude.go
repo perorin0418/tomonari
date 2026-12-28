@@ -472,23 +472,6 @@ func (e *Engine) excludesMoved(f *domain.FolderReplica, r *folderRun) bool {
 	return err != nil || id != r.exclude.local
 }
 
-// waitUnread は、まだ 1 度も読んでいないファイルの残る項目の記載を、読み終えるまで比べずに待たせます。
-// 止まっていた間の書き換えを、外したことと比べる前に数えるためです（REQ-0011-09）。
-func (e *Engine) waitUnread() {
-	for _, it := range e.folders {
-		name := domain.ItemName(it.Name)
-		f, r := e.st.Folders[name], e.fruns[name]
-		if f == nil || r == nil || f.State != domain.Syncing || !f.Synced() {
-			continue
-		}
-		for _, root := range r.usable(f) {
-			if r.trees[root].unseen > 0 {
-				e.waitEntries[domain.ItemName(e.entryFiles[name])], e.again = true, true
-			}
-		}
-	}
-}
-
 // ExcludeCount は、除外を足すと、同期をやめるファイルと、戻せなくなる版の数です（POL-0156-EXCLUDED-PURGED）。
 type ExcludeCount struct {
 	Files    int

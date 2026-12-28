@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: ReplicaFile, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: DeletedBackup, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: FirstMark, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: FolderReplica, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: DeviceMembership, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0102-LOCAL-FIRST, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0103-RECONCILE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0106-HEALTH-NOTICE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0108-ONE-DAEMON, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0109-CLOCK-SKEW, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: VersionMark, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: SyncGate, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0140-MARK-RECHECK, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0142-START-HELD, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0146-FOLDER-REPLICA, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0147-FOLDER-PLACE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0150-SKIPPED, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0151-DRIVE-LOST, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0153-FOLDER-CHOICE, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0154-FOLDER-ROUND, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0155-BULK-IN-SLICES, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0158-KIND-CONFLICT, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0159-EXEC-BIT, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
-  - { id: POL-0160-MEMBER-PATH, blob: cac2a997d2adfc8baf179b9b489fe6aa8d59847a }
+  - { id: VaultKey, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: ReplicaFile, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: DeletedBackup, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: FirstMark, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: FolderReplica, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: DeviceMembership, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0102-LOCAL-FIRST, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0103-RECONCILE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0108-ONE-DAEMON, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0109-CLOCK-SKEW, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: VersionMark, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: SyncGate, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0140-MARK-RECHECK, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0142-START-HELD, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0147-FOLDER-PLACE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0150-SKIPPED, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0151-DRIVE-LOST, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0154-FOLDER-ROUND, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0158-KIND-CONFLICT, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0159-EXEC-BIT, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
+  - { id: POL-0160-MEMBER-PATH, blob: 12feeebfa0b75a868b76106c8391c3461f91484b }
 ---
 # 写し（replication）の戦術設計の詳細
 

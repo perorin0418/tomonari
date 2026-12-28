@@ -1,7 +1,7 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: FEAT-0001-ITEM-LIST, blob: b59abdebc1af0299b3a9619ac7804961302f9dc0 }
+  - { id: FEAT-0001-ITEM-LIST, blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40 }
   - { id: FEAT-0002-PROPAGATE, blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4 }
   - { id: FEAT-0004-RESTORE, blob: d067a00b85021e8e5fc678dd04a874097181dd74 }
   - { id: FEAT-0005-VAULT-KEY, blob: 7bc2642db464f935d251992d7e7e844cb7739856 }
@@ -10,7 +10,7 @@ derives_from:
   - { id: FEAT-0008-NEWEST-WINS, blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5 }
   - { id: FEAT-0009-PENDING-CHOICE, blob: 61a7065dbb96b5890466560ea0223a7c93ad942a }
   - { id: FEAT-0010-TRAY, blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308 }
-  - { id: FEAT-0011-FOLDER-ITEM, blob: e15d5e3438988da4b045f9a1d395a6ced8336004 }
+  - { id: FEAT-0011-FOLDER-ITEM, blob: 283cbbd01d28373e8842667b722945771a03b452 }
   - { id: FEAT-0012-EXCLUDE, blob: 4e003430168aa649fbdf7f9b3fae32535e86cf48 }
   - { id: FEAT-0013-FOLDER-DELIVER, blob: 7223c2306756d2d1baf6549a3ae74dcf8be3920c }
   - { id: FEAT-0014-FOLDER-FIRST, blob: c0edeb9d15027807b0f25cd67d61e76725605fc3 }

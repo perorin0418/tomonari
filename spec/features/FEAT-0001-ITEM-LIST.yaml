@@ -13,9 +13,9 @@ requirements:
     rationale: 人から聞いた：英数字と - _ . で 1〜100 文字（大文字と小文字を区別する）
     touches: { context: syncset, elements: [ItemEntry, INV-0001-ITEM-NAME-FORM], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-03-LOCATION
-    ears: 利用者がこの PC での置き場所を項目に指定したとき、システムはその置き場所をこの PC の中だけに持ち、ほかの PC へは写さないようにしなければならない
+    ears: 利用者がこの PC での置き場所を項目に指定したとき、システムはその置き場所をこの PC の中だけに持ち、ほかの PC へは写さないようにしなければならない。置き場所の指定を外したことが写しに伝わっておらず、伝え直してもできなければ、理由を示して断る（AC-0011-42）
     rationale: 人から聞いた：置き場所は PC ごとに指定する。置き場所が未指定の PC では、その項目は同期しない
-    touches: { context: syncset, elements: [DeviceLocations, INV-0005-LOCATION-ABSOLUTE], flows: [FLOW-0001-ITEM-SHARE] }
+    touches: { context: syncset, elements: [DeviceLocations, INV-0005-LOCATION-ABSOLUTE, POL-0008-TELL-UNSET-FIRST], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0001-11-RELATIVE
     ears: 利用者が絶対パスでない置き場所を指定したとき、システムは受け付けずに誤りを示さなければならない
     rationale: AI が決めた：常駐の起動場所によって意味が変わらないようにするため（INV-0005）
