@@ -46,12 +46,22 @@ func clash(w *rinfra.World, a, b *rinfra.Device, path string) {
 	w.Step(2 * time.Minute)
 }
 
+// erase は、d で tomonari item delete skills <paths> --yes と同じ消す操作をします（パスが無ければ中のすべて）。
+func erase(t *testing.T, d *rinfra.Device, paths ...string) application.DeleteAnswer {
+	t.Helper()
+	ans := d.Engine.DeleteFile("skills", "", paths...)
+	if ans.Refused || ans.Partial {
+		t.Fatalf("消せません：%+v", ans)
+	}
+	return ans
+}
+
 // AC-0016-01：版の一覧は、パス・消した PC と一緒に新しい順に出る。
 func TestAC_0016_01_Versions(t *testing.T) {
 	w, a, b := folderPair(t, "x/a.md", "a", "b.md", "b", "c.md", "c", "k.md", "k")
-	a.Remove(F1 + "/c.md")
+	erase(t, a, "c.md")
 	w.Step(29 * 24 * time.Hour)
-	b.Remove(F1 + "/x/a.md")
+	erase(t, b, "x/a.md")
 	w.Step(24 * time.Hour)
 	clash(w, a, b, "b.md")
 	w.Step(24 * time.Hour)
@@ -72,7 +82,7 @@ func TestAC_0016_02_One(t *testing.T) {
 	a.FS.Chmod(F1+"/x/run.sh", true)
 	w.Until(time.Minute, func() bool { return b.FS.IsExec(F1 + "/x/run.sh") })
 	w.Settle()
-	a.Remove(F1 + "/x/run.sh")
+	erase(t, a, "x/run.sh")
 	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/x/run.sh") })
 	w.Settle()
 	if err := b.Engine.RestoreMember("skills", versionOf(t, b, "x/run.sh")); err != nil {
@@ -96,9 +106,9 @@ func TestAC_0016_04_Together(t *testing.T) {
 		ten = append(ten, fmt.Sprintf("x/%d.md", i), fmt.Sprint("中身", i))
 	}
 	w, a, b := folderPair(t, append(files, ten...)...)
-	a.Remove(F1 + "/z.md")
+	erase(t, a, "z.md")
 	w.Step(2 * time.Hour)
-	a.FS.RenameAll(F1, "/home/u/other")
+	erase(t, a)
 	w.Until(3*time.Minute, func() bool { return b.Missing(F1+"/x/0.md") && b.Missing(F1+"/x/9.md") })
 	w.Step(time.Minute)
 	id := versionOf(t, b, "x/3.md")
@@ -162,13 +172,12 @@ func TestAC_0016_05_Window(t *testing.T) {
 // AC-0016-07：同じパスの版が 2 つあれば、選んだ版を戻す。
 func TestAC_0016_07_SamePath(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "1 回目", "b.md", "b", "k.md", "k")
-	a.Remove(F1 + "/a.md")
+	erase(t, a, "a.md")
 	w.Step(10 * time.Second)
 	first := versionOf(t, b, "a.md")
 	a.Write(F1+"/a.md", "2 回目")
 	w.Step(10 * time.Second)
-	a.Remove(F1 + "/a.md")
-	a.Remove(F1 + "/b.md")
+	erase(t, a, "a.md", "b.md")
 	w.Step(20 * time.Second)
 	n, err := b.Engine.RestoreTogether("skills", first)
 	w.Step(time.Minute)
@@ -183,7 +192,7 @@ func TestAC_0016_07_SamePath(t *testing.T) {
 func wiped(t *testing.T, files ...string) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	t.Helper()
 	w, a, b := folderPair(t, files...)
-	a.FS.RemoveAll(F1)
+	erase(t, a)
 	w.Until(3*time.Minute, func() bool {
 		for i := 0; i < len(files); i += 2 {
 			if !b.Missing(F1 + "/" + files[i]) {
@@ -302,7 +311,7 @@ func TestAC_0016_11_Resume(t *testing.T) {
 	w, a, b := wiped(t, ten...)
 	b.Write(F1+"/0.md", "作り直し") // 同じパスの版を 2 つにする
 	w.Step(time.Minute)
-	b.Remove(F1 + "/0.md")
+	erase(t, b, "0.md")
 	w.Step(time.Minute)
 	id := versionOf(t, b, "1.md")
 	sent := 0

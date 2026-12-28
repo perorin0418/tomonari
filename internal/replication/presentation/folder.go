@@ -95,15 +95,9 @@ func (c *CLI) showFolder(it application.PendingItem) {
 			fmt.Fprintf(c.Out, "    %s  %s\n", d.Path, strings.Join(where, " / "))
 		}
 	}
-	if len(p.Missing) > 0 && !p.Decided {
-		fmt.Fprintf(c.Out, "  この PC から無くなっていたファイル %d 個:\n", len(p.Missing))
-		for _, m := range p.Missing {
-			fmt.Fprintf(c.Out, "    %s\n", m)
-		}
-	}
 }
 
-// askFolder は、違うファイルと、無くなっていたファイルを、1 回ずつ尋ねます。
+// askFolder は、違うファイルをどれにするかを尋ねます。
 func (c *CLI) askFolder(it application.PendingItem) error {
 	for try := 0; try < 5; try++ {
 		p := it.Folder
@@ -126,16 +120,10 @@ func (c *CLI) askFolder(it application.PendingItem) error {
 			} else if a == "s" && !p.NoShared {
 				choice.Shared = true
 			}
-		case len(p.Missing) > 0 && !p.Decided:
-			a, end := c.answer(fmt.Sprintf("%s の無くなっていたファイルを、この PC に戻しますか、ほかの PC からも消しますか？ [r 戻す / d 消す / 後で選ぶなら Enter]: ", it.Name))
-			if end {
-				return c.later(it)
-			}
-			choice.Missing = map[string]string{"r": application.MissingRestore, "d": application.MissingDelete}[a]
 		default:
 			return nil
 		}
-		if choice.Location == "" && !choice.Shared && choice.Missing == "" {
+		if choice.Location == "" && !choice.Shared {
 			fmt.Fprintln(c.Out, "その選び方はありません。")
 			continue
 		}

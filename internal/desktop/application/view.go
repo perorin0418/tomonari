@@ -17,6 +17,9 @@ func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 		Running: h.Running, Offline: h.Offline, NotJoined: h.NotJoined, Removed: h.Removed, LeavePending: h.LeavePending,
 		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason, NoticesOnly: h.NoticesOnly, Folders: h.Folders,
 	}
+	for _, u := range h.UncopyablePlaces {
+		out.Uncopyable = append(out.Uncopyable, domain.UncopyablePlace{Item: domain.ItemName(u.Item), Path: u.Path, Reason: u.Reason, Fix: u.Fix, Menu: u.Menu})
+	}
 	if h.Offline {
 		out.OfflineReason = domain.NetworkDown
 		if h.Auth {
@@ -86,6 +89,38 @@ type StatusView struct {
 	Unlisted bool            `json:"unlisted"` // 項目の一覧か置き場所を読めない（件数は分からない）
 	Reading  bool            `json:"reading"`  // 印はつながっていないでも、保管庫は読み書きでき、同期は続いている
 	Troubles []string        `json:"troubles"` // 読めなかったもの（設定・置き場所のファイル）
+	// Uncopyable は、1 分より長く同期できない置き場所の表です（写しが作った欄のまま。tomonari status と同じ中身）。
+	Uncopyable []UncopyableView `json:"uncopyable"`
+}
+
+// UncopyableView は、状態の画面の「同期できない場所」の表の 1 行です。
+type UncopyableView struct {
+	Item   domain.ItemName `json:"item"`
+	Path   string          `json:"path"`
+	Reason string          `json:"reason"`
+	Fix    string          `json:"fix"`
+}
+
+// DeleteCheckView は、「ファイルを消す」を押したときの、写しの確かめの口の答えです。Ask なら確かめの窓を出します。
+type DeleteCheckView struct {
+	Kind  string `json:"kind"`
+	Text  string `json:"text"`
+	Token string `json:"token,omitempty"`
+	Ask   bool   `json:"ask"`
+}
+
+// DeleteView は、写しの消す口の答えです。文はそのまま見せます。
+type DeleteView struct {
+	Kind    string `json:"kind"`
+	Text    string `json:"text"`
+	Refused bool   `json:"refused"`
+	Partial bool   `json:"partial"` // フォルダーの項目で、一部の中のファイルを消せなかった
+}
+
+// DeletableView は、フォルダーの項目で消すファイルを選ぶ窓に出す、同期している中のファイルのパスです。
+type DeletableView struct {
+	Paths []string `json:"paths"`
+	Note  string   `json:"note,omitempty"` // つながっていないときの文（一覧は覚えている分）
 }
 
 // ProblemView は、項目の記載の誤りです。
@@ -110,14 +145,12 @@ type ItemView struct {
 	Again     []string        `json:"again"`   // 外した項目を、もう一度足せる種類（2 つあれば、利用者が選ぶ）
 	Hint      string          `json:"hint"`    // 記載が誤っているときの、種類の手がかり（分からなければ空）
 	Excludes  []string        `json:"excludes"`
-	Notes     []string        `json:"notes"`              // 項目に起きていることの文（端末の状態のコマンドと同じ文）
-	Stopped   bool            `json:"stopped"`            // 項目か、置き場所のどれかの同期を止めている
-	Traits    []string        `json:"traits"`             // 起きたことではなく、置き場所の性質の文
-	Skipped   []SkippedView   `json:"skipped"`            // 対象外のファイル
-	Rest      int             `json:"rest"`               // Skipped に入れていない、対象外のファイルの件数
-	Waiting   []WaitingPlace  `json:"waiting"`            // ほかの PC が最初の分を送り終えるのを待っている置き場所
-	Sealed    []string        `json:"sealed"`             // 復号できない除外の記載の名前（捨てられる）
-	Warnings  []string        `json:"warnings,omitempty"` // 置き場所を指定した結果に添える注意
+	Notes     []string        `json:"notes"`   // 項目に起きていることの文（端末の状態のコマンドと同じ文）
+	Stopped   bool            `json:"stopped"` // 項目か、置き場所のどれかの同期を止めている
+	Skipped   []SkippedView   `json:"skipped"` // 対象外のファイル
+	Rest      int             `json:"rest"`    // Skipped に入れていない、対象外のファイルの件数
+	Waiting   []WaitingPlace  `json:"waiting"` // ほかの PC が最初の分を送り終えるのを待っている置き場所
+	Sealed    []string        `json:"sealed"`  // 復号できない除外の記載の名前（捨てられる）
 }
 
 // SkippedView は、対象外のファイル 1 つです。
@@ -137,7 +170,6 @@ type WaitingPlace struct {
 type ItemAdded struct {
 	Refused   string   `json:"refused,omitempty"`
 	Inherited []string `json:"inherited,omitempty"` // 外す前から引き継いだ除外
-	Warnings  []string `json:"warnings,omitempty"`
 }
 
 // ItemsView は、同期の一覧です。
@@ -169,14 +201,12 @@ type PendingView struct {
 	Folder *PendingFolder  `json:"folder,omitempty"` // フォルダーの項目の選び待ち
 }
 
-// PendingFolder は、フォルダーの項目の選び待ちです。違うファイルと、無くなっていたファイルを、それぞれまとめて 1 回で選びます。
+// PendingFolder は、フォルダーの項目の選び待ちです。違うファイルを、まとめて 1 回で選びます。
 type PendingFolder struct {
 	Locations []string        `json:"locations"`
 	Differs   []PendingDiffer `json:"differs"`
-	Missing   []string        `json:"missing"`
 	NoShared  bool            `json:"noShared"` // 共有のものがまだ無い
 	Differed  bool            `json:"differed"` // 違うファイルの方は、もう選んだ
-	Decided   bool            `json:"decided"`  // 無くなっていたファイルの方は、もう選んだ
 }
 
 // PendingDiffer は、中身の違うファイルです。中身は pending file で見ます。
@@ -237,7 +267,7 @@ func folderOf(p *rapp.PendingFolder) *PendingFolder {
 	if p == nil {
 		return nil
 	}
-	out := &PendingFolder{Locations: p.Locations, Differs: []PendingDiffer{}, Missing: append([]string{}, p.Missing...), NoShared: p.NoShared, Differed: p.Differed, Decided: p.Decided}
+	out := &PendingFolder{Locations: p.Locations, Differs: []PendingDiffer{}, NoShared: p.NoShared, Differed: p.Differed}
 	for _, d := range p.Differs {
 		v := PendingDiffer{Path: d.Path, Shared: stateOf(d.Shared), Locals: []SideView{}}
 		for _, l := range d.Locals {

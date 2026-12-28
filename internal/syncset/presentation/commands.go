@@ -12,6 +12,9 @@ type command struct {
 	run      func(c *CLI, args []string) error
 }
 
+// deleteUsage は、消す操作のコマンドの使い方です。
+const deleteUsage = "delete [--yes] [--] <名前> [<中のパス>...]（--yes という名前の項目やパスは -- の後に書く）"
+
 // commands は、同期の一覧の端末のコマンドです（tomonari item <名前> ...）。
 // 画面から呼べる操作は、これと照らして確かめます（AC-0010-18）。
 var commands = map[string]command{
@@ -35,6 +38,7 @@ var commands = map[string]command{
 	"set-location":   {"set-location <名前> <絶対パス>", 2, 2, func(c *CLI, a []string) error { return c.SetLocation(a[0], a[1]) }},
 	"unset-location": {"unset-location <名前> <絶対パス>", 2, 2, func(c *CLI, a []string) error { return c.UnsetLocation(a[0], a[1]) }},
 	"list":           {"list", 0, 0, func(c *CLI, a []string) error { return c.List() }},
+	"delete":         {deleteUsage, 1, -1, runDelete},
 }
 
 // Commands は、同期の一覧の端末のコマンドの名前です。
@@ -49,7 +53,7 @@ func Commands() []string {
 // Run は、コマンドを行います。
 func (c *CLI) Run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("使い方が違います。tomonari item add|remove|set-location|unset-location|exclude|unexclude|discard-exclude|list")
+		return errors.New("使い方が違います。tomonari item add|remove|set-location|unset-location|exclude|unexclude|discard-exclude|list|delete")
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
@@ -63,4 +67,28 @@ func (c *CLI) Run(args []string) error {
 		return fmt.Errorf("%w。tomonari item %s", err, cmd.usage)
 	}
 	return err
+}
+
+// runDelete は、tomonari item delete <名前> [<中のパス>...] [--yes] の引数を読みます。印として読むのは --yes だけで（どこに書いてもよい）、
+// ほかの引数は、最初のものを項目の名前、残りを中のパスとして扱います（-y や -foo も正しい項目の名前。INV-0001）。
+// -- より後ろの引数は、--yes も含めて名前かパスとして読みます（tomonari item delete -- --yes で、--yes という名前の項目を消す）。
+func runDelete(c *CLI, a []string) error {
+	var names []string
+	yes, rest := false, false
+	for _, s := range a {
+		switch {
+		case rest:
+			names = append(names, s)
+		case s == "--":
+			rest = true
+		case s == "--yes":
+			yes = true
+		default:
+			names = append(names, s)
+		}
+	}
+	if len(names) == 0 {
+		return errors.New("使い方が違います。tomonari item " + deleteUsage)
+	}
+	return c.Delete(names[0], names[1:], yes)
 }

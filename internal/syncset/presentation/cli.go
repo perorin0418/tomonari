@@ -2,6 +2,7 @@
 package presentation
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -17,8 +18,32 @@ type CLI struct {
 	// Compare は、置き場所を指定した後に、共有の中身と比べて違えば選ばせる部品です（写しが受け持つ。無ければ何もしない）。
 	Compare func(items ...string) error
 	Hooks   Hooks
+	// PreviewDelete と DeleteFile は、写しの確かめの口と消す口です（組み立てで関数として渡す。POL-0009）。
+	// 断るかどうかと文の中身は写しが決め、ここではそのまま出します。
+	// paths は、フォルダーの項目の中のパスです（無ければ中のすべて。ファイルの項目に書いたときに断るのも写し）。
+	PreviewDelete func(name string, paths []string) DeleteCheck
+	DeleteFile    func(name, token string, paths []string) DeleteReply
+	// Input は、確かめの答えを読む部品です（NoInput は、標準入力が端末でないこと）。
 	Input
 }
+
+// DeleteCheck は、写しの確かめの口の答えです。
+type DeleteCheck struct {
+	Text    string // 確かめの文。断った・消すファイルが無いときは、その理由か文
+	Token   string // 消す口へそのまま渡す、版の識別
+	Refused bool   // 確かめの口が断った
+	Ask     bool   // 確かめて消す口を呼ぶ（false なら、Text を出して終える）
+}
+
+// DeleteReply は、写しの消す口の答えです。
+type DeleteReply struct {
+	Text    string
+	Refused bool
+	Partial bool // フォルダーの項目で、一部の中のファイルを消せなかった（終了コード 1）
+}
+
+// ErrNotTerminal は、端末から実行しておらず --yes も無いので、確かめられないことを表します。
+var ErrNotTerminal = errors.New("端末から実行していないので、消してよいかを確かめられません。消すときは --yes を付けてください（何も変えていません）")
 
 func (c *CLI) compare(name string) error {
 	if c.Compare == nil {
@@ -83,11 +108,6 @@ func (c *CLI) setLocation(name, path string) (listed bool, err error) {
 		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s%s でもう一度足すまで同期しません。\n", name, folder, name)
 		return false, nil
 	}
-	if ev.Kind == domain.FolderItem && c.Hooks.Unknown != nil {
-		for _, s := range c.Hooks.Unknown(name, path) {
-			fmt.Fprintln(c.Out, s)
-		}
-	}
 	return true, nil
 }
 
@@ -97,6 +117,40 @@ func (c *CLI) UnsetLocation(name, path string) error {
 		return err
 	}
 	fmt.Fprintf(c.Out, "項目 %s から置き場所 %s を外しました。ファイルはそのまま残ります。\n", name, path)
+	return nil
+}
+
+// Delete は、項目の設定ファイルを全 PC から消します（tomonari item delete <名前> [<中のパス>...] [--yes]。POL-0009）。
+// 断ったときと、一部を消せなかったときだけ誤りを返します（終了コード 1）。
+func (c *CLI) Delete(name string, paths []string, yes bool) error {
+	if c.PreviewDelete == nil || c.DeleteFile == nil {
+		return errors.New("この PC では、まだ消す操作を使えません")
+	}
+	check := c.PreviewDelete(name, paths)
+	if check.Refused {
+		return errors.New(check.Text)
+	}
+	fmt.Fprintln(c.Out, check.Text)
+	if !check.Ask {
+		return nil // 消すファイルが無い：聞かずに終える
+	}
+	if !yes {
+		if c.NoInput || c.In == nil {
+			return ErrNotTerminal
+		}
+		fmt.Fprint(c.Out, "消しますか [y/N]: ")
+		line, _ := c.In.ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			fmt.Fprintln(c.Out, "消していません。")
+			return nil
+		}
+	}
+	fmt.Fprintln(c.Out, "消しています…")
+	reply := c.DeleteFile(name, check.Token, paths)
+	if reply.Refused || reply.Partial {
+		return errors.New(reply.Text)
+	}
+	fmt.Fprintln(c.Out, reply.Text)
 	return nil
 }
 

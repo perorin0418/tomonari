@@ -104,7 +104,7 @@ func (e *Engine) excludesKnown(f *domain.FolderReplica, r *folderRun) bool {
 
 func (r *folderRun) scanned(f *domain.FolderReplica) bool {
 	for _, root := range r.roots {
-		if p := f.Places[root]; r.trees[root] == nil && p.Mode != domain.PlaceDriveLost && p.Mode != domain.PlaceOverlapped && p.Error == "" {
+		if p := f.Places[root]; r.trees[root] == nil && p.Mode == domain.PlaceUsable && p.Error == "" {
 			return false
 		}
 	}
@@ -141,7 +141,7 @@ func (e *Engine) dropExcluded(f *domain.FolderReplica, r *folderRun) {
 			continue
 		}
 		for _, p := range m.Places {
-			p.Paused, p.Late, p.Stale, p.Absent, p.Gone = true, false, nil, nil, time.Time{}
+			p.Paused, p.Late, p.Stale = true, false, nil
 			if p.Vault == nil {
 				p.Base = nil // 一度も届いていない：同期に戻ったら、新しいファイルとして送る
 			}

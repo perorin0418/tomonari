@@ -1,7 +1,6 @@
 package application
 
 import (
-	"cmp"
 	"errors"
 	"strings"
 	"time"
@@ -72,7 +71,7 @@ func (e *Engine) memberContent(r *folderRun, path string, m *domain.ReplicaFile,
 		return c, true
 	}
 	for _, ls := range locals {
-		if ls.exists && !ls.ghost && ls.hash == hash {
+		if ls.exists && ls.hash == hash {
 			if c, err := e.contentOf(ls); err == nil && hashOf(c) == hash {
 				return c, true
 			}
@@ -104,7 +103,7 @@ func (e *Engine) alignMember(f *domain.FolderReplica, r *folderRun, path string,
 		return e.refillMember(f, r, path, m, locals, floor, origin)
 	}
 	d := domain.Decide(cands, floor, domain.VaultSide{})
-	if !d.Found || d.Winner.Exists != writes || e.erasedByUnplug(f, r, m, d) {
+	if !d.Found || d.Winner.Exists != writes {
 		return false
 	}
 	content, ok := []byte(nil), true
@@ -126,14 +125,16 @@ func (e *Engine) alignMember(f *domain.FolderReplica, r *folderRun, path string,
 	return true
 }
 
-// refillMember は、書けていなかった置き場所と、無い置き場所を、この PC のそろった版で埋めます。
+// refillMember は、書けていなかった置き場所と、無い置き場所を、この PC のそろった版で埋めます。中身のあったファイルが無い置き場所は、
+// 無いと見えてから 2 秒たってから、手元に持つ共有の中身を写し直します（POL-0151）。
 func (e *Engine) refillMember(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, locals []localState, floor, origin *domain.Version) bool {
 	if floor == nil {
 		return false
 	}
 	for _, ls := range locals {
-		c, p := e.classify(m, ls), m.Place(ls.loc)
-		if !(c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !m.Relisted && p.Was == nil) {
+		c := e.classify(m, ls)
+		due := c == absent && floor.Exists && e.mayRestoreMember(f, r, ls.loc, m) && e.restoreDue(memberLoc(ls.loc, path))
+		if !(c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !m.Relisted || due) {
 			continue
 		}
 		if r.blocked[ls.loc][path] != "" && e.inTheWay(ls.loc, path) != "" {
@@ -189,20 +190,22 @@ func (e *Engine) inTheWay(root, path string) string {
 }
 
 // writeMember は、勝った版をそろった版として先に覚えてから、置き場所に当てます。書けなかった置き場所は、次の見回りで書き直します。
+// 中身のあったファイルが無い置き場所は、無いと見えてから 2 秒たつまで書きません（POL-0151）。
 func (e *Engine) writeMember(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, locals []localState, win domain.Version, content []byte, origin *domain.Version) {
 	win.Before = ""
+	wait, restore := map[string]bool{}, map[string]bool{}
 	for _, ls := range locals {
 		p := m.Place(ls.loc)
-		p.Base, p.Stale, p.Missing, p.Paused, p.Was = copyOf(win), nil, false, false, nil
+		if win.Exists && e.classify(m, ls) == absent {
+			restore[ls.loc] = true
+			wait[ls.loc] = !(e.mayRestoreMember(f, r, ls.loc, m) && e.restoreDue(memberLoc(ls.loc, path)))
+		}
+		p.Base, p.Stale, p.Paused = copyOf(win), nil, false
 		if p.Vault == nil && origin != nil {
 			p.Vault = copyOf(*origin)
 		}
-		if win.Same(ls.version()) {
-			continue // 見分けられない置き場所で無いままのものも、そのままにする（POL-0151）
-		}
-		p.Absent = nil
-		if !win.Same(ls.real()) {
-			p.Stale = copyOf(ls.real())
+		if !win.Same(ls.version()) {
+			p.Stale = copyOf(ls.version())
 		}
 	}
 	if win.Exists && content != nil {
@@ -214,22 +217,30 @@ func (e *Engine) writeMember(f *domain.FolderReplica, r *folderRun, path string,
 		m.Exec = nil
 	}
 	for _, ls := range locals {
-		if m.Place(ls.loc).Stale != nil {
-			e.applyMember(f, r, path, m, ls, win, content)
+		if m.Place(ls.loc).Stale != nil && !wait[ls.loc] {
+			e.applyMember(f, r, path, m, ls, win, content, restore[ls.loc])
 		}
 	}
 	e.applyExec(f, r, path, m, locals)
 }
 
+// mayRestoreMember は、置き場所に無い中のファイルを写し直してよいかです（POL-0151）。フォルダーの写しが syncing で、除外を
+// 読み終えていて、置き場所の最初の突き合わせが済んでいるときだけです（最初の突き合わせが済んでいない置き場所は、POL-0153 で写す）。
+func (e *Engine) mayRestoreMember(f *domain.FolderReplica, r *folderRun, root string, m *domain.ReplicaFile) bool {
+	pl := f.Places[root]
+	return f.State == domain.Syncing && r.exclude.read && pl != nil && pl.First && !m.Relisted
+}
+
 // applyMember は、1 つの置き場所のファイルを書くか消します。並べたときから変わっていれば、次の見回りに回します（POL-0154）。
-func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, ls localState, win domain.Version, content []byte) {
+// restore なら、無くなったファイルの写し直しとして、同じ名前のファイルが無いときだけ置きます（POL-0151）。
+func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string, m *domain.ReplicaFile, ls localState, win domain.Version, content []byte, restore bool) {
 	root, fs, p := ls.loc, e.folderFS(), m.Place(ls.loc)
 	tv := r.trees[root]
-	if tv == nil || !e.driveOK(f, r, root) {
+	if tv == nil || !e.mountOK(f, r, root) {
 		return
 	}
 	now, there, err := fs.StatIn(root, path)
-	was := ls.real()
+	was := ls.version()
 	if err != nil || there != was.Exists || there && (now.Path != path || now.Size != ls.size || !now.ModTime.Equal(ls.mod)) {
 		if !win.Exists {
 			return
@@ -242,7 +253,6 @@ func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string,
 			return
 		}
 	}
-	pl := f.Place(root)
 	if win.Exists {
 		var on *bool
 		if tv.bits && m.Exec != nil {
@@ -252,25 +262,36 @@ func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string,
 		if win.At.Unix() > 0 {
 			mod = win.At.Add(e.st.Skew)
 		}
-		err = fs.WriteIn(root, path, content, mod, on)
+		if restore {
+			err = e.placeMember(root, path, content, mod) // 同じ名前のファイルが無いときだけ置く（POL-0151）
+			if err == nil && on != nil && *on {
+				err = fs.SetExec(root, path, true)
+			}
+		} else {
+			err = fs.WriteIn(root, path, content, mod, on)
+		}
 	} else {
 		err = fs.RemoveIn(root, path)
 	}
-	if errors.Is(err, domain.ErrInTheWay) {
+	switch {
+	case errors.Is(err, domain.ErrExists):
+		return // ほかのプログラムが先に置いた：次の見回りでふつうに判定する
+	case errors.Is(err, domain.ErrInTheWay):
 		r.block(root, path, skipInTheWay)
 		return
-	}
-	if err != nil {
+	case err != nil:
 		e.warn(err)
+		e.markUncopyable(f.Item, root, unwritable)
 		return
 	}
+	e.clearUncopyable(root, false)
+	e.learnRootMount(f.Item, root)
 	delete(r.blocked[root], path)
 	delete(r.obs[root], path)
-	p.Stale, p.Exec, p.Gone = nil, nil, time.Time{}
+	p.Stale, p.Exec = nil, nil
 	if !win.Exists {
 		delete(tv.files, path)
 		delete(tv.exec, path)
-		pl.Had = max(0, pl.Had-1)
 		for i := strings.LastIndexByte(path, '/'); i > 0; i = strings.LastIndexByte(path[:i], '/') {
 			if err := fs.RemoveEmptyDir(root, path[:i]); err != nil {
 				break
@@ -279,9 +300,6 @@ func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string,
 		return
 	}
 	if t, ok, err := fs.StatIn(root, path); err == nil && ok {
-		if !was.Exists {
-			pl.Had++
-		}
 		tv.files[path] = localState{loc: root, path: path, exists: true, hash: win.Hash, size: t.Size, mod: t.ModTime, settled: true}
 		tv.exec[path] = t.Exec
 		if r.obs[root] != nil {
@@ -294,7 +312,7 @@ func (e *Engine) applyMember(f *domain.FolderReplica, r *folderRun, path string,
 func (e *Engine) noteExec(r *folderRun, path string, m *domain.ReplicaFile, locals []localState) {
 	for _, ls := range locals {
 		tv, p := r.trees[ls.loc], m.Place(ls.loc)
-		if tv == nil || !tv.bits || ls.ghost || !ls.exists || !ls.settled {
+		if tv == nil || !tv.bits || !ls.exists || !ls.settled {
 			continue
 		}
 		on, there := tv.exec[path]
@@ -337,7 +355,7 @@ func (e *Engine) applyExec(f *domain.FolderReplica, r *folderRun, path string, m
 			continue
 		}
 		if cur != m.Exec.On {
-			if !e.driveOK(f, r, ls.loc) {
+			if !e.mountOK(f, r, ls.loc) {
 				continue
 			}
 			if err := e.folderFS().SetExec(ls.loc, path, m.Exec.On); err != nil {
@@ -455,7 +473,7 @@ func (e *Engine) loseTo(f *domain.FolderReplica, r *folderRun, path string, win 
 		keep(m.Unsent.Hash, m.Unsent.Maker)
 	}
 	for _, ls := range locals {
-		if ls.exists && !ls.ghost {
+		if ls.exists {
 			keep(ls.hash, e.st.Membership.Name)
 		}
 	}
@@ -534,11 +552,6 @@ func (e *Engine) stepMember(f *domain.FolderReplica, r *folderRun, path string) 
 	if late && !v.Exists {
 		d.Put = false
 	}
-	if e.erasedByUnplug(f, r, m, d) {
-		e.takeBack(f, m) // 届ける直前にドライブが外れていた：消したことにしない（POL-0151）
-		r.redo(path)
-		return nil, nil
-	}
 	content, have := []byte(nil), true
 	if d.Winner.Exists {
 		content, have = e.memberContent(r, path, m, locals, d.Winner.Hash)
@@ -570,12 +583,6 @@ func (e *Engine) stepMember(f *domain.FolderReplica, r *folderRun, path string) 
 	return e.queueJob(f, r, path, m)
 }
 
-// erasedByUnplug は、勝った「消した」が、ドライブが外れて無くなっただけのものかです。届ける・ほかの置き場所に当てる直前に確かめます（POL-0151）。
-func (e *Engine) erasedByUnplug(f *domain.FolderReplica, r *folderRun, m *domain.ReplicaFile, d domain.Conflict) bool {
-	root := cmp.Or(d.Loc, m.From)
-	return d.Local && !d.Winner.Exists && root != "" && !e.driveOK(f, r, root)
-}
-
 // keepUnsaid は、負けた変更としては数えないが、このまま消すと戻せなくなる中身を残します（INV-0105）。
 func (e *Engine) keepUnsaid(f *domain.FolderReplica, m *domain.ReplicaFile, locals []localState, v vaultSide, d domain.Conflict) error {
 	exec := m.Exec != nil && m.Exec.On
@@ -586,7 +593,7 @@ func (e *Engine) keepUnsaid(f *domain.FolderReplica, m *domain.ReplicaFile, loca
 			lost[c.Hash] = true
 		}
 		for _, ls := range locals {
-			if !ls.exists || ls.ghost || lost[ls.hash] || d.Winner.Same(ls.version()) {
+			if !ls.exists || lost[ls.hash] || d.Winner.Same(ls.version()) {
 				continue
 			}
 			b, err := e.contentOf(ls)
@@ -661,26 +668,6 @@ func (e *Engine) takeVault(f *domain.FolderReplica, r *folderRun, path string, m
 			p.Vault, p.Ask, p.Compared = copyOf(win), false, true
 		}
 	}
-}
-
-// takeBack は、消したことを取り消します。ほかの置き場所は、共有の中身で書き戻します。
-func (e *Engine) takeBack(f *domain.FolderReplica, m *domain.ReplicaFile) {
-	before := m.Unsent
-	if before == nil {
-		return
-	}
-	for root, p := range m.Places {
-		if p.Base == nil || p.Base.Exists {
-			continue
-		}
-		if f.Place(root).Mode == domain.PlaceDriveLost && before.Before != "" {
-			p.Base = &domain.Version{Exists: true, Hash: before.Before}
-		} else {
-			p.Base = nil
-		}
-		p.Stale, p.Gone = nil, time.Time{}
-	}
-	m.Unsent, m.From = nil, ""
 }
 
 // execPending は、実行権だけを送るかです。

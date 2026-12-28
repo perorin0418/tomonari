@@ -108,6 +108,26 @@ type LocalFS interface {
 	WriteAt(path string, content []byte, mod time.Time) error
 	Remove(path string) error          // 無ければ何もしない
 	List(dir string) ([]string, error) // フォルダーの中のファイル名。無ければ空
+	// CreateNew は、同じ名前のファイルが無いときだけ中身を置きます（INV-0150）。フォルダーが無ければ作ります。
+	// 別名で書いてから名前を付け、名前を付ける前に同じ名前のファイルができていたら書かずに ErrExists を返します。
+	// 途中で失敗したら、自分が作った書きかけだけを消します（ファイルの識別が作ったときと同じときだけ）。
+	CreateNew(path string, content []byte, mod time.Time) error
+}
+
+// ErrExists は、同じ名前のファイルがすでにあるので置かなかったことを表します（INV-0150）。
+var ErrExists = errors.New("同じ名前のファイルがすでにあります")
+
+// MountRecord は、置き場所を含むマウントの、マウント先のパスとファイルシステムの種類の組です（INV-0150 のマウントの覚え）。
+type MountRecord struct {
+	Point string
+	Type  string
+}
+
+// MountTable は、置き場所を含むマウントを答えるファイルの層です（Linux）。
+type MountTable interface {
+	// MountOf は、設定ファイルのフォルダー（無ければ、いちばん近くにある上のフォルダー）を含むマウントを返します。
+	// known が false なら、この PC ではマウントを見分けません（Windows など）。
+	MountOf(path string) (m MountRecord, known bool, err error)
 }
 
 // Clock は時計です（試験では差し替えます）。
@@ -172,8 +192,21 @@ type SyncHealth struct {
 	PendingChoice bool // 置き場所の選び待ちがある
 	Held          bool // 入れ替え待ちの停止をしている
 	HeldReason    string
-	// Folders は、フォルダーの項目で起きていること（外れたドライブ・最初の分を待っているなど）の文です。1 行に 1 つ。
+	// Folders は、フォルダーの項目で起きていること（マウントが外れている・最初の分を待っているなど）の文です。1 行に 1 つ。
 	Folders string
+	// Uncopyable は、同期できない置き場所が 1 分より長く続いていることです（POL-0161 の uncopyable-location）。
+	Uncopyable bool
+	// UncopyablePlaces は、置き場所ごとのメニュー用の短い文と表用の欄です。replication が作り、受け取る側はそのまま出します。
+	UncopyablePlaces []UncopyablePlace `json:",omitempty"`
+}
+
+// UncopyablePlace は、同期できない置き場所 1 つの、利用者に見せる文です（POL-0161）。
+type UncopyablePlace struct {
+	Item   ItemName // 項目の名前
+	Path   string   // 置き場所のパス
+	Reason string   // 理由（読めない・マウントが外れている・書けない）
+	Fix    string   // 直し方
+	Menu   string   // メニュー用の短い文
 }
 
 // SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです（REL-0005）。

@@ -19,8 +19,6 @@ type Hooks struct {
 	Count func(item string, patterns []string) (string, error)
 	// DiscardSealed は、復号できない除外の記載を、保管庫から捨てます。
 	DiscardSealed func(item, file string) error
-	// Unknown は、ドライブが外れたことを見分けられない置き場所の説明です。
-	Unknown func(item, location string) []string
 }
 
 var (

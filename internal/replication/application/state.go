@@ -4,6 +4,7 @@ package application
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -41,6 +42,14 @@ type NoteToSend struct {
 	For  string `json:",omitempty"`
 }
 
+// DeletingNote は、消す操作が途中であることの覚えです。
+type DeletingNote struct {
+	ID   string    // 消した印の書き込みの識別
+	Base string    // 判定に使った保管庫の版の識別（これのままなら、消す操作はまだ置いていないかもしれない）
+	At   time.Time // 覚えた時刻（PC の時計。DeleteLimit と DeleteCallLimit を過ぎたら、消す操作はもう置かない）
+	Keep []string  `json:",omitempty"` // 消す口が消す前の版として残す中身の指紋
+}
+
 // QueueEntry は、送り待ちの列の 1 件です。今の版と消した印は domain.ReplicaFile が持ち、ここには残す中身と知らせを入れます。
 type QueueEntry struct {
 	Kind    domain.Kind
@@ -66,11 +75,13 @@ const stateFormat = 1
 
 // State は、この PC の中に覚えておく写しの状態です。常駐が止まっても失いません（INV-0101）。
 type State struct {
-	Format        int
-	Replicas      map[string]*domain.ReplicaFile
-	Observed      map[string]Observation
-	Queue         map[string]*QueueEntry
-	Seen          map[string]time.Time `json:",omitempty"` // 置き場所にファイルがあると最後に確かめた時刻（ずれを引いたもの。INV-0126）
+	Format   int
+	Replicas map[string]*domain.ReplicaFile
+	Observed map[string]Observation
+	Queue    map[string]*QueueEntry
+	// Seen は、除外の記載のファイルが、あると最後に確かめた時刻です（INV-0126）。ファイルの項目とフォルダーの中のファイルでは
+	// 使いません（INV-0150・POL-0147。前の版が書いたファイルの項目とフォルダーの置き場所の分は、読み捨てる）。
+	Seen          map[string]time.Time `json:",omitempty"`
 	Skew          time.Duration        // この PC の時計の進み（POL-0109）
 	Noted         map[string]time.Time `json:",omitempty"` // 通知を頼んだ、負けた知らせの識別
 	Unreadable    map[string]string    `json:",omitempty"` // 読めなくて比べられていない項目と、その理由
@@ -85,12 +96,33 @@ type State struct {
 	Mark          domain.VersionMark        // 最後に読んだ・自分が書いた求める版の印（POL-0140）
 	MarkUnsettled bool                      // 読んだ印を、印のイベントの受け手がまだ比べ終えていない（この間のコマンドは断る。REQ-0007-16）
 	Legacy        map[string]*legacyReplica `json:",omitempty"` // 前の版の状態のうち、まだ移していないもの
-	LegacySavedAt time.Time                 `json:",omitzero"`  // 前の版の状態が最後に書かれた時刻
 	// Folders は、フォルダーの写しです。項目ごとに別のファイルに覚えるので、この JSON には入れません。
 	Folders map[domain.ItemName]*domain.FolderReplica `json:"-"`
 	// FolderIDs は、項目ごとの別のファイルの、中身の指紋です（ほかのプロセスが書き換えたことに気づくため）。
 	FolderIDs map[domain.ItemName]string `json:",omitempty"`
 	touched   map[domain.ItemName]bool   // 前に書き出してから変わったかもしれない、フォルダーの写し
+	// Mounts は、置き場所のパスごとのマウントの覚えです（INV-0150。ReplicaFile の外に持ち、加え直しても忘れない）。
+	Mounts map[string]MountMemo `json:",omitempty"`
+	// Restoring は、写し直しを始めて、まだ終えていない置き場所と、書く中身です（INV-0150）。
+	Restoring map[string]RestoreNote `json:",omitempty"`
+	// Deleting は、消す操作が途中の項目ごとの覚えです（INV-0151）。常駐は、この識別の消した印を当てはめるときに、消す口が残す中身
+	// を二重に残さず、知らせもしない。消す操作の (6) か、当てはめ終えたとき、保管庫の版が覚えと違うものに替わったとき、項目が一覧
+	// から外れたときに消す。
+	Deleting map[string]DeletingNote `json:",omitempty"`
+	// Uncopyable は、1 分より長く同期できない置き場所の行です。常駐が書き、状態を見るコマンドが読みます（POL-0161）。
+	Uncopyable []domain.UncopyablePlace `json:",omitempty"`
+}
+
+// MountMemo は、置き場所 1 つのマウントの覚えと、それを指定している項目です（項目の指定を外したときに忘れるため）。
+type MountMemo struct {
+	domain.MountRecord
+	Item domain.ItemName
+}
+
+// RestoreNote は、写し直しで書く中身の指紋と大きさです（書きかけを片付けるため）。
+type RestoreNote struct {
+	Hash string
+	Size int64
 }
 
 // Touch は、フォルダーの写しを、次に書き出すものに加えます。
@@ -183,6 +215,11 @@ func (s *State) fill() {
 	if s.Seen == nil {
 		s.Seen = map[string]time.Time{}
 	}
+	for k := range s.Seen {
+		if strings.HasPrefix(k, "folder|") {
+			delete(s.Seen, k) // 前の版の、フォルダーの置き場所を並べ終えた時刻（POL-0147）
+		}
+	}
 	if s.Noted == nil {
 		s.Noted = map[string]time.Time{}
 	}
@@ -195,7 +232,16 @@ func (s *State) fill() {
 	if s.Unreadable == nil {
 		s.Unreadable = map[string]string{}
 	}
+	for _, rf := range s.Replicas {
+		if rf.Pending != nil && rf.Pending.Reason == legacyPendingMissing {
+			// 前の版の「加え直す前に写していたファイルが無い」選び待ちは、もう選ばせない（INV-0127。写し直しへ）。
+			rf.ClearPending()
+		}
+	}
 }
+
+// legacyPendingMissing は、前の版の、加え直す前に写していたファイルが無いことの選び待ちの理由です。
+const legacyPendingMissing domain.PendingReason = "missing"
 
 // Clone は、状態の深い写しを作ります（保存のため）。
 func (s *State) Clone() *State {

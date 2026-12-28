@@ -37,9 +37,9 @@ func vaultState(w *rinfra.World) string {
 	return fmt.Sprint(len(w.Cloud.Objects()), "/", w.Cloud.Writes)
 }
 
-// AC-0014-23：違うファイルと無くなっていたファイルを分けて示し、1 回ずつ尋ねる。答えを読めなければ、選ぶコマンドを示す。
+// AC-0014-23：違うファイルだけを示して 1 回尋ね、無くなっていたファイルは出さない。答えを読めなければ、選ぶコマンドを示す。
 func TestAC_0014_23_Tell(t *testing.T) {
-	for _, input := range []string{"s\nr\n", ""} {
+	for _, input := range []string{"s\n", ""} {
 		w, a, b := folderPair(t)
 		if err := b.Engine.Leave(true); err != nil {
 			t.Fatal(err)
@@ -58,17 +58,16 @@ func TestAC_0014_23_Tell(t *testing.T) {
 		s := out.String()
 		_, ok := w.Until(2*time.Minute, func() bool { return b.Has(skills+"/a.md", "a.md") && b.Has(skills+"/c.md", "c.md") })
 		t.Logf("実際: 入力=%q：誤り=%v、待った長さ=%s、選んだとおりになった=%v、表示=\n%s", input, err, waited, ok, s)
-		differs, missing := strings.Index(s, "中身の違うファイル 2 個"), strings.Index(s, "無くなっていたファイル 1 個")
-		if err != nil || waited > 30*time.Second || differs < 0 || missing < differs || strings.Index(s, "    c.md") < missing {
-			t.Fatal("分けて示していません")
+		if err != nil || waited > 30*time.Second || !strings.Contains(s, "中身の違うファイル 2 個") || strings.Contains(s, "c.md") || strings.Contains(s, "無くなっていた") {
+			t.Fatal("違うファイルだけを示していません")
 		}
 		if input != "" {
-			if !ok || strings.Count(s, "どれを使いますか") != 1 || strings.Count(s, "この PC に戻しますか") != 1 {
-				t.Fatal("1 回ずつ尋ねていないか、選んだとおりになっていません")
+			if !ok || strings.Count(s, "どれを使いますか") != 1 {
+				t.Fatal("1 回で尋ねていないか、選んだとおりになっていません")
 			}
 			continue
 		}
-		if ok || strings.Contains(s, "どれを使いますか") || !strings.Contains(s, "tomonari choose") || !strings.Contains(s, "--missing") || !a.Has(skills+"/a.md", "a.md") {
+		if b.Has(skills+"/a.md", "a.md") || strings.Contains(s, "どれを使いますか") || !strings.Contains(s, "tomonari choose") || strings.Contains(s, "--missing") || !a.Has(skills+"/a.md", "a.md") {
 			t.Fatal("選ぶコマンドを示していないか、変わりました")
 		}
 	}
@@ -78,8 +77,8 @@ func TestAC_0014_23_Tell(t *testing.T) {
 func deletedThree(t *testing.T) (*rinfra.World, *rinfra.Device, string) {
 	t.Helper()
 	w, a, b := folderPair(t)
-	for _, n := range []string{"a.md", "b.md", "c.md"} {
-		a.Remove(skills + "/" + n)
+	if ans := a.Engine.DeleteFile("skills", "", "a.md", "b.md", "c.md"); ans.Refused {
+		t.Fatal("用意：消せません：", ans.Text)
 	}
 	w.Until(time.Minute, func() bool { return b.Missing(skills+"/a.md") && b.Missing(skills+"/c.md") })
 	w.Settle()

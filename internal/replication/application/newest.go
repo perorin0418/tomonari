@@ -16,8 +16,9 @@ const (
 	same    placeClass = iota // そろった版のまま
 	empty                     // そろった版が無く、ファイルも無い（写す先）
 	fresh                     // そろった版が無く、ファイルがある
-	changed                   // そろった版から変わった（消したことを含む）
+	changed                   // そろった版から変わった（項目の記載と除外の記載では、消したことを含む）
 	stale                     // そろった版をまだ書けていない（書き直す）
+	absent                    // 中身のあるそろった版があるのに、ファイルが無い（消したとはみなさない。INV-0150・POL-0151）
 )
 
 func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
@@ -29,10 +30,16 @@ func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
 		return fresh
 	case p.Base.Same(v):
 		return same
+	case !ls.exists && rf.Kind == domain.ConfigFile:
+		return absent // 設定ファイルが無いことは、消したとはみなさない（INV-0150・INV-0115）
+	case !ls.exists && rf.Kind == domain.FolderMember && !rf.Relisted && !p.Paused:
+		return absent // フォルダーの中のファイルが無いことも、消したとはみなさない（POL-0151）
 	case p.Stale != nil && p.Stale.Same(v):
 		return stale
 	case !ls.exists && (rf.Relisted || p.Paused):
-		return empty // 外れている間・同期していなかった間に無くなったファイルは、消したとはみなさない（INV-0115・POL-0149）
+		// 外れている間・同期していなかった間に無くなったファイルは、消したとはみなさない（INV-0115・POL-0149）。
+		// 除外の記載で、それ以外の間に無くなったものは changed（消した）とする。
+		return empty
 	}
 	return changed
 }
@@ -45,11 +52,16 @@ func (e *Engine) changeOf(rf *domain.ReplicaFile, ls localState) domain.Version 
 		v.At = domain.CompareTime(ls.mod, e.st.Skew, e.now())
 		return v
 	}
-	seen := e.lastSeen(ls.loc)
-	if rf.Kind == domain.FolderMember {
-		seen = rf.Place(ls.loc).Gone // 初めて見つからなかったときに固定した時刻（POL-0147）
+	switch rf.Kind {
+	case domain.ExcludeEntry:
+		// 除外の記載が無くなった：最後にあると確かめた時刻（INV-0126。除外の記載の分だけ覚える）。
+		v.At = domain.DeletionTime(e.lastSeen(ls.loc), base.At, e.now())
+	default:
+		// 項目の記載のファイルが無くなった：気づいた時刻を比べる時刻にする（最後にあると確かめた時刻は覚えない。INV-0126）。
+		if v.At = e.now().Truncate(time.Second).UTC(); v.At.Before(base.At) {
+			v.At = base.At
+		}
 	}
-	v.At = domain.DeletionTime(seen, base.At, e.now())
 	v.Before = base.Hash
 	return v
 }
@@ -79,12 +91,8 @@ func (e *Engine) noteChange(it domain.SyncItem) {
 	if rf.Unsent != nil && !rf.Unsent.Resent {
 		at = rf.Unsent.At
 	}
-	locals, err := e.observe(t.locs)
-	if err != nil {
-		return
-	}
-	for _, ls := range locals {
-		if e.classify(rf, ls) != changed || rf.Place(ls.loc).Vault == nil {
+	for _, ls := range e.observePlaces(t.name, t.locs, true) {
+		if ls.blocked != "" || e.classify(rf, ls) != changed || rf.Place(ls.loc).Vault == nil {
 			continue
 		}
 		if v := e.changeOf(rf, ls); !v.At.Before(rf.Place(ls.loc).Base.At) && v.At.After(at) {
@@ -186,9 +194,36 @@ func localsID(locals []localState) string {
 func (e *Engine) reconcileConfig(t target, needVault bool) error {
 	k := replicaKey(t.kind, t.name)
 	rf := e.replica(t.kind, t.name)
-	locals, err := e.observe(t.locs)
-	if err != nil {
-		return err
+	// 写せない置き場所（読めない・マウントが外れている）は、変わったとも消したともみなさず、書かずに待つ。
+	// ほかの置き場所と保管庫との同期は続け、写せるようになったら保管庫と比べ直す（INV-0150）。
+	var locals []localState
+	var blocked error
+	if t.kind == domain.ExcludeEntry {
+		// 除外の記載は、フォルダーの同期の決まりのまま：読めなければ比べず、あると確かめた時刻を覚える（INV-0126）。
+		var err error
+		if locals, err = e.observe(t.locs); err != nil {
+			return err
+		}
+		for _, ls := range locals {
+			if ls.exists {
+				e.sawFile(ls.loc)
+			}
+		}
+	}
+	for _, ls := range e.observeConfig(t) {
+		if ls.blocked != "" {
+			e.markUncopyable(t.name, ls.loc, ls.blocked)
+			blocked = errors.Join(blocked, fmt.Errorf("%s：%w", ls.loc, ls.why))
+			continue
+		}
+		e.clearUncopyable(ls.loc, true)
+		locals = append(locals, ls)
+	}
+	if blocked != nil {
+		blocked = localReadError{blocked}
+		if len(locals) == 0 {
+			return blocked
+		}
 	}
 	if t.kind == domain.ExcludeEntry {
 		for i := range locals {
@@ -202,17 +237,41 @@ func (e *Engine) reconcileConfig(t target, needVault bool) error {
 			e.again = true
 			return errNotSettled // 書きかけは写さない（INV-0104）
 		}
+		if ls.exists && c != stale {
+			e.clearUncopyable(ls.loc, false) // 書く必要が無くなった
+		}
 		compared = compared && rf.Place(ls.loc).Compared
-		if c == changed || c == fresh || c == empty && rf.Relisted {
+		if c == changed || c == fresh || (c == empty || c == absent) && rf.Relisted {
 			needVault = needVault || e.asked[k] != localsID(locals)
 		}
 	}
 	if !e.online {
 		delete(e.asked, k)
-		return e.alignInPC(rf, locals)
+		return errors.Join(e.alignInPC(rf, locals), blocked)
 	}
+	err := e.reconcileWithVault(t, rf, locals, compared, needVault)
+	if err != nil || blocked == nil {
+		return err
+	}
+	return blocked
+}
+
+// observeConfig は、設定ファイルの置き場所を、マウントを確かめて見ます（INV-0150）。設定ファイルの項目でなければ何もしません。
+func (e *Engine) observeConfig(t target) []localState {
+	if t.kind != domain.ConfigFile {
+		return nil
+	}
+	return e.observePlaces(t.name, t.locs, true)
+}
+
+// reconcileWithVault は、写せる置き場所を、必要なら保管庫と比べてそろえます。
+func (e *Engine) reconcileWithVault(t target, rf *domain.ReplicaFile, locals []localState, compared, needVault bool) error {
+	k := replicaKey(t.kind, t.name)
 	if !compared || rf.Unsent != nil && rf.Pending == nil || e.hasTentative(k) || rf.Pending != nil && e.asked[k] != localsID(locals) {
 		needVault = true
+	}
+	if _, ok := e.st.Deleting[string(t.name)]; ok {
+		needVault = true // 消す操作の途中の覚えがある：保管庫の版と比べて、当てはめるか捨てるかを決める（INV-0151）
 	}
 	if !needVault {
 		if rf.Pending != nil {
@@ -245,7 +304,8 @@ func (e *Engine) refill(rf *domain.ReplicaFile, locals []localState) error {
 	}
 	for _, ls := range locals {
 		c := e.classify(rf, ls)
-		if c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !rf.Relisted {
+		if c == stale || c == fresh && floor.Same(ls.version()) || c == empty && floor.Exists && !rf.Relisted ||
+			c == absent && floor.Exists && e.mayRestore(rf) && e.restoreDue(ls.loc) {
 			e.writeLocals(rf, locals, *floor, rf.Contents[floor.Hash], origin)
 			return nil
 		}
@@ -253,11 +313,25 @@ func (e *Engine) refill(rf *domain.ReplicaFile, locals []localState) error {
 	return nil
 }
 
+// mayRestore は、ファイルが無い置き場所に、共有の今の中身を写し直してよい項目かを返します（INV-0150）。
+// 選び待ち・止めている・一覧に戻って比べ終えていない・まだ保管庫とそろっていない項目は、写し直しません
+// （PC が加わっていない間と、入れ替え待ちの停止の間は、見回りがここまで来ない）。
+func (e *Engine) mayRestore(rf *domain.ReplicaFile) bool {
+	return rf.State == domain.Syncing && rf.Pending == nil && !rf.Relisted && rf.Compared()
+}
+
 // floorOf は、この PC のそろった版のうち、いちばん新しいものと、その置き場所が保管庫と最後にそろったときの版です。
+// 同じ秒のそろった版どうしは、作った PC の名前、置き場所の順に文字の並びで後の方を選びます（INV-0101）。
 func floorOf(rf *domain.ReplicaFile) (floor, origin *domain.Version) {
-	for _, p := range rf.Places {
-		if p.Base != nil && (floor == nil || p.Base.At.After(floor.At)) {
-			floor, origin = p.Base, p.Vault
+	at := ""
+	for loc, p := range rf.Places {
+		if p.Base == nil {
+			continue
+		}
+		later := floor == nil || p.Base.At.After(floor.At) ||
+			p.Base.At.Equal(floor.At) && (p.Base.Maker > floor.Maker || p.Base.Maker == floor.Maker && loc > at)
+		if later {
+			floor, origin, at = p.Base, p.Vault, loc
 		}
 	}
 	return floor, origin
@@ -298,9 +372,6 @@ func (e *Engine) alignInPC(rf *domain.ReplicaFile, locals []localState) error {
 	}
 	for i, ls := range locals {
 		p := rf.Place(ls.loc)
-		if p.Missing && !ls.exists {
-			return nil // 加え直す前に写していたファイルが無い：比べられるまで待つ
-		}
 		if e.classify(rf, ls) != fresh || p.Vault != nil {
 			continue
 		}
@@ -446,14 +517,21 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		return err
 	}
 	e.settleTentative(t, v)
+	if rf.Pending != nil {
+		for _, ls := range locals {
+			if !ls.exists && !e.restoreDue(ls.loc) {
+				// 選び待ちの置き場所でファイルが無いと見えてから 2 秒たっていない（ほかのプログラムの名前の付け替えの途中かもしれない）：
+				// 選び待ちも、そろった版もそのままにして、2 秒たってから見回る（INV-0127・INV-0150）。
+				e.again = true
+				return errNotSettled
+			}
+		}
+	}
 	var sides []domain.LocalSide
 	vanished := false
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
-		switch {
-		case ls.exists:
-			p.Missing = false
-		case rf.Pending != nil && !p.Missing:
+		if !ls.exists && rf.Pending != nil {
 			p.Base, p.Vault, p.Stale, p.Ask = nil, nil, nil, false // 選び待ちの間に無くなった：消したとはみなさない（INV-0127）
 			vanished = true
 		}
@@ -498,6 +576,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		floor = nil // 共有の中身が届くまで、何もしない
 	}
 	d := domain.Decide(cands, floor, v.VaultSide)
+	deleting := e.whileDeleting(t.name, v, &d)
 	if !d.Found {
 		if !v.Known && v.Shared {
 			// 全 PC で消してから 30 日を過ぎている：「無い」をそろった版として覚える（INV-0115）。
@@ -522,8 +601,15 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	if err := e.keepLost(rf, locals, d); err != nil {
 		return err
 	}
+	if deleting {
+		d.Lost = nil // 消す操作が知らせるので、ここでは知らせない
+	}
 	if !d.Put {
-		return e.accept(t, rf, locals, v, d, content, late)
+		err := e.accept(t, rf, locals, v, d, content, late)
+		if deleting && err == nil {
+			delete(e.st.Deleting, string(t.name)) // 当てはめ終えた
+		}
+		return err
 	}
 	rf.Unseen = d.Unseen
 	err = e.deliver(t, rf, locals, v, delivery{win: d.Winner, content: content, over: d.VaultLost, tell: d.VaultLost && !v.Resent, late: late})
@@ -539,7 +625,7 @@ func (e *Engine) remembered(rf *domain.ReplicaFile, locals []localState, v vault
 	var out []domain.Candidate
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
-		if ls.ghost || e.classify(rf, ls) != same || p.Vault == nil {
+		if e.classify(rf, ls) != same || p.Vault == nil {
 			continue
 		}
 		b := *p.Base
@@ -587,7 +673,8 @@ func (e *Engine) accept(t target, rf *domain.ReplicaFile, locals []localState, v
 		}
 	}
 	if !d.Winner.Exists && !late {
-		// 両方で消した：この PC で消した、消す前の版も残す（AC-0002-09）。
+		// 両方で消した：この PC の側の消したこと（届いていない消した印。設定ファイルでは消す操作か、前の tomonari の版の PC が置いた
+		// 消した印で起き、置き場所でファイルが無いことからは起きない。INV-0150・INV-0151）の、消す前の版も残す（AC-0002-09）。
 		for _, c := range e.candidates(rf, locals) {
 			if c.Exists || c.Before == "" || !c.Change || e.now().Sub(c.At) > domain.Retention {
 				continue
@@ -642,7 +729,9 @@ func (e *Engine) deliver(t target, rf *domain.ReplicaFile, locals []localState, 
 		if !win.Exists && !d.over && !d.late {
 			b.DeletedAt = win.At
 			if c, ok := rf.Contents[win.Before]; ok && win.Before != v.Hash {
-				b.Content, b.Maker = c, e.st.Membership.Name // 送る前にもう一度書き換えてから消した：最後の中身を残す
+				// 送る前にもう一度書き換えてから消した（消したことは、消す操作か届いた消した印。置き場所でファイルが無いことからは
+				// 起きない）：最後の中身を残す。
+				b.Content, b.Maker = c, e.st.Membership.Name
 			}
 		}
 		e.queueBackup(rf, b)
@@ -742,6 +831,15 @@ func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return "", err
 	}
+	w, err := e.envelopeWrite(t, env, v)
+	if err != nil {
+		return "", err
+	}
+	return e.Vault.Put(w.key, w.data, w.opt)
+}
+
+// envelopeWrite は、版か消した印を、保管庫の今の版 v をもとにした条件付きの書き込みの形にします。
+func (e *Engine) envelopeWrite(t target, env envelope, v vaultSide) (vaultWrite, error) {
 	if item, path, ok := domain.SplitMember(env.Name); ok {
 		env.Name, env.Path = item, path
 	}
@@ -753,13 +851,13 @@ func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error
 	}
 	data, err := e.sealJSON(env)
 	if err != nil {
-		return "", err
+		return vaultWrite{}, err
 	}
 	opt := domain.PutOptions{IfNoneMatch: !v.Known, IfMatch: v.tag}
 	if !env.Exists {
 		opt.Tags = map[string]string{ExpireTagKey: expireTag(env.DeletedAt, e.now())}
 	}
-	return e.Vault.Put(e.objectKey(t.kind, t.name), data, opt)
+	return vaultWrite{key: e.objectKey(t.kind, t.name), data: data, opt: opt}, nil
 }
 
 func expireTag(deletedAt, now time.Time) string {
@@ -775,12 +873,6 @@ func (e *Engine) migrate(t target) {
 	}
 	delete(e.st.Legacy, k)
 	rf := e.replica(t.kind, t.name)
-	for _, loc := range t.locs {
-		e.st.Seen[loc] = e.st.LegacySavedAt.Add(-e.st.Skew)
-		if l.RejoinDeleted {
-			rf.Place(loc).Missing = true
-		}
-	}
 	if l.Base == nil {
 		return // 保管庫とそろったことが無い：新しく足した置き場所と同じに扱う
 	}
@@ -842,4 +934,37 @@ func (e *Engine) migrate(t target) {
 		u.At, u.Maker = domain.CompareTime(at, e.st.Skew, e.now()), e.st.Membership.Name
 		rf.Unsent = &u
 	}
+}
+
+// whileDeleting は、消す操作が途中の項目で、その消した印を当てはめるときに、消す口が消す前の版として残す中身を、負けた変更から
+// 外します（二重に残さない）。ほかの負けた変更は、ふつうに消す前の版として残します。保管庫の版が覚えた消した印でなければ、
+// 覚えを捨てます（INV-0151）。
+func (e *Engine) whileDeleting(name domain.ItemName, v vaultSide, d *domain.Conflict) bool {
+	note, ok := e.st.Deleting[string(name)]
+	if !ok || !v.Known {
+		return false
+	}
+	if v.env.ID != note.ID {
+		// 保管庫の版が覚えと違う：判定に使った版から替わったか、消す操作がもう置けない長さがたったなら、消す操作は置かなかったか、
+		// 置いた後にほかの版に替わった（判定に使った版のままで、まだ置ける間は、別のプロセスの消す操作が置く前かもしれないので残す）。
+		if v.tag != note.Base || e.Clock.Now().Sub(note.At) > DeleteLimit+DeleteCallLimit {
+			delete(e.st.Deleting, string(name))
+		}
+		return false
+	}
+	if v.Exists || d.Local {
+		return false
+	}
+	keep := map[string]bool{}
+	for _, h := range note.Keep {
+		keep[h] = true
+	}
+	var lost []domain.Candidate
+	for _, c := range d.Lost {
+		if !c.Exists || !keep[c.Hash] {
+			lost = append(lost, c)
+		}
+	}
+	d.Lost = lost
+	return true
 }

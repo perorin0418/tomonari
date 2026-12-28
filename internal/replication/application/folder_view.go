@@ -21,7 +21,6 @@ const SkipShown = 20
 type FolderPlaceView struct {
 	Location string
 	Trouble  string // 起きていることと直し方（無ければ空）
-	Unknown  bool   // 見分けられない置き場所
 	Waiting  string // 最初の分を送っている PC の名前（待っていなければ空）
 	Skipped  []domain.Skip
 }
@@ -53,7 +52,6 @@ const (
 	NoteEvent   NoteKind = iota // 起きていること（届け残りなど）
 	NoteStopped                 // 止めていること
 	NoteWaiting                 // 最初の分を待っていること
-	NoteTrait                   // 置き場所の性質（見分けられない）
 )
 
 // SkippedFile は、対象外のファイル 1 つです。
@@ -96,9 +94,6 @@ func (v FolderView) Notes(tray bool) []FolderNote {
 			}
 			add(NoteWaiting, fmt.Sprintf("%s は、%s が最初の分を送り終えるのを待っています。%s", p.Location, p.Waiting, how))
 		}
-		if p.Unknown {
-			add(NoteTrait, unknownText(p.Location))
-		}
 	}
 	return out
 }
@@ -135,17 +130,11 @@ func (v FolderView) Lines(all bool) (lines []string, rest int) {
 	return lines, rest
 }
 
-func unknownText(root string) string {
-	return root + " は、ドライブが外れたことと消したことを見分けられない場所なので、ここで消したファイルは、ほかの置き場所では消えません（追加と書き換えは届きます）"
-}
-
 // placeText は、置き場所で起きていることと、直し方の文です。無ければ空です。
 func placeText(p *domain.FolderPlace, root string) string {
 	switch {
-	case p.Mode == domain.PlaceDriveLost:
-		return root + " のドライブが外れているので、この置き場所の同期を止めています（ほかの置き場所のファイルは消しません）。つなぎ直すと続けます。別のドライブに替えたなら、置き場所を指定し直してください"
-	case p.Mode == domain.PlaceStopped:
-		return root + " のファイルがすべて無くなったので、この置き場所への書き込みを止めています（ほかの置き場所のファイルは消しません）。ドライブをつなぎ直すか、使わないなら置き場所の指定を外してください"
+	case p.Mode == domain.PlaceMountGone:
+		return root + " のマウントが外れているので、この置き場所の同期を止めています（ほかの置き場所のファイルは消しません）。ドライブをつなぎ直す（マウントし直す）と続けます。マウントを移したなら、置き場所を指定し直してください"
 	case p.Mode == domain.PlaceOverlapped:
 		return root + " は、ほかの項目の置き場所と重なっているので、同期を止めています。どちらかの置き場所を変えてください"
 	case p.Error != "":
@@ -205,10 +194,8 @@ func trayLines(f *domain.FolderReplica) []string {
 	}
 	for _, root := range slices.Sorted(maps.Keys(f.Places)) {
 		switch p := f.Places[root]; {
-		case p.Mode == domain.PlaceDriveLost:
-			out = append(out, string(f.Item)+"：ドライブが外れているので止めています（"+root+"）")
-		case p.Mode == domain.PlaceStopped:
-			out = append(out, string(f.Item)+"：ファイルがすべて無くなったので、書き込みを止めています（"+root+"）")
+		case p.Mode == domain.PlaceMountGone:
+			out = append(out, string(f.Item)+"：マウントが外れているので止めています（"+root+"）")
 		case p.WaitingOn != "":
 			out = append(out, string(f.Item)+"："+p.WaitingOn+" が最初の分を送り終えるのを待っています")
 		}
@@ -254,20 +241,9 @@ func (e *Engine) viewOf(f *domain.FolderReplica) FolderView {
 	}
 	for _, root := range slices.Sorted(maps.Keys(f.Places)) {
 		p := f.Places[root]
-		v.Places = append(v.Places, FolderPlaceView{Location: root, Trouble: placeText(p, root), Unknown: p.Unknown && p.Mode == domain.PlaceUsable,
-			Waiting: p.WaitingOn, Skipped: slices.Clone(p.Skipped)})
+		v.Places = append(v.Places, FolderPlaceView{Location: root, Trouble: placeText(p, root), Waiting: p.WaitingOn, Skipped: slices.Clone(p.Skipped)})
 	}
 	return v
-}
-
-// UnknownPlace は、置き場所が、ドライブが外れたことを見分けられない場所なら、指定した結果と一緒に示す文を返します（REQ-0015-07）。
-func (e *Engine) UnknownPlace(_, location string) []string {
-	if fs, ok := e.FS.(domain.FolderFS); ok {
-		if _, known := fs.Drive(location); !known {
-			return []string{unknownText(location)}
-		}
-	}
-	return nil
 }
 
 // ExcludeNothingText は、除外を足しても、いま同期をやめるファイルも、戻せなくなる版も無いときの文です。

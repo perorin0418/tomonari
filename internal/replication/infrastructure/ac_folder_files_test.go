@@ -29,17 +29,19 @@ func memberState(w *rinfra.World) string {
 	return fmt.Sprint(len(out), " 個：", strings.Join(out, " "))
 }
 
-// AC-0013-07：名前を変えて消えた後に、古い更新時刻のまま戻しても、時刻で決まる（消えたまま）。
-func TestAC_0013_07_RenameBack(t *testing.T) {
-	w, a, b := folderPair(t, "a.md", "a", "x/b.md", "b")
-	a.FS.RenameAll(F1, F1+"-old")
-	w.Until(time.Minute, func() bool { return b.Missing(F1+"/a.md") && b.Missing(F1+"/x/b.md") })
+// AC-0013-07：消す操作で消したパスに、消す操作より古い更新時刻のファイルを置いても届けず、その置き場所からも消して中身を残す。
+func TestAC_0013_07_OldAfterDelete(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a", "k.md", "k")
+	old := w.Clock.Now().Add(-time.Hour)
+	erase(t, a, "a.md")
+	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/a.md") })
 	w.Settle()
-	a.FS.RenameAll(F1+"-old", F1)
-	_, ok := w.Until(time.Minute, func() bool { return a.Missing(F1+"/a.md") && a.Missing(F1+"/x/b.md") })
-	vs := folderVersions(t, a, "")
-	t.Logf("実際: PC A から消えた=%v、選び待ち=%v、PC B に無い=%v、戻せる版=%d", ok, a.IsPending("skills"), b.Missing(F1+"/a.md"), len(vs))
-	if !ok || a.IsPending("skills") || !b.Missing(F1+"/a.md") || len(vs) != 2 {
+	b.WriteAt(F1+"/a.md", "バックアップから", old)
+	took, ok := w.Until(time.Minute, func() bool { return b.Missing(F1 + "/a.md") })
+	w.Settle()
+	vs := memberVersions(b, "a.md")
+	t.Logf("実際: PC B から消えるまで=%s（%v）、選び待ち=%v、PC A に無い=%v、戻せる版=%s", took, ok, b.IsPending("skills"), a.Missing(F1+"/a.md"), vs)
+	if !ok || b.IsPending("skills") || !a.Missing(F1+"/a.md") || strings.Count(vs, string(domain.BeforeDelete)) != 2 {
 		t.Fatal("時刻で決まっていません")
 	}
 }
@@ -252,7 +254,8 @@ func TestAC_0013_19_CaseClash(t *testing.T) {
 	}
 }
 
-// AC-0013-21：綴りの大小だけを変えると、区別する PC としない PC のどちらから変えても、そろう。
+// AC-0013-21：綴りの大小だけを変えると、区別する PC としない PC のどちらから変えても、両方に新しい名前の中身がある（元の名前が
+// 作り直されることはある。REQ-0013-08）。
 func TestAC_0013_21_CaseRename(t *testing.T) {
 	for _, fromA := range []bool{true, false} {
 		w, a, b := folderPair(t, "Readme.md", "中身", "k.md", "k")
@@ -263,17 +266,21 @@ func TestAC_0013_21_CaseRename(t *testing.T) {
 			d = a
 		}
 		d.FS.RenameAll(F1+"/Readme.md", F1+"/README.md")
-		only := func(d *rinfra.Device) bool {
+		only := func(d *rinfra.Device) bool { // 区別しない置き場所では、README.md を開くと見える名前のファイル
 			fs, _ := d.FS.List(F1)
-			slices.Sort(fs)
-			return slices.Equal(fs, []string{"README.md", "k.md"}) && d.Has(F1+"/README.md", "中身")
+			for _, n := range fs {
+				if (n == "README.md" || d.FS.Fold && strings.EqualFold(n, "README.md")) && d.Has(F1+"/"+n, "中身") {
+					return true
+				}
+			}
+			return false
 		}
 		took, ok := w.Until(2*time.Minute, func() bool { return only(a) && only(b) })
 		w.Step(time.Minute)
 		fa, _ := a.FS.List(F1)
 		fb, _ := b.FS.List(F1)
 		t.Logf("実際: 区別する PC で変えた=%v：そろうまで=%s（%v）、PC A=%v、PC B=%v、飛ばしたもの=%q", fromA, took, ok, fa, fb, skipsOf(b))
-		if !ok || !only(a) || !only(b) || skipsOf(b) != "" {
+		if !ok || !only(a) || !only(b) {
 			t.Fatal("そろっていません")
 		}
 	}
@@ -726,9 +733,7 @@ func TestAC_0013_33_NotifyLater(t *testing.T) {
 	for _, n := range names[:3] {
 		a.Write(F1+"/"+n, "A")
 	}
-	for _, n := range names[3:] {
-		a.Remove(F1 + "/" + n)
-	}
+	erase(t, a, names[3:]...)
 	w.Step(time.Minute)
 	a.Stopped = true
 	for _, n := range names {
@@ -752,8 +757,8 @@ func TestAC_0013_33_NotifyLater(t *testing.T) {
 	}
 }
 
-// AC-0013-34：使われていて読めなかったファイルが消えたら、消したこととして届く。
-func TestAC_0013_34_BusyDeleted(t *testing.T) {
+// AC-0013-34：使われていて読めなかったファイルが、読めるようになると同時に消えても、消したとはみなさず写し直す。
+func TestAC_0013_34_BusyAbsent(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a", "k.md", "k")
 	a.Tolerant = true
 	a.FS.Busy[F1+"/a.md"] = true
@@ -761,11 +766,10 @@ func TestAC_0013_34_BusyDeleted(t *testing.T) {
 	kept := b.Has(F1+"/a.md", "a")
 	delete(a.FS.Busy, F1+"/a.md")
 	a.Remove(F1 + "/a.md")
-	took, ok := w.Until(time.Minute, func() bool { return b.Missing(F1 + "/a.md") })
+	took, ok := w.Until(10*time.Second, func() bool { return a.Has(F1+"/a.md", "a") })
 	w.Settle()
-	vs := folderVersions(t, b, "a.md")
-	t.Logf("実際: 使われている間は残る=%v、消えるまで=%s（%v）、戻せる版=%d", kept, took, ok, len(vs))
-	if !kept || !ok || len(vs) != 1 {
+	t.Logf("実際: 使われている間は残る=%v、写し直すまで=%s（%v）、PC B の a.md=%q、消した印=%d", kept, took, ok, mustRead(b, F1+"/a.md"), erasedMembers(w))
+	if !kept || !ok || !b.Has(F1+"/a.md", "a") || erasedMembers(w) != 0 {
 		t.Fatal("扱いが違います")
 	}
 }

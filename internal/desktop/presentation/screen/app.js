@@ -112,6 +112,87 @@ function confirmBox({ title, body, yes, danger }) {
   });
 }
 
+// deleteBox は、「ファイルを消す」の確かめの窓。文は写しが返したものをそのまま出す。「消す」を選んだら work を呼び、
+// 答えが返るまで「消しています」と出して窓のボタンを押せなくし、答えの文を同じ窓に出す（INV-0311）。
+function deleteBox(name, text, work) {
+  const d = document.getElementById("dialog");
+  return new Promise((done) => {
+    let running = false;
+    const body = h("p", { class: "body" }, text);
+    const stop = h("button", { type: "button", autofocus: true, onclick: () => { d.close(); done(false); } }, "やめる");
+    const yes = h("button", {
+      type: "button", class: "danger", onclick: async () => {
+        running = true;
+        stop.disabled = yes.disabled = true;
+        body.replaceChildren(busy("消しています"));
+        const ans = await work();
+        running = false;
+        const close = h("button", { type: "button", class: "primary", onclick: () => { d.close(); done(true); } }, "閉じる");
+        body.replaceChildren(ans.text);
+        body.className = ans.refused || ans.partial ? "body note error" : "body";
+        d.querySelector(".row").replaceChildren(close);
+        close.focus();
+      },
+    }, "消す");
+    d.replaceChildren(h("h2", { id: "dialog-title" }, `${name} の設定ファイルを消しますか`), body, h("div", { class: "row" }, stop, yes));
+    d.oncancel = (e) => { e.preventDefault(); if (!running) { d.close(); done(false); } };
+    d.showModal();
+  });
+}
+
+// pickBox は、フォルダーの項目で消すファイルを選ぶ窓。一覧は写しが返したもので、先頭に「すべて」を置く（INV-0311）。
+// 選んだパスを返す（「すべて」なら空の配列。写しの口へはパス無しで渡す）。やめたら undefined。
+function pickBox(name, list) {
+  const d = document.getElementById("dialog");
+  return new Promise((done) => {
+    const close = (v) => { d.close(); done(v); };
+    const all = h("input", { type: "checkbox" });
+    const boxes = list.paths.map((p) => [p, h("input", { type: "checkbox" })]);
+    const next = h("button", { type: "button", class: "primary", disabled: true, onclick: () => close(all.checked ? [] : boxes.filter(([, b]) => b.checked).map(([p]) => p)) }, "次へ");
+    const sync = () => { next.disabled = !all.checked && !boxes.some(([, b]) => b.checked); };
+    all.addEventListener("change", () => { for (const [, b] of boxes) { b.checked = all.checked; b.disabled = all.checked; } sync(); });
+    for (const [, b] of boxes) b.addEventListener("change", sync);
+    const row = (input, label) => h("li", {}, h("label", { class: "pick-row" }, input, label));
+    d.replaceChildren(h("h2", { id: "dialog-title" }, `${name} の中のファイルを消す`),
+      list.note ? note(list.note, "warn") : "",
+      h("ul", { class: "files picks" }, row(all, h("strong", {}, "すべて")), boxes.map(([p, b]) => row(b, h("code", {}, p)))),
+      h("div", { class: "row" }, h("button", { type: "button", autofocus: true, onclick: () => close(undefined) }, "やめる"), next));
+    d.oncancel = (e) => { e.preventDefault(); close(undefined); };
+    d.showModal();
+  });
+}
+
+// deleting は、消す口の答えを待っている項目。その間は「ファイルを消す」を押せない。
+const deleting = new Set();
+
+// deleteFile は、「ファイルを消す」を押したときの流れ。確かめの口が断る・消すファイルが無いと答えたら、窓を出さずに文を出す。
+// フォルダーの項目では、先に選ぶ窓を出し、選んだパスを確かめの口と消す口に添える。
+async function deleteFile(it, button, err, redraw) {
+  if (deleting.has(it.name)) return;
+  button.disabled = true;
+  err.replaceChildren();
+  let check, paths;
+  try {
+    if (it.kind === "folder") {
+      paths = await pickBox(it.name, await call("delete-list", { name: it.name }));
+      if (paths === undefined) { button.disabled = false; return; } // 選ぶ窓でやめた：何も呼ばない
+    }
+    check = await call("delete-check", { name: it.name, paths });
+  } catch (e) { err.replaceChildren(note(e.message, "error")); button.disabled = false; return; }
+  if (!check.ask) {
+    err.replaceChildren(note(check.text, check.kind === "refused" ? "error" : ""));
+    button.disabled = false;
+    return;
+  }
+  const done = await deleteBox(it.name, check.text, async () => {
+    deleting.add(it.name);
+    try { return await call("item delete", { name: it.name, token: check.token, paths }); } catch (e) { return { text: e.message, refused: true }; }
+    finally { deleting.delete(it.name); }
+  });
+  button.disabled = false;
+  if (done) await redraw();
+}
+
 // act は、ボタンの仕事をする間だけ押せなくし、断られた理由を box に出す。
 async function act(button, box, work) {
   const label = button.textContent;
@@ -222,6 +303,7 @@ function statusCards(s, ui) {
           h("div", { class: "row" }, next, logButton())))),
   ];
   if (s.problems.length) cards.push(problemsCard(s.problems, ui.done));
+  if (s.uncopyable && s.uncopyable.length) cards.push(placesCard(s.uncopyable));
   if (s.joined) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" },
       fact("この PC の名前", s.device), fact("この PC で同期する項目", s.unlisted ? "読めません" : `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
@@ -233,6 +315,14 @@ function statusCards(s, ui) {
   cards.push(updateCard(s));
   return cards;
 }
+
+// placesCard は、1 分より長く同期できない置き場所の表。欄の文は写しが作ったものをそのまま出す（tomonari status と同じ中身）。
+const placesCard = (rows) => h("section", { class: "card" },
+  h("header", {}, h("h2", {}, "同期できない場所（1 分より長く続いています）")),
+  h("p", { class: "sub" }, "この置き場所のファイルは変えずに待っています。ほかの置き場所とほかの PC との同期は続けています。"),
+  h("table", { class: "places" },
+    h("thead", {}, h("tr", {}, h("th", {}, "項目"), h("th", {}, "置き場所"), h("th", {}, "理由"), h("th", {}, "直し方"))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.item), h("td", {}, h("code", {}, r.path)), h("td", {}, r.reason), h("td", {}, r.fix))))));
 
 // summary は、いまの様子が利用者にとって何を意味するかを 1 文で言う。
 function summary(s) {
@@ -270,7 +360,6 @@ function notesView(it, opened = new Map()) {
     } }, `残り ${rest} 件を見る`);
     box.replaceChildren(
       it.notes.length ? h("ul", { class: "notes" }, it.notes.map((n) => h("li", {}, n))) : "",
-      it.traits.length ? h("ul", { class: "traits" }, it.traits.map((n) => h("li", {}, n))) : "",
       skipped.length ? h("details", { class: "skipped", open: wide || opened.has(it.name), ontoggle: (e) => { if (!e.target.open) opened.delete(it.name); else if (!opened.has(it.name)) opened.set(it.name, null); } }, h("summary", {}, `対象外のファイル（${skipped.length + rest} 件）`),
         h("div", { class: "reasons" + (wide ? " wide" : "") }, [...groups.values()].map((g) => h("div", {}, h("p", {}, g.why), it.locations.length > 1 && h("p", { class: "root" }, h("code", {}, g.root)), h("ul", {}, g.paths.map((x) => h("li", {}, h("code", {}, x))))))), all || "") : "");
   };
@@ -282,7 +371,7 @@ function notesView(it, opened = new Map()) {
   };
   const before = it.rest > 0 && opened.get(it.name); // すべてを見せていた：その中身を見せたまま、新しい中身を取り直す
   if (before) { show(before.skipped, before.rest, true); showAll().catch(() => {}); } else show(it.skipped, it.rest, false);
-  return it.notes.length || it.traits.length || it.skipped.length ? box : "";
+  return it.notes.length || it.skipped.length ? box : "";
 }
 const folderTag = (it) => it.kind === "folder" && h("span", { class: "tag folder" }, "フォルダー");
 
@@ -445,10 +534,9 @@ async function itemsPage(root, alive) {
 
 const kindName = { file: "ファイル", folder: "フォルダー" };
 
-// told は、項目を足した・置き場所を指定した結果に添える注意を、案内の下に足す。
+// told は、項目を足した結果に添える、引き継いだ除外の案内を足す。
 function told(box, name, result) {
   if (result.inherited && result.inherited.length) box.append(note(`${name} が前に使っていた除外を引き継ぎました：${result.inherited.join("、")}`));
-  for (const w of result.warnings || []) box.append(note(w, "warn"));
 }
 
 // placeRows は、この PC での置き場所と、指定を外すボタン。
@@ -490,11 +578,12 @@ function itemRow(it, redraw, notice, settled) {
         act(drop, err, async () => { await call("item remove", { name: it.name }); toast(`${it.name} を一覧から外しました`); await settled(); });
     },
   }, "全 PC の一覧から外す");
+  const del = h("button", { class: "quiet danger", "aria-label": `${it.name} の設定ファイルを全 PC から消す`, disabled: deleting.has(it.name), onclick: () => deleteFile(it, del, err, settled) }, deleting.has(it.name) ? "消しています" : "ファイルを消す");
   if (none && params.place === it.name) { adding.hidden = false; params.place = ""; setTimeout(() => path.input.focus()); }
   return h("li", {},
     h("div", { class: "item-head" }, h("h3", {}, it.name), folderTag(it),
       it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.stopped ? stoppedTag() : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
-      h("span", { class: "end" }, fixes, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"),
+      h("span", { class: "end" }, fixes, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"), del,
         h("details", { class: "more" }, h("summary", { "aria-label": `${it.name} のほかの操作`, title: "ほかの操作" }, "…"), drop))),
     it.locations.length ? placeRows(it, err, settled) : h("p", { class: "sub small" }, "この PC での置き場所を指定すると、この PC でも同期します。"),
     adding, notesView(it), waitingRows(it, err, settled), it.sealed.length > 0 && h("div", { class: "row" }, it.sealed.map((f) => discardButton(it.name, f, err, settled))),
@@ -641,11 +730,11 @@ function pendingCard(it, redraw) {
     err, it.locals.map((l) => compareView(l, it.shared, it.locals.length > 1)));
 }
 
-// folderCard は、フォルダーの項目の選び待ち。違うファイルと、無くなっていたファイルを、それぞれまとめて 1 回で選ぶ。
+// folderCard は、フォルダーの項目の選び待ち。違うファイルを、まとめて 1 回で選ぶ。
 function folderCard(it, redraw) {
   const f = it.folder, err = h("div", {}), choose = chooser(it, err, redraw), known = it.shared.known;
-  const option = (title, sub, then, label, args, done, sure) => {
-    const b = h("button", { class: sure ? "danger" : "primary", disabled: !known, onclick: async () => { if (!sure || await confirmBox(sure)) choose(b, args, done); } }, label);
+  const option = (title, sub, then, label, args, done) => {
+    const b = h("button", { class: "primary", disabled: !known, onclick: () => choose(b, args, done) }, label);
     return h("div", { class: "choice" }, h("div", { class: "who" }, title), h("code", {}, sub), h("p", { class: "small then" }, then), b);
   };
   const states = (d) => {
@@ -653,27 +742,17 @@ function folderCard(it, redraw) {
     const newest = Math.max(...all.map(([, x]) => x.exists && x.at ? Date.parse(x.at) : 0));
     return all.map(([who, x]) => h("span", { class: "side-state" }, `${who}：${sideText(x)}`, x.exists && x.at && Date.parse(x.at) === newest && h("span", { class: "tag" }, "新しい")));
   };
-  const both = f.differs.length > 0 && !f.differed && f.missing.length > 0 && !f.decided;
   const allOf = f.differs.length > 1 ? `上の ${f.differs.length} 個すべてを` : "上のファイルを";
   const differs = f.differs.length > 0 && !f.differed && h("div", { class: "part" },
-    h("h3", {}, `${both ? "1. " : ""}中身の違うファイル（${f.differs.length} 個）`),
+    h("h3", {}, `中身の違うファイル（${f.differs.length} 個）`),
     h("ul", { class: "files" }, f.differs.slice(0, maxFiles).map((d) => fileRow(it, d, states(d)))),
     f.differs.length > maxFiles && h("p", { class: "sub small" }, `ほか ${f.differs.length - maxFiles} 個`),
     h("div", { class: "choices four" },
       f.locations.map((l) => option([h("i", { class: "mine", "aria-hidden": "true" }), "この PC"], l, `${allOf}、この PC の中身にします。`, "この PC の中身を使う", { location: l }, `${it.name} の違うファイルは、この PC の中身を使います`)),
       !f.noShared && option([h("i", { class: "ours", "aria-hidden": "true" }), "共有の中身"], "保管庫にある中身", `${allOf}、共有の中身にします。`, "共有の中身を使う", { shared: true }, `${it.name} の違うファイルは、共有の中身を使います`)),
     h("p", { class: "sub small" }, "使わなかった方の中身は、30 日間「前の版に戻す」から戻せます。"));
-  const missing = f.missing.length > 0 && !f.decided && h("div", { class: "part" },
-    h("h3", {}, `${both ? "2. " : ""}この PC から無くなっていたファイル（${f.missing.length} 個）`),
-    h("p", { class: "sub small" }, "前に同期していたのに、この PC から無くなっていたファイルです。残すか消すかを選んでください。"),
-    h("ul", { class: "files" }, f.missing.slice(0, maxFiles).map((p) => h("li", {}, h("code", {}, p)))),
-    f.missing.length > maxFiles && h("p", { class: "sub small" }, `ほか ${f.missing.length - maxFiles} 個`),
-    h("div", { class: "choices four" },
-      option("残す", "共有の中身を、この PC に書き込む", "この PC のほかのファイルは変わりません。", "この PC に戻す", { missing: "restore" }, `${it.name} の無くなっていたファイルを、この PC に戻します`),
-      option("消す", "すべての PC から消える", "消した中身は、30 日間戻せます。", "すべての PC から消す", { missing: "delete" }, `${it.name} の無くなっていたファイルを、ほかの PC からも消します`,
-        { title: `${f.missing.length} 個のファイルを、すべての PC から消しますか`, body: `${f.missing.slice(0, 5).join("\n")}${f.missing.length > 5 ? `\nほか ${f.missing.length - 5} 個` : ""}\n\n消した中身は 30 日間戻せます。`, yes: "すべての PC から消す", danger: true })));
   return h("section", { class: "card" }, h("header", {}, h("h2", { class: "named" }, it.name, h("span", { class: "tag folder" }, "フォルダー"))),
-    h("p", {}, both && "選ぶことが 2 つあります。", "この PC のフォルダーと、共有のフォルダーに違いがあります。片方にしか無かったファイルと、同じ中身のファイルは、選ばなくてもそのまま合わせます。"), !known && note(notYet, "warn"), differs, missing, err);
+    h("p", {}, "この PC のフォルダーと、共有のフォルダーに違いがあります。片方にしか無かったファイルと、同じ中身のファイルは、選ばなくてもそのまま合わせます。"), !known && note(notYet, "warn"), differs, err);
 }
 const maxFiles = 200;
 const sideText = (s) => s.exists && s.at ? `${when(s.at)}${s.maker ? `（${s.maker}）` : ""}` : s.state;

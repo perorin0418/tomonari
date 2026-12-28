@@ -29,7 +29,21 @@ type SyncHealth struct {
 	OfflineText   string // つながっていない理由の文（写しの文のまま）
 	HeldReason    string // 止めている理由の文（写しの文のまま）
 	Folders       string // 止めている・待っているフォルダーの文。1 行に 1 つ（写しの文のまま）。アイコンは変えない
+	// Uncopyable は、1 分より長く同期できない置き場所です（写しが作った文のまま）。アイコンは変えません（POL-0301）。
+	Uncopyable []UncopyablePlace
 }
+
+// UncopyablePlace は、同期できない置き場所 1 つの、写しが作った文です。
+type UncopyablePlace struct {
+	Item   ItemName
+	Path   string
+	Reason string
+	Fix    string
+	Menu   string // メニュー用の短い文
+}
+
+// DetailsLine は、同期できない場所があるときに、メニューの最後に置く行です。
+const DetailsLine = "詳しくは状態の画面"
 
 // TrayIcon は、トレイに出すアイコンです。
 type TrayIcon string

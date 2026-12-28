@@ -71,7 +71,7 @@ func TestAC_0009_02_JoinSame(t *testing.T) {
 // AC-0009-03-JOIN-DELETED
 func TestAC_0009_03_JoinDeleted(t *testing.T) {
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	c := w.AddDevice("third", "P1")
 	c.Write(L1, "left-over")
@@ -92,6 +92,22 @@ func addDifferentLocation(t *testing.T) (w *rinfra.World, a, b *rinfra.Device) {
 	_ = a.SetLocation("a", L2)
 	w.Settle()
 	return w, a, b
+}
+
+// AC-0009-30-CLEAR-LOCATION（補助：選び待ちの置き場所で、ほかのプログラムが名前を付け替えて一瞬ファイルが無くなっても、
+// 2 秒たつまでは選び待ちを終えず、共有の中身も置かない）
+func TestAC_0009_30_PendingRename(t *testing.T) {
+	w, a, b := addDifferentLocation(t)
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	a.Remove(L2) // 名前を付け替えるため、いったん消す
+	// 2 秒ごとの見回りが、無いことを 1 回は見る。無いと見えてから 2 秒たつ見回りは、この後になる。
+	gap := !stepWatch(w, 2*time.Second, func() bool { return !a.Missing(L2) || !a.IsPending("a") })
+	a.Write(L2, "different-2") // 付け替えた後の中身
+	w.Settle()
+	t.Logf("実際: 無い間に置かなかった=%v、選び待ち=%v、L2=%q、B=%q、通知 %s", gap, a.IsPending("a"), mustRead(a, L2), mustRead(b, L1), notices(a, b))
+	check(t, gap && a.IsPending("a") && a.Has(L2, "different-2") && b.Has(L1, "v1"), "2 秒たつ前に選び待ちを終えたか、共有の中身を置いたか、付け替えた中身を配りました")
 }
 
 // AC-0009-04-ADD-LOCATION・AC-0009-30-CLEAR-LOCATION
@@ -175,7 +191,7 @@ func TestAC_0009_34_InheritTable(t *testing.T) {
 				// 写した先（L2）と写し元（L1）を、場合ごとに保管庫とそろえておく。
 				if from == "無い" && to == "有る" {
 					// 写し元だけがそろったことが無いのは、写した先が「無い」でそろっているときに起きる（中身があれば、先に比べるまで写さない）。
-					b.Remove(L1)
+					oldTombstone(t, w, b, "a", w.Clock.Now(), w.Clock.Now(), "", "", time.Time{}) // 「無い」でそろう（消す操作はパート B なので、前の版の形の消した印で表す）
 					w.Settle()
 				}
 				if to == "有る" {
@@ -187,7 +203,7 @@ func TestAC_0009_34_InheritTable(t *testing.T) {
 					_ = a.SetLocation("a", L1)
 					w.Settle()
 				case "消えたことを確かめた":
-					b.Remove(L1)
+					oldTombstone(t, w, b, "a", w.Clock.Now(), w.Clock.Now(), "", "", time.Time{}) // 「無い」でそろう（消す操作はパート B なので、前の版の形の消した印で表す）
 					w.Settle()
 					_ = a.SetLocation("a", L1)
 					w.Settle()
@@ -257,7 +273,7 @@ func TestAC_0009_07_08_09_NewLocation(t *testing.T) {
 	})
 	t.Run("消した印があり、手元に無い", func(t *testing.T) {
 		w, a, _ := twoPCs(t)
-		a.Remove(L1)
+		mustDelete(t, a)
 		w.Settle()
 		c := w.AddDevice("third", "P1")
 		w.Settle()
@@ -342,7 +358,7 @@ func TestAC_0009_10_20_LongOffline(t *testing.T) {
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	w.Step(24 * time.Hour)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(30*24*time.Hour + time.Hour)
 	empty := countPrefix(w, "f/")
@@ -362,7 +378,7 @@ func TestAC_0009_10_20_LongOffline(t *testing.T) {
 // AC-0009-11-LONG-NEW-PC
 func TestAC_0009_11_LongNewPC(t *testing.T) {
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(32 * 24 * time.Hour)
 	c := w.AddDevice("third", "P1")
@@ -379,7 +395,7 @@ func TestAC_0009_12_Recreated(t *testing.T) {
 	w, a, b := twoPCs(t)
 	_ = a.SetLocation("a", L2)
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(32 * 24 * time.Hour)
 	empty := gone(a, b)() && a.Missing(L2) && countPrefix(w, "f/") == 0
@@ -393,8 +409,8 @@ func TestAC_0009_12_Recreated(t *testing.T) {
 // AC-0009-13-RECREATED-OFFLINE
 func TestAC_0009_13_RecreatedOffline(t *testing.T) {
 	w, a, b := twoPCs(t)
-	b.Remove(L1)
-	w.Settle()
+	mustDelete(t, b)
+	within(t, w, "前提：PC A・PC B から無くなる", gone(a, b))
 	w.Step(32 * 24 * time.Hour)
 	a.Offline()
 	w.Settle()
@@ -425,8 +441,8 @@ func TestAC_0009_14_RejoinEdited(t *testing.T) {
 	check(t, err == nil && b.IsPending("a") && a.Has(L1, "a-while-removed") && b.Has(L1, "b-while-removed"), "選び待ちにならないか、変わりました")
 }
 
-// AC-0009-15-REJOIN-DELETED・AC-0009-21-CHOOSE-ABSENT
-func TestAC_0009_15_21_RejoinDeleted(t *testing.T) {
+// AC-0009-15-REJOIN-DELETED
+func TestAC_0009_15_RejoinDeleted(t *testing.T) {
 	w, a, b := twoPCs(t)
 	e := w.AddDevice("fifth", "P1")
 	w.Settle()
@@ -440,15 +456,33 @@ func TestAC_0009_15_21_RejoinDeleted(t *testing.T) {
 	w.Settle()
 	errB, errE := b.Join(), e.Join()
 	w.Step(time.Minute)
-	t.Logf("実際: 誤り=%v・%v・%v、B は %s、E は %s、B に無い=%v、E に無い=%v、A=%q", left, errB, errE, pendingOf(t, b), pendingOf(t, e), b.Missing(L1), e.Missing(L1), mustRead(a, L1))
-	check(t, pendingOf(t, b) == "missing" && pendingOf(t, e) == "missing" && b.Missing(L1) && e.Missing(L1) && a.Has(L1, "v1"), "選び待ちにならないか、a が戻ったか消えました")
-	chose := w.Clock.Now()
-	err := b.ChooseLocal("a", L1)
-	within(t, w, "消したことを選ぶと、PC A からも無くなる", func() bool { return a.Missing(L1) })
-	vs := versions(t, a, "a")
-	t.Logf("実際: 選んだ誤り=%v、戻せる版=%+v、通知 %s", err, vs, notices(a, b))
-	check(t, err == nil && len(vs) == 1 && vs[0].Kind == domain.BeforeDelete && !vs[0].At.Before(chose.Truncate(time.Second)) && quiet(a), "消す前の版が、選んだ時刻から 30 日戻せません")
-	check(t, restores(t, w, a, vs[0], "v1"), "消す前の版の中身が違います")
+	_, _, shared := vaultOf(w, a, "a")
+	t.Logf("実際: 誤り=%v・%v・%v、B は %s、E は %s、B の a=%q、E の a=%q、保管庫の a=%q、A=%q、消した印=%v、通知 %s",
+		left, errB, errE, pendingOf(t, b), pendingOf(t, e), mustRead(b, L1), mustRead(e, L1), shared, mustRead(a, L1), tombstone(w, a, "a"), notices(a, b, e))
+	check(t, !b.IsPending("a") && !e.IsPending("a"), "選び待ちになりました")
+	check(t, b.HasBytes(L1, []byte(shared)) && e.HasBytes(L1, []byte(shared)) && a.Has(L1, "v1"), "保管庫の今の版が置かれないか、PC A の a が変わりました")
+	check(t, !tombstone(w, a, "a") && quiet(a, b, e), "消した印が置かれたか、通知が頼まれました")
+}
+
+// AC-0009-21-CHOOSE-ABSENT
+func TestAC_0009_21_ChooseAbsent(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	c := w.AddDevice("third", "P1")
+	w.Settle()
+	c.Write(L1, "local-of-c")
+	_ = c.SetLocation("a", L1)
+	_ = c.SetLocation("a", L2) // ファイルの無い置き場所
+	w.Step(time.Minute)
+	if !c.IsPending("a") {
+		t.Fatalf("前提：PC C で選び待ちになりません（%s）", pendingOf(t, c))
+	}
+	before := w.Cloud.Writes
+	err := c.ChooseLocal("a", L2)
+	w.Settle()
+	t.Logf("実際: ファイルが無いことを選ぶ→誤り=%v、選び待ち=%v、C の L1=%q・L2 に無い=%v、A=%q、保管庫への書き込み=%d→%d、消した印=%v",
+		err, c.IsPending("a"), mustRead(c, L1), c.Missing(L2), mustRead(a, L1), before, w.Cloud.Writes, tombstone(w, a, "a"))
+	check(t, err != nil && c.IsPending("a") && c.Has(L1, "local-of-c") && c.Missing(L2) && a.Has(L1, "v1"), "ファイルが無いことを選べたか、置き場所が変わりました")
+	check(t, w.Cloud.Writes == before && !tombstone(w, a, "a"), "保管庫が変わりました")
 }
 
 // AC-0009-16-REJOIN-BOTH-DELETED
@@ -457,7 +491,7 @@ func TestAC_0009_16_RejoinBothDeleted(t *testing.T) {
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()
 	b.Remove(L1)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	err := b.Join()
 	w.Step(time.Minute)
@@ -470,7 +504,7 @@ func TestAC_0009_17_RejoinDeletedElsewhere(t *testing.T) {
 	w, a, b := twoPCs(t)
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	err := b.Join()
 	w.Step(time.Minute)
@@ -607,6 +641,8 @@ func TestAC_0009_28_ClearSame(t *testing.T) {
 }
 
 // AC-0009-29-CLEAR-DELETED
+// 消す操作で全 PC から消して 30 日を過ぎた様子は、前の tomonari の版の形の消した印を保管庫に置いて、期限で消えるまで待って表す
+// （消す操作はパート B）。PC B と PC C は止まっていて、消した印を受け取っていない。
 func TestAC_0009_29_ClearDeleted(t *testing.T) {
 	w, a, b := twoPCs(t)
 	c := w.AddDevice("third", "P1")
@@ -615,7 +651,7 @@ func TestAC_0009_29_ClearDeleted(t *testing.T) {
 	w.Settle()
 	b.Stopped, c.Stopped = true, true
 	w.Step(24 * time.Hour)
-	a.Remove(L1)
+	oldTombstone(t, w, a, "a", w.Clock.Now(), w.Clock.Now(), "v1", "desk", w.Clock.Now())
 	w.Settle()
 	w.Step(31 * 24 * time.Hour)
 	b.Engine, b.Stopped = restart(b), false
@@ -631,10 +667,11 @@ func TestAC_0009_29_ClearDeleted(t *testing.T) {
 	}
 	still := b.IsPending("a") && b.Has(L1, "v1")
 	b.Remove(L1)
-	within(t, w, "PC B が PC C の中身になる", func() bool { return b.Has(L1, "c-has") })
+	took, ok := w.Until(10*time.Second, func() bool { return b.Has(L1, "c-has") })
 	w.Step(time.Minute)
-	t.Logf("実際: 両方が選び待ち=%v、選んだ誤り=%v、消すまで B は選び待ち=%v、C=%q、B は %s", waiting, err, still, mustRead(c, L1), pendingOf(t, b))
-	check(t, waiting && err == nil && still && c.Has(L1, "c-has") && !b.IsPending("a"), "PC C の a が消えたか、選び待ちが解けません")
+	t.Logf("実際: 両方が選び待ち=%v、選んだ誤り=%v、消すまで B は選び待ち=%v、B が C の中身になるまで=%s（%v）、C=%q、B は %s、消した印=%v",
+		waiting, err, still, took, ok, mustRead(c, L1), pendingOf(t, b), tombstone(w, a, "a"))
+	check(t, waiting && err == nil && still && ok && c.Has(L1, "c-has") && !b.IsPending("a") && !tombstone(w, a, "a"), "PC C の a が消えたか、選び待ちが解けないか、10 秒以内に写し直されません")
 }
 
 // legacy は、前の tomonari の版（ぶつかりで止めていた版）の、写すファイルの状態です。
@@ -757,11 +794,12 @@ func TestAC_0009_45_MigrateJoinStopped(t *testing.T) {
 }
 
 // AC-0009-43-LONG-MIGRATE
+// 前の tomonari の版の PC A が置いた消した印は、その形で保管庫に直接置いて表す。
 func TestAC_0009_43_LongMigrate(t *testing.T) {
 	w, a, b := twoPCs(t)
 	downgrade(t, b, legacy{State: "syncing"})
 	b.Stopped = true
-	a.Remove(L1)
+	oldTombstone(t, w, a, "a", w.Clock.Now(), w.Clock.Now(), "v1", "desk", w.Clock.Now()) // 前の tomonari の版の PC A が、a が無いのを見て置いた消した印
 	w.Settle()
 	w.Step(31 * 24 * time.Hour)
 	_ = a.Engine.Vault.Delete("h/" + string(a.Engine.Cipher.ObjectName("shared", "a"))) // 前の版は、この印を置いていない

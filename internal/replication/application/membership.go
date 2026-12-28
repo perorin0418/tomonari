@@ -304,35 +304,20 @@ func (e *Engine) Join(name string) error {
 	return nil
 }
 
-// resetForRejoin は、加え直すときに、送り待ちとそろった版を捨てます（INV-0121）。
-// 写していた置き場所からファイルが無くなっていれば、保管庫に版があるときに選ばせるよう覚えます（INV-0127 の (3)）。
+// resetForRejoin は、加え直すときに、送り待ちとそろった版を捨てます（INV-0121・INV-0124）。
+// 写していた置き場所からファイルが無くなっていても選ばせず、そろった版の無い置き場所として保管庫の版を置きます（INV-0127）。
+// マウントの覚えは ReplicaFile の外にあるので、捨てません（INV-0150）。
 func (e *Engine) resetForRejoin() error {
 	items, err := e.Items()
 	if err != nil {
 		return err
 	}
-	missing := map[string][]string{}
 	for _, it := range items {
-		t := configTarget(it)
-		e.migrate(t)
-		rf := e.replica(t.kind, t.name)
-		undelivered := rf.Unsent != nil && !rf.Unsent.Exists
-		for _, l := range t.locs {
-			p := rf.Places[l]
-			if p == nil || rf.Removed || !(p.Missing || undelivered || p.Base != nil && p.Base.Exists) {
-				continue
-			}
-			if fi, err := e.FS.Stat(l); err == nil && !fi.Exists {
-				missing[replicaKey(t.kind, t.name)] = append(missing[replicaKey(t.kind, t.name)], l)
-			}
-		}
+		e.migrate(configTarget(it))
 	}
 	e.st.Legacy = nil
-	for k, rf := range e.st.Replicas {
+	for _, rf := range e.st.Replicas {
 		rf.Forget()
-		for _, l := range missing[k] {
-			rf.Place(l).Missing = true
-		}
 	}
 	for _, f := range e.st.Folders {
 		f.Rejoin()

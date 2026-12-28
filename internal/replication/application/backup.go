@@ -196,16 +196,33 @@ func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
 	}
+	w, err := e.backupWrite(name, b)
+	if err != nil {
+		return err
+	}
+	_, err = e.Vault.Put(w.key, w.data, w.opt)
+	return err
+}
+
+// vaultWrite は、保管庫へ書く 1 つの中身です（暗号化して名前を決めたもの。ロックの外で書くために前もって作る）。
+type vaultWrite struct {
+	key  string
+	data []byte
+	opt  domain.PutOptions
+	kind string // 残した版なら、種類と中身の指紋（この操作で置いたかを見分ける）
+}
+
+// backupWrite は、残す中身を、保管庫へ書く形にします。
+func (e *Engine) backupWrite(name domain.ItemName, b BackupToSend) (vaultWrite, error) {
 	kind := b.Kind
 	if kind == "" {
 		kind = domain.BeforeDelete
 	}
 	key, data, opt, err := e.backupObject(name, b, kind)
 	if err != nil {
-		return err
+		return vaultWrite{}, err
 	}
-	_, err = e.Vault.Put(key, data, opt)
-	return err
+	return vaultWrite{key: key, data: data, opt: opt, kind: string(kind) + hashOf(b.Content)}, nil
 }
 
 func (e *Engine) backupObject(name domain.ItemName, b BackupToSend, kind domain.BackupKind) (key string, data []byte, opt domain.PutOptions, err error) {

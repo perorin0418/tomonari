@@ -45,7 +45,8 @@ func OperationTime(now, current time.Time) time.Time {
 	return t
 }
 
-// DeletionTime は、消したときの比べる時刻です。最後にあると確かめた時刻ですが、そろった版より前にはしません（INV-0125）。
+// DeletionTime は、除外の記載を消したときの比べる時刻です。最後にあると確かめた時刻ですが、そろった版より前にはしません
+// （INV-0125）。設定ファイルの項目とフォルダーの中のファイルでは使いません（無いことを消したとはみなさない。INV-0150・POL-0151）。
 func DeletionTime(lastSeen, base, noticed time.Time) time.Time {
 	t := CompareTime(lastSeen, 0, noticed)
 	if t.Before(base) {
@@ -60,19 +61,14 @@ type Place struct {
 	Vault *Version     `json:",omitempty"` // 保管庫と最後にそろったときの版
 	// Stale は、そろった版を書く前の中身です。書けたら消します。今の中身がこれと同じ間は、変わったとは数えず書き直します。
 	Stale *Version `json:",omitempty"`
-	// Missing は、加え直す前に写していたのに、ファイルが無くなっていることです（INV-0127 の (3)）。
-	Missing bool `json:",omitempty"`
 	// Ask は、選び待ちのまま項目が外れたか、外れている間に足した置き場所です。版が届く前でも選ばせます（INV-0127）。
 	Ask bool `json:",omitempty"`
 	// Compared は、保管庫と一度は比べ終えたことです。
 	Compared bool `json:",omitempty"`
 	// ここから下は、中のファイルの置き場所だけが使います。
-	Paused bool      `json:",omitempty"` // 除外に当たったか飛ばしたので、同期していなかった（POL-0149）
-	Late   bool      `json:",omitempty"` // 最初の突き合わせで後回しにして、まだ比べていない（POL-0147）
-	Absent *Version  `json:",omitempty"` // 見分けられない置き場所で、この版のまま無い（POL-0151）
-	Was    *Version  `json:",omitempty"` // 加え直す前にそろっていた版（INV-0127 の (3)）
-	Gone   time.Time `json:",omitzero"`  // 初めて見つからなかったときの、その前に並べ終えた時刻（INV-0126）
-	Exec   *bool     `json:",omitempty"` // 最後に確かめた実行権（付け外しできる置き場所だけ）
+	Paused bool  `json:",omitempty"` // 除外に当たったか飛ばしたので、同期していなかった（POL-0149）
+	Late   bool  `json:",omitempty"` // 最初の突き合わせで後回しにして、まだ比べていない（POL-0147）
+	Exec   *bool `json:",omitempty"` // 最後に確かめた実行権（付け外しできる置き場所だけ）
 }
 
 // PendingReason は、選び待ちの理由です。
@@ -82,7 +78,6 @@ type PendingReason string
 const (
 	PendingDiffers    PendingReason = "differs"     // (1) 共有の中身（消した印を含む）と違うファイルがある
 	PendingExpired    PendingReason = "expired"     // (2) 全 PC で消してから 30 日を過ぎた
-	PendingMissing    PendingReason = "missing"     // (3) 加え直す前に写していたファイルが無い
 	PendingNotArrived PendingReason = "not-arrived" // 足し直した項目の共有の中身がまだ届いていない
 )
 
@@ -117,9 +112,7 @@ func PendingReasonOf(locals []LocalSide, v VaultSide, migrated bool, now Pending
 		p := l.Place
 		switch {
 		case !l.Now.Exists:
-			if p.Missing && v.Known && v.Exists {
-				return PendingMissing
-			}
+			// ファイルが無い置き場所は、消したとはみなさず、選ばせない（INV-0127・INV-0150）。
 		case v.Known:
 			if p.Vault == nil && !l.Now.Same(v.Version) {
 				return PendingDiffers

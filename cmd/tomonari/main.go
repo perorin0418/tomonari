@@ -57,6 +57,10 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
   tomonari item unset-location <名前> <絶対パス> この PC での置き場所の指定を外す
   tomonari item remove <名前>                    項目を一覧から外す（ファイルは残る）
   tomonari item list                              一覧を見る
+  tomonari item delete [--yes] [--] <名前> [<中のパス>...]
+                                                  項目の設定ファイルを全 PC から消す（確かめてから。項目は一覧に残る）
+                                                  フォルダーの項目は、中のパスを書けばそのファイル（サブフォルダーなら
+                                                  その下のすべて）を、書かなければ中のすべてを消す（フォルダーは残る）
 
 同期しないファイル（除外。フォルダーの項目だけ。すべての PC で共通）:
   tomonari item exclude <名前> <指定>... [--yes]  除外を足す（同期をやめるファイルの数を確かめてから）
@@ -71,8 +75,6 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
   tomonari pending [<名前>]                       選ぶのを待っている項目と違いを見る
   tomonari choose <名前> --local <置き場所>       この PC の中身を使う
   tomonari choose <名前> --shared                 共有の中身を使う
-  tomonari choose <名前> --missing restore        この PC から無くなっていたファイルを戻す（フォルダーの項目）
-  tomonari choose <名前> --missing delete         無くなっていたファイルを、ほかの PC からも消す（フォルダーの項目）
   tomonari start-now <名前> <置き場所> [--yes]    ほかの PC が最初に送り終えるのを待たずに、比べ始める
 
 戻す（消したか上書きされてから 30 日以内の中身）:
@@ -241,7 +243,7 @@ func run(args []string) error {
 		return a.daemon(*noUpdate, claimWait)
 	case cmd == "item":
 		r := a.replCLI()
-		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: r.Compare, Hooks: a.itemHooks(), Input: sspres.Input{In: r.In, NoInput: r.NoInput}}).Run(rest)
+		return itemCLI(a.list, a.engine, r.Compare, r.In, os.Stdout, !r.NoInput).Run(rest)
 	case cmd == "status":
 		if err := a.replCLI().Run(cmd, rest); err != nil {
 			return err
@@ -256,14 +258,27 @@ func run(args []string) error {
 	return fmt.Errorf("知らないコマンドです：%s（tomonari help で一覧を見られます）", cmd)
 }
 
-// itemHooks は、同期の一覧のコマンドのうち、写しが受け持つ部分です（同期の一覧は写しに依存しない）。
-func (a *app) itemHooks() sspres.Hooks {
-	return sspres.Hooks{
-		Count: func(item string, patterns []string) (string, error) {
-			return a.engine.ExcludeCountText(rdomain.ItemName(item), patterns)
+// itemCLI は、同期の一覧の端末のコマンドに、写しが受け持つ部分（比べる口・除外の数え方・確かめの口・消す口）を
+// 関数として渡して組み立てます（同期の一覧は写しに依存しない。REL-0001・POL-0009）。
+func itemCLI(list *ssapp.Service, e *rapp.Engine, compare func(...string) error, in *bufio.Reader, out io.Writer, terminal bool) *sspres.CLI {
+	return &sspres.CLI{
+		Service: list, Out: out, Compare: compare, Input: sspres.Input{In: in, NoInput: !terminal},
+		Hooks: sspres.Hooks{
+			Count: func(item string, patterns []string) (string, error) {
+				return e.ExcludeCountText(rdomain.ItemName(item), patterns)
+			},
+			DiscardSealed: func(item, file string) error { return e.DiscardSealed(rdomain.ItemName(item), file) },
 		},
-		DiscardSealed: func(item, file string) error { return a.engine.DiscardSealed(rdomain.ItemName(item), file) },
-		Unknown:       a.engine.UnknownPlace,
+		PreviewDelete: func(name string, paths []string) sspres.DeleteCheck {
+			p := e.PreviewDelete(rdomain.ItemName(name), paths...)
+			return sspres.DeleteCheck{
+				Text: p.Text, Token: p.Token, Refused: p.Refused, Ask: p.Ask, // 写しが決めたものを写すだけ
+			}
+		},
+		DeleteFile: func(name, token string, paths []string) sspres.DeleteReply {
+			ans := e.DeleteFile(rdomain.ItemName(name), token, paths...)
+			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Refused, Partial: ans.Partial}
+		},
 	}
 }
 

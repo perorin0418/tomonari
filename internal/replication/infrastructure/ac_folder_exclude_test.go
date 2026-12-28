@@ -153,7 +153,7 @@ func TestAC_0012_12_Restart(t *testing.T) {
 	w.Settle()
 	b.Stopped = true
 	a.Write(F1+"/b.md", "b2")
-	a.Remove(F1 + "/c.md")
+	erase(t, a, "c.md")
 	w.Settle()
 	b.Online()
 	b = w.Restart(b)
@@ -267,7 +267,7 @@ func TestAC_0012_17_EditKeeps(t *testing.T) {
 func TestAC_0012_18_Purge(t *testing.T) {
 	w, a, b := folderPair(t, "a.log", "初め", "b.log", "b", "k.md", "k")
 	clash(w, a, b, "a.log")
-	a.Remove(F1 + "/b.log")
+	erase(t, a, "b.log")
 	w.Until(time.Minute, func() bool { return b.Missing(F1 + "/b.log") })
 	w.Settle()
 	vs := len(folderVersions(t, a, "a.log")) + len(folderVersions(t, a, "b.log"))

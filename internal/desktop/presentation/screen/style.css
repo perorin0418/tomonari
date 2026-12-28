@@ -121,7 +121,6 @@ button.tag.wait:hover { text-decoration: underline; }
 .notes-box { display: grid; gap: 8px; min-width: 0; }
 .pair .notes-box { grid-column: 1 / -1; }
 .excludes .loc + .loc { margin-top: -10px; } /* 置き場所の行と同じ 8px にそろえる */
-.traits { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
 .reasons { display: grid; gap: 10px; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
 .reasons.wide { max-height: 300px; overflow: auto; }
 .reasons .root { font-weight: 400; color: var(--sub); }
@@ -188,6 +187,8 @@ th, td { text-align: left; padding: 9px 12px 9px 0; border-top: 1px solid var(--
 thead th { border-top: 0; color: var(--sub); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td:last-child { text-align: right; padding-right: 0; }
+table.places td { vertical-align: top; overflow-wrap: anywhere; }
+table.places td:last-child { text-align: left; }
 .nowrap { white-space: nowrap; }
 .ends { display: flex; gap: 6px; justify-content: flex-end; align-items: center; white-space: nowrap; }
 tr.seen td { border-top: 0; text-align: left; padding: 0 0 14px; }
@@ -202,6 +203,10 @@ dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--c
 dialog::backdrop { background: rgb(0 0 0 / .42); }
 dialog .body { margin: 10px 0 20px; white-space: pre-line; overflow-wrap: anywhere; }
 dialog .row { justify-content: flex-end; }
+dialog .picks { margin: 12px 0 20px; }
+.picks > li { padding: 0; }
+.pick-row { display: flex; align-items: center; gap: 10px; padding: 7px 12px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.pick-row input { flex: none; width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
 
 #toasts { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; max-width: min(420px, calc(100vw - 40px)); z-index: 5; }
 .toast { background: var(--text); color: var(--bg); border-radius: 8px; padding: 10px 16px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); }

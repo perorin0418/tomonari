@@ -36,7 +36,7 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 
 // leaveLate は、まだ比べて選ばせていないファイルを、後回しと覚えます。写し始める前に呼びます（最初の突き合わせを済ませるとき・最初の分の印を取ったとき）。
 func (e *Engine) leaveLate(f *domain.FolderReplica, r *folderRun, root string) {
-	pl, tv := f.Place(root), r.trees[root]
+	tv := r.trees[root]
 	if tv == nil {
 		return
 	}
@@ -53,17 +53,6 @@ func (e *Engine) leaveLate(f *domain.FolderReplica, r *folderRun, root string) {
 			late(path)
 		}
 	}
-	for path, m := range f.Members { // 無くなっていたファイルも、保管庫の中身を読めるまで決められない：書き戻さずに待つ
-		p := m.Places[root]
-		if p == nil || p.Was == nil {
-			continue
-		}
-		// 続けて読めなかった回数は、別のプロセスでは分からない。比べた後に読めるようになったものも、まだ選んでいない。
-		left := !tv.files[path].exists && !tv.unsure[path] && !pl.Unknown && tv.skipped(path) == "" && !r.excluded(path, false)
-		if left || r.bad[e.keyOf(f, r, path)] != "" || r.check[path] {
-			p.Late = true
-		}
-	}
 }
 
 // unreachable は、保管庫の中身を続けて読み出せなかった中のファイルかです：後回しにして、ほかを先に進めます（POL-0147）。
@@ -72,7 +61,7 @@ func (r *folderRun) unreachable(path string) bool { return r.check[path] && r.mi
 // askReason は、置き場所のファイルを、時刻で決めずに選ばせる理由です。空なら選ばせません（INV-0127・POL-0153）。
 func askReason(first bool, m *domain.ReplicaFile, p *domain.Place, ls localState, v vaultSide) domain.PendingReason {
 	switch {
-	case !ls.exists || ls.ghost || m.Chosen && !p.Late: // 選んだときに読めなかった置き場所の中身は、選んでいない
+	case !ls.exists || m.Chosen && !p.Late: // 選んだときに読めなかった置き場所の中身は、選んでいない
 		return ""
 	case m.Chosen && m.Unsent != nil && ls.version().Same(*m.Unsent): // 選んだ中身と同じ
 		return ""
@@ -108,7 +97,7 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 	if !r.listed {
 		return
 	}
-	differs, missing := map[string]domain.PendingReason{}, map[string]bool{}
+	differs := map[string]domain.PendingReason{}
 	var ready []string
 	for _, root := range r.usable(f) {
 		pl, tv := f.Places[root], r.trees[root]
@@ -121,7 +110,7 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 			return
 		}
 		files := len(tv.files) + len(tv.unsure)
-		if files == 0 && !hadBefore(f, root) {
+		if files == 0 {
 			e.finishFirst(f, r, root)
 			continue
 		}
@@ -144,13 +133,10 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 	}
 	send := map[string]bool{}
 	for _, root := range ready {
-		e.compareFirst(f, r, root, ready, differs, missing, send)
+		e.compareFirst(f, r, root, ready, differs, send)
 	}
-	e.askAgain(f, r, differs, missing)
-	for path := range differs { // 別の置き場所に違う中身があるなら、尋ねるのはどちらを使うかだけ：選んだ中身を「消す」で消さない
-		delete(missing, path)
-	}
-	if len(differs)+len(missing) > 0 {
+	e.askAgain(f, r, differs)
+	if len(differs) > 0 {
 		c := f.Choice
 		if c == nil {
 			c = &domain.FolderChoice{Since: e.now()}
@@ -159,10 +145,7 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 		if !maps.Equal(c.Differs, differs) {
 			c.DiffersLocation, c.DiffersShared = "", false
 		}
-		if !maps.Equal(c.Missing, missing) {
-			c.MissingAnswer = ""
-		}
-		c.Differs, c.Missing = differs, missing
+		c.Differs = differs
 		return
 	}
 	f.Choice = nil
@@ -175,16 +158,6 @@ func (e *Engine) judgeFirst(f *domain.FolderReplica, r *folderRun) {
 	}
 }
 
-// hadBefore は、加え直す前に、この置き場所で写していたファイルがあるかです。
-func hadBefore(f *domain.FolderReplica, root string) bool {
-	for _, m := range f.Members {
-		if p := m.Places[root]; p != nil && p.Was != nil {
-			return true
-		}
-	}
-	return false
-}
-
 // fetchForFirst は、手元と同じパスの、保管庫の版を読み終えているかです。まだなら、先に読むものとして並べます。
 func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []string) bool {
 	want := map[string]bool{}
@@ -195,11 +168,6 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 		}
 		for path := range tv.unsure {
 			want[path] = true
-		}
-		for path, m := range f.Members {
-			if p := m.Places[root]; p != nil && p.Was != nil {
-				want[path] = true
-			}
 		}
 	}
 	done := true
@@ -218,6 +186,7 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 				f.Member(path).Meta = &domain.VaultMeta{Shared: r.shared[key]}
 			}
 		} else if m == nil || m.Meta == nil || m.Meta.Tag != r.tags[key] || r.check[path] {
+			f.Member(path) // 読めなかったときも、後で読み直すように覚える（加え直した後は、中のファイルの覚えが無い）
 			r.check[path] = true
 			r.urgent = append(r.urgent, path)
 		}
@@ -229,8 +198,8 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 }
 
 // compareFirst は、置き場所 1 つを保管庫と比べ、選ばせるものと、送るものがあるかを集めます。
-func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string, ready []string, differs map[string]domain.PendingReason, missing, send map[string]bool) {
-	tv, pl := r.trees[root], f.Place(root)
+func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string, ready []string, differs map[string]domain.PendingReason, send map[string]bool) {
+	tv := r.trees[root]
 	for path, ls := range tv.files {
 		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) || r.excluded(path, false) {
 			continue // 後回し
@@ -247,7 +216,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 		}
 		if v.Known {
 			if p.Vault == nil && ls.version().Same(v.Version) { // 同じ中身：あったと覚え、選び待ちの間に消したら、消したこととして届ける（POL-0153）
-				p.Base, p.Was = copyOf(ls.version()), nil
+				p.Base = copyOf(ls.version())
 				m.VaultVersion = v.tag // 見た版をもとにした変更は、上書きとして知らせない（INV-0132）
 				e.st.touchFolder(f.Item)
 			}
@@ -260,24 +229,10 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 			}
 		}
 	}
-	for path, m := range f.Members {
-		p := m.Places[root]
-		if p == nil || p.Was == nil || r.excluded(path, false) || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) || tv.unsure[path] || tv.skipped(path) != "" {
-			continue
-		}
-		if _, there := tv.files[path]; there || pl.Unknown {
-			continue
-		}
-		if v := metaSide(m); v.Known && v.Exists {
-			missing[path] = true
-		} else {
-			p.Was = nil
-		}
-	}
 }
 
 // askAgain は、最初の突き合わせが済んだ置き場所と、最初の分を送っている置き場所で、選ばせるものを集めます。
-func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[string]domain.PendingReason, missing map[string]bool) {
+func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[string]domain.PendingReason) {
 	roots := r.active(f)
 	for path, m := range f.Members {
 		if r.excluded(path, false) || r.check[path] || r.bad[e.keyOf(f, r, path)] != "" {
@@ -291,17 +246,6 @@ func (e *Engine) askAgain(f *domain.FolderReplica, r *folderRun, differs map[str
 			}
 			ls, there := r.trees[root].files[path]
 			if there && !ls.settled || r.trees[root].unsure[path] {
-				continue
-			}
-			if !there && p.Late && p.Was != nil { // 後回しにしていた、無くなっていたファイル
-				if f.Places[root].Unknown || r.trees[root].skipped(path) != "" {
-					continue
-				}
-				if v.Known && v.Exists {
-					missing[path] = true
-				} else {
-					p.Was, p.Late = nil, false
-				}
 				continue
 			}
 			if why := askReason(f.Places[root].First, m, p, ls, v); why != "" {

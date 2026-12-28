@@ -2,7 +2,6 @@ package presentation
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -74,14 +73,6 @@ func (c *CLI) Choose(item string, choice application.Choice) error {
 }
 
 func (c *CLI) chosen(item string, choice application.Choice) {
-	switch choice.Missing {
-	case application.MissingRestore:
-		fmt.Fprintf(c.Out, "%s の、無くなっていたファイルを、この PC に戻します。\n", item)
-		return
-	case application.MissingDelete:
-		fmt.Fprintf(c.Out, "%s の、無くなっていたファイルを、ほかの PC からも消します。30 日間 tomonari versions %s で戻せます。\n", item, item)
-		return
-	}
 	if choice.Shared {
 		fmt.Fprintf(c.Out, "%s は、共有の中身にそろえました。この PC にあった中身は、30 日間 tomonari versions %s で戻せます。\n", item, item)
 		return
@@ -125,12 +116,6 @@ func (c *CLI) printCommands(rep application.PendingReport) {
 	fmt.Fprintln(c.Out, "  tomonari pending                              違いをもう一度見る")
 	fmt.Fprintln(c.Out, "  tomonari choose <名前> --local <置き場所>    この PC の中身を使う")
 	fmt.Fprintln(c.Out, "  tomonari choose <名前> --shared               共有の中身を使う")
-	if slices.ContainsFunc(rep.Items, func(it application.PendingItem) bool {
-		return it.Folder != nil && len(it.Folder.Missing) > 0 && !it.Folder.Decided
-	}) {
-		fmt.Fprintln(c.Out, "  tomonari choose <名前> --missing restore      無くなっていたファイルを、この PC に戻す")
-		fmt.Fprintln(c.Out, "  tomonari choose <名前> --missing delete       無くなっていたファイルを、ほかの PC からも消す")
-	}
 }
 
 // ask は、その場で 1 つの項目を選ばせます。

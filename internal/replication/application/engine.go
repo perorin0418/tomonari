@@ -94,6 +94,10 @@ type Engine struct {
 	HoldForUpdate bool
 	// Every は、やり取りの見張りの間隔を刻みます（試験で差し替える。無ければ本物の時計）。
 	Every func(time.Duration) (tick <-chan time.Time, stop func())
+	// Mono は、PC の時計を合わせ直しても進み方の変わらない時計です（POL-0161 の 1 分。無ければ Clock の単調な読み）。
+	Mono domain.Clock
+	// StatTimeout は、置き場所の見え方を待つ長さです（無ければ StatLimit。INV-0150）。
+	StatTimeout time.Duration
 
 	mu               sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
 	st               *State
@@ -110,11 +114,15 @@ type Engine struct {
 	needFull         bool   // 停止を解いた後の突き合わせがまだ
 	needQueue        bool   // 無くなったキューの作り直しがまだ
 	lastQueueTry     time.Time
-	unread           map[string]bool      // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
-	again            bool                 // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
-	asked            map[string]string    // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
-	wrote            bool                 // 置き場所に書いた
-	seen             map[string]time.Time // 置き場所にファイルがあると確かめた時刻（書き出しは 10 秒に 1 回まで。INV-0126）
+	unread           map[string]bool         // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
+	again            bool                    // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
+	asked            map[string]string       // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
+	wrote            bool                    // 置き場所に書いた
+	stats            map[string]*statCall    // 返っていない、置き場所の見え方の問い合わせ（INV-0150）
+	absent           map[string]time.Time    // 置き場所でファイルが無いと最初に見えた時刻（単調な時計。INV-0150 の 2 秒）
+	uncopy           map[string]*uncopyState // 写せない置き場所（POL-0161）
+	cleaned          bool                    // 動き出したときの、写し直しの書きかけの片付けを済ませた
+	seen             map[string]time.Time    // 除外の記載のファイルがあると確かめた時刻（書き出しは 10 秒に 1 回まで。INV-0126）
 	lastSeenSave     time.Time
 	markTry          map[string]time.Time // 配ったことのある印を置こうとした時刻
 	linkTried        bool                 // 一度は保管庫とやり取りを試みた
@@ -343,6 +351,11 @@ type vaultSide struct {
 
 func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, error) {
 	obj, err := e.Vault.Get(e.objectKey(kind, name))
+	return e.decodeVault(kind, name, obj, err)
+}
+
+// decodeVault は、保管庫から読んだ中身を、今の版にします（ErrNotFound なら版が無い）。
+func (e *Engine) decodeVault(kind domain.Kind, name domain.ItemName, obj domain.VaultObject, err error) (vaultSide, error) {
 	if errors.Is(err, domain.ErrNotFound) {
 		return vaultSide{}, nil
 	}
@@ -582,6 +595,7 @@ func (e *Engine) tickSync(r Received) error {
 	e.removedCheck = false
 	m := e.st.Membership
 	if m.State != domain.Joined {
+		e.uncopy, e.absent = nil, nil // 同期をやめている：写し直さず、同期できない場所も出さない（INV-0150・POL-0161）
 		if e.st.PendingLeave {
 			return e.retryPendingLeave()
 		}
@@ -602,7 +616,7 @@ func (e *Engine) tickSync(r Received) error {
 		}
 		if now := e.Clock.Now(); now.Sub(e.lastLocalPoll) >= LocalPollInterval {
 			e.lastLocalPoll = now
-			return e.look() // ファイルがあると確かめることだけは続ける（INV-0126）
+			return e.look() // フォルダーの項目は、並べることだけは続ける（POL-0141）
 		}
 		return nil
 	}
@@ -702,6 +716,10 @@ func (e *Engine) FullReconcile() error {
 // run は、見回りを 1 回行います。項目の記載を先にそろえ、残った記載に従って設定ファイルを写します（POL-0101）。
 func (e *Engine) run(keys []string, full, localDue bool) error {
 	e.missed = false
+	if !e.cleaned {
+		e.cleaned = true
+		e.cleanRestores() // 常駐が止まって残った、写し直しの書きかけを片付ける（INV-0150）
+	}
 	if full && e.online {
 		if removed, err := e.checkRemoved(); err != nil {
 			if !errors.Is(err, domain.ErrOffline) {
@@ -812,6 +830,8 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		}
 	}
 	e.forgetGone(items)
+	e.pruneUncopyable(slices.Concat(items, e.folders)) // フォルダーの項目の置き場所も（POL-0161）
+	// 除外の記載があると確かめた時刻（INV-0126。ファイルの項目とフォルダーの中のファイルでは使わない）。
 	e.saveSeen()
 	e.noticePending()
 	if !e.online {
@@ -1010,6 +1030,7 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 	case "removed":
 		// 外した項目：同期だけやめ、保管庫の中身を消す（INV-0103・POL-0105）。
 		e.leaveList(t, rf)
+		delete(e.st.Deleting, string(t.name)) // 消す操作の途中の覚えも捨てる（INV-0151）
 		if e.online && (!e.st.Purged[k] || noticed || full) {
 			done, err := e.purgeVault(t.name)
 			if errors.Is(err, domain.ErrOffline) {
@@ -1025,9 +1046,6 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 	case "invalid":
 		// 形の誤った記載：写すのを止めるだけ（suspended、そろった版と選び待ちは持ったまま）。
 		rf.Suspend()
-		if localDue {
-			e.lookAt(t.locs)
-		}
 		return nil
 	}
 	delete(e.st.Purged, k)
@@ -1059,10 +1077,6 @@ func (e *Engine) PlacesChanged(name domain.ItemName) error {
 		return err
 	}
 	defer done()
-	rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]
-	if rf == nil && e.st.Folders[name] == nil {
-		return nil
-	}
 	items, err := e.items()
 	if err != nil {
 		return err
@@ -1072,6 +1086,8 @@ func (e *Engine) PlacesChanged(name domain.ItemName) error {
 			e.tendFolder(it)
 		}
 	}
+	e.forgetUnset(name, items)
+	rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]
 	if rf == nil {
 		return e.save()
 	}
@@ -1085,6 +1101,51 @@ func (e *Engine) PlacesChanged(name domain.ItemName) error {
 		}
 	}
 	return e.save() // 残せなければ伝わっていない：次に置き場所を指定する前に、もう一度伝えてもらう
+}
+
+// forgetUnset は、項目 name の今の SyncItem に無くなった置き場所の、マウントの覚えと、同期できない場所の覚えを捨てます
+// （INV-0150・POL-0161。忘れるのは、置き場所の指定を外したと伝えられたときだけ）。
+func (e *Engine) forgetUnset(name domain.ItemName, items []domain.SyncItem) {
+	now := map[string]bool{}
+	for _, it := range items {
+		if domain.ItemName(it.Name) == name {
+			for _, l := range it.Locations {
+				now[string(l)] = true
+			}
+		}
+	}
+	gone := map[string]bool{}
+	for l, m := range e.st.Mounts {
+		if m.Item == name && !now[l] {
+			delete(e.st.Mounts, l)
+			gone[l] = true
+		}
+	}
+	if rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]; rf != nil {
+		for l := range rf.Places {
+			if !now[l] {
+				gone[l] = true
+			}
+		}
+	}
+	for l, u := range e.uncopy {
+		if u.item == name && !now[l] {
+			gone[l] = true
+		}
+	}
+	rows := e.st.Uncopyable[:0]
+	for _, r := range e.st.Uncopyable {
+		if r.Item == name && !now[r.Path] {
+			gone[r.Path] = true
+			continue
+		}
+		rows = append(rows, r)
+	}
+	e.st.Uncopyable = rows
+	for l := range gone {
+		delete(e.uncopy, l)
+		delete(e.absent, l)
+	}
 }
 
 // syncPlaces は、指定を外した置き場所の分を捨て（forget_location）、足した置き場所を覚えます。
@@ -1101,8 +1162,6 @@ func (e *Engine) syncPlaces(rf *domain.ReplicaFile, locs []string) {
 		if !now[l] {
 			delete(rf.Places, l)
 			delete(e.st.Observed, l)
-			delete(e.st.Seen, l)
-			delete(e.seen, l)
 		}
 	}
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/perorin0418/tomonari/internal/replication/domain"
 )
 
-// OSFS は、この PC の本物のファイルです。Home は、tomonari の状態のフォルダーです（同じファイルシステムにある置き場所を見分けるため）。
+// OSFS は、この PC の本物のファイルです。Home は、tomonari の状態のフォルダーです。
 type OSFS struct{ Home string }
 
 func (f OSFS) native(p string) string { return filepath.FromSlash(p) }
@@ -144,9 +144,6 @@ func (s *StateFile) Load() (*application.State, error) {
 	}
 	s.seen, s.last = stampOf(s.Path), sha256.Sum256(b)
 	s.loadFolders(st)
-	if len(st.Legacy) > 0 && st.LegacySavedAt.IsZero() {
-		st.LegacySavedAt = s.seen.mod // 前の版では、このときまでファイルがあったとみなす（INV-0126）
-	}
 	return st.Clone(), nil
 }
 

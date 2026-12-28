@@ -16,10 +16,8 @@ import (
 type PendingFolder struct {
 	Locations []string        // 選べる置き場所
 	Differs   []PendingDiffer // 中身の違うファイル
-	Missing   []string        // 無くなっていたファイル
 	NoShared  bool            // 保管庫にまだ何も無いので、共有のものは選べない
 	Differed  bool            // 違うファイルの方は、もう選んだ
-	Decided   bool            // 無くなっていたファイルの方は、もう選んだ
 }
 
 // PendingDiffer は、中身の違うファイルの 1 つです。中身は PendingFile で見ます。
@@ -29,12 +27,6 @@ type PendingDiffer struct {
 	Locals []PendingSide
 	Shared PendingSide
 }
-
-// 無くなっていたファイルの選び方です。
-const (
-	MissingRestore = "restore"
-	MissingDelete  = "delete"
-)
 
 // ErrNoShared は、共有のものがまだ無いので選べないことを表します。
 var ErrNoShared = errors.New("共有のものはまだありません。この PC の置き場所のどれかを選んでください")
@@ -84,9 +76,6 @@ func (e *Engine) folderToken(f *domain.FolderReplica, r *folderRun) string {
 			fmt.Fprintf(&b, "%s=%s\n", root, r.trees[root].files[path].hash)
 		}
 	}
-	for _, path := range slices.Sorted(maps.Keys(c.Missing)) {
-		fmt.Fprintf(&b, "-%s\n%s\n", path, r.tags[e.keyOf(f, r, path)])
-	}
 	return hashOf([]byte(b.String()))[:16]
 }
 
@@ -102,9 +91,7 @@ func (e *Engine) folderPending(name domain.ItemName) (PendingItem, error) {
 	if f.Choice == nil {
 		return it, nil
 	}
-	p.Missing = slices.Sorted(maps.Keys(f.Choice.Missing))
-	p.Differed = len(f.Choice.Differs) > 0 && (f.Choice.DiffersShared || f.Choice.DiffersLocation != "")
-	p.Decided = f.Choice.MissingAnswer != ""
+	p.Differed = f.Choice.Answered()
 	for _, path := range slices.Sorted(maps.Keys(f.Choice.Differs)) {
 		m := f.Member(path)
 		if online && r.check[path] {
@@ -145,12 +132,10 @@ func (e *Engine) PendingFile(name domain.ItemName, path string) (PendingItem, er
 	if err != nil {
 		return it, err
 	}
-	if f.Choice == nil || f.Choice.Differs[path] == "" && !f.Choice.Missing[path] {
+	if f.Choice == nil || f.Choice.Differs[path] == "" {
 		return it, ErrNotShown
 	}
-	if it.Reason = f.Choice.Differs[path]; it.Reason == "" {
-		it.Reason = domain.PendingMissing
-	}
+	it.Reason = f.Choice.Differs[path]
 	for _, root := range r.usable(f) {
 		ls := r.trees[root].files[path]
 		s := PendingSide{Location: root, Exists: ls.exists, At: ls.mod}
@@ -174,7 +159,7 @@ func (e *Engine) PendingFile(name domain.ItemName, path string) (PendingItem, er
 	return it, nil
 }
 
-// chooseFolder は、フォルダーの項目の選び待ちで、利用者が選んだものを使います。両方とも選び終えるまで写しません（POL-0153）。
+// chooseFolder は、フォルダーの項目の選び待ちで、利用者が選んだものを使います（POL-0153）。
 func (e *Engine) chooseFolder(name domain.ItemName, c Choice) error {
 	f, r, online, err := e.openFolder(name)
 	if err != nil {
@@ -195,23 +180,16 @@ func (e *Engine) chooseFolder(name domain.ItemName, c Choice) error {
 	if c.Token != "" && c.Token != e.folderToken(f, r) {
 		return ErrPendingStale
 	}
-	for _, set := range [][]string{slices.Collect(maps.Keys(ch.Differs)), slices.Collect(maps.Keys(ch.Missing))} {
-		for _, path := range set {
-			if r.check[path] {
-				if err := e.fetchNow(f, r, path); errors.Is(err, domain.ErrOffline) {
-					return ErrChoiceOnline
-				} else if err != nil {
-					return err
-				}
+	for path := range ch.Differs {
+		if r.check[path] {
+			if err := e.fetchNow(f, r, path); errors.Is(err, domain.ErrOffline) {
+				return ErrChoiceOnline
+			} else if err != nil {
+				return err
 			}
 		}
 	}
 	switch {
-	case c.Missing != "":
-		if len(ch.Missing) == 0 || c.Missing != MissingRestore && c.Missing != MissingDelete {
-			return ErrNotShown
-		}
-		ch.MissingAnswer = c.Missing
 	case len(ch.Differs) == 0:
 		return ErrNotShown
 	case c.Shared:
@@ -227,9 +205,6 @@ func (e *Engine) chooseFolder(name domain.ItemName, c Choice) error {
 			return ErrNotShown
 		}
 		ch.DiffersShared, ch.DiffersLocation = false, c.Location
-	}
-	if !ch.Answered() {
-		return nil
 	}
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return err
@@ -256,34 +231,6 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 	for _, path := range slices.Sorted(maps.Keys(ch.Differs)) {
 		e.chooseMember(f, r, path, roots, contents, now)
 	}
-	for path := range ch.Missing {
-		if ch.Differs[path] != "" {
-			continue // どちらを使うかで決まった
-		}
-		m := f.Member(path)
-		v := metaSide(m)
-		if ch.MissingAnswer == MissingDelete && v.Known && v.Exists {
-			win := domain.Version{At: domain.OperationTime(now, v.At), Maker: e.st.Membership.Name, Before: v.Hash}
-			m.Unsent, m.Chosen, m.Unseen, m.Back, m.From = &win, true, false, false, ""
-			gone := slices.DeleteFunc(e.localsAt(f, r, path, m, roots), func(ls localState) bool {
-				if !ls.exists || ls.ghost || ls.settled {
-					return false
-				}
-				m.Place(ls.loc).Late = true // 書きかけの中身は、見せていない：消さずに、落ち着いてから選ばせる（POL-0147）
-				return true
-			})
-			e.writeMember(f, r, path, m, gone, win, nil, nil)
-		}
-		for root, p := range m.Places {
-			if p.Was == nil {
-				continue
-			}
-			p.Was = nil
-			if tv := r.trees[root]; tv != nil && !tv.files[path].exists && !tv.unsure[path] { // 中身のある置き場所と、今は見えない置き場所の「まだ比べていない」は、選んでいない
-				p.Late = false
-			}
-		}
-	}
 	f.Choice = nil
 	for _, root := range roots {
 		if pl := f.Place(root); !pl.First && pl.WaitingOn == "" && (f.Batch == nil || !slices.Contains(f.Batch.Places, root)) {
@@ -302,7 +249,7 @@ func (e *Engine) chooseMember(f *domain.FolderReplica, r *folderRun, path string
 	var pick, newest *localState
 	for i := range locals {
 		ls := &locals[i]
-		if !ls.exists || ls.ghost {
+		if !ls.exists {
 			continue
 		}
 		if ls.loc == f.Choice.DiffersLocation {
@@ -322,7 +269,7 @@ func (e *Engine) chooseMember(f *domain.FolderReplica, r *folderRun, path string
 	}
 	kept := map[string]bool{}
 	for _, ls := range locals {
-		if !ls.exists || ls.ghost || kept[ls.hash] || ls.version().Same(win) {
+		if !ls.exists || kept[ls.hash] || ls.version().Same(win) {
 			continue
 		}
 		kept[ls.hash] = true
@@ -345,10 +292,8 @@ func (e *Engine) chooseMember(f *domain.FolderReplica, r *folderRun, path string
 		for _, ls := range locals { // 手元の中身を「変わっていない」とみなし、共有の中身を受け取らせる
 			p := m.Place(ls.loc)
 			p.Base, p.Stale = nil, nil
-			if ls.exists && !ls.ghost {
+			if ls.exists {
 				p.Base, p.Vault = copyOf(ls.version()), copyOf(ls.version())
-			} else if !ls.exists {
-				p.Was, p.Late = nil, false // 共有のものに決まった：無くなっていたことを、もう一度尋ねない
 			}
 		}
 	}

@@ -29,8 +29,6 @@ func (v *ItemView) describe(f rapp.FolderView, all bool) {
 	for _, n := range f.Notes(true) {
 		switch n.Kind {
 		case rapp.NoteWaiting: // Waiting で渡す
-		case rapp.NoteTrait:
-			v.Traits = append(v.Traits, n.Text)
 		default:
 			v.Notes = append(v.Notes, n.Text)
 			v.Stopped = v.Stopped || n.Kind == rapp.NoteStopped
@@ -47,14 +45,6 @@ func (v *ItemView) describe(f rapp.FolderView, all bool) {
 			v.Waiting = append(v.Waiting, WaitingPlace{Location: p.Location, Device: p.Waiting})
 		}
 	}
-}
-
-// warnings は、ドライブが外れたことを見分けられない置き場所の注意です（REQ-0015-07）。
-func (d *Desk) warnings(kind, name, path string) []string {
-	if kind != folderKind {
-		return nil
-	}
-	return d.Engine.UnknownPlace(name, path)
 }
 
 func (d *Desk) startNow(p params) (any, error) {

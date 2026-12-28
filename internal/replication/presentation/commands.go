@@ -74,7 +74,7 @@ var commands = map[string]command{
 		}
 		return errUsage
 	}},
-	"choose": {"choose <項目の名前> (--local <置き場所> | --shared | --missing restore|delete) [--overwrite]", func(c *CLI, args []string) error {
+	"choose": {"choose <項目の名前> (--local <置き場所> | --shared) [--overwrite]", func(c *CLI, args []string) error {
 		if len(args) < 1 {
 			return errUsage
 		}
@@ -82,15 +82,8 @@ var commands = map[string]command{
 		local := fs.String("local", "", "この PC の、この置き場所の中身を使う")
 		shared := fs.Bool("shared", false, "共有の中身を使う")
 		over := fs.Bool("overwrite", false, "届いていない共有の中身を置き換えて、戻せなくなってもよい")
-		missing := fs.String("missing", "", "フォルダーの項目で、無くなっていたファイルを戻す（restore）か、全 PC から消す（delete）")
 		if err := parse(fs, args[1:], 0); err != nil {
 			return err
-		}
-		if *missing != "" {
-			if *local != "" || *shared || *missing != application.MissingRestore && *missing != application.MissingDelete {
-				return errUsage
-			}
-			return c.Choose(args[0], application.Choice{Missing: *missing})
 		}
 		if (*local == "") == !*shared {
 			return errUsage

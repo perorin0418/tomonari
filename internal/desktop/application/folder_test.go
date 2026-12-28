@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	rdomain "github.com/perorin0418/tomonari/internal/replication/domain"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+	rpres "github.com/perorin0418/tomonari/internal/replication/presentation"
 	sspres "github.com/perorin0418/tomonari/internal/syncset/presentation"
 )
 
@@ -235,7 +237,7 @@ func TestAC_0011_30_KindView(t *testing.T) {
 // AC-0012-31：除外を足す前に、端末と同じ数を見せる。足すと、一覧の両方に出る。
 func TestAC_0012_31_Screen(t *testing.T) {
 	w, a, p := joined(t, "a.log", "a", "b.log", "b", "k.md", "k")
-	a.Remove(F1 + "/b.log")
+	a.Engine.DeleteFile("skills", "", "b.log") // 消すのは消す操作だけ（INV-0152）
 	p.until(time.Minute, "消えた", func() bool { return p.Missing(F1 + "/b.log") })
 	w.Settle()
 	args := map[string]any{"name": "skills", "excludes": []string{"*.log"}}
@@ -254,9 +256,7 @@ func TestAC_0012_31_Screen(t *testing.T) {
 // AC-0012-21：除外を足す前に数を示し、了承しなければ何も変えない。
 func TestAC_0012_21_Count(t *testing.T) {
 	w, a, p := joined(t, "a.log", "a", "x/b.log", "b", "c.md", "c", "1.log", "1", "2.log", "2", "3.log", "3")
-	for _, n := range []string{"1.log", "2.log", "3.log"} {
-		a.Remove(F1 + "/" + n)
-	}
+	a.Engine.DeleteFile("skills", "", "1.log", "2.log", "3.log") // 消すのは消す操作だけ（INV-0152）
 	p.until(time.Minute, "消えた", func() bool { return p.Missing(F1+"/1.log") && p.Missing(F1+"/3.log") })
 	w.Settle()
 	objects, writes := len(w.Cloud.Objects()), w.Cloud.Writes
@@ -489,7 +489,8 @@ func TestAC_0014_20_29_StartNow(t *testing.T) {
 	check(t, held["ok"] == false && heldT != nil && held["error"] == heldT.Error(), "停止の間の断り方が違います")
 }
 
-// AC-0014-24：選び待ちは、違うファイルと無くなっていたファイルに分かれ、それぞれを 1 回で選べる。
+// AC-0014-24-TELL-SCREEN：画面の選び待ちには、端末と同じ違うファイルだけが出て、まとめて 1 回で選べる。無くなっていたファイルの
+// 一覧も、それを選ぶ操作も出ない（無くなっていたファイルは、共有の中身で作り直す）。
 func TestAC_0014_24_TellScreen(t *testing.T) {
 	w, a, p := joined(t, "a.md", "a", "b.md", "b", "c.md", "c")
 	p.do("leave", nil)
@@ -504,81 +505,64 @@ func TestAC_0014_24_TellScreen(t *testing.T) {
 	for _, d := range f["differs"].([]any) {
 		differs = append(differs, d.(map[string]any)["path"].(string))
 	}
+	_, hasMissing := f["missing"]
 	term, _ := p.terminal("", "pending", "skills")
-	one := p.do("pending file", map[string]any{"name": "skills", "file": "a.md"}).(map[string]any)
-	diff := one["locals"].([]any)[0].(map[string]any)["diff"].(string)
 	p.do("choose", map[string]any{"name": "skills", "token": it["token"], "location": F1})
-	it = p.do("pending", nil).(map[string]any)["items"].([]any)[0].(map[string]any)
-	p.do("choose", map[string]any{"name": "skills", "token": it["token"], "missing": "restore"})
 	took := p.until(2*time.Minute, "そろった", func() bool {
 		return a.Has(F1+"/a.md", "L の a") && a.Has(F1+"/b.md", "L の b") && p.Has(F1+"/c.md", "c")
 	})
-	t.Logf("実際: 違う=%v、無い=%v、中身の違い=%q、端末=%q、そろうまで=%s", differs, texts(f["missing"]), diff, term, took)
-	check(t, slices.Equal(differs, []string{"a.md", "b.md"}) && slices.Equal(texts(f["missing"]), []string{"c.md"}), "一覧が違います")
-	check(t, strings.Contains(diff, "L の a") && strings.Contains(term, "a.md") && strings.Contains(term, "c.md"), "中身か端末の一覧が違います")
+	left := len(p.do("pending", nil).(map[string]any)["items"].([]any))
+	t.Logf("実際: 違う=%v、無くなっていたファイルの欄がある=%v、端末=%q、1 回選んだ後の選び待ち=%d、そろうまで=%s", differs, hasMissing, term, left, took)
+	check(t, slices.Equal(differs, []string{"a.md", "b.md"}) && !hasMissing, "一覧が違います")
+	check(t, strings.Contains(term, "a.md") && strings.Contains(term, "b.md") && !strings.Contains(term, "c.md") && left == 0, "端末の一覧が違うか、1 回で選べません")
 }
 
-// AC-0015-13：ドライブの様子は、端末と画面に同じ文で出る。トレイには止めているものだけ。アイコンは変わらない。
+// AC-0015-13-SHOWN（画面とメニュー）：フォルダーの置き場所の、マウントが外れている・読めない・書けないは、端末の状態と同じ中身で
+// 画面の同期できない場所の表に出て、メニューに短い文が出て、アイコンは変わらず、通知は頼まれない。
 func TestAC_0015_13_Shown(t *testing.T) {
-	w := world()
-	p := withTray(t, w, w.AddDevice("desk", pass))
-	roots := map[string]string{"lost": "/mnt/l", "gone": "/mnt/g", "blind": "/mnt/b"}
-	for name, root := range roots {
-		p.FS.Drives[root], p.FS.NoDrive[root] = root, name != "lost"
-		put(p.Device, root, "a.md", "a")
-		p.AddFolder(name, root)
+	const mnt, F3 = "/mnt/ext", "/home/u/skills3"
+	w, a, p := joined(t, "a.md", "a")
+	p.Tolerant = true
+	p.FS.Mount(mnt, "ext4")
+	for _, l := range []string{EXT, F2, F3} {
+		p.FS.Mkdir(l)
+		p.do("item set-location", map[string]any{"name": "skills", "path": l})
 	}
-	w.Step(time.Minute)
+	p.until(2*time.Minute, "用意：そろった", func() bool { return p.Has(EXT+"/a.md", "a") && p.Has(F2+"/a.md", "a") && p.Has(F3+"/a.md", "a") })
+	w.Settle()
 	icon := p.parts.icon
-	p.FS.Drives["/mnt/l"] = "home"
-	p.Remove("/mnt/g/a.md")
-	w.Step(time.Minute)
-	term, menu := p.status(), p.menu()
-	for name, root := range roots {
-		it := p.item(name, nil)
-		notes := append(texts(it["notes"]), texts(it["traits"])...)
-		t.Logf("実際: %s：画面=%q、メニューに出る=%v", name, notes, strings.Contains(menu, name+"："))
-		check(t, len(notes) == 1 && strings.Contains(notes[0], root) && strings.Contains(term, "フォルダー "+name+":\n  "+notes[0]), "%s が、端末と画面で違います", name)
-		t.Logf("実際: %s：止めている=%v", name, it["stopped"])
-		check(t, it["stopped"] == (name != "blind"), "%s を止めているかの値が違います", name)
-		check(t, strings.Contains(menu, name+"：") == (name != "blind"), "%s のメニューの出方が違います：%s", name, menu)
-	}
-	t.Logf("実際: アイコン=%s→%s", icon, p.parts.icon)
-	check(t, icon == p.parts.icon, "アイコンが変わりました")
-}
-
-// AC-0015-14：見分けられない置き場所を指定すると、注意が出る。
-func TestAC_0015_14_Warn(t *testing.T) {
-	w := world()
-	p := withTray(t, w, w.AddDevice("desk", pass))
-	for _, r := range []string{EXT, F1, F2} {
-		p.FS.Mkdir(r)
-	}
-	p.FS.NoDrive[EXT] = true
-	p.do("item add", map[string]any{"name": "skills", "kind": "folder"})
-	term, err := p.terminal("", "item", "set-location", "skills", EXT)
-	plain, err2 := p.terminal("", "item", "set-location", "skills", F1)
-	if _, err := p.List.UnsetLocation("skills", EXT); err != nil {
+	p.FS.Unmount(mnt)
+	p.FS.Denied[F2] = true
+	p.FS.FailWrite = map[string]bool{F3 + "/new.md": true}
+	a.Write(F1+"/new.md", "新")
+	w.Step(66 * time.Second)
+	rows, _ := p.do("status", nil).(map[string]any)["uncopyable"].([]any)
+	var out strings.Builder
+	if err := (&rpres.CLI{Engine: p.Engine, Out: &out, In: bufio.NewReader(strings.NewReader(""))}).Status(false); err != nil {
 		t.Fatal(err)
 	}
-	blind := p.do("item set-location", map[string]any{"name": "skills", "path": EXT}).(map[string]any)
-	known := p.do("item set-location", map[string]any{"name": "skills", "path": F2}).(map[string]any)
-	t.Logf("実際: 端末=%q（%v）、見分けられる端末=%q（%v）、画面=%v、見分けられる画面=%v", term, err, plain, err2, blind["warnings"], known["warnings"])
-	const want = "ほかの置き場所では消えません"
-	check(t, err == nil && err2 == nil && strings.Contains(term, want) && !strings.Contains(plain, want) &&
-		strings.Contains(fmt.Sprint(blind["warnings"]), want) && known["warnings"] == nil, "注意の出方が違います")
+	menu := p.tray.Menu()
+	got, words := map[string]string{}, strings.Join(menu.Places, "")
+	for _, r := range rows {
+		m := r.(map[string]any)
+		got[str(m["path"])] = str(m["reason"])
+		words += str(m["reason"]) + str(m["fix"])
+		line := "項目: " + str(m["item"]) + "　置き場所: " + str(m["path"]) + "　理由: " + str(m["reason"]) + "　直し方: " + str(m["fix"])
+		check(t, m["item"] == "skills" && str(m["fix"]) != "" && strings.Contains(out.String(), line), "表の行が tomonari status と違います：%v", m)
+	}
+	t.Logf("実際: 画面の表=%v、メニュー=%q、アイコン=%s→%s、通知=%v", got, menu.Places, icon, p.parts.icon, p.parts.notes)
+	check(t, got[EXT] == "マウントが外れている" && got[F2] == "読めない" && got[F3] == "書けない" && len(menu.Places) == 3, "3 つの置き場所が出ていません")
+	check(t, p.parts.icon == icon && len(p.parts.notes) == 0 && !strings.Contains(words, "写す"), "アイコンが変わったか、通知が頼まれたか、「写す」があります")
 }
 
 // AC-0016-12：画面の口で、版の一覧・まとめて戻す前の数・まとめて戻す・断る理由が、端末と同じ。
 func TestAC_0016_12_Screen(t *testing.T) {
 	w, a, p := joined(t, "a.md", "a", "b.md", "b", "x/c.md", "c", "old.md", "o", "k.md", "k")
-	a.Remove(F1 + "/old.md")
+	a.Engine.DeleteFile("skills", "", "old.md") // 消すのは消す操作だけ（INV-0152）
 	w.Step(time.Minute)
 	old := p.do("versions", map[string]any{"name": "skills", "file": "old.md"}).([]any)[0].(map[string]any)["id"].(string)
 	w.Step(30*24*time.Hour + time.Hour)
-	for _, f := range []string{"a.md", "b.md", "x/c.md"} {
-		a.Remove(F1 + "/" + f)
-	}
+	a.Engine.DeleteFile("skills", "", "a.md", "b.md", "x/c.md")
 	p.until(time.Minute, "消えた", func() bool { return p.Missing(F1+"/a.md") && p.Missing(F1+"/b.md") && p.Missing(F1+"/x/c.md") })
 	w.Settle()
 	vs := p.do("versions", map[string]any{"name": "skills"}).([]any)

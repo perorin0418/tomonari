@@ -57,6 +57,7 @@ type trayPC struct {
 	tray   *application.Tray
 	parts  *screenParts
 	update uapp.Status
+	calls  map[string]int // 画面から呼んだ操作の回数
 }
 
 // withTray は、d の常駐を、トレイを付けて動かします（cmd/tomonari の組み立てと同じつなぎ方）。
@@ -82,6 +83,10 @@ func withTray(t *testing.T, w *rinfra.World, d *rinfra.Device) *trayPC {
 // call は、画面から操作を呼び、答えを返します。
 func (p *trayPC) call(op string, args map[string]any) map[string]any {
 	p.t.Helper()
+	if p.calls == nil {
+		p.calls = map[string]int{}
+	}
+	p.calls[op]++
 	b, _ := json.Marshal(map[string]any{"id": 7, "op": op, "args": args})
 	return decode(p.t, p.tray.Desk.Handle(application.Origin+"/index.html", string(b)))
 }
