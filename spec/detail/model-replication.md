@@ -115,6 +115,9 @@ derives_from:
   - replication が SyncItem の状態を文字列（"removed"・"invalid"）で比べている：syncset の状態の定数（運ぶ値の一部として）を使う。
   - model の FileChanged イベントがコードに無い：要らなければ model から外し、要るならコードに足す。
   - delete.go の settleState の untracked→syncing（置き場所のある untracked の項目を消したとき。置き場所を指定した直後で、常駐がまだ比べていないときに起きる）が、model の delete_file の from に無い：from に untracked を足す。
+  - E2E-0028 の断る場面の一覧に、REQ-0011-04 にある 3 つ（パスフレーズの鍵が確かめられていない・求める版の印が変わって確かめ終えていない・保管庫の今の版を読めない）が無い。E2E-0028 に足すか、一覧が例であることを書く（CHG-0001 の change の段のレビュー）。
+  - INV-0107 の statement と FEAT-0004 の rationale の「自動アップデートを止めた前の版の PC が混ざる間」に、自動アップデートを持たない版で動いている PC も含める（CHG-0001 の rationale と spec/detail/strategy.md に合わせる）。
+  - 37 行目付近の「いまのコードの lastSeen」は、この変更でコードから無くなった（v0.2.0 のコードにだけある）。
   - 消した後に項目を外して足し直し、消す前の古い中身を持つ PC が先に送ってきたときは、消したままにする（STORY-0005 の verify の段の答え）。今のコードはこの動きなので、用語集の「消した印」に「項目を外して足し直しても、消す操作より古い中身では消した印を上書きしない」と足し、INV-0149 の末尾の文をこれに合わせて書き直す。
 - FLOW-0001 の E2E-0002 と spec/detail/strategy.md の「外した方が新しければ…同期をやめたと通知する」の段の「その PC に同期をやめたと通知する」は、POL-0110 のとおり「外したときに保管庫へ届いていなかった変更があった PC に」と読む。次に戦略設計を直すときに文に足す。
 - 利用者に見せる文の言葉：新しく足す文（同期できない場所・確かめの文・消す口の答え）では「写す」を使わない（STORY-0005 の model の段）。前からある端末の文（internal/syncset/presentation/cli.go の「この PC で写すには…」、internal/replication/presentation/pending.go の「選ぶまで、その項目は写しません」など）は、この変更では直さない。
