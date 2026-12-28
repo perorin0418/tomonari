@@ -781,3 +781,43 @@ func TestRepublished(t *testing.T) {
 	t.Logf("実際: 取り下げの間の注意=%q、公開し直した後の注意=%q", gone, a.status().Note)
 	w.want(gone != "" && a.status().Note == "", "公開し直しても、リリースに無い版のままです")
 }
+
+// AC-0007-69-STALE-COMMAND（補助：消す操作がロックの外で保管庫とやり取りしている間に、ほかの PC が印を上げたら、
+// 印の見張りがやり取りを打ち切り、消した印を置かずに断る。REQ-0007-17）
+func TestAC_0007_69_DeleteCutByMark(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	w.run(5 * time.Second)
+	w.want(a.syncs(), "準備：同期していません")
+	content, _ := a.Read(L1)
+	p := a.Engine.PreviewDelete("a")
+	w.want(p.Ask, "準備：確かめの口が「消す」と答えません（%s）", p.Text)
+	a.Trouble.SendOnly = "b/" // 消す前の版の送りが長引く
+	a.Trouble.SendTime = 100 * time.Hour
+	var at time.Time
+	a.Trouble.OnSend = func(d time.Duration) {
+		if d >= 5*time.Second && at.IsZero() {
+			at = w.now()
+			w.publish("v1.1.0")
+			w.setMark("v1.1.0") // ほかの PC が印を上げる
+		}
+		if d > 10*time.Minute {
+			a.Trouble.SendTime = 0 // 打ち切られない：試験を終わらせる
+		}
+	}
+	ans := a.Engine.DeleteFile("a", p.Token)
+	a.Trouble.SendTime, a.Trouble.OnSend, a.Trouble.SendOnly = 0, nil, ""
+	took := w.now().Sub(at)
+	t.Logf("実際: 答え=%s %q、印が変わってから打ち切るまで=%s、打ち切り=%d、L1=%v", ans.Kind, ans.Text, took, a.Trouble.Cuts, a.Has(L1, content))
+	w.want(ans.Refused && a.Trouble.Cuts > 0 && took <= time.Minute, "印が変わってもやり取りを打ち切らないか、断りません")
+	w.want(a.Has(L1, content) && countB(w) == 0, "置き場所が変わったか、消す前の版が残りました")
+}
+
+func countB(w *world) int {
+	n := 0
+	for k := range w.w.Cloud.Objects() {
+		if strings.HasPrefix(k, "b/") {
+			n++
+		}
+	}
+	return n
+}

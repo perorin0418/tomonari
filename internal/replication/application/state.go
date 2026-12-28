@@ -82,6 +82,9 @@ type State struct {
 	Mounts map[string]MountMemo `json:",omitempty"`
 	// Restoring は、写し直しを始めて、まだ終えていない置き場所と、書く中身です（INV-0148）。
 	Restoring map[string]RestoreNote `json:",omitempty"`
+	// Deleting は、消す操作が途中の項目と、その消した印の書き込みの識別です（INV-0149）。常駐は、この識別の消した印を当てはめる
+	// ときに、負けた変更を残さず、知らせもしない（消す操作が残して知らせるため）。消す操作の (6) か、当てはめ終えたら消す。
+	Deleting map[string]string `json:",omitempty"`
 	// Uncopyable は、1 分より長く同期できない置き場所の行です。常駐が書き、状態を見るコマンドが読みます（POL-0145）。
 	Uncopyable []domain.UncopyablePlace `json:",omitempty"`
 }

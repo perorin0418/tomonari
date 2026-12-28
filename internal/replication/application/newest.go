@@ -528,6 +528,11 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		floor = nil // 共有の中身が届くまで、何もしない
 	}
 	d := domain.Decide(cands, floor, v.VaultSide)
+	// 消す操作が途中で、その消した印を当てはめる：負けた変更は消す操作が残して知らせるので、ここでは残さず知らせない（INV-0149）。
+	deleting := false
+	if id, ok := e.st.Deleting[string(t.name)]; ok && v.Known && !v.Exists && v.env.ID == id && !d.Local {
+		d.Lost, deleting = nil, true
+	}
 	if !d.Found {
 		if !v.Known && v.Shared {
 			// 全 PC で消してから 30 日を過ぎている：「無い」をそろった版として覚える（INV-0115）。
@@ -553,7 +558,11 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		return err
 	}
 	if !d.Put {
-		return e.accept(t, rf, locals, v, d, content, late)
+		err := e.accept(t, rf, locals, v, d, content, late)
+		if deleting && err == nil {
+			delete(e.st.Deleting, string(t.name)) // 当てはめ終えた
+		}
+		return err
 	}
 	rf.Unseen = d.Unseen
 	err = e.deliver(t, rf, locals, v, delivery{win: d.Winner, content: content, over: d.VaultLost, tell: d.VaultLost && !v.Resent, late: late})

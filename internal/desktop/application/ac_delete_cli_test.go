@@ -298,3 +298,17 @@ func TestAC_0011_03_OnlyYesIsFlag(t *testing.T) {
 		t.Error("a が消えました")
 	}
 }
+
+// AC-0011-03-COMMAND-NOT-TERMINAL（補助：-- より後ろは名前として読むので、--yes という名前の項目も消せる）
+func TestAC_0011_03_DoubleDash(t *testing.T) {
+	w, a, _ := delPair(t)
+	const l2 = "/home/u/work/CLAUDE.md"
+	a.Write(l2, "y1")
+	a.AddItem("--yes", l2)
+	w.Settle()
+	r := runItem(a, "", false, "delete", "--yes", "--", "--yes")
+	t.Logf("実際: 出力=%q、終了コード=%d、--yes の置き場所に無い=%v、a=%v", r.out, r.code, a.Missing(l2), a.Has(delL1, "v1"))
+	if r.code != 0 || !strings.Contains(r.out, "--yes の設定ファイルを消しました") || !a.Missing(l2) || !a.Has(delL1, "v1") {
+		t.Fatal("--yes という名前の項目を消せないか、ほかの項目が変わりました")
+	}
+}

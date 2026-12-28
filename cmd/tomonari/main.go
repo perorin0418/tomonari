@@ -55,7 +55,7 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
   tomonari item unset-location <名前> <絶対パス> この PC での置き場所の指定を外す
   tomonari item remove <名前>                    項目を一覧から外す（ファイルは残る）
   tomonari item list                              一覧を見る
-  tomonari item delete <名前> [--yes]            項目の設定ファイルを全 PC から消す（確かめてから。項目は一覧に残る）
+  tomonari item delete [--yes] [--] <名前>       項目の設定ファイルを全 PC から消す（確かめてから。項目は一覧に残る）
 
 どちらの中身を使うか選ぶ（この PC のファイルが、共有の中身と違うとき）:
   tomonari pending [<名前>]                       選ぶのを待っている項目と違いを見る

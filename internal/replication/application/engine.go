@@ -96,17 +96,17 @@ type Engine struct {
 	needFull         bool   // 停止を解いた後の突き合わせがまだ
 	needQueue        bool   // 無くなったキューの作り直しがまだ
 	lastQueueTry     time.Time
-	unread           map[string]bool      // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
-	again            bool                 // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
-	asked            map[string]string    // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
-	wrote            bool                 // 置き場所に書いた
+	unread           map[string]bool         // この PC のファイルを読めずに飛ばした。次に読めたときは、知らせが無くても保管庫と比べる
+	again            bool                    // 書きかけかもしれないファイルがあった。2 秒を待たずに、次の見回りでもう一度見る
+	asked            map[string]string       // 保管庫と比べた後の、手元の様子（変わるまで、知らせが無ければ比べ直さない）
+	wrote            bool                    // 置き場所に書いた
 	stats            map[string]*statCall    // 返っていない、置き場所の見え方の問い合わせ（INV-0148）
 	absent           map[string]time.Time    // 置き場所でファイルが無いと最初に見えた時刻（単調な時計。INV-0148 の 2 秒）
 	uncopy           map[string]*uncopyState // 写せない置き場所（POL-0145）
 	cleaned          bool                    // 動き出したときの、写し直しの書きかけの片付けを済ませた
-	markTry          map[string]time.Time // 配ったことのある印を置こうとした時刻
-	linkTried        bool                 // 一度は保管庫とやり取りを試みた
-	linkErr          error                // つながらなかった、いちばん新しい誤り
+	markTry          map[string]time.Time    // 配ったことのある印を置こうとした時刻
+	linkTried        bool                    // 一度は保管庫とやり取りを試みた
+	linkErr          error                   // つながらなかった、いちばん新しい誤り
 	lastHealth       *domain.SyncHealth
 	member           atomic.Bool // 加わっているか（ロックを取らずに読む）
 	connID           string      // 今の部品を作った、保管庫の設定

@@ -403,8 +403,8 @@ func (d *Device) DeleteFile(name, token string) application.DeleteAnswer {
 // 答えたときは、消す口を呼ばずにその答えを返します。
 func (d *Device) Delete(name string) application.DeleteAnswer {
 	p := d.PreviewDelete(name)
-	if p.Kind == application.DeleteRefused || p.Kind == application.DeleteNothing {
-		return application.DeleteAnswer{Kind: p.Kind, Text: p.Text}
+	if !p.Ask {
+		return application.DeleteAnswer{Kind: p.Kind, Text: p.Text, Refused: p.Refused}
 	}
 	return d.DeleteFile(name, p.Token)
 }

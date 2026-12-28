@@ -80,6 +80,9 @@ func (s *State) refuse() error {
 	return nil
 }
 
+// holdHint は、求める版の印を確かめ終えていないときに、断る理由に添える見方です。
+const holdHint = "常駐（tomonari daemon）が確かめ終えて同期を始めると使えます。常駐の様子は tomonari status で見られます"
+
 // refuse は、保管庫や置き場所へ書くコマンドを、停止のあいだ断ります（POL-0141）。
 // 常駐がつながり直しにまだ気づいていない・動いていない間に、古い版のまま書かないよう、印が最後に読んだものから
 // 変わっていないかも確かめます。停止には入りません（解くのは常駐なので）。つながらなければ、保管庫へは書けないので断りません。
@@ -94,9 +97,8 @@ func (e *Engine) refuse() error {
 	if !e.HoldForUpdate {
 		return nil
 	}
-	const hint = "常駐（tomonari daemon）が確かめ終えて同期を始めると使えます。常駐の様子は tomonari status で見られます"
 	if e.st.MarkUnsettled {
-		return heldError{domain.DefaultHoldReason, hint} // 常駐が新しい印を読んで、まだ比べ終えていない
+		return heldError{domain.DefaultHoldReason, holdHint} // 常駐が新しい印を読んで、まだ比べ終えていない
 	}
 	m, err := e.fetchMark()
 	switch {
@@ -108,7 +110,7 @@ func (e *Engine) refuse() error {
 	case err != nil:
 		return fmt.Errorf("求める版の印を保管庫から読み出せないので、何も変えずにやめました：%w", err)
 	case !m.SameAs(e.st.Mark):
-		return heldError{domain.DefaultHoldReason, hint}
+		return heldError{domain.DefaultHoldReason, holdHint}
 	}
 	e.guard(false) // 書き終えるまでの間に印が変わったら、打ち切る（REQ-0007-17）
 	return nil

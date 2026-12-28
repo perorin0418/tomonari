@@ -61,7 +61,7 @@ func TestAC_0011_06_RefuseOffline(t *testing.T) {
 	writes := w.Cloud.Writes
 	ans := a.Delete("a")
 	t.Logf("実際: 答え=%s %q、保管庫へ書いた回数=%d、A の a=%q、B の a=%q", ans.Kind, ans.Text, w.Cloud.Writes-writes, mustRead(a, L1), mustRead(b, L1))
-	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "ネットにつながっていないので消せません"), "ネットが切れているという理由で断っていません")
+	check(t, ans.Kind == application.DeleteRefused && ans.Refused && strings.Contains(ans.Text, "ネットにつながっていないので消せません"), "ネットが切れているという理由で断っていません")
 	check(t, w.Cloud.Writes == writes && a.Has(L1, "v1") && b.Has(L1, "v1"), "何かを変えました")
 }
 
@@ -130,7 +130,7 @@ func TestAC_0011_07_RefuseStates(t *testing.T) {
 			writes, before := w.Cloud.Writes, mustRead(d, L1)
 			ans := d.Delete(c.item)
 			t.Logf("実際: 答え=%s %q、保管庫へ書いた回数=%d、L1=%q→%q", ans.Kind, ans.Text, w.Cloud.Writes-writes, before, mustRead(d, L1))
-			check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, c.want), "場面の理由で断っていません")
+			check(t, ans.Kind == application.DeleteRefused && ans.Refused && strings.Contains(ans.Text, c.want), "場面の理由で断っていません")
 			check(t, w.Cloud.Writes == writes && mustRead(d, L1) == before, "何かを変えました")
 		})
 	}
@@ -583,4 +583,161 @@ func mustDelete(t *testing.T, d *rinfra.Device) {
 	if ans := d.Delete("a"); ans.Kind != application.DeleteAll {
 		t.Fatalf("前提：%s で a を消せません：%s %s", d.Name, ans.Kind, ans.Text)
 	}
+}
+
+// AC-0011-07-REFUSE-STATES（補助：消す口が保管庫を読む間に、入れ替え待ちの停止に入ったら、何も置かずに断る）
+func TestAC_0011_07_HeldWhileReading(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	from := len(w.Cloud.Ops)
+	a.Trouble.GetErr = func(key string) error {
+		if strings.HasPrefix(key, "f/") && a.Engine.Gate().Held == false {
+			_ = a.Engine.RequestHold("新しい版に入れ替えています") // (2) と (5) の間に停止に入る
+		}
+		return nil
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.GetErr = nil
+	t.Logf("実際: 答え=%s %q、消す前の版の書き込み=%d、消した印の書き込み=%d、A=%q", ans.Kind, ans.Text, putsTo(w, from, "b/"), putsTo(w, from, "f/"), mustRead(a, L1))
+	check(t, ans.Kind == application.DeleteRefused && ans.Refused && strings.Contains(ans.Text, "新しい版に入れ替えています"), "停止の理由で断っていません")
+	check(t, putsTo(w, from, "b/") == 0 && putsTo(w, from, "f/") == 0 && a.Has(L1, "v1"), "停止したのに何かを置いたか、置き場所が変わりました")
+}
+
+// AC-0011-07-REFUSE-STATES（補助：消す前の版を置いた後、消した印を置く前に停止に入ったら、置いた版を片付けて断る）
+func TestAC_0011_07_HeldBeforeTombstone(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "b/") && !a.Engine.Gate().Held {
+			_ = a.Engine.RequestHold("新しい版に入れ替えています")
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.AfterPut = nil
+	t.Logf("実際: 答え=%s %q、消す前の版=%d、消した印=%v、A=%q", ans.Kind, ans.Text, countPrefix(w, "b/"), tombstone(w, a, "a"), mustRead(a, L1))
+	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "新しい版に入れ替えています"), "停止の理由で断っていません")
+	check(t, countPrefix(w, "b/") == 0 && !tombstone(w, a, "a") && a.Has(L1, "v1"), "置いた消す前の版が残ったか、消した印を置いたか、置き場所が変わりました")
+}
+
+// AC-0011-17-VAULT-FAIL（補助：消した印の返事が切れ、読み直しもできないときは、置けたか分からないので片付けずに断る。
+// 読み直して置けていなかったと分かったときだけ片付ける）
+func TestAC_0011_17_TombstoneUnsure(t *testing.T) {
+	for _, reread := range []bool{false, true} {
+		t.Run(fmt.Sprintf("読み直せる=%v", reread), func(t *testing.T) {
+			w, a, _ := twoPCs(t)
+			p := a.PreviewDelete("a")
+			cut := false
+			a.Trouble.PutErr = func(key string) error {
+				if strings.HasPrefix(key, "f/") {
+					cut = true
+					return noAnswer // 消した印は置けていない
+				}
+				return nil
+			}
+			a.Trouble.GetErr = func(key string) error {
+				if cut && !reread && strings.HasPrefix(key, "f/") {
+					return noAnswer
+				}
+				return nil
+			}
+			ans := a.DeleteFile("a", p.Token)
+			a.Trouble.PutErr, a.Trouble.GetErr = nil, nil
+			t.Logf("実際: 答え=%s %q、消す前の版=%d、A=%q", ans.Kind, ans.Text, countPrefix(w, "b/"), mustRead(a, L1))
+			check(t, ans.Kind == application.DeleteRefused && a.Has(L1, "v1") && !tombstone(w, a, "a"), "断らないか、置き場所が変わりました")
+			if reread {
+				check(t, countPrefix(w, "b/") == 0, "置けていなかったと分かったのに、消す前の版を片付けていません")
+			} else {
+				check(t, countPrefix(w, "b/") == 1 && strings.Contains(ans.Text, "消した印を置けたか確かめられませんでした") && strings.Contains(ans.Text, "戻せる版として残っています"), "置けたか分からないのに片付けたか、答えの文が違います")
+			}
+		})
+	}
+}
+
+// AC-0011-10-PENDING-THIS-PC（補助：この PC だけ消すとき、消す前の版を置く間にそろった版が変わったら、片付けて判定し直す）
+func TestAC_0011_10_ThisPCChangedWhilePlacing(t *testing.T) {
+	w, a, b := twoPCs(t)
+	mustDelete(t, b)
+	within(t, w, "PC A にも届く", func() bool { return a.Missing(L1) })
+	a.Write(L2, "x-content")
+	_ = a.SetLocation("a", L2)
+	w.Settle()
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	const l3 = "/home/u/other/CLAUDE.md"
+	puts := 0
+	a.Trouble.PutErr = func(key string) error {
+		if strings.HasPrefix(key, "b/") {
+			if puts++; puts == 1 {
+				_ = a.SetLocation("a", l3) // 置く間に、置き場所の指定が変わる
+			}
+		}
+		return nil
+	}
+	ans := a.DeleteFile("a", "")
+	a.Trouble.PutErr = nil
+	t.Logf("実際: 答え=%s %q、消す前の版を置いた回数=%d、保管庫の消す前の版=%d", ans.Kind, ans.Text, puts, countPrefix(w, "b/")-1)
+	check(t, ans.Kind == application.DeleteThisPC && puts == 2 && a.Missing(L2), "判定し直して消していません")
+	check(t, strings.Count(keptContents(t, w, a), "x-content") == 1 && countPrefix(w, "b/") == 2, "同じ中身の消す前の版が重なって残りました")
+}
+
+// AC-0011-27-WRITTEN-DURING（補助：判定した後に指定した置き場所は、消す操作で消さない）
+func TestAC_0011_27_PlaceAddedDuring(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "f/") {
+			a.Write(L2, "v1") // 判定した後に、同じ中身のファイルのある置き場所を指定する
+			_ = a.SetLocation("a", L2)
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.AfterPut = nil
+	t.Logf("実際: 答え=%s、L1 に無い=%v、L2=%q", ans.Kind, a.Missing(L1), mustRead(a, L2))
+	check(t, ans.Kind == application.DeleteAll && a.Missing(L1) && a.Has(L2, "v1"), "判定した後に指定した置き場所を消したか、L1 が残りました")
+	_ = w
+}
+
+// AC-0011-26-OVER-LIMIT（補助：消した印を置けた後に状態のロックを取れなくても、「消した」と答え、置き場所は常駐が消す）
+func TestAC_0011_26_LockLostAfterTombstone(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := a.PreviewDelete("a")
+	locked := false
+	a.Engine.Lock = func() (func(), error) {
+		if locked {
+			return nil, fmt.Errorf("状態のロックを取れません")
+		}
+		return func() {}, nil
+	}
+	a.Trouble.AfterPut = func(key string) { locked = locked || strings.HasPrefix(key, "f/") }
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.AfterPut, locked = nil, false
+	within(t, w, "常駐が両方から消す", gone(a, b))
+	t.Logf("実際: 答え=%s %q", ans.Kind, ans.Text)
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, "この PC の置き場所は、常駐が消します"), "「消した」と答えていません")
+}
+
+// AC-0011-12-LOCAL-OLDER（補助：消した印を置いてから (6) までの間に常駐がその印を当てはめても、消す前の版は重ならず、
+// 上書きの通知も出ない）
+func TestAC_0011_12_DaemonAppliesFirst(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Stopped = true
+	a.Write(L1, "edited-while-stopped")
+	w.Step(10 * time.Second)
+	p := a.PreviewDelete("a")
+	a.Stopped = false
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "f/") {
+			a.Trouble.AfterPut = nil
+			if err := a.Engine.Tick(true); err != nil { // 常駐が先に、届いた消した印を当てはめる
+				t.Log("常駐の見回り：", err)
+			}
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	within(t, w, "全 PC から消える", gone(a, b))
+	w.Settle()
+	t.Logf("実際: 答え=%s、消す前の版=%d、戻せる版=%s、通知 %s、途中の覚え=%v", ans.Kind, countPrefix(w, "b/"), keptContents(t, w, a), notices(a, b), a.Engine.State().Deleting)
+	check(t, ans.Kind == application.DeleteAll && countPrefix(w, "b/") == 2, "消せないか、消す前の版が重なりました")
+	check(t, quiet(a, b) && len(a.Engine.State().Deleting) == 0, "通知が出たか、途中の覚えが残りました")
 }
