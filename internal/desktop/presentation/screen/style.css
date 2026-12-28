@@ -226,6 +226,7 @@ dialog .row { justify-content: flex-end; }
   .versions .ends > .quiet { padding: 0 6px; }
   .pair { grid-template-columns: minmax(0, 1fr) auto; }
   .pair > div, .pair > span { grid-column: 1 / -1; }
+  .pair > .tag { justify-self: start; }
   .pair > button { white-space: nowrap; justify-self: start; margin-left: -8px; }
   thead { display: none; }
   tr.version { display: flex; flex-wrap: wrap; gap: 2px 12px; border-top: 1px solid var(--line); padding: 12px 0; }

@@ -212,11 +212,12 @@ function statusCards(s, ui) {
   else if (s.items === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "同期する項目を足す"));
   else if (s.placed === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "置き場所を指定する"));
   if (s.icon === "offline") next.push(h("button", { onclick: () => go("settings") }, "設定を確かめる"));
+  const held = s.icon === "ok" ? s.list.filter((i) => i.stopped || i.waiting.length).length : 0; // 見出しだけ読んでも、すべてがそろったと思わせない
   const said = summary(s), lines = s.lines.filter((l) => l !== s.title).map((l) => h("li", {}, l));
   const cards = [...troubles(s),
     h("section", { class: "card" },
       h("div", { class: "hero" }, stateIcon(s.icon),
-        h("div", {}, h("h2", {}, s.title), said, s.update.failed && h("p", { class: "sub" }, "tomonari の新しい版への入れ替えに失敗しています（詳しくは下の「自動アップデート」）。"),
+        h("div", {}, h("h2", {}, s.title + (held ? `（${held} 件を除く）` : "")), said, s.update.failed && h("p", { class: "sub" }, "tomonari の新しい版への入れ替えに失敗しています（詳しくは下の「自動アップデート」）。"),
           lines.length > 0 && (said && s.icon !== "ok" ? h("details", { class: "lines" }, h("summary", {}, "詳しい状態"), h("ul", {}, lines)) : h("ul", {}, lines)),
           h("div", { class: "row" }, next, logButton())))),
   ];
@@ -509,7 +510,7 @@ const waitingRows = (it, err, done) => it.waiting.map((w) => {
     toast("いま届いている分と比べ始めました");
     await done();
   }) }, "待たずに始める");
-  return h("div", { class: "note wait-first" }, h("p", {}, `${it.locations.length > 1 ? w.location + "：" : ""}${w.device} が最初の送信を終えるのを待っています。終わると自動で始まります。`), b);
+  return h("div", { class: "note wait-first" }, h("p", {}, `${it.locations.length > 1 ? w.location + "：" : ""}${w.device} が最初の送信を終えるのを待っています。終わると自動で始まります。待たずに始めると、いま届いている分だけと比べます。`), b);
 });
 
 // excludesView は、フォルダーの項目の、同期しないファイルの一覧と、足す・外す操作。

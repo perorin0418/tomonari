@@ -290,8 +290,6 @@ func (e *Engine) ExcludeCountText(name domain.ItemName, patterns []string) (stri
 	text := fmt.Sprintf("この除外を足すと、%d 個のファイルの同期をやめます（どの PC のファイルもそのまま残ります）。", n.Files) + namesText(n.Names, n.Files) + "\n\n保管庫の中身はすぐ消えます。"
 	if n.Versions > 0 {
 		text += fmt.Sprintf("いま戻せる %d 個の版も戻せなくなります。", n.Versions)
-	} else {
-		text += "戻せなくなる前の版はありません。"
 	}
 	return text, nil
 }
