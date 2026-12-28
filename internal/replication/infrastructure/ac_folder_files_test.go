@@ -787,3 +787,44 @@ func TestAC_0013_35_CaseBoth(t *testing.T) {
 		t.Fatal("扱いが違います")
 	}
 }
+
+// 保管庫の誤りが続いても、間を空けてやり直し（続けざまに送らない）、誤りになるものがほかのファイルを止めず、直れば届く。
+func TestFolderVaultErrorsBackOff(t *testing.T) {
+	w := rinfra.NewWorld()
+	a, b := w.AddDevice("PC-A", pass), w.AddDevice("PC-B", pass)
+	w.Settle()
+	a.FS.Mkdir(F1)
+	a.AddFolder("skills", F1)
+	shareFolder(t, w, b, F1)
+	w.Settle()
+	a.Tolerant = true
+	bad, tries, all := map[string]bool{}, 0, false
+	a.Trouble.PutErr = func(k string) error {
+		if !strings.HasPrefix(k, "m/") {
+			return nil
+		}
+		if len(bad) < 5 {
+			bad[k] = true
+		}
+		if all || bad[k] {
+			tries++
+			return errors.New("一時的な誤り")
+		}
+		return nil
+	}
+	for i := range 15 {
+		a.Write(fmt.Sprintf("%s/%02d.md", F1, i), fmt.Sprint(i))
+	}
+	count := func() int { n, _ := b.FS.List(F1); return len(n) }
+	took, ok := w.Until(2*time.Minute, func() bool { return count() == 10 })
+	all, tries = true, 0
+	a.Write(F1+"/z.md", "z")
+	w.Step(2 * time.Minute)
+	n := tries
+	a.Trouble.PutErr = nil
+	took2, ok2 := w.Until(time.Minute, func() bool { return count() == 16 })
+	t.Logf("実際: いつも誤りになる 5 個のほかが届くまで=%s（%v）、すべて誤りになる 2 分間に試した回数=%d、直ってから届くまで=%s（%v）", took, ok, n, took2, ok2)
+	if !ok || n > 12 || !ok2 {
+		t.Fatal("誤りが続いたときのやり直し方が違います")
+	}
+}

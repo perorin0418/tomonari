@@ -419,7 +419,8 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 	}
 	f.Told = id
 	e.st.touchFolder(f.Item)
-	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, sealedNames(f), false)})
+	names, patterns := e.sealedNames(f)
+	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, names, patterns, false)})
 }
 
 // ExcludeCount は、除外を足すと、同期をやめるファイルと、戻せなくなる版の数です（POL-0156-EXCLUDED-PURGED）。

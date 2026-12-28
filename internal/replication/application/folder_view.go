@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // ここは、フォルダーの項目の様子を、端末・画面・トレイに同じ文で出すための口です（REL-0005）。
@@ -33,6 +35,7 @@ type FolderView struct {
 	Restoring int    // まとめて戻している途中の、残りの数
 	Unread    string
 	Sealed    []string // 復号できない除外の記載の名前
+	Patterns  []string // そのうち、どの指定のものかが分かるもの（Sealed と同じ並び。分からなければ空）
 	Places    []FolderPlaceView
 }
 
@@ -49,7 +52,7 @@ func (v FolderView) Lines(all, tray bool) []string {
 		out = append(out, v.Unread+"ので、同期を待っています")
 	}
 	if len(v.Sealed) > 0 {
-		out = append(out, sealedText(v.Name, v.Sealed, tray))
+		out = append(out, sealedText(v.Name, v.Sealed, v.Patterns, tray))
 	}
 	if v.Left > 0 {
 		out = append(out, fmt.Sprintf("届け終えていないファイルが %d 個あります", v.Left))
@@ -102,21 +105,39 @@ func placeText(p *domain.FolderPlace, root string) string {
 }
 
 // sealedText は、復号できない除外の記載があることと、直し方の文です。
-func sealedText(name domain.ItemName, files []string, tray bool) string {
+func sealedText(name domain.ItemName, files, patterns []string, tray bool) string {
+	var which []string
+	for i, f := range files {
+		if patterns[i] != "" {
+			f += "＝" + patterns[i]
+		}
+		which = append(which, f)
+	}
 	how := "tomonari item discard-exclude " + string(name) + " " + files[0] + " で、その記載を捨てられます"
 	if tray {
 		how = "画面の「同期する項目」で、その記載を捨てられます"
 	}
 	return fmt.Sprintf("%s の除外の指定のうち %d つ（%s）を、共有の中身から読めないので、このフォルダーの同期を止めています。正しい記載を持つ PC がつながると直ります。直らなければ、%s（その除外に当たっていたファイルは送られるようになります）",
-		name, len(files), strings.Join(files, "、"), how)
+		name, len(files), strings.Join(which, "、"), how)
 }
 
-func sealedNames(f *domain.FolderReplica) []string {
-	var out []string
-	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
-		out = append(out, shortSealed(k))
+// sealedNames は、復号できない除外の記載の名前と、この PC の記載から分かる指定を、同じ並びで返します。
+func (e *Engine) sealedNames(f *domain.FolderReplica) (names, patterns []string) {
+	if len(f.Sealed) == 0 {
+		return nil, nil
 	}
-	return out
+	known := map[string]string{}
+	for file := range e.excludeFiles(f.Item) {
+		if b, err := e.FS.Read(path.Join(e.excludeDir(f.Item), file)); err == nil {
+			if r := ssdomain.ReadExclude(ssdomain.ItemName(f.Item), file, b); r.Err == nil {
+				known[e.excludeKey(f.Item, file)] = string(r.Entry.Pattern)
+			}
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {
+		names, patterns = append(names, shortSealed(k)), append(patterns, known[k])
+	}
+	return names, patterns
 }
 
 // trayLines は、トレイのメニューに出す文です。
@@ -166,13 +187,14 @@ func (e *Engine) Folders() ([]FolderView, error) {
 		if f.Removed || f.State == domain.Untracked {
 			continue
 		}
-		out = append(out, viewOf(f))
+		out = append(out, e.viewOf(f))
 	}
 	return out, nil
 }
 
-func viewOf(f *domain.FolderReplica) FolderView {
-	v := FolderView{Name: f.Item, Damaged: f.Damaged, Pending: f.State == domain.AwaitingChoice, Left: f.Left, Unread: f.Unread, Sealed: sealedNames(f)}
+func (e *Engine) viewOf(f *domain.FolderReplica) FolderView {
+	v := FolderView{Name: f.Item, Damaged: f.Damaged, Pending: f.State == domain.AwaitingChoice, Left: f.Left, Unread: f.Unread}
+	v.Sealed, v.Patterns = e.sealedNames(f)
 	if f.Restore != nil {
 		v.Restoring = len(f.Restore.Rest)
 	}

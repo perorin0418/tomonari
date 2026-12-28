@@ -492,6 +492,9 @@ func TestAC_0012_38_UndecryptableStale(t *testing.T) {
 	w.Step(2 * time.Minute)
 	w.Step(time.Minute)
 	stopped, n := len(b.Folder("skills").Sealed) == 1, sent("B の a")
+	if s := lines(b); !strings.Contains(s, "＝*.key") || !strings.Contains(s, "discard-exclude") {
+		t.Fatalf("どの指定の記載かと、捨て方が出ていません：%s", s)
+	}
 	a = w.Restart(a)
 	a.Stopped = false
 	took, ok := w.Until(time.Minute, func() bool { return a.Has(F1+"/a.md", "B の a") && has(t, b, "*.key") })

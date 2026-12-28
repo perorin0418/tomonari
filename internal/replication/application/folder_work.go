@@ -17,7 +17,8 @@ import (
 type folderJob struct {
 	run    func(v domain.Vault) error
 	commit func(f *domain.FolderReplica, r *folderRun, err error) error
-	small  bool // 区切りの数に数えない
+	small  bool   // 区切りの数に数えない
+	path   string // 送り受けする中のファイル（無ければ空）
 }
 
 // roundFolders は、フォルダーの項目を 1 回見回ります（POL-0154-FOLDER-ROUND）。保管庫とのやり取りは WorkFolders に任せます。
@@ -178,7 +179,7 @@ func (e *Engine) alignFolder(f *domain.FolderReplica, r *folderRun, budget int, 
 // countLeft は、届け残りの数を数え、保管庫とやり取りするパスを並べます。消したことを先にします。
 func (e *Engine) countLeft(f *domain.FolderReplica, r *folderRun) {
 	f.Left, f.Out = 0, 0
-	var gone, rest []string
+	var gone, rest, later []string
 	roots := r.active(f)
 	for _, path := range slices.Sorted(maps.Keys(f.Members)) {
 		m := f.Members[path]
@@ -199,7 +200,9 @@ func (e *Engine) countLeft(f *domain.FolderReplica, r *folderRun) {
 		if !in && !out && !queued && !r.check[path] {
 			continue
 		}
-		if m.Unsent != nil && !m.Unsent.Exists || m.Meta != nil && m.Meta.Tag != "" && !m.Meta.Now.Exists {
+		if r.failed[path] {
+			later = append(later, path) // いつも誤りになるもので、ほかを待たせない
+		} else if m.Unsent != nil && !m.Unsent.Exists || m.Meta != nil && m.Meta.Tag != "" && !m.Meta.Now.Exists {
 			gone = append(gone, path)
 		} else {
 			rest = append(rest, path)
@@ -207,7 +210,7 @@ func (e *Engine) countLeft(f *domain.FolderReplica, r *folderRun) {
 	}
 	e.trimBatch(f, r)
 	f.Left += len(r.strange)
-	r.todo = append(gone, rest...)
+	r.todo = slices.Concat(gone, rest, later)
 }
 
 // behind は、中のファイルに、取り込み残し（in）と送り残し（out）があるかです。
@@ -265,6 +268,9 @@ func (e *Engine) workFolders(limit context.Context) (more bool, err error) {
 				r := e.runOf(f.Item)
 				if first {
 					r.verified = false
+				}
+				if e.Clock.Now().Before(r.wait) {
+					continue
 				}
 				j, err := e.nextJob(f, r)
 				if err != nil {
@@ -327,7 +333,23 @@ func (e *Engine) workFolders(limit context.Context) (more bool, err error) {
 				e.wentOffline(ioErr)
 			}
 			defer e.st.touchFolder(item)
-			return job.commit(f, e.runOf(item), ioErr)
+			r := e.runOf(item)
+			err := job.commit(f, r, ioErr)
+			switch ok := ioErr == nil || err == nil; {
+			case errors.Is(ioErr, domain.ErrOffline):
+			case !ok:
+				r.erred(e.Clock.Now())
+			case job.path != "" && !r.failed[job.path]:
+				r.fails = 0 // 送る前の確かめや、誤りになったものを読み直せただけでは、直ったとみなさない
+			}
+			if job.path != "" {
+				if err != nil {
+					r.failed[job.path] = true
+				} else if m := f.Members[job.path]; m == nil || m.Unsent == nil {
+					delete(r.failed, job.path)
+				}
+			}
+			return err
 		})
 		switch {
 		case err == nil:
@@ -429,6 +451,9 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 		path := r.todo[0]
 		r.todo = r.todo[1:]
 		j, err := e.stepMember(f, r, path)
+		if j != nil {
+			j.path = path
+		}
 		if j != nil || err != nil || r.halted {
 			return j, err
 		}

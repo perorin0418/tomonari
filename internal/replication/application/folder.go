@@ -98,13 +98,29 @@ type folderRun struct {
 	lower    map[string][]string // 小文字にそろえた名前 → 中のファイルのパス
 	lowerOf  int
 	halted   bool // 記載が負けたなど：次の見回りまで送らない
+
+	fails   int             // 保管庫の誤りが続いた回数
+	erredAt time.Time       // 最後に誤りになった時刻
+	wait    time.Time       // 誤りが続いたので、それまで保管庫とやり取りしない
+	failed  map[string]bool // 誤りになった中のファイル：ほかを先に送り受けする
 }
 
 func newFolderRun() *folderRun {
 	return &folderRun{excluded: domain.SyncItem{}.Excluder(), trees: map[string]*treeView{}, obs: map[string]map[string]seenFile{}, hashed: map[string]time.Time{},
 		blocked: map[string]map[string]string{}, keys: map[string]string{}, tags: map[string]string{}, shared: map[string]bool{},
 		check: map[string]bool{}, strange: map[string]bool{}, bad: map[string]string{}, purge: map[string]bool{},
-		stray: map[string]string{}, content: map[string][]byte{}, lost: map[domain.OverwriteKind]int{}}
+		stray: map[string]string{}, content: map[string][]byte{}, lost: map[domain.OverwriteKind]int{}, failed: map[string]bool{}}
+}
+
+// erred は、保管庫とのやり取りの誤りを数えます。1 分以内に 3 回続いたら、2 秒から 30 秒まで、だんだん間を空けます。
+func (r *folderRun) erred(now time.Time) {
+	if now.Sub(r.erredAt) > time.Minute {
+		r.fails = 0
+	}
+	r.erredAt = now
+	if r.fails++; r.fails >= 3 {
+		r.wait = now.Add(min(2*time.Second<<min(r.fails-3, 4), 30*time.Second))
+	}
 }
 
 func (e *Engine) folderFS() domain.FolderFS { return e.FS.(domain.FolderFS) }
