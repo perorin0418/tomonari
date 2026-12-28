@@ -35,7 +35,11 @@ func NewExcludePattern(s string) (ExcludePattern, error) {
 		if name == "" {
 			return "", badPattern(s, "/ だけでは指定できません")
 		}
-		how := fmt.Sprintf("いちばん上のフォルダーだけなら「%s/**」、どの深さのフォルダーでもなら「%s/」と書いてください", name, name)
+		any := name // 途中に / のある指定は、いちばん上からのパスになる：どの深さにも当てるには **/ が要る
+		if strings.Contains(name, "/") {
+			any = "**/" + name
+		}
+		how := fmt.Sprintf("いちばん上のフォルダーだけなら「%s/**」、どの深さのフォルダーでもなら「%s/」と書いてください", name, any)
 		switch {
 		case strings.HasSuffix(p, "/"):
 		case strings.Contains(name, "/"):

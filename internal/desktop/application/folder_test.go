@@ -123,6 +123,34 @@ func TestAC_0011_29_ScreenRepair(t *testing.T) {
 	check(t, good["state"] == "listed" && good["kind"] == "folder", "直っていません")
 }
 
+// REQ-0011-02・REQ-0011-14：前の版の PC が外したフォルダーの項目は、画面でも直し方を示し、フォルダーとして足し直せる。
+func TestReaddAfterOldVersion(t *testing.T) {
+	w := world()
+	a := w.AddDevice("desk", pass)
+	a.FS.Mkdir(F1)
+	a.AddFolder("skills", F1)
+	w.Settle()
+	a.Write("/tomonari/entries/skills", "tomonari-entry 1\nname skills\nremoved true\n")
+	p := withTray(t, w, a)
+	w.Settle()
+	row := func() map[string]any { // 外した項目は、状態ではなく一覧にだけ出る
+		for _, it := range p.do("item list", nil).(map[string]any)["items"].([]any) {
+			if m := it.(map[string]any); m["name"] == "skills" {
+				return m
+			}
+		}
+		return map[string]any{}
+	}
+	it := row()
+	notes := texts(it["notes"])
+	p.do("item add", map[string]any{"name": "skills", "kind": it["again"]})
+	w.Settle()
+	now := row()
+	t.Logf("実際: 状態=%v、案内=%q、足し直す種類=%v、足し直した後=%v・%v・案内 %v", it["state"], notes, it["again"], now["state"], now["kind"], texts(now["notes"]))
+	check(t, it["state"] == "removed" && len(notes) == 1 && strings.Contains(notes[0], "フォルダーの項目として足し直して"), "直し方が出ません")
+	check(t, now["state"] == "listed" && now["kind"] == "folder" && len(texts(now["notes"])) == 0, "フォルダーとして足し直せません")
+}
+
 // AC-0011-30：種類が合わない置き場所は、端末と画面の状態に、直し方と一緒に出る。
 func TestAC_0011_30_KindView(t *testing.T) {
 	w := world()

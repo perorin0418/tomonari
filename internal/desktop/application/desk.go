@@ -181,8 +181,11 @@ func (d *Desk) items(p params) (any, error) {
 	}
 	for _, it := range items {
 		v := ItemView{Name: domain.ItemName(it.Name), State: string(it.State), Locations: []string{}, Pending: slices.Contains(pending, rapp.ItemName(it.Name)), Fixable: fixable[domain.ItemName(it.Name)],
-			Kind: string(it.Kind), Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}, Traits: []string{}, Skipped: []SkippedView{}}
+			Kind: string(it.Kind), Again: string(it.Kind), Hint: hints[domain.ItemName(it.Name)], Excludes: []string{}, Notes: append([]string{}, ssapp.KindNotes(it)...), Waiting: []WaitingPlace{}, Sealed: []string{}, Traits: []string{}, Skipped: []SkippedView{}}
 		v.Stopped = string(it.State) == "listed" && len(v.Notes) > 0 // 種類の合わない置き場所は、同期していない（REQ-0011-14）
+		if v.State == "removed" && v.Kind == "file" && len(it.KindMismatched) > 0 {
+			v.Again = "folder" // 前の版の PC が外すと、種類の印の無い記載になる（REQ-0011-02）
+		}
 		for _, x := range it.Excludes {
 			v.Excludes = append(v.Excludes, string(x))
 		}

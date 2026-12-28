@@ -107,6 +107,7 @@ type ItemView struct {
 	Pending   bool            `json:"pending"` // どちらを使うか選ぶのを待っている
 	Fixable   bool            `json:"fixable"` // 記載が誤っていて、足し直せば直る
 	Kind      string          `json:"kind"`    // file・folder（記載が誤っていて分からなければ空）
+	Again     string          `json:"again"`   // もう一度足すときの種類（前の版の PC が外したフォルダーの項目は folder）
 	Hint      string          `json:"hint"`    // 記載が誤っているときの、種類の手がかり（分からなければ空）
 	Excludes  []string        `json:"excludes"`
 	Notes     []string        `json:"notes"`              // 項目に起きていることの文（端末の状態のコマンドと同じ文）

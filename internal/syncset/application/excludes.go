@@ -287,7 +287,11 @@ func KindNotes(it ItemView) []string {
 	var out []string
 	for _, l := range it.KindMismatched {
 		if it.State == domain.Removed { // 前の版の PC が外すと、種類の印の無い記載になる：替わったとは言えない
-			out = append(out, fmt.Sprintf("%s は、項目 %s が一覧から外されているので、同期していません。続けるなら、%sの項目として足し直してください。使わないなら、この置き場所の指定を外してください", l, it.Name, before))
+			again := fmt.Sprintf("続けるなら、%sの項目として足し直してください。使わないなら、この置き場所の指定を外してください", before)
+			if it.Kind == domain.FolderItem { // フォルダーの書き方で外されたものは、ファイルとして足し直せない（INV-0009）
+				again = fmt.Sprintf("この項目は%sの項目に替わっているので、この置き場所では続けられません。この置き場所の指定を外してください（%sとして同期するには、別の名前で足してください）", now, before)
+			}
+			out = append(out, fmt.Sprintf("%s は、項目 %s が一覧から外されているので、同期していません。%s", l, it.Name, again))
 			continue
 		}
 		out = append(out, fmt.Sprintf("%s は、項目 %s が%sから%sの項目に替わって種類が合わないので、同期していません。%sだったときの、30 日間戻せる版も消えました。%sの置き場所を指定し直すか、この置き場所の指定を外してください", l, it.Name, before, now, before, now))

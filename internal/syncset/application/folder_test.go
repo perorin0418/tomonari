@@ -579,6 +579,38 @@ func TestLeadingSlashAdvice(t *testing.T) {
 	}
 	_, err := domain.NewExcludePattern("/projects/")
 	refused(t, "/projects/", err, "projects/**", "「projects/」")
+	_, err = domain.NewExcludePattern("/x/cache/")
+	refused(t, "/x/cache/", err, "「x/cache/**」", "「**/x/cache/」")
+	q, err := domain.NewExcludePattern("**/x/cache/")
+	must(t, err)
+	set := domain.NewExcludeSet([]domain.ExcludePattern{q})
+	top, deep := set.Match("x/cache/a", false), set.Match("y/x/cache/a", false)
+	t.Logf("実際: 案内した **/x/cache/ が当たる：いちばん上=%v、深いところ=%v", top, deep)
+	if !top || !deep {
+		t.Fatal("案内した指定が、どの深さにも当たりません")
+	}
+}
+
+// INV-0009・REQ-0011-14：フォルダーの書き方で外された項目の、ファイルの置き場所には、断られる足し直しを案内しない。
+func TestRemovedAsFolder(t *testing.T) {
+	s, fs, _ := newService()
+	_, err := s.Add("a")
+	must(t, err)
+	_, err = s.SetLocation("a", "/w/a")
+	must(t, err)
+	other, from, _ := newFolderService()
+	addFolder(t, other, "a")
+	_, err = other.Remove("a")
+	must(t, err)
+	fs.files[path.Join(dir, "a")] = from.files[path.Join(dir, "a")]
+	_, _, err = s.Reload()
+	must(t, err)
+	notes := application.KindNotes(view(t, s, "a"))
+	_, again := s.AddItem("a", domain.FileItem)
+	t.Logf("実際: 案内=%q、ファイルとして足し直し=%v", notes, again)
+	if len(notes) != 1 || strings.Contains(notes[0], "足し直して") || !strings.Contains(notes[0], "指定を外して") || again == nil {
+		t.Fatal("断られる操作を案内しています")
+	}
 }
 
 // INV-0009・REQ-0011-02：前の版の PC が外したフォルダーの項目は、替わったと言わず、足し直せることを示す。

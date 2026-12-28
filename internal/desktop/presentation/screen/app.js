@@ -431,8 +431,9 @@ async function itemsPage(root, alive) {
       off.length ? h("section", { class: "card" }, h("details", {}, h("summary", {}, `一覧から外した項目（${off.length} 件）`),
         h("ul", { class: "list" }, off.map((it) => {
           const err = h("div", {});
-          const again = h("button", { class: "quiet", onclick: () => act(again, err, async () => { const added = await call("item add", { name: it.name, kind: it.kind || "file" }); toast(`${it.name} をもう一度足しました`); await settled(); told(notice, it.name, added); }) }, "もう一度足す");
-          return h("li", {}, h("div", { class: "item-head" }, h("h3", {}, it.name), folderTag(it), h("span", { class: "tag off" }, "外した"), h("span", { class: "end" }, again)), placeRows(it, err, settled), err);
+          const again = h("button", { class: "quiet", onclick: () => act(again, err, async () => { const added = await call("item add", { name: it.name, kind: it.again || "file" }); toast(`${it.name} をもう一度足しました`); await settled(); told(notice, it.name, added); }) }, "もう一度足す");
+          return h("li", {}, h("div", { class: "item-head" }, h("h3", {}, it.name), folderTag(it), h("span", { class: "tag off" }, "外した"), h("span", { class: "end" }, again)),
+            it.notes.length ? h("ul", { class: "notes" }, it.notes.map((n) => h("li", {}, n))) : "", placeRows(it, err, settled), err);
         })))) : "");
   }
   await draw();
