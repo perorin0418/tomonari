@@ -1,55 +1,39 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-28T03:00:51Z"
-tool_version: 0.9.19
+at: "2026-12-28T06:22:18Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1
+      blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
     - path: spec/contexts/replication/model.yaml
-      blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a
+      blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d
     - path: spec/contexts/syncset/model.yaml
-      blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a
+      blob: 2c17ca0d314b6dee6f3df666b4131c260493ccf1
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
       blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 7dcf608535a1008a7f240a01046a1fc5d76b15eb
+      blob: ef37dd181ff4213320329772d100694643d48323
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
       blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: 7f38e3f64eb99aac26cf1a7df419957fa9a6c8ba
+      blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 2076066ca430af6759ad67ad79be67f50d33b083
+      blob: 87e4251c898aff40cd67cf06f346a0f55bf83899
     - path: spec/strategic/glossary.yaml
-      blob: ae6841442e69ed4687b473598d2067c2d95768a8
+      blob: 6025ab464297188d90b9a3b036e7247f44b1e703
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
 reviews:
     - reviewer: spec-reviewer
-      findings:
-          - summary: この PC で除外を変えた直後に項目を外したとき、外した記載をすぐ送る（POL-0148）か、除外を読み終えるまで比べない（POL-0101）かが食い違う。置き場所の無い項目で待つかも書かれていない
-            at: spec/contexts/replication/model.yaml
-            resolution: declined
-            reason: どちらに読んでも届くのが遅れるだけで、中身は失われず、除外したものも送られない。4 回目のレビューの後なので今は直さず、機能仕様で「この PC で外した記載と、写している置き場所の無い項目は待たない」と受入基準に決め、実装で型を作って model を直すときに文をそろえる
+      findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: 自分の PC で外した記載を、除外を読み終える前に送るかが、POL-0101 と POL-0148 で違って読める
-            at: spec/contexts/replication/model.yaml
-            resolution: declined
-            reason: spec-reviewer の指摘と同じ。機能仕様で決め、実装で model を直すときに文をそろえる
-          - summary: 用語集の「フォルダーの項目」「除外」「飛ばしたもの」「最初の分の印」に、desktop での意味が無い
-            at: spec/strategic/glossary.yaml
-            resolution: declined
-            reason: 戦略設計は確認済みで、直すと確認のやり直しになる。desktop は規則を持たず、上流から受け取ったものを見せるだけ（INV-0301・INV-0310）なので、意味は replication・syncset のものと変わらない。実装で用語集に code_name を足すときに一緒に足す
+      findings: []
     - reviewer: flow-reviewer
-      findings:
-          - summary: 除外を取り込めない理由が「壊れている」以外（権限など）で続くと、項目を外したことが届かない
-            at: spec/contexts/replication/model.yaml
-            resolution: declined
-            reason: まれで、原因が無くなれば進み、その間は中のファイルを保管庫とやり取りしないので、誤って送る・消すことは無い。状態にも出る（INV-0310）。機能仕様で「つながっているのに 1 分続けて読み終えられなければ、読めないものとして進む」と決め、実装で model を直すときに文をそろえる
+      findings: []
