@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0004-RESTORE
 title: 消した設定と上書きされた設定を 30 日残し、戻す
 purpose: 誤って消した設定ファイルと、新しい方に上書きされた設定ファイルを、気づくまでの 1 か月のあいだ取り戻せるようにする（答え「消す＋戻せる」「30 日」「上書きされた古い方も 30 日残す」）
-stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY, STORY-0005-EXPLICIT-DELETE]
 requirements:
   - id: REQ-0004-01-RESTORE
     ears: 利用者が、消したか上書きされてから 30 日以内の版を選んで戻したとき、システムはその版と同じ中身を、戻した時刻の新しい変更としてすべての置き場所に届け、消した印と戻した版を保管庫から消さなければならない。版を選ばずに戻したときは、消してあればいちばん新しい消す前の版を戻し、消していなければ版を選ぶよう示す。30 日を過ぎた版、項目が外されているとき、選び待ちのときは、理由を示して戻してはならない
@@ -17,27 +17,27 @@ requirements:
     rationale: 人から聞いた：消したことに気づくまでの余裕として 1 か月残し、過ぎたら自動で消す。上書きされた古い方も 30 日残す（STORY-0002）
     touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0004-04-LATE-DELETE
-    ears: ネットが切れていた PC で消した設定ファイルが、消してから 30 日を過ぎて保管庫に届くとき、システムは消した時刻とほかの PC の中身の時刻の新しい方にそろえ、消した方が新しければすべての PC から消して、消える中身を保管庫に置いた時刻から 30 日戻せるようにしなければならない（保管庫に中身が無ければ、何も送らずにそろえる）
-    rationale: 人から聞いた（STORY-0002）：すべての場面を時刻で決める（STORY-0001 の「止めて選ばせる」は覆った）。AI が決めた：ほかの PC で消えるのは届いたときなので、気づく余裕をそこから数える（INV-0107）
+    ears: 自動アップデートを止めた前の tomonari の版（v0.2.0 以前）の PC が、ネットが切れている間に置き場所でファイルが無いのを見て消したとみなし、その消した印が、消した時刻から 30 日を過ぎて保管庫に置かれたとき、システムは消した時刻とほかの PC の中身の時刻の新しい方にそろえ、消した方が新しければすべての PC から消して、消える中身を保管庫に置いた時刻から 30 日戻せるようにしなければならない（保管庫に中身が無ければ、何も送らずにそろえる）
+    rationale: 人から聞いた（STORY-0002）：すべての場面を時刻で決める（STORY-0001 の「止めて選ばせる」は覆った）。AI が決めた：ほかの PC で消えるのは届いたときなので、気づく余裕をそこから数える（INV-0107）。人から聞いた（STORY-0005-EXPLICIT-DELETE）：消すのは tomonari の画面かコマンドで消す操作をしたときだけにし、ファイルが無い・読めないことでは消さない。ネットが切れているときの消す操作は断る。この答えで、新しい tomonari の版の PC は 30 日を過ぎてから届く消したことを作らなくなった。この場面は、自動アップデートを止めて動かしている前の tomonari の版（v0.2.0 以前）の PC が混ざる間（全 PC を入れ替えるまで）だけ起きる（INV-0107・CHG-0001-EXPLICIT-DELETE）
     touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS, INV-0101-NEWEST-WINS, POL-0101-ENTRIES-FIRST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0004-05-VERSIONS
     ears: 利用者が戻せる版の一覧を見たとき、システムは 30 日以内の消す前の版と上書きされた版を、種類・消したか上書きした時刻・その中身を作った PC の名前・期限と一緒に、新しい順に示さなければならない
     rationale: 人から聞いた：上書きされた古い方も残して戻せる。AI が決めた：どれを戻すかを取り違えずに選べるようにする
     touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
-  - { id: AC-0004-01-RESTORE, requirement: REQ-0004-01-RESTORE, given: "PC A と PC B が項目 a を同期していて、PC A で a を消して 10 日たった", when: "PC B で a を戻すコマンドを打つ", then: "1 分以内に、両方の置き場所の a が消す前の版とバイト単位で同じになり、保管庫から a の消した印と消す前の版が消える" }
-  - { id: AC-0004-02-RECREATED, requirement: REQ-0004-02-RECREATED, given: "PC A で a を消し、その後 PC B の置き場所に違う中身の a が作り直された", when: "PC A で、a の消す前の版を選んで戻す", then: "1 分以内に両方の a が消す前の版の中身になり、PC B で作り直した中身は上書きされた版として戻せ、PC B で通知が 1 回頼まれる" }
-  - { id: AC-0004-03-EXPIRE, requirement: REQ-0004-03-EXPIRE, given: "a を消し、少なくとも 1 台の PC の常駐が動いている", when: "時計を進めて、消してから 30 日と 1 時間たったところで突き合わせが行われる", then: "保管庫に a の消す前の版と消した印が無い" }
-  - { id: AC-0004-05-EXPIRE-TAG, requirement: REQ-0004-03-EXPIRE, given: "a を消して 10 日後に、消す前の版と消した印を保管庫へ送った（ネットが切れていた）", when: "送った中身の期限切れのタグと、保管庫の期限切れの設定を調べる", then: "タグは expire-in-20（30 − 10 を切り上げ）で、S3 が消すのは消してから 30 日以上たった後になる" }
-  - { id: AC-0004-08-EXPIRE-TAG-EDGE, requirement: REQ-0004-03-EXPIRE, given: "a を消して 10 日と 23 時間後に、消す前の版を保管庫へ送った", when: "送った中身の期限切れのタグを調べる", then: "タグは expire-in-20（30 − 10.96 を切り上げ）で、S3 が消すのは消してから 30 日以上たった後になる" }
+  - { id: AC-0004-01-RESTORE, requirement: REQ-0004-01-RESTORE, given: "PC A と PC B が項目 a を同期していて、PC A で a を消す操作（tomonari item delete a）をして 10 日たった", when: "PC B で a を戻すコマンドを打つ", then: "1 分以内に、両方の置き場所の a が消す前の版とバイト単位で同じになり、保管庫から a の消した印と消す前の版が消える" }
+  - { id: AC-0004-02-RECREATED, requirement: REQ-0004-02-RECREATED, given: "PC A で a を消す操作をし、その後に利用者が PC B の置き場所に違う中身の a を作った（PC A にも届いた）", when: "PC A で、a の消す前の版を選んで戻す", then: "1 分以内に両方の a が消す前の版の中身になり、PC B で利用者が作った中身は上書きされた版として戻せ、PC B で通知が 1 回頼まれる" }
+  - { id: AC-0004-03-EXPIRE, requirement: REQ-0004-03-EXPIRE, given: "a を消す操作で消し、少なくとも 1 台の PC の常駐が動いている", when: "時計を進めて、消してから 30 日と 1 時間たったところで突き合わせが行われる", then: "保管庫に a の消す前の版と消した印が無い" }
+  - { id: AC-0004-05-EXPIRE-TAG, requirement: REQ-0004-03-EXPIRE, given: "PC A がネットから切れている間に、a の置き場所 L1 と L2 を同じ見回りの間に違う中身に書き換え、古い方の中身が上書きされた版として送り待ちに入った。その 10 日後に PC A をつなぎ、上書きされた版を保管庫へ送った", when: "送った上書きされた版の期限切れのタグと、保管庫の期限切れの設定を調べる", then: "タグは expire-in-20（30 − 10 を切り上げ）で、保管庫の設定では expire-in-20 は 20 日で消え、S3 が消すのは上書きしてから 30 日以上たった後になる" }
+  - { id: AC-0004-08-EXPIRE-TAG-EDGE, requirement: REQ-0004-03-EXPIRE, given: "AC-0004-05 と同じく上書きされた版が送り待ちに入り、上書きしてから 10 日と 23 時間後に保管庫へ送った", when: "送った上書きされた版の期限切れのタグを調べる", then: "タグは expire-in-20（30 − 10.96 を切り上げ）で、S3 が消すのは上書きしてから 30 日以上たった後になる" }
   - { id: AC-0004-09-RESTORE-STOPPED, requirement: REQ-0004-01-RESTORE, given: "a が PC C で選び待ちになっていて、a の消す前の版が残っている", when: "PC C で a を戻す", then: "「先に選び待ちを選ぶ」と示され、どの置き場所も変わらない" }
-  - { id: AC-0004-10-RESTORE-REMOVED, requirement: REQ-0004-01-RESTORE, given: "a を消し、その後 a を一覧から外した", when: "a を戻すコマンドを打つ", then: "「一覧から外されている」と示され、どの置き場所も変わらない" }
-  - { id: AC-0004-06-RESTORE-EXPIRED, requirement: REQ-0004-01-RESTORE, given: "a を消して 30 日と 1 時間たったが、保管庫に消す前の版がまだ残っている", when: "a を戻すコマンドを打つ", then: "「期限を過ぎた」と示され、どの置き場所にも a は戻らない" }
-  - { id: AC-0004-07-RESTORE-LATEST, requirement: REQ-0004-01-RESTORE, given: "a を中身 X で消し、作り直して中身 Y で消した（どちらも 30 日以内）", when: "版を選ばずに a を戻す", then: "すべての置き場所の a が中身 Y になり、保管庫から消した印と Y の消す前の版が消え、X は期限まで版の一覧に残る" }
-  - { id: AC-0004-04-LATE-DELETE, requirement: REQ-0004-04-LATE-DELETE, given: "PC A がネットから切れている間に a を消し、31 日たった。その間 PC B の a は変えていない", when: "PC A をつなぐ", then: "1 分以内に PC B の a も無くなり、消えた中身は、つないだ日から 30 日戻せる" }
-  - { id: AC-0004-11-LATE-DELETE-WITHIN, requirement: REQ-0004-04-LATE-DELETE, given: "PC A が 31 日ネットから切れていて、つなぐ前日に a を消した（ほかの PC は a を変えていない）", when: "PC A をつなぐ", then: "1 分以内に PC B の a も無くなり、保管庫に a の消す前の版が残り、PC A で消した時刻から 30 日以内は戻せる" }
+  - { id: AC-0004-10-RESTORE-REMOVED, requirement: REQ-0004-01-RESTORE, given: "a を消す操作で消し、その後 a を一覧から外した", when: "a を戻すコマンドを打つ", then: "「一覧から外されている」と示され、どの置き場所も変わらない" }
+  - { id: AC-0004-06-RESTORE-EXPIRED, requirement: REQ-0004-01-RESTORE, given: "a を消す操作で消して 30 日と 1 時間たったが、保管庫に消す前の版がまだ残っている", when: "a を戻すコマンドを打つ", then: "「期限を過ぎた」と示され、どの置き場所にも a は戻らない" }
+  - { id: AC-0004-07-RESTORE-LATEST, requirement: REQ-0004-01-RESTORE, given: "中身 X の a を消す操作で消し、利用者が中身 Y の a を作ってから、もう一度消す操作で消した（どちらも 30 日以内）", when: "版を選ばずに a を戻す", then: "すべての置き場所の a が中身 Y になり、保管庫から消した印と Y の消す前の版が消え、X は期限まで版の一覧に残る" }
+  - { id: AC-0004-04-LATE-DELETE, requirement: REQ-0004-04-LATE-DELETE, given: "PC A は自動アップデートを止めた前の tomonari の版（v0.2.0）で動いている。PC A がネットから切れている間に、PC A の置き場所の a が無くなり（PC A は消したとみなした）、31 日たった。その間、新しい tomonari の版の PC B の a は変えていない", when: "PC A をつなぎ、PC A が a の消した印と消す前の版を保管庫に置く", then: "置かれてから 1 分以内に PC B の a も無くなり、PC B の版の一覧の a の消す前の版の期限は、保管庫に置かれた時刻から 30 日後で、置かれてから 29 日後に PC B で戻すと元の中身に戻る" }
+  - { id: AC-0004-11-LATE-DELETE-WITHIN, requirement: REQ-0004-04-LATE-DELETE, given: "PC A は自動アップデートを止めた前の tomonari の版（v0.2.0）で動いていて、31 日ネットから切れている。つなぐ前日に PC A の置き場所の a が無くなった（PC A は消したとみなした。ほかの PC は a を変えていない）", when: "PC A をつなぎ、PC A が a の消した印と消す前の版を保管庫に置く", then: "置かれてから 1 分以内に新しい tomonari の版の PC B の a も無くなり、PC B の版の一覧の a の消す前の版の期限は、PC A で消した時刻から 30 日後で、その前に PC B で戻すと元の中身に戻る" }
   - { id: AC-0004-16-EXPIRE-OVERWRITTEN, requirement: REQ-0004-03-EXPIRE, given: "a の中身が上書きされ、上書きされた版が保管庫にある。少なくとも 1 台の PC の常駐が動いている", when: "時計を進めて、上書きから 30 日と 1 時間たったところで突き合わせが行われる", then: "保管庫にその上書きされた版が無く、a の今の版は残る" }
   - { id: AC-0004-12-VERSIONS, requirement: REQ-0004-05-VERSIONS, given: "a に、消す前の版が 1 つ、上書きされた版が 2 つあり、そのうち 1 つは 31 日前に上書きされた", when: "版の一覧を見る", then: "30 日以内の 2 つだけが、種類・時刻・PC の名前・期限と一緒に新しい順に示される" }
   - { id: AC-0004-13-RESTORE-OVERWRITTEN, requirement: REQ-0004-01-RESTORE, given: "a の中身 X が Y に上書きされ、X が上書きされた版として残っている", when: "X を選んで戻す", then: "1 分以内に、すべての置き場所の a が X とバイト単位で同じになり、Y が上書きされた版として残る" }
-  - { id: AC-0004-14-LATE-DELETE-OLDER, requirement: REQ-0004-04-LATE-DELETE, given: "PC A がネットから切れている間に a を消し、その後に PC B で a を書き換えて 31 日たった", when: "PC A をつなぐ", then: "PC B の a は変わらず、PC A に PC B の中身が戻り、PC A で「消したことが戻った」という通知が 1 回頼まれる" }
+  - { id: AC-0004-14-LATE-DELETE-OLDER, requirement: REQ-0004-04-LATE-DELETE, given: "PC A は自動アップデートを止めた前の tomonari の版（v0.2.0）で動いている。PC A がネットから切れている間に、PC A の置き場所の a が無くなり（PC A は消したとみなした）、その後に新しい tomonari の版の PC B で a を書き換えて 31 日たった", when: "PC A をつなぐ", then: "PC B の a は変わらず、保管庫の a の今の版は PC B の書き換えた中身のままで、新しい tomonari の版の PC はどれも a を消さず、PC B で通知は頼まれない" }
   - { id: AC-0004-15-RESTORE-CHOOSE, requirement: REQ-0004-01-RESTORE, given: "a は消しておらず、上書きされた版が 2 つある", when: "版を選ばずに a を戻す", then: "どの置き場所も変わらず、版を選ぶよう一覧と一緒に示される" }

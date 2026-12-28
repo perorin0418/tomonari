@@ -2,7 +2,7 @@ format: sdh/feature@1
 id: FEAT-0002-PROPAGATE
 title: 変更を届ける
 purpose: 設定を変えるたびにほかの場所・PC へ手で写す手間と、写し漏れによる食い違いを無くす（ストーリー STORY-0001-CONFIG-SYNC の「なぜなら」）
-stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY]
+stories: [STORY-0001-CONFIG-SYNC, STORY-0002-GUI-TRAY, STORY-0005-EXPLICIT-DELETE]
 requirements:
   - id: REQ-0002-01-LOCAL
     ears: ある置き場所でファイルを書き終えたとき、システムは同じ PC の中の別の置き場所へ、ネットのつながりに関わらず 5 秒以内に同じ中身を写さなければならない
@@ -21,29 +21,64 @@ requirements:
     rationale: AI が決めた：書きかけの中身を全ての置き場所へ広げないため（INV-0104）
     touches: { context: replication, elements: [ReplicaFile, INV-0104-EXACT-BYTES], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0002-05-DELETE
-    ears: 利用者がある置き場所の設定ファイルを消したとき、システムはすべての置き場所でそのファイルを消し、消す前の版を保管庫に残さなければならない
-    rationale: 人から聞いた：消す＋戻せる（ほかの場所でも消す。消す前の版を S3 に残す）
-    touches: { context: replication, elements: [ReplicaFile, INV-0105-DELETE-KEEPS-BACKUP, DeletedBackup], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 利用者が消す操作（FEAT-0011）で項目の設定ファイルを消したとき、システムはすべての PC のすべての置き場所でそのファイルを消し（写せない置き場所は、写せるようになったときに消す。E2E-0006）、消す前の版を保管庫に残さなければならない。消した置き場所に、システムは共有の中身を写し直してはならない
+    rationale: 人から聞いた：消す＋戻せる（ほかの場所でも消す。消す前の版を S3 に残す）。人から聞いた（STORY-0005-EXPLICIT-DELETE）：消すのは tomonari の画面かコマンドで消す操作をしたときだけにする
+    touches: { context: replication, elements: [ReplicaFile, INV-0149-DELETE-OPERATION, INV-0105-DELETE-KEEPS-BACKUP, DeletedBackup], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0002-06-OFFLINE
-    ears: ネットが切れている間にファイルが変わったとき、システムは保管庫へ送るもの（版・消した印・消す前の版）を PC の中にためておき、つながってから起きた順に送らなければならない
-    rationale: 人から聞いた：S3 への送りと消す前の版の保管は、つながってからまとめて行う
+    ears: ネットが切れている間にファイルが書き換わったとき、システムは保管庫へ送るもの（版・上書きされた版）を PC の中にためておき、つながってから起きた順に送らなければならない
+    rationale: 人から聞いた：S3 への送りと消す前の版の保管は、つながってからまとめて行う。人から聞いた（STORY-0005-EXPLICIT-DELETE）：ネットが切れている間の消す操作は断り、置き場所でファイルが無いことは消したとみなさないので、切れている間に消した印や消す前の版をためることは無くなった
     touches: { context: replication, elements: [ReplicaFile, POL-0102-LOCAL-FIRST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0002-07-CATCHUP
     ears: 常駐が動き出したとき、またはネットがつながり直したとき、システムは保管庫の全体と突き合わせ、止まっていた間の変更を 1 分以内に取り込まなければならない
     rationale: AI が決めた：止まっていた PC にも、動き出してから 1 分以内に届ける（E2E-0007）。SQS の知らせは長く止まっていた PC には届かないため、動き出したときに保管庫の全体と突き合わせる（POL-0103）
     touches: { context: replication, elements: [ReplicaFile, POL-0103-RECONCILE, POL-0101-ENTRIES-FIRST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0002-08-BOTH-DELETED
-    ears: 2 台の PC の両方で同じ設定ファイルを消していたとき（片方が長くネットから切れていたときを含む）、システムは選ばせずに消した状態でそろえ、後から届いた消す前の版も、その PC で消した時刻から 30 日以内なら戻せるように残さなければならない
-    rationale: 人から聞いた：黙ってそろえる。消す＋戻せる
-    touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
+    ears: 2 台の PC で同じ項目に消す操作をしたとき（ほぼ同時か、片方が先に消した後か）、システムは選ばせずに消した状態でそろえ、もう片方の操作には何も変えずに「消すファイルが無い」と答えなければならない。ほぼ同時のときは、保管庫の消す前の版が重ならず 1 つになるようにしなければならない
+    rationale: 人から聞いた：黙ってそろえる。消す＋戻せる。人から聞いた（STORY-0005-EXPLICIT-DELETE）：ネットが切れている間の消す操作は断るので、切れていた PC で消していた場面（前の AC）は無くなった。2 台で消す場面は、つながっている PC どうしの消す操作だけになる（INV-0149 の (4)・(5)）
+    touches: { context: replication, elements: [ReplicaFile, INV-0149-DELETE-OPERATION, INV-0114-CONDITIONAL-WRITE, INV-0107-BACKUP-THIRTY-DAYS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0002-09-ABSENT-RESTORE
+    ears: 置き場所で設定ファイルが無くなり（入っているフォルダーごと無いときを含む）、2 秒以上たった見回りでもまだ無いとき、システムは消したとはみなさず、無くなってから 10 秒以内に、その PC が持つ共有の今の中身を写し直さなければならない（フォルダーが無ければ作る）。共有の今の中身が「無い」とき、この PC でまだ保管庫とそろっていない項目、記載の形が誤っている項目、選び待ちの項目（手元のファイルが無くなって選び待ちが終わったときは REQ-0009-08 のとおり写し直す）、入れ替え待ちの停止の間、PC が加わっていない間は、システムは写し直してはならない。写し直すのは同じ名前のファイルが無いときだけで、その間にほかのプログラムがファイルを置いたら、システムは写し直さずに、置かれたファイルをふつうの変更として扱わなければならない。写し直しが途中で失敗したか常駐が止まったときは、システムは自分が書いた書きかけと別名のファイルだけを片付け、ほかのプログラムが置いたファイルを消してはならない
+    rationale: 人から聞いた（STORY-0005-EXPLICIT-DELETE）：ファイルが無いときは、消したとはみなさず、ほかの PC と同じ中身で作り直す（rm で消しても戻る）。フォルダーごと無いときも作り直す。加え直した PC でも選ばせない。ほかのプログラムが名前を付け替える一瞬とぶつからないよう検討する。AI が決めた：2 秒待つ・無いときだけ置く・10 秒（E2E-0003・E2E-0007・INV-0148）。写し直さない場面は INV-0148・POL-0141 のとおり（比べる相手が決まっていない、または同期を止めている間に、利用者の見ていない中身を置かないため）。書きかけは、ファイルの識別が作ったときと同じときだけ消す（ほかのプログラムの中身を消さないため）
+    touches: { context: replication, elements: [ReplicaFile, INV-0148-ABSENT-RESTORE, INV-0125-COMPARE-TIME, POL-0102-LOCAL-FIRST, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0002-10-UNCOPYABLE-WAIT
+    ears: 写せない置き場所（ファイルが読めない、5 秒待っても見え方が返らない、マウントが外れている、書けない）があるとき、システムは消したとも変わったともみなさず、その置き場所には書かずに待ち、ほかの置き場所と保管庫との同期を続け、写せるようになったら同じ判定をしなければならない。マウントが外れているとき（Linux）、システムはマウント先の下にフォルダーもファイルも作らず、マウント先の下にあるファイルを配ってはならない。システムはマウントを、覚えが空の置き場所でファイルがあると見えたとき・写したとき・保管庫とそろえたときに覚え、項目を外して足し直すとき・参加をやめて加え直すとき・外されて加え直すときも忘れてはならない（忘れるのは置き場所の指定を外したときだけ）。Windows では、システムはマウントを見分けず、フォルダーを作れればフォルダーを作って写し直し、作れなければ書けない置き場所としなければならない
+    rationale: 人から聞いた（STORY-0005-EXPLICIT-DELETE）：読めないときは何もせず、次の見回りで確かめ直す。マウントが外れていて見えないだけのときは作らずに待つ。Windows はマウントを見分けない。AI が決めた：マウントは覚えが空のときに覚え、覚えがあれば覚え直さない。書きかけは消す（INV-0148）
+    touches: { context: replication, elements: [ReplicaFile, INV-0148-ABSENT-RESTORE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0002-11-UNCOPYABLE-SHOWN
+    ears: 写せない置き場所が 1 分より長く続いたとき、システムは状態を見るコマンド（tomonari status）に、置き場所ごとに項目の名前・置き場所のパス・理由・直し方を出さなければならない。1 分は、PC の時計を合わせ直しても進み方の変わらない時計で数えなければならない。写せるようになったとき、項目が一覧から外れたとき、置き場所の指定を外したとき、この PC が加わっていない（外されたを含む）とき、システムは 5 秒以内にその置き場所の行を消さなければならない。システムはデスクトップ通知を出してはならない
+    rationale: 人から聞いた（STORY-0005-EXPLICIT-DELETE、strategy の段）：同期できずに待っている置き場所は、1 分より長く続いたら、状態の画面・tomonari status・トレイのメニューの文に出す。アイコンとデスクトップ通知は変えない（画面とメニューは FEAT-0010）。利用者に見せる文では「写す」を使わない（POL-0145）
+    touches: { context: replication, elements: [ReplicaFile, SyncHealth, POL-0145-UNCOPYABLE-SHOWN, POL-0106-HEALTH-NOTICE], flows: [FLOW-0004-SYNC-HEALTH] }
 acceptance:
   - { id: AC-0002-01-LOCAL, requirement: REQ-0002-01-LOCAL, given: "PC A で項目 a の置き場所が 2 つ（L1・L2）あり、中身がそろっている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 とバイト単位で同じになる" }
   - { id: AC-0002-02-LOCAL-OFFLINE, requirement: REQ-0002-01-LOCAL, given: "AC-0002-01 と同じで、PC A がネットから切れている", when: "L1 を新しい中身に書き終える", then: "5 秒以内に L2 の中身が L1 と同じになる" }
   - { id: AC-0002-03-REMOTE, requirement: REQ-0002-02-REMOTE, given: "PC A と PC B が項目 a を同期していて、どちらもつながっている", when: "PC A の置き場所を新しい中身に書き終える", then: "1 分以内に PC B の置き場所の中身が PC A とバイト単位で同じになる" }
   - { id: AC-0002-04-EXACT, requirement: REQ-0002-03-EXACT, given: "PC A と PC B が項目 a を同期している", when: "PC A で CRLF の改行・BOM 付き UTF-8・Shift_JIS のバイト列・空のファイル・1 MB のファイルをそれぞれ書く", then: "どの場合も PC B の置き場所の中身が PC A とバイト単位で同じになる" }
   - { id: AC-0002-05-PARTIAL, requirement: REQ-0002-04-PARTIAL, given: "PC A で項目 a の置き場所が 2 つある", when: "L1 に 0.5 秒おきに 4 回追記し、最後の追記の後は書かない", then: "L2 には途中の中身は写されず、最後の追記から 5 秒以内に最後の中身だけが写される" }
-  - { id: AC-0002-06-DELETE, requirement: REQ-0002-05-DELETE, given: "PC A と PC B が項目 a を同期している", when: "PC A の置き場所のファイルを消す", then: "1 分以内に PC B の置き場所のファイルも無くなり、保管庫に a の消す前の版が残る" }
-  - { id: AC-0002-07-OFFLINE, requirement: REQ-0002-06-OFFLINE, given: "PC A がネットから切れている", when: "PC A で a を書き換え、続けて b を消し、PC A をつなぐ", then: "つないでから 1 分以内に、PC B で a が新しい中身になり b が無くなり、保管庫に b の消す前の版が残る" }
+  - { id: AC-0002-06-DELETE, requirement: REQ-0002-05-DELETE, given: "PC A と PC B が項目 a を同期していて、PC A の置き場所は L1・L2 の 2 つ。どちらもつながっている", when: "PC A で a を消す操作をする", then: "答えが返った時点で PC A の L1・L2 に a が無く、1 分以内に PC B の置き場所の a も無くなり、保管庫に a の消す前の版が残り、項目 a は一覧に残り、10 秒たっても PC A の a は写し直されない" }
+  - { id: AC-0002-07-OFFLINE, requirement: REQ-0002-06-OFFLINE, given: "PC A がネットから切れている", when: "PC A で a を書き換え、続けて b の置き場所のファイルを消し（rm）、PC A をつなぐ", then: "PC A の b は 10 秒以内に元の中身で写し直され、つないでから 1 分以内に PC B で a が新しい中身になり、PC B の b は元の中身のまま残り、保管庫に b の消した印も消す前の版も増えない" }
   - { id: AC-0002-08-CATCHUP, requirement: REQ-0002-07-CATCHUP, given: "PC B の常駐が止まっている間に、PC A で a を書き換えた", when: "PC B の常駐を動かす", then: "動かしてから 1 分以内に PC B の置き場所が新しい中身になる" }
-  - { id: AC-0002-09-BOTH-DELETED, requirement: REQ-0002-08-BOTH-DELETED, given: "PC A と PC B が項目 a を同期していて、PC A がネットから切れている", when: "PC B で a を消して 31 日たち、PC A では 29 日目に a を消してから、31 日目に PC A をつなぐ", then: "選び待ちにならず、両方の PC で a が無いまま、通知も出ず、保管庫に PC A から届いた a の消す前の版が残り、PC A で消した時刻から 30 日以内は戻せる" }
-  - { id: AC-0002-11-BOTH-DELETED-LATE, requirement: REQ-0002-08-BOTH-DELETED, given: "AC-0002-09 と同じ", when: "PC B で a を消して 31 日たち、PC A では 1 日目に a を消してから、PC A で消して 30 日と 1 時間たったときに PC A をつなぐ", then: "選び待ちにならず、両方の PC で a が無いまま、通知も出ず、保管庫に a の版・消した印・残した版は無い" }
+  - { id: AC-0002-09-BOTH-DELETED, requirement: REQ-0002-08-BOTH-DELETED, given: "PC A と PC B が項目 a を同期していて、どちらもつながっている", when: "PC A と PC B で、同じ版を確かめてから、ほぼ同時に a を消す操作をする", then: "片方の答えは「消した」、もう片方は「消すファイルが無い」になり、選び待ちにならず、両方の PC で a が無くなり、通知は出ず、保管庫の a の消す前の版は 1 つだけ" }
+  - { id: AC-0002-11-BOTH-DELETED-LATE, requirement: REQ-0002-08-BOTH-DELETED, given: "PC B で a を消す操作をしてから 31 日たち、保管庫に a の版・消した印・消す前の版が無い", when: "PC A で a を消す操作をする", then: "答えは「消すファイルが無い」で、保管庫には何も置かれず、PC A の置き場所も変わらない" }
+  - { id: AC-0002-12-ABSENT-RESTORE, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A と PC B が項目 a を同期していて、中身がそろっている", when: "PC A の置き場所の a を消し（rm）、そのままにする", then: "無くなってから 2 秒より後、10 秒以内に、PC A の a が元の中身とバイト単位で同じに写し直され、PC B の a は変わらず、保管庫に a の消した印も消す前の版も増えず、通知は出ない" }
+  - { id: AC-0002-13-RENAME-GAP, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A と PC B が項目 a を同期している", when: "ほかのプログラムが、PC A の置き場所の a の名前を付け替えて無くし、1 秒後に新しい中身の a を置く", then: "tomonari は a を写し直さず、新しい中身が 1 分以内に PC B に届き、保管庫に a の消した印は置かれない" }
+  - { id: AC-0002-14-PLACED-FIRST, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A の置き場所の a が無くなって 2 秒以上たち、tomonari が写し直す直前", when: "写し直しの名前を付ける前に、ほかのプログラムが新しい中身の a を置く", then: "a はほかのプログラムが置いた中身のまま上書きされず、その中身が 1 分以内に PC B に届く" }
+  - { id: AC-0002-15-FOLDER-GONE, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A の項目 a の置き場所が /home/u/.claude/settings.json で、マウントは変わっていない", when: "PC A でフォルダー /home/u/.claude ごと消す", then: "10 秒以内にフォルダーが作られ、a が元の中身で写し直され、PC B の a は変わらない" }
+  - { id: AC-0002-16-RESTORE-OFFLINE, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A がネットから切れていて、置き場所 L1 の a を同じ PC の L2 から写した、まだ送っていない書き換えがある", when: "PC A の L1 の a を消す（rm）", then: "10 秒以内に L1 の a が L2 と同じ書き換えた中身で写し直される（保管庫の古い中身には戻らない）" }
+  - { id: AC-0002-17-RESTORE-INTERRUPTED, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A の置き場所の a を写し直している途中で、常駐が止まり、置き場所に途中までの中身が残った", when: "PC A の常駐を動かす", then: "途中までの中身は変更とみなされず、PC B へは送られず、動かしてから 10 秒以内に a が元の中身で写し直される" }
+  - { id: AC-0002-18-UNREADABLE, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "PC A と PC B が項目 a・b を同期している", when: "PC A の a の置き場所が読めなくなり（権限が無い）、その間に PC B で a を書き換え、10 分たってから読めるようにする", then: "読めない間、PC A の a のファイルは書き換えられず、保管庫に a の消した印は置かれず、PC A・PC B の b は同期し続け、読めるようになってから 1 分以内に PC A の a が PC B の書き換えた中身になる" }
+  - { id: AC-0002-19-MOUNT-GONE, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "Linux の PC A で、項目 a の置き場所がマウント（fuse.mergerfs）の下にあり、同期したことがある", when: "マウントが外れ、置き場所のフォルダーが見えなくなり、その間に PC B で a を書き換える", then: "PC A はマウント先の下にフォルダーもファイルも作らず、保管庫に a の消した印は置かれず、保管庫の a の今の版は PC B の書き換えた中身になる。マウントし直すと 1 分以内に PC A の a が PC B の書き換えた中身になる" }
+  - { id: AC-0002-20-MOUNT-GONE-FILE, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "AC-0002-19 で、マウントが外れている", when: "ほかのプログラムが、マウント先の下の同じパスに別の中身の a を置く", then: "その中身は PC B にも保管庫にも送られず、a は写せない置き場所のままになる" }
+  - { id: AC-0002-21-MOUNT-MOVED, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "AC-0002-19 で、利用者がフォルダーを別のマウントへ移し、a は写せない置き場所になっている。移した先の a の中身が保管庫の今の版と同じ場面と、違う場面がある", when: "それぞれの場面で、a の置き場所の指定を外して、同じパスで指定し直す", then: "どちらも今のマウントで覚え直し、「同期できない場所」の表示が 5 秒以内に消える。同じ場面では選び待ちにならずに同期を続け、違う場面では時刻で比べずに a が選び待ちになり、PC B の a も保管庫も変わらない" }
+  - { id: AC-0002-22-UNWRITABLE, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "PC A の置き場所の a が無く、写し直す書き込みが空き不足で途中で失敗する", when: "tomonari が写し直しを試みる", then: "途中まで書いたファイルは消され、PC B へは何も送られず、a は写せない置き場所（書けない）になり、書けるようになってから 10 秒以内に写し直される" }
+  - { id: AC-0002-23-SHOWN-STATUS, requirement: REQ-0002-11-UNCOPYABLE-SHOWN, given: "PC A の項目 a の置き場所が読めない", when: "読めないまま 66 秒たち、その後に読めるようにする", then: "60 秒の時点の tomonari status には出ず、66 秒の時点では a・置き場所のパス・理由「読めない」・直し方が出て（1 分を超えてから 5 秒以内に出る）、文に「写す」という語は無く、デスクトップ通知は頼まれない。読めるようにしてから 5 秒以内に status から消える" }
+  - { id: AC-0002-24-SHOWN-BRIEF, requirement: REQ-0002-11-UNCOPYABLE-SHOWN, given: "PC A の項目 a の置き場所が読めない", when: "30 秒後に読めるようにし、また読めなくして 40 秒たつ", then: "どの時点でも tomonari status に a は出ない（1 分は読めるようになったら数え直す）" }
+  - { id: AC-0002-25-NO-RESTORE-AFTER-DELETE, requirement: REQ-0002-05-DELETE, given: "PC A と PC B が項目 a を同期していて、PC A の常駐が動いている", when: "PC A の端末で tomonari item delete a --yes を実行し、30 秒待つ", then: "PC A の a は写し直されず、保管庫の a の今の版は消した印のままで、PC B の a も無い" }
+  - { id: AC-0002-26-MOUNT-LEARN-UPGRADE, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "Linux の PC A を前の tomonari の版（v0.2.0）から入れ替えた直後で、項目 a の置き場所（fuse.mergerfs のマウントの下）のマウントの覚えが空", when: "新しい tomonari の版の常駐が、a の置き場所にファイルがあると見た後に、マウントが外れる", then: "PC A はマウント先の下にフォルダーもファイルも作らず、a は写せない置き場所（マウントが外れている）になり、保管庫に a の消した印は置かれず、PC B の a は変わらない" }
+  - { id: AC-0002-27-MOUNT-KEPT, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "AC-0002-19 と同じく、PC A が a の置き場所のマウントを覚えている", when: "a を一覧から外して足し直す、PC A の参加をやめて加え直す、PC A をほかの PC から外させて加え直す、のそれぞれの後にマウントが外れる", then: "どの場面でも、PC A はマウント先の下にフォルダーもファイルも作らず、a は写せない置き場所（マウントが外れている）になり、保管庫に a の消した印は置かれない" }
+  - { id: AC-0002-28-WINDOWS-FOLDER, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "Windows の PC A で、項目 a の置き場所が D:\\cfg\\settings.json", when: "フォルダー D:\\cfg ごと消し、写し直された後に、ドライブ D: を外す", then: "1 回目は 10 秒以内にフォルダーが作られて a が元の中身で写し直され、2 回目はフォルダーを作れないので a は写せない置き場所（書けない）になり、どちらでも PC B の a は変わらず、保管庫に a の消した印は置かれない" }
+  - { id: AC-0002-29-BAD-ENTRY-NO-RESTORE, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A と PC B が項目 a を同期していて、PC A で a の記載の形が誤っている", when: "PC A の置き場所の a を消し（rm）、1 分待ち、その後に記載を直す", then: "記載が誤っている間は a は写し直されず、保管庫に a の消した印は置かれず、PC B の a は変わらず、記載を直してから 10 秒以内に a が元の中身で写し直される" }
+  - { id: AC-0002-30-STAT-HANG, requirement: REQ-0002-10-UNCOPYABLE-WAIT, given: "PC A と PC B が項目 a と b を同期している", when: "PC A の a の置き場所で、ファイルの見え方を問う呼び出しが返らなくなり（止まったネットワークのマウント）、その 10 秒後に PC A で b を書き換える", then: "a は 5 秒で読めない置き場所として扱われ、保管庫に a の消した印は置かれず、PC A の b の書き換えは 1 分以内に PC B に届く" }
+  - { id: AC-0002-31-LEFTOVER-TEMP, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A の項目 a の置き場所が /home/u/.claude/settings.json で、写し直しの途中で常駐が止まり、同じフォルダーに別名のファイル ~settings.json.tomonari~ が残り、写し直しの覚えが状態のファイルに残っている", when: "PC A の常駐を動かす", then: "動かしてから 10 秒以内に ~settings.json.tomonari~ が無くなり、そのファイルの中身は PC B へも保管庫へも送られず、a は元の中身になる" }
+  - { id: AC-0002-32-TEMP-REPLACED, requirement: REQ-0002-09-ABSENT-RESTORE, given: "PC A の置き場所の a を写し直す書き込みが途中で失敗した", when: "tomonari が書きかけを片付ける前に、ほかのプログラムが同じ名前のファイルを新しい中身に置き換える", then: "tomonari は置き換えられたファイルを消さず、その中身がふつうの変更として 1 分以内に PC B に届く" }
+  - { id: AC-0002-33-SHOWN-CLEARED, requirement: REQ-0002-11-UNCOPYABLE-SHOWN, given: "PC A の項目 a の置き場所が読めないまま 66 秒たち、tomonari status に a の行が出ている", when: "a を一覧から外す。別の場面で、a の置き場所の指定を外す。別の場面で、PC A をほかの PC から外させる", then: "どの場面でも、5 秒以内に tomonari status から a の行が消える" }
+  - { id: AC-0002-34-SHOWN-MONOTONIC, requirement: REQ-0002-11-UNCOPYABLE-SHOWN, given: "PC A の項目 a の置き場所が読めなくなった", when: "10 秒後に PC の時計（壁時計）を 1 時間進め、読めないままにする", then: "読めなくなってから 60 秒の時点では tomonari status に a は出ず、66 秒の時点では出ている" }
