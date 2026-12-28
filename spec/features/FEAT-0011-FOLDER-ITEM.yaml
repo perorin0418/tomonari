@@ -1,0 +1,115 @@
+format: sdh/feature@1
+id: FEAT-0011-FOLDER-ITEM
+title: フォルダーの項目を決める
+purpose: 複数の場所・PC で Claude Code などを使う開発者が、skills や agents のように複数のファイルでできた設定を、1 ファイルずつ登録せずに、フォルダー 1 つの登録で同期の一覧に載せられるようにする（ストーリー STORY-0005-FOLDER-SYNC の「なぜなら」）
+stories: [STORY-0005-FOLDER-SYNC]
+requirements:
+  - id: REQ-0011-01-ADD
+    ears: 利用者がフォルダーと明示して項目を足したとき、システムは 1 分以内に、すべての PC の同期の一覧に、同じ名前のフォルダーの項目として出さなければならない。フォルダーと明示せずに足した項目は、渡されたパスがフォルダーでも、ファイルの項目としなければならない
+    rationale: ストーリー STORY-0005-FOLDER-SYNC から：フォルダー単位で同期する。AI が決めた：パスから自動で決めると、打ち間違えただけで、認証情報を含むフォルダーを丸ごと送りうる（INV-0009）
+    touches: { context: syncset, elements: [ItemEntry, INV-0009-ITEM-KIND, INV-0008-ENTRY-CANONICAL, POL-0001-PASS-ALL-SHARED-ITEMS], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-02-KIND-FIXED
+    ears: 一覧にあるか外してある項目と同じ名前を、違う種類で足そうとしたとき、システムは今の種類を示して断り、一覧を変えてはならない。前の版の PC がファイルの書き方で外したフォルダーの項目は、この PC の置き場所がフォルダーとして覚えているか除外の記載があれば、フォルダーとして足し直せなければならない
+    rationale: AI が決めた：種類を変えると保管庫の中身の形が変わり、30 日戻せる版が黙って消えるため（INV-0009）
+    touches: { context: syncset, elements: [ItemEntry, INV-0009-ITEM-KIND], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-03-REPAIR-KIND
+    ears: 形の誤った項目の記載を足して直すとき、種類の手がかりが、利用者の明示した種類と違えば、システムは正しい種類を示して断り、手がかりが無ければ明示した種類で直さなければならない
+    rationale: AI が決めた：案内どおりに直しただけで種類が変わり、30 日戻せる版が消えるのを防ぐ（INV-0009）
+    touches: { context: syncset, elements: [ItemEntry, INV-0009-ITEM-KIND, INV-0004-ENTRY-NEVER-DELETED], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-04-KIND-CONFLICT
+    ears: 2 台の PC が同じ名前を違う種類で足したとき、システムは記載の時刻の新しい方の種類にそろえ、どの PC の手元のファイルも変えずに、負けた種類の置き場所を写すのをやめ、負けた種類の中身（フォルダーでは、最初の分の印を含む）を保管庫から消さなければならない。届いていない変更があった PC には、種類がほかの PC の指定にそろったので同期をやめたことを、1 回知らせなければならない
+    rationale: 人から聞いた（STORY-0002）：ぶつかったら新しい方を使う。AI が決めた：負けた種類の中身を残すと、どの PC も読まない中身が保管庫に残り続ける（POL-0158）
+    touches: { context: replication, elements: [FolderReplica, POL-0110-OVERWRITE-NOTICE, ReplicaFile, POL-0158-KIND-CONFLICT, POL-0146-FOLDER-REPLICA], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0011-05-LOCATION
+    ears: 利用者がフォルダーの項目の置き場所に、フォルダーか、まだ無い絶対パスを指定したとき、システムは受け付け、まだ無いパスには、最初の中のファイルを書くときにフォルダーを作らなければならない。普通のファイルを指定したら、理由を示して断らなければならない。置き場所の指定を外したことが写しに伝わっておらず、伝え直してもできなければ、理由を示して断り、置き場所を変えてはならない
+    rationale: ストーリー STORY-0005-FOLDER-SYNC から：フォルダー単位で同期する。AI が決めた：2 台目では置き場所のフォルダーがまだ無いのが普通なので、先に作らせない（INV-0011）。外したことが伝わる前に指定し直すと、続けて写していたものと取り違えて、選ばせずに上書きしうる（POL-0008）
+    touches: { context: syncset, elements: [DeviceLocations, INV-0011-LOCATION-KIND, INV-0005-LOCATION-ABSOLUTE, POL-0008-TELL-UNSET-FIRST], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-06-NOT-NESTED
+    ears: 指定された置き場所が、フォルダーの項目の置き場所と互いに含む・含まれるか同じになるとき、または tomonari 自身の設定・状態のフォルダーと互いに含む・含まれるか同じになるとき、システムは、除外に当たる場所でも、重なる相手の項目と置き場所を示して断らなければならない。相手がファイルの項目なら、置き場所の指定だけを外せば 30 日戻せる版が消えないことも示す
+    rationale: AI が決めた：同じファイルを 2 つの道で写すと互いに上書きしあい、同じ項目の中なら増え続けるため（INV-0010）
+    touches: { context: syncset, elements: [DeviceLocations, INV-0010-LOCATIONS-NOT-NESTED, INV-0006-LOCATION-ONE-ITEM], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-07-OVERLAP-LATER
+    ears: 指定してある置き場所のリンクの先が変わって、置き場所が重なったとき、システムは重なったフォルダーの置き場所だけを写すのを止めて、重なる相手と一緒に状態に出し、重ならなくなったら、そろった版から続けなければならない
+    rationale: AI が決めた：指定したときの確かめだけでは防げないため。指定を外したこととは区別して、そろった版を残す（INV-0010・POL-0147）
+    touches: { context: replication, elements: [ReplicaFile, POL-0147-FOLDER-PLACE], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0011-08-REMOVE
+    ears: 利用者がフォルダーの項目を外したとき、システムは、すべての PC の手元のファイルを 1 バイトも変えずに同期をやめ、中のファイルの版・消した印・消す前の版・上書きされた版・配ったことのある印と、最初の分の印を、外した時刻から、中のファイル 1 つあたり 1 分以内で数えた時間のうちに保管庫から消さなければならない。外したのとほぼ同時に別の PC で中のファイルが書き換わっていたら、時刻の新しい方にそろえ、書き換えの方が新しければ、フォルダー全体を同期に戻さなければならない
+    rationale: 人から聞いた（STORY-0005）：フォルダーの同期をやめたのとほぼ同時の書き換えは、時刻で決める。書き換えの方が後なら、フォルダー全体が同期に戻る（E2E-0002）
+    touches: { context: replication, elements: [FolderReplica, ReplicaFile, POL-0101-ENTRIES-FIRST, POL-0105-PURGE-ON-REMOVE, INV-0128-ENTRY-TOUCH, POL-0146-FOLDER-REPLICA], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0011-09-REMOVE-NOT-WAIT
+    ears: 除外を読み終えていないとき、システムは、この PC で外した記載をすぐに送り、この PC で写したことの無い項目（最初の突き合わせが済んだ置き場所が 1 つも無いもの）の記載もすぐに比べなければならない。除外が読めないと分かって止まっている項目（REQ-0012-14・16）と、この PC の中の覚えを読めずに止まっている項目（REQ-0011-15）でも、待たず、止まっている間の書き換えを数えずに、すぐに比べる。それ以外の、写したことのある項目では読み終えるまで記載を比べずに待ち、つながっているのに 1 分続けて読み終えられなければ、最後に読み終えた除外にこの PC で足した・外した分を合わせたものに当たらない手元の変更の時刻を記載に映したうえで記載を比べ、保管庫から除外を読み出せないことを状態に出さなければならない。このときも、中のファイルの保管庫とのやり取りは止めたまま、同じ PC の中は、同じ合わせた除外で写し続ける。つながっていない間と、つながり直して読み終えるまでに見つけた手元の変更は、1 分続けて読み終えられずに待つのをやめたときを除き、読み終えてから、その除外に当たらないものだけを記載に映さなければならない。使用中などで中身をまだ読めないファイルは、読めるのを待たず、更新時刻だけで比べる
+    rationale: 人から聞いた（STORY-0005）：使用中のファイルも例外にせず、ファイルの更新時刻を見る。AI が決めた：映していない書き換えが、外したことに負けないようにする。権限などの理由で除外を読み出せない状態が続いても、外したことが届くようにする。形の誤りや復号できないこと（REQ-0012-10）とは分け、同じ PC の中は止めない。まだ知らない除外に当たる書き換えで、外した項目が一覧に戻らないようにする（POL-0101・POL-0148・E2E-0030）
+    touches: { context: replication, elements: [ReplicaFile, POL-0101-ENTRIES-FIRST, POL-0148-EXCLUDES-READ-FIRST], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0011-10-FILE-UNCHANGED
+    ears: 前の版から上げたとき、システムは、ファイルの項目の記載のバイト列と保管庫での置き方を変えず、前の版で指定された置き場所にフォルダーがあっても、フォルダーの項目として写し始めてはならない
+    rationale: AI が決めた：版を上げただけで記載を送り合ったり、フォルダーを丸ごと送り始めたりしないため（INV-0008・INV-0011）
+    touches: { context: syncset, elements: [ItemEntry, DeviceLocations, INV-0008-ENTRY-CANONICAL, INV-0011-LOCATION-KIND], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-11-SCREEN
+    ears: 利用者が画面から項目を足すか、形の誤った記載を直すとき、システムはファイルかフォルダーかを選ばせ、端末のコマンドと同じ規則で受け付け、断るときは同じ理由を示さなければならない
+    rationale: 人から聞いた（STORY-0002）：全部の操作を画面からできるようにする。AI が決めた：種類はパスから決めない（INV-0309）
+    touches: { context: desktop, elements: [Tray, INV-0309-FOLDER-EDIT, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-12-KIND-SHOWN
+    ears: 置き場所を指定したときの種類が、記載の今の種類と合わないとき、システムは、その置き場所の指定を残したまま、種類が合わない印を付け、置き場所を指定し直すか外したら印を消さなければならない
+    rationale: AI が決めた：ファイルのつもりの場所にフォルダーの中身を書かない。止まっている理由と直し方に気づけるようにする（INV-0011・INV-0310）
+    touches: { context: syncset, elements: [DeviceLocations, INV-0011-LOCATION-KIND], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-13-INVALID-ENTRY
+    ears: 形の誤った項目の記載を外すとき、システムは手がかりの種類の書き方で外した印を付け、手がかりが無ければファイルの書き方にしなければならない。記載の形が誤っている間は、その項目の新しい置き場所の指定を、記載を直すよう示して断る
+    rationale: AI が決めた：種類を読めないまま置き場所を受け付けると、ファイルとフォルダーを取り違える（INV-0009・INV-0011）
+    touches: { context: syncset, elements: [ItemEntry, DeviceLocations, INV-0009-ITEM-KIND, INV-0011-LOCATION-KIND], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-14-KIND-VIEW
+    ears: 種類が合わない置き場所があるとき、システムは、種類が合わないこと・負けた種類の 30 日戻せる版も消えたこと・置き場所を指定し直すか外せばよいことを、状態を見るコマンドと画面に出さなければならない
+    rationale: AI が決めた：止まっている理由と直し方に気づけるようにする（INV-0310）
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0001-ITEM-SHARE] }
+  - id: REQ-0011-15-MEMORY-BROKEN
+    ears: この PC の中の、フォルダーの項目の覚えを読めないとき、システムは、その項目だけを止めて、中のファイルを送らず、取り込まず、同じ PC のほかの置き場所へも写さず、消したとみなしてはならない。ほかの PC で外した記載は、手元の書き換えを数えずに、すぐに比べる。除外の記載は、止めている間も送り受けする。項目が一覧から外れたら覚えを捨てて REQ-0011-08 のとおり保管庫から消し、種類が変わったら覚えを捨てて REQ-0011-04 のとおりに片付け、置き場所の指定をすべて外したら覚えを捨てて、指定し直したときに新しい置き場所として始めなければならない
+    rationale: AI が決めた：覚えが無いまま始めると、消したことや選び待ちを取り違えて、ほかの PC のファイルを上書きしうる。外した項目は写さないので、覚えを捨てて片付けてよい（人から聞いた：一覧から外したら、S3 の中身は消す。INV-0148・E2E-0002）
+    touches: { context: replication, elements: [FolderReplica, INV-0148-FOLDER-STATE-ORDER, POL-0101-ENTRIES-FIRST, POL-0105-PURGE-ON-REMOVE, POL-0148-EXCLUDES-READ-FIRST], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0011-16-MEMORY-VIEW
+    ears: この PC の中の覚えを読めずに止まっているフォルダーの項目があるとき、システムは、止まっている理由と、置き場所の指定をすべて外して指定し直せばよいことを、状態を見るコマンドと画面に出し、止まっていることを、項目の名前を添えてトレイのメニューに出さなければならない
+    rationale: AI が決めた：止まっている理由と直し方に気づけるようにする。置き場所が 2 つ以上あると、1 つ外しただけでは直らないので「すべて」と示す（INV-0310・INV-0148）
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0004-SYNC-HEALTH] }
+acceptance:
+  - { id: AC-0011-01-ADD, requirement: REQ-0011-01-ADD, given: "PC A と PC B が加わっている", when: "PC A でフォルダーと明示して項目 skills を足す", then: "1 分以内に、PC B の一覧に skills がフォルダーの項目として出る" }
+  - { id: AC-0011-02-NOT-GUESSED, requirement: REQ-0011-01-ADD, given: "フォルダー D がある", when: "種類を明示せずに、D を置き場所に渡して項目 a を足す", then: "a はファイルの項目になり、D の中のファイルは保管庫に 1 つも送られない" }
+  - { id: AC-0011-03-OTHER-KIND, requirement: REQ-0011-02-KIND-FIXED, given: "一覧にあるファイルの項目、外してあるファイルの項目、一覧にあるフォルダーの項目、外してあるフォルダーの項目", when: "それぞれと同じ名前を、もう一方の種類で足す", then: "4 つとも、今の種類を示して断られ、記載のバイト列は変わらない" }
+  - { id: AC-0011-04-OLD-REMOVED, requirement: REQ-0011-02-KIND-FIXED, given: "フォルダーの項目 skills の記載が、前の版の書き方の「外した」記載に置き換わっている。(1) この PC の置き場所が skills をフォルダーとして覚えている (2) 置き場所は無いが除外の記載がある (3) どちらも無い", when: "skills をフォルダーと明示して足す", then: "(1) と (2) はフォルダーの項目として一覧に戻り、(3) はファイルの項目であることを示して断られる" }
+  - { id: AC-0011-05-REPAIR, requirement: REQ-0011-03-REPAIR-KIND, given: "形の誤った記載が 3 つあり、手がかりが (1) フォルダー (2) ファイル (3) 無い", when: "それぞれをフォルダーと明示して足す", then: "(1) と (3) はフォルダーの項目として直り、(2) はファイルの項目であることを示して断られ、記載は変わらない" }
+  - { id: AC-0011-06-CONFLICT, requirement: REQ-0011-04-KIND-CONFLICT, given: "PC A と PC B がネットから切れていて、PC A で a をファイルの項目として、その 1 分後に PC B で a をフォルダーの項目として足し、それぞれに置き場所と中身がある", when: "両方をつなぐ", then: "2 分以内に、どちらの PC でも a はフォルダーの項目になり、PC A の手元のファイルは変わらず、保管庫にファイルの項目としての a の中身が残らない" }
+  - { id: AC-0011-07-CONFLICT-RESET, requirement: REQ-0011-12-KIND-SHOWN, given: "PC A の a の置き場所が、種類が合わないと状態に出ている", when: "PC A で、その置き場所の指定を外す", then: "状態から、種類が合わないことが消える" }
+  - { id: AC-0011-08-LOCATION, requirement: REQ-0011-05-LOCATION, given: "フォルダーの項目 skills があり、保管庫に中のファイル x/a.md がある", when: "まだ無い絶対パス P を skills の置き場所に指定する", then: "受け付けられ、1 分以内に P/x/a.md が保管庫の版とバイト単位で同じ中身で置かれる" }
+  - { id: AC-0011-09-LOCATION-FILE, requirement: REQ-0011-05-LOCATION, given: "フォルダーの項目 skills と、普通のファイル F がある", when: "F を skills の置き場所に指定する", then: "フォルダーでないことを示して断られ、置き場所は変わらない" }
+  - { id: AC-0011-10-NESTED, requirement: REQ-0011-06-NOT-NESTED, given: "フォルダーの項目 skills の置き場所 /w/skills と、ファイルの項目 a の置き場所 /w/claude/a.md がある", when: "フォルダーの項目の置き場所として /w/skills・/w/skills/sub・/w・/w/claude を、ファイルの項目の置き場所として /w/skills/b.md を、フォルダーの項目の置き場所として tomonari の状態のフォルダーとその親を、それぞれ指定する", then: "7 つとも、重なる相手を示して断られる。/w/claude では、a の置き場所の指定だけを外せば戻せる版が消えないことも示される" }
+  - { id: AC-0011-11-NOT-NESTED, requirement: REQ-0011-06-NOT-NESTED, given: "フォルダーの項目 skills の置き場所 /w/skills がある", when: "/w/skills2 をフォルダーの項目 agents の置き場所に指定する", then: "受け付けられる" }
+  - { id: AC-0011-12-NESTED-LINK, requirement: REQ-0011-06-NOT-NESTED, given: "/w/link が /w/skills を指すシンボリックリンクで、/w/skills はフォルダーの項目 skills の置き場所である", when: "まだ無い /w/link/new を、フォルダーの項目 agents の置き場所に指定する", then: "skills の /w/skills と重なることを示して断られる" }
+  - { id: AC-0011-13-NESTED-EXCLUDED, requirement: REQ-0011-06-NOT-NESTED, given: "フォルダーの項目 claude の置き場所が /w/claude で、除外「skills/」がある", when: "/w/claude/skills をフォルダーの項目 skills の置き場所に指定する", then: "claude の /w/claude と重なることを示して断られる" }
+  - { id: AC-0011-14-OVERLAP, requirement: REQ-0011-07-OVERLAP-LATER, given: "フォルダーの項目 skills の置き場所 /w/s がリンクで /w/one を指し、agents の置き場所が /w/two で、どちらもそろっている", when: "/w/s のリンクの先を /w/two/sub に変える", then: "/w/two/sub の中身は変わらず、保管庫の skills の版も消えず、両方の置き場所が、重なる相手と一緒に状態に出る" }
+  - { id: AC-0011-15-OVERLAP-BACK, requirement: REQ-0011-07-OVERLAP-LATER, given: "AC-0011-14 の後である", when: "/w/s のリンクの先を /w/one に戻す", then: "選び待ちにならずに、どちらの項目も同期を再開し、状態から重なりが消える" }
+  - { id: AC-0011-16-REMOVE, requirement: REQ-0011-08-REMOVE, given: "PC A と PC B が、中のファイル 3 つと消す前の版 1 つのあるフォルダーの項目 skills を同期している", when: "PC A で skills を外す", then: "4 分以内に、保管庫に skills の中のファイルの版・消す前の版・配ったことのある印・最初の分の印が残らず、どちらの PC の手元の 3 つも変わらない" }
+  - { id: AC-0011-17-REMOVE-LOSES, requirement: REQ-0011-08-REMOVE, given: "PC A と切れている PC B が、3 つのファイルがあるフォルダーの項目 skills を同期していて、10:00 に PC A で skills を外し、10:05 に PC B で中の 1 つを書き換えた", when: "10:10 に PC B をつなぐ", then: "4 分以内に、skills が両方の PC の一覧に戻り、PC B の書き換えが PC A に届き、ほかの 2 つも同期している" }
+  - { id: AC-0011-18-REMOVE-WINS, requirement: REQ-0011-08-REMOVE, given: "AC-0011-17 と同じで、PC B の書き換えが 9:55 だった", when: "10:10 に PC B をつなぐ", then: "skills は両方の PC で外れたままになり、PC B の書き換えは手元に残り、保管庫に中のファイルの版が残らない" }
+  - { id: AC-0011-19-REMOVE-AFTER-EXCLUDE, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC A で skills に除外を足し、その記載をまだ送り終えていない", when: "PC A で skills を外す", then: "外した記載は除外の記載を待たずに送られ、1 分以内に PC B の一覧から skills が外れる" }
+  - { id: AC-0011-20-NO-LOCATION, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC C には skills の置き場所が無く、保管庫の skills の除外の記載を読むと誤りが返る", when: "PC A で skills を外す", then: "1 分以内に PC C の一覧から skills が外れる" }
+  - { id: AC-0011-21-WAIT-THEN-GO, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC B が skills を L1 と L2 で同期していて、10:00 に PC A が skills を外した記載が届いたときから、除外の記載の読み取りだけが失敗し続ける。PC B の中のファイルの書き換えは 9:50 が最後である", when: "PC B の見回りを続け、10:00:30 に L1 の a.md を、更新時刻を 9:55 にして書き換える", then: "1 分までは PC B の一覧に skills が残り、L2 に a.md が写り、保管庫とは送り受けされない。1 分を過ぎると、除外を読み出せないことが状態に出て、次の見回りで一覧から外れる" }
+  - { id: AC-0011-22-WAIT-EDIT-WINS, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "切れている PC B の skills には中のファイルが a.md だけあり、PC A が 10:00 に skills を外した後、10:05 に PC B で a.md を書き換えた。つないだ直後の 1 回だけ、除外の記載の読み取りが失敗する", when: "PC B をつなぐ", then: "2 分以内に skills が両方の PC の一覧に戻り、PC B の a.md が PC A に届く" }
+  - { id: AC-0011-23-ENTRY-SAME, requirement: REQ-0011-10-FILE-UNCHANGED, given: "前の版が書いた、ファイルの項目の記載（一覧にあるものと外したもの）と保管庫", when: "この版で動かして 1 回突き合わせる", then: "記載のバイト列も、保管庫の中身も変わらない" }
+  - { id: AC-0011-24-OLD-LOCATION, requirement: REQ-0011-10-FILE-UNCHANGED, given: "前の版で、ファイルの項目 a の置き場所にフォルダー D を指定してある", when: "この版で動かす", then: "a はファイルの項目のままで、D の中のファイルは送られず、フォルダーであることの誤りが状態に出る" }
+  - { id: AC-0011-25-SCREEN, requirement: REQ-0011-11-SCREEN, given: "フォルダー D と、ファイルの項目 a がある", when: "画面の口で、種類を渡さずに足す、フォルダーとして D を置き場所に skills を足す、フォルダーとして a を足す", then: "順に、種類を選ぶよう示して断られ、フォルダーの項目として足され、端末のコマンドと同じ理由の文で断られる" }
+  - { id: AC-0011-26-WAIT-FAILS-EDIT-WINS, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "AC-0011-22 と同じで、除外の記載の読み取りが、つないだ後も失敗し続ける", when: "つないで 3 分待ち、その後に読み取れるようにする", then: "3 分の時点で skills は両方の PC の一覧に戻っていて、PC B の a.md の中身はまだ送られず、読み取れるようになってから 1 分以内に PC A に PC B の a.md が届く" }
+  - { id: AC-0011-27-CONFLICT-FOLDER-LOSES, requirement: REQ-0011-04-KIND-CONFLICT, given: "PC A が a をフォルダーの項目として中のファイル 2 つと一緒に足して送り終え、切れている PC B が、その 1 分後の時刻に a をファイルの項目として足した", when: "PC B をつなぐ", then: "3 分以内に、どちらの PC でも a はファイルの項目になり、保管庫に中のファイルの版と最初の分の印が残らず、PC A の手元の 2 つは変わらない" }
+  - { id: AC-0011-28-INVALID, requirement: REQ-0011-13-INVALID-ENTRY, given: "形の誤った記載が 2 つあり、手がかりが (1) フォルダー (2) 無い", when: "それぞれに新しい置き場所を指定し、その次にそれぞれを外す", then: "指定は 2 つとも記載を直すよう示して断られ、外した記載は (1) がフォルダーの、(2) がファイルの書き方になる" }
+  - { id: AC-0011-29-SCREEN-REPAIR, requirement: REQ-0011-11-SCREEN, given: "フォルダーの手がかりがある、形の誤った記載がある", when: "画面の口で、手がかりを尋ね、種類を渡さずに直し、フォルダーとして直す", then: "手がかりとしてフォルダーが返り、種類を渡さないと種類を選ぶよう示して断られ、フォルダーとして直る" }
+  - { id: AC-0011-30-KIND-VIEW, requirement: REQ-0011-14-KIND-VIEW, given: "PC A の a の置き場所が、負けた種類のものである", when: "PC A の端末の状態と画面の状態を見る", then: "どちらにも、置き場所と、種類が合わないこと・戻せる版も消えたこと・直し方が出る" }
+  - { id: AC-0011-31-UNKNOWN-EXCLUDE, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC A と PC B が、a.md と secret.key のある skills を同期していて、PC B が切れている。PC A が 10:00 に除外 *.key を足し、10:01 に skills を外した", when: "10:05 に PC B で (1) secret.key だけ (2) a.md と secret.key の両方を書き換え、10:10 に PC B をつないで 4 分待つ", then: "(1) では 2 分以内に PC B の一覧からも skills が外れて、一覧に戻らず、(2) では 2 分以内に両方の PC の一覧に戻る。どちらでも、書き換えた secret.key の中身は保管庫に一度も置かれない" }
+  - { id: AC-0011-32-KIND-NOTICE, requirement: REQ-0011-04-KIND-CONFLICT, given: "切れている PC A に、フォルダーの項目 a の、10:00 の届いていない書き換えがあり、a を同期している PC C には届いていない変更が無い。a が足される前から切れていて a を知らない PC B が、10:05 に a をファイルの項目として足し、つないで記載を送った", when: "10:10 に PC A をつなぎ、3 分待つ", then: "PC A にだけ通知が 1 回頼まれ、文は、種類がほかの PC の指定にそろったので同期をやめたことを言い、一覧から外されたとは言わない" }
+  - { id: AC-0011-33-MEMORY-STOPS, requirement: REQ-0011-15-MEMORY-BROKEN, given: "PC A が 2 つの置き場所 L1 と L2 で、PC B が 1 つの置き場所で、a.md・c.md・d.md のある skills を同期し、ファイルの項目 b も同期している", when: "PC A の常駐を止め、PC A の中の skills の覚えを壊し、L1 の a.md を消して L1 の d.md を書き換えてから動かし、PC B で c.md を、PC A で b を書き換えて 3 分待つ", then: "PC A の skills だけが止まり、L2 の a.md と d.md、L1 と L2 の c.md は変わらず、PC B の a.md は残って d.md も変わらず、b は PC B に届く" }
+  - { id: AC-0011-34-MEMORY-REMOVED, requirement: REQ-0011-15-MEMORY-BROKEN, given: "中のファイル 3 つと消す前の版 1 つのある skills を PC A と PC B が同期していて、PC B が切れた後に、PC A の skills の覚えが壊れて止まっている", when: "PC A で skills を外す", then: "4 分以内に、保管庫に skills の中のファイルの版・消す前の版・配ったことのある印・最初の分の印が残らず、PC A の手元のファイルは変わらない" }
+  - { id: AC-0011-35-MEMORY-RESET, requirement: REQ-0011-15-MEMORY-BROKEN, given: "PC A の skills の覚えが壊れて止まっている。手元の a.md は保管庫と違う", when: "PC A で skills の置き場所の指定をすべて外し、同じ場所を指定し直して 3 分待つ", then: "1 分以内に a.md が違うファイルとして選び待ちに出て、選ぶまで PC A の手元も保管庫も変わらない" }
+  - { id: AC-0011-36-BAD-EXCLUDE-REMOVED, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC B の skills が、除外の記載 1 つが (1) 形の誤り (2) どの PC の記載とも対応せず復号できない ために止まり、その後に切れた。10:00 に PC A で skills を外し、10:05 に PC B で a.md を書き換えた", when: "10:10 に PC B をつなぎ、4 分待つ", then: "どちらでも、1 分以内に PC B の一覧から skills が外れて、一覧に戻らず、書き換えた a.md は PC B の手元に残る" }
+  - { id: AC-0011-37-MEMORY-REMOVED-ELSEWHERE, requirement: REQ-0011-15-MEMORY-BROKEN, given: "PC A の skills の覚えが壊れて止まっている間に、10:00 に PC B で skills を外し、切れている PC A で 10:05 に a.md を書き換えた", when: "10:10 に PC A をつなぎ、4 分待つ", then: "1 分以内に PC A の一覧から skills が外れて、一覧に戻らず、PC A の a.md は書き換えたまま残り、保管庫に中のファイルの版が残らない" }
+  - { id: AC-0011-38-MEMORY-VIEW, requirement: REQ-0011-16-MEMORY-VIEW, given: "PC A の skills の覚えが壊れて止まっている", when: "PC A の端末の状態・画面の状態・トレイのメニューを見る", then: "端末と画面のどちらにも、止まっている理由と、置き場所の指定をすべて外して指定し直すことが出て、トレイのメニューに skills が止まっていることが出る" }
+  - { id: AC-0011-39-MEMORY-KIND, requirement: REQ-0011-15-MEMORY-BROKEN, given: "中のファイル 2 つのあるフォルダーの項目 a を PC A と PC C が同期していて、PC C が切れた後に、PC A の a の覚えが壊れて止まっている", when: "a が足される前から切れていた PC B が、より新しい時刻に a をファイルの項目として足し、つなぐ", then: "3 分以内に、PC A の状態から覚えを読めないことが消えて種類が合わないことが出て、保管庫に中のファイルの版と最初の分の印が残らず、PC A の手元の 2 つは変わらない" }
+  - { id: AC-0011-40-MEMORY-EXCLUDE, requirement: REQ-0011-15-MEMORY-BROKEN, given: "PC A と PC B が skills を同期していて、PC A の skills の覚えが壊れて止まっている", when: "PC A で除外 *.key を足し、PC B に届いた後に、PC B の skills に secret.key ができ、PC B で除外 *.tmp を足す", then: "*.key は 1 分以内に PC B に届いて secret.key は保管庫に置かれず、*.tmp は 1 分以内に、止まっている PC A の除外の一覧に出る" }
+  - { id: AC-0011-41-STOPPED-REWRITE, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC A と PC B が、中のファイル a.md のある skills を同期していて、PC B の tomonari が止まっている", when: "PC A で skills を外した後に、PC B の a.md を書き換え、PC B の tomonari を動かす", then: "書き換えが勝って 4 分以内に skills は一覧に戻り、PC A に新しい a.md が届く。書き換えたのが外す前なら、外れたままになる。PC B が中のファイルを読み終えるのに 1 分を超えるときも、読み終えるのを待たずに、1 分以内に skills が PC A の一覧に戻る" }
+  - { id: AC-0011-42-UNSET-UNTOLD, requirement: REQ-0011-05-LOCATION, given: "フォルダーの項目 skills の置き場所の指定を外したが、写しの状態を書けず、外したことを伝えられていない", when: "同じ置き場所を指定し、次に、写しの状態を書けるようにしてからもう一度指定する", then: "初めの指定は断られて置き場所は無いまま、次の指定では、先に外したことが 1 回伝わってから指定される" }
+  - { id: AC-0011-43-BUSY-REMOVED, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC A と PC B が、中のファイル a.md のある skills を同期していて、PC B の a.md を、ほかのソフトが書き換えて使い続けていて読めない", when: "PC A で、a.md が書き換えられる (1) 前 (2) 後 の時刻に skills を外し、PC B をつなぐ", then: "a.md が読めるようになるのを待たずに、2 分以内に、(1) では skills が 2 台の一覧に戻り、読めるようになると PC A に届く。(2) では 2 台とも外れたままになる。どちらも、書き換えた a.md は PC B に残る" }
+  - { id: AC-0011-44-NEW-REMOVED, requirement: REQ-0011-09-REMOVE-NOT-WAIT, given: "PC A と PC B が skills を同期していて、切れているか、tomonari が止まっている PC B で、新しい new.md を作った", when: "その後に PC A で skills を外し、PC B をつなぐか、tomonari を動かす", then: "2 台とも skills が外れ、new.md は PC B に残り、PC B に同期をやめた通知が 1 回出る" }

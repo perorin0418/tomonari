@@ -235,5 +235,60 @@ func main() {
 	setup("--profile", "private")
 	home.run("", "status")
 
+	folder()
+
 	fmt.Print(out.String())
+}
+
+// folder は、フォルダーの同期の場面です。
+func folder() {
+	const root, usb = "/home/u/.claude/skills", "/media/u/USB/skills"
+	w := rinfra.NewWorld()
+	desk := wire(w, w.AddDevice("desk", "my-passphrase"))
+	laptop := wire(w, w.AddDevice("laptop", "my-passphrase"))
+	until := func(what string, ok func() bool) {
+		took, done := w.Until(5*time.Minute, ok)
+		say("（%s 後）%s：%v", took, what, done)
+	}
+	section("folder-add")
+	for f, c := range map[string]string{"review/SKILL.md": "# レビュー\n", "review/checklist.md": "- 命名\n", "release/SKILL.md": "# リリース\n", "debug.log": "記録\n"} {
+		desk.Write(root+"/"+f, c)
+	}
+	desk.run("", "item", "add", "--folder", "skills", root, "--exclude", "*.log")
+	w.Step(time.Minute)
+	laptop.FS.Mkdir(root)
+	laptop.run("", "item", "set-location", "skills", root)
+	until("laptop に 3 個のファイルがそろった", func() bool {
+		return laptop.Has(root+"/review/SKILL.md", "# レビュー\n") && laptop.Has(root+"/review/checklist.md", "- 命名\n") && laptop.Has(root+"/release/SKILL.md", "# リリース\n")
+	})
+	w.Step(time.Minute)
+	say("laptop に debug.log が無い=%v", laptop.Missing(root+"/debug.log"))
+	section("folder-new")
+	desk.Write(root+"/test/SKILL.md", "# テスト\n")
+	until("desk で足した test/SKILL.md が laptop に届いた", func() bool { return laptop.Has(root+"/test/SKILL.md", "# テスト\n") })
+	w.Settle()
+	laptop.Write(root+"/review/SKILL.md", "# レビュー\n- 3 行で\n")
+	until("laptop で書き換えた review/SKILL.md が desk に届いた", func() bool { return desk.Has(root+"/review/SKILL.md", "# レビュー\n- 3 行で\n") })
+	w.Settle()
+	desk.Remove(root + "/release/SKILL.md")
+	until("desk で消した release/SKILL.md が laptop からも消えた", func() bool { return laptop.Missing(root + "/release/SKILL.md") })
+	w.Settle()
+	laptop.run("", "versions", "skills")
+	section("folder-drive")
+	ext := wire(w, w.AddDevice("tablet", "my-passphrase"))
+	ext.FS.Mkdir(usb)
+	ext.FS.Drives[usb] = "ext"
+	w.Step(time.Minute)
+	ext.run("", "item", "set-location", "skills", usb)
+	until("外付けドライブにもそろった", func() bool { return ext.Has(usb+"/test/SKILL.md", "# テスト\n") })
+	w.Step(time.Minute)
+	ext.FS.RenameAll(usb, "/unplugged")
+	ext.FS.Drives[usb] = "home"
+	w.Step(10 * time.Minute)
+	say("（外してから 10 分後）desk に残っている=%v、laptop に残っている=%v", desk.Has(root+"/test/SKILL.md", "# テスト\n"), laptop.Has(root+"/test/SKILL.md", "# テスト\n"))
+	desk.Write(root+"/test/SKILL.md", "# テスト 2\n")
+	w.Step(time.Minute)
+	ext.FS.RenameAll("/unplugged", usb)
+	ext.FS.Drives[usb] = "ext"
+	until("つなぎ直した外付けドライブに、外れていた間の書き換えが届いた", func() bool { return ext.Has(usb+"/test/SKILL.md", "# テスト 2\n") })
 }

@@ -63,6 +63,30 @@ type ReplicaFile struct {
 	Migrated    bool      `json:",omitempty"` // 前の tomonari の版から移して、まだ比べ終えていない
 	// Touch は、項目の記載に映す、設定ファイルの変更の比べる時刻です（INV-0128）。
 	Touch time.Time `json:",omitzero"`
+	// ここから下は、中のファイルだけが使います（POL-0145）。
+	Meta   *VaultMeta `json:",omitempty"` // 最後に読んだ保管庫の版（中身は持たない）
+	Exec   *ExecMark  `json:",omitempty"` // この PC の知っている実行権（POL-0159）
+	Chosen bool       `json:",omitempty"` // Unsent は、選び待ちで利用者が選んだもの（負けた PC に知らせない）
+	From   string     `json:",omitempty"` // Unsent の変更があった置き場所
+	Back   bool       `json:",omitempty"` // Unsent は、前の版を戻したもの（置き換えたことを、戻したとして知らせる）
+}
+
+// VaultMeta は、保管庫の版の付随情報です。
+type VaultMeta struct {
+	Tag    string `json:",omitempty"` // 空なら、保管庫に版も消した印も無い
+	Shared bool   `json:",omitempty"` // 版は無いが、配ったことのある印がある
+	Now    Version
+	Exec   bool      `json:",omitempty"`
+	ExecAt time.Time `json:",omitzero"`
+	ID     string    `json:",omitempty"`
+	Prev   []string  `json:",omitempty"`
+}
+
+// ExecMark は、実行権の有無と、変わったと見つけた時刻です（POL-0159-EXEC-BIT）。
+type ExecMark struct {
+	On     bool
+	At     time.Time
+	Unsent bool `json:",omitempty"`
 }
 
 // Place は、置き場所について覚えていることを返します。無ければ作ります。
@@ -167,6 +191,9 @@ func (r *ReplicaFile) KeepContents() {
 			used[p.Base.Hash] = true
 		}
 	}
+	if r.Kind == FolderMember {
+		clear(used) // 中のファイルのそろった版の中身は、保管庫か、変わっていない置き場所から読む
+	}
 	if r.Unsent != nil {
 		used[r.Unsent.Hash], used[r.Unsent.Before] = true, true
 	}
@@ -207,6 +234,11 @@ type DeletedBackup struct {
 	Content   []byte
 	State     BackupState
 	Key       string // 保管庫での名前
+	// ここから下は、中のファイルの版だけが持ちます（POL-0157）。
+	Path      string
+	Exec      bool
+	DeletedBy string    // 消した PC の名前
+	ErasedAt  time.Time // 消したことの比べる時刻
 }
 
 // Restorable は、今戻せるかを返します（INV-0108。30 日を過ぎていれば戻せない）。

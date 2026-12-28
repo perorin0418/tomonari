@@ -66,6 +66,13 @@ type Place struct {
 	Ask bool `json:",omitempty"`
 	// Compared は、保管庫と一度は比べ終えたことです。
 	Compared bool `json:",omitempty"`
+	// ここから下は、中のファイルの置き場所だけが使います。
+	Paused bool      `json:",omitempty"` // 除外に当たったか飛ばしたので、同期していなかった（POL-0149）
+	Late   bool      `json:",omitempty"` // 最初の突き合わせで後回しにして、まだ比べていない（POL-0147）
+	Absent *Version  `json:",omitempty"` // 見分けられない置き場所で、この版のまま無い（POL-0151）
+	Was    *Version  `json:",omitempty"` // 加え直す前にそろっていた版（INV-0127 の (3)）
+	Gone   time.Time `json:",omitzero"`  // 初めて見つからなかったときの、その前に並べ終えた時刻（INV-0126）
+	Exec   *bool     `json:",omitempty"` // 最後に確かめた実行権（付け外しできる置き場所だけ）
 }
 
 // PendingReason は、選び待ちの理由です。

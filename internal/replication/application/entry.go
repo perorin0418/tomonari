@@ -72,6 +72,9 @@ func (e *Engine) reconcileEntry(t target, needVault bool) error {
 		p.Vault = copyOf(v.Version)
 		return nil
 	}
+	if t.kind == domain.ItemEntry && e.heldEntries[t.name] {
+		return nil // 除外の記載がすべて届くまで、この項目の記載は送らない（POL-0148）。比べるのは続ける
+	}
 	env := envelope{Kind: t.kind, Name: t.name, Exists: mine.Exists, Content: rf.Contents[mine.Hash], At: atOf(mine.At), Maker: mine.Maker, ID: newID()}
 	if !mine.Exists {
 		env.Content, env.DeletedAt = nil, mine.At

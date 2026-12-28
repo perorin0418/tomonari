@@ -1,19 +1,19 @@
 format: sdh/review@1
 bundle: verify
 round: 2
-at: "2026-12-27T11:40:00Z"
-tool_version: 0.9.19
+at: "2026-12-28T13:46:44Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: f003dcf2244e8872586d4211e4932c9d5a40d895
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 4aaddc55930b6e7e5565696e7c5ce8acdd3d0ae7
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
-      blob: b59abdebc1af0299b3a9619ac7804961302f9dc0
+      blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
       blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
     - path: spec/features/FEAT-0004-RESTORE.yaml
@@ -30,34 +30,56 @@ files:
       blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
     - path: spec/features/FEAT-0010-TRAY.yaml
       blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
+    - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
+      blob: 34f1130edc114dbc2dc792a383e394231d977173
+    - path: spec/features/FEAT-0012-EXCLUDE.yaml
+      blob: 4e003430168aa649fbdf7f9b3fae32535e86cf48
+    - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
+      blob: a72625d8629cd005274be2178fed9ff4c774d696
+    - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
+      blob: c0edeb9d15027807b0f25cd67d61e76725605fc3
+    - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
+      blob: 35ebfb989f623eae20845167027193d9ba047d89
+    - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
+      blob: e35a6a9d6c7e28741d8c0887e0a7f5efa9da5504
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: ae267f26bab66878145d102f169cd99330759da4
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: d6f256d318971fcae4ccf43fd92fe60150921dcd
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: code#field
-      blob: b39a748a2c2a847720f6023a2600ab5c3ad91feb
+      blob: a14cea27009ad402ea244bc47dd48876d41ec21e
 reviews:
     - reviewer: code-reviewer
       findings:
-          - summary: '[replication] 別の AWS アカウントだと分かった後、確かめ直せない間に状態へ出す文を、直接確かめるテストが無い'
-            at: internal/replication/application/account.go
+          - summary: '[replication] 任意：書かれ続ける、読むのに 1 秒を超えるファイルがあると、1 時間ごとの計り直しが進まず、Windows で更新時刻を戻す書き換えに気づかない（spec-reviewer も同じ指摘）'
+            at: internal/replication/application/folder.go:349
             resolution: declined
-            reason: 4 回目のレビュアーが、実害が無いので指摘にしないとした点。止まり続けること・直せばつながることは TestOtherAccountAcrossOutage と TestSlowIdentityAfterOtherAccount で確かめている
-          - summary: '[replication] レビューの後のコミット（鍵ファイルの権限のテストを、Linux でだけビルドするファイルへ移した）は、AI レビュアーが読んでいない'
-            at: internal/replication/infrastructure/ac_key_unix_test.go
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。この作業の差分で入れた・直し残した不具合と見ている。指摘は正しい。影響は、大きさも更新時刻も変わらない書き換えに限る
+          - summary: '[replication] 任意：届いていないまま残した書き換えに付ける実行権が、その版ではなく保管庫の今の版のものになることがある'
+            at: internal/replication/application/folder_member.go:741
             resolution: declined
-            reason: テストの中身は変えず、Windows で飛ばす分岐をビルドの条件に替えただけ。Linux で合格し、Windows でもビルドと全部のテストが通っている
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。指摘は正しい。実行権だけが違い、中身は失われない
+          - summary: '[desktop] 任意（3 回目から）：選び待ちの画面で、端末で先に選んで断られたとき、理由は出るが古いカードが残る'
+            at: internal/desktop/presentation/screen/app.js:558
+            resolution: declined
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。理由は表示され、画面を開き直せば消えるので、影響は小さいと見ている
+          - summary: '[replication] 任意：ほかの PC の新しいファイルの知らせと、この PC で使用中の同じ名前の新しいファイルを初めて見つけるのが、同じ見回りで重なり、その後この PC のファイルが一度も読めずに消えると、届くのが次の知らせか全体の突き合わせまで遅れる'
+            at: internal/replication/application/folder_first.go:283
+            resolution: declined
+            reason: まれな重なりで、中身は失われず、後で届く。人の答え「レアケースを作りすぎ」に従い、場合分けを足さない。レビュアーも受け入れてよいとした
     - reviewer: domain-reviewer
       findings:
-          - summary: '[desktop] AWS のプロファイルが理由でつながらないときも、OfflineReason の型の値は network になる'
-            at: internal/desktop/domain/health.go
+          - summary: 使われていない型 Device・Tombstone がある（2 回目の指摘）
+            at: internal/replication/domain/names.go
             resolution: declined
-            reason: この型の値はどこからも読まれず、画面とトレイは正しい理由の文を出す。承認済みの戦術設計にある型なので、次に戦術設計を直すときに扱う
-          - summary: '[replication] 一度、別の AWS アカウントだと分かった設定では、同じだと確かめられるまで読み書きしない、という例外が、機能仕様の文に無い'
-            at: internal/replication/application/account.go
+            reason: 今回の作業より前からあり、この機能に関わらないので直さない
+    - reviewer: spec-reviewer
+      findings:
+          - summary: 任意：覚えを読めない項目で、常駐を動かし直すともう 1 回通知することに、受入基準が無い
+            at: spec/features/FEAT-0012-EXCLUDE.yaml:68
             resolution: declined
-            reason: 別の認証情報で保管庫に触れないための安全な側の作り。仕様は承認済みなので、次に機能仕様を直すときに足す。利用者には作業の報告で伝える
+            reason: 4 回で収束しないため、直さずに AI の合議の判断に回す。指摘は正しい。動きは仕様に書いてある

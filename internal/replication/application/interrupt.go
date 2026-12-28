@@ -160,6 +160,14 @@ func (e *Engine) resumeAfterCut() {
 	e.needFull, e.lastFullTry, e.lastLocalPoll = true, time.Time{}, time.Time{}
 }
 
+// stopWork は、停止に入った・参加をやめた・外された・印を読み出せないまま時間がたったときに、進んでいる中のファイルの送り受けを打ち切ります（POL-0155）。
+func (e *Engine) stopWork() {
+	silent := !e.online && !e.lastMarkOK.IsZero() && e.Clock.Now().Sub(e.lastMarkOK) >= markStaleLimit // 印の読み取りに応答が無い（REQ-0007-17）
+	if e.cutWork != nil && (silent || e.st.Gate.Held || e.st.Membership.State != domain.Joined) {
+		e.cutWork()
+	}
+}
+
 // interrupted は、この回のやり取りが打ち切られたかを返します。残りの写し（同じ PC の中を含む）をやめるために見ます。
 func (e *Engine) interrupted() bool {
 	v, ok := e.Vault.(interruptedVault)
@@ -252,12 +260,27 @@ func (v interruptedVault) Delete(key string) error {
 	return v.check(v.Vault.Delete(key))
 }
 
+func (v interruptedVault) DeleteIf(key, version string) error {
+	if err := v.check(v.ctx.Err()); err != nil {
+		return err
+	}
+	return v.check(v.Vault.DeleteIf(key, version))
+}
+
 func (v interruptedVault) List(prefix string) ([]string, error) {
 	if err := v.check(v.ctx.Err()); err != nil {
 		return nil, err
 	}
 	keys, err := v.Vault.List(prefix)
 	return keys, v.check(err)
+}
+
+func (v interruptedVault) ListVersions(prefix string) (map[string]string, error) {
+	if err := v.check(v.ctx.Err()); err != nil {
+		return nil, err
+	}
+	m, err := v.Vault.ListVersions(prefix)
+	return m, v.check(err)
 }
 
 func (v interruptedVault) EnsureExpiryRules(rules map[string]int) error {

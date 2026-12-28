@@ -64,6 +64,9 @@ func (it PendingItem) SharedState() string {
 	return "消してある。選ぶと、この PC のファイルも消えます"
 }
 
+// Deleted は、消す前の版かです（フォルダーの項目では、一緒に消したものとまとめて戻せる）。
+func (b BackupView) Deleted() bool { return b.Kind == domain.BeforeDelete }
+
 // KindText は、戻せる版の種類の文です。
 func (b BackupView) KindText() string {
 	if b.Kind == domain.BeforeDelete {

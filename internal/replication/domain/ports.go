@@ -28,7 +28,11 @@ type Vault interface {
 	Get(key string) (VaultObject, error) // 無ければ ErrNotFound
 	Put(key string, data []byte, opt PutOptions) (version string, err error)
 	Delete(key string) error
+	// DeleteIf は、中身がこの版のときだけ消します。変わっていれば ErrPrecondition、もう無ければ nil です。
+	DeleteIf(key, version string) error
 	List(prefix string) ([]string, error)
+	// ListVersions は、接頭辞で並べて、名前ごとの版の識別を返します。
+	ListVersions(prefix string) (map[string]string, error)
 	// EnsureExpiryRules は、タグごとの期限切れの設定（タグの値 → 日数）を確かめ、無ければ足します。
 	EnsureExpiryRules(rules map[string]int) error
 }
@@ -125,12 +129,20 @@ const (
 	NoticeDeletionReverted OverwriteKind = "deletion-reverted" // 消したことが戻った
 	NoticeRestoredOver     OverwriteKind = "restored-over"     // 版を戻したことで上書きされた
 	NoticeSyncEnded        OverwriteKind = "sync-ended"        // 項目が外れて、書き換えが写らなくなった
+	NoticeKindChanged      OverwriteKind = "kind-changed"      // 種類がほかの PC の指定にそろって、書き換えが写らなくなった
 )
 
 // OverwriteNoticeRequested は、選ばれなかった変更があった PC で、通知を頼むイベントです。
 type OverwriteNoticeRequested struct {
+	Item  ItemName
+	Kind  OverwriteKind
+	Files int // フォルダーの項目での、中のファイルの数（ファイルの項目では 0）
+}
+
+// FolderNoticeRequested は、フォルダーの項目を止めていて、利用者の操作が要ることを知らせるイベントです。
+type FolderNoticeRequested struct {
 	Item ItemName
-	Kind OverwriteKind
+	Text string
 }
 
 // PendingChoiceNoticeRequested は、選び待ちを画面でも端末でも見せていないので、通知を頼むイベントです。
@@ -140,6 +152,7 @@ type PendingChoiceNoticeRequested struct{ Item ItemName }
 type Events interface {
 	OverwriteNoticeRequested(OverwriteNoticeRequested)
 	PendingChoiceNoticeRequested(PendingChoiceNoticeRequested)
+	FolderNoticeRequested(FolderNoticeRequested)
 }
 
 // ErrAuth は、AWS の認証に失敗して保管庫を使えないことを表します。ErrOffline と一緒に包みます（POL-0106）。
@@ -159,6 +172,8 @@ type SyncHealth struct {
 	PendingChoice bool // 置き場所の選び待ちがある
 	Held          bool // 入れ替え待ちの停止をしている
 	HeldReason    string
+	// Folders は、フォルダーの項目で起きていること（外れたドライブ・最初の分を待っているなど）の文です。1 行に 1 つ。
+	Folders string
 }
 
 // SyncHealthChanged は、同期の様子の印のどれかが変わったことを知らせる公開のイベントです（REL-0005）。

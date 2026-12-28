@@ -126,6 +126,7 @@ func (w *world) configWrites() int {
 
 // pc は、試験の場の 1 台の PC です。
 type pc struct {
+	step chan struct{} // 送り受けと並べて動いている、自動アップデートの 1 回分
 	*rinfra.Device
 	w        *world
 	u        *application.Updater
@@ -270,7 +271,7 @@ func (p *pc) bootAs(v string) *pc {
 	old := p.Engine
 	p.Engine = &rapp.Engine{
 		Vault: old.Vault, Notices: old.Notices, Cipher: old.Cipher, FS: old.FS, Clock: old.Clock,
-		Store: old.Store, Events: old.Events, Items: old.Items, EntryDir: old.EntryDir, Autostart: old.Autostart, Every: old.Every, OnWarn: func(err error) { p.warns = append(p.warns, err.Error()) },
+		Store: old.Store, Events: old.Events, Items: old.Items, EntryDir: old.EntryDir, ExcludeDir: old.ExcludeDir, Autostart: old.Autostart, Every: old.Every, OnWarn: func(err error) { p.warns = append(p.warns, err.Error()) },
 	}
 	p.inst.started = p.inst.exe
 	u, err := application.New(application.Config{
@@ -293,6 +294,20 @@ func (p *pc) bootAs(v string) *pc {
 	return p
 }
 
+// stepAside は、送り受けの途中で、常駐の見回りと自動アップデートの仕事を、別の流れで 1 回進めます。停止は、送り受けが済むのを待つためです。
+func (p *pc) stepAside() {
+	if p.step == nil {
+		done := make(chan struct{})
+		p.step = done
+		go func() { defer close(done); _ = p.Engine.TickWith(rapp.Received{}); p.u.Step() }()
+	}
+	select {
+	case <-p.step:
+		p.step = nil
+	case <-time.After(20 * time.Millisecond):
+	}
+}
+
 // tick は、常駐の 1 回分（写しの見回りと、自動アップデートの仕事）です。入れ替えが済んだら、新しい実行ファイルで起動し直します。
 func (p *pc) tick() {
 	if p.off {
@@ -300,6 +315,10 @@ func (p *pc) tick() {
 	}
 	if err := p.Engine.Tick(true); err != nil && !strings.Contains(err.Error(), "求める版の印を保管庫から読み出せません") {
 		p.w.t.Fatalf("%s の見回り：%v", p.Name, err)
+	}
+	if p.step != nil { // 送り受けと並べて始めた分が済むのを待つ
+		<-p.step
+		p.step = nil
 	}
 	p.u.Step()
 	select {

@@ -92,6 +92,15 @@ func (e *Engine) comparing(names []domain.ItemName) (bool, error) {
 			return true, nil
 		}
 	}
+	for _, it := range e.folders {
+		name := domain.ItemName(it.Name)
+		if string(it.State) != "listed" || len(configTarget(it).locs) == 0 || len(names) > 0 && !slices.Contains(names, name) {
+			continue
+		}
+		if why, stuck := e.folderWaiting(it); why != "" && !stuck {
+			return true, nil
+		}
+	}
 	return false, nil
 }
 

@@ -13,12 +13,23 @@ const seenSaveInterval = 10 * time.Second
 // localState は、置き場所 1 つの今の中身です。
 type localState struct {
 	loc     string
+	path    string // 中のファイルなら、置き場所のフォルダーからのパス
 	exists  bool
 	hash    string
 	content []byte
 	size    int64
 	mod     time.Time
 	settled bool // 書き終えている（無いものも含む。INV-0104）
+	first   bool // 動き出してから初めて見たので、書き終えているか分からない
+	ghost   bool // 見分けられない置き場所で無くなったので、そろった版のままとみなしている（POL-0151）。本当は無い
+}
+
+// real は、置き場所にいま本当にあるものです。
+func (l localState) real() domain.Version {
+	if l.ghost {
+		return domain.Version{}
+	}
+	return l.version()
 }
 
 func (l localState) version() domain.Version { return domain.Version{Exists: l.exists, Hash: l.hash} }
@@ -74,10 +85,16 @@ func (e *Engine) observe(locs []string) ([]localState, error) {
 
 // contentOf は、手元の中身を返します。
 func (e *Engine) contentOf(ls localState) ([]byte, error) {
-	if !ls.exists || ls.content != nil || ls.hash == hashOf(nil) {
+	if !ls.exists || ls.ghost || ls.content != nil || ls.hash == hashOf(nil) {
 		return ls.content, nil
 	}
-	b, err := e.FS.Read(ls.loc)
+	var b []byte
+	var err error
+	if ls.path == "" {
+		b, err = e.FS.Read(ls.loc)
+	} else {
+		b, err = e.folderFS().ReadIn(ls.loc, ls.path)
+	}
 	if err != nil {
 		return nil, localReadError{err}
 	}
@@ -120,6 +137,12 @@ func (e *Engine) look() error {
 	}
 	for _, it := range items {
 		e.lookAt(configTarget(it).locs)
+	}
+	for _, it := range e.folders {
+		if f, r, ok := e.tendFolder(it); ok {
+			e.scanFolder(f, r)
+			e.st.touchFolder(f.Item) // 無くなった時刻を残す：動かし直しても、見つけたときのままにする（POL-0147）
+		}
 	}
 	e.saveSeen()
 	return nil

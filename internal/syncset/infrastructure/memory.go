@@ -62,9 +62,11 @@ type MemoryLocations struct{ d *domain.DeviceLocations }
 func (m *MemoryLocations) Load() (*domain.DeviceLocations, error) {
 	out := domain.NewDeviceLocations()
 	if m.d != nil {
-		for n, locs := range m.d.All() {
-			for _, l := range locs {
-				out.Restore(n, l)
+		for _, k := range []domain.ItemKind{domain.FileItem, domain.FolderItem} {
+			for _, n := range m.d.Names() {
+				for _, l := range m.d.OfKind(n, k) {
+					out.Restore(n, l, k)
+				}
 			}
 		}
 	}
@@ -88,3 +90,12 @@ func (n *MemoryNotified) Notified() (map[string]string, error) {
 
 // SetNotified は覚えを書きます。
 func (n *MemoryNotified) SetNotified(m map[string]string) error { n.m = m; return nil }
+
+// MemoryKinds は、試験のための種類の覚えです。
+type MemoryKinds struct{ n MemoryNotified }
+
+// Kinds は覚えを返します。
+func (k *MemoryKinds) Kinds() (map[string]string, error) { return k.n.Notified() }
+
+// SetKinds は覚えを書きます。
+func (k *MemoryKinds) SetKinds(m map[string]string) error { return k.n.SetNotified(m) }

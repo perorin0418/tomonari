@@ -1,14 +1,14 @@
 format: sdh/quality@1
 goals:
   - id: QLT-0001-LOCAL-DELAY
-    statement: 同じ PC の中の別の置き場所へは、ファイルを書き終えてから 5 秒以内に届く
+    statement: 同じ PC の中の別の置き場所へは、ファイルを書き終えてから 5 秒以内に届く（フォルダーの項目で一度に多くのファイルが変わったときは、1 ファイルあたりで数える。E2E-0033）
     measured_by: 1 台の試験の場で、ファイルを書き終えた時刻と、別の置き場所に書き終えた時刻の差（同じ時計で測る）
     unit: 秒
     threshold: { max: 5 }
     relates_to: [E2E-0007-DELIVERY-TIME]
     rationale: 人から聞いた：設定を変えてすぐに別の場所で Claude Code を起動しても、新しい設定で動くように
   - id: QLT-0002-REMOTE-DELAY
-    statement: 別の PC へは、ファイルを書き終えてから 1 分以内に届く
+    statement: 別の PC へは、ファイルを書き終えてから 1 分以内に届く（フォルダーの項目で一度に多くのファイルが変わったときは、1 ファイルあたりで数える。QLT-0009）
     measured_by: 1 台の試験の場で 2 つの常駐（別の PC として設定）を動かし、片方で書き終えた時刻と、もう片方で書き終えた時刻の差（同じ時計で測る）
     unit: 秒
     threshold: { max: 60 }
@@ -16,7 +16,7 @@ goals:
     rationale: 人から聞いた：別の PC に座り直すころには届いているように
   - id: QLT-0003-BACKUP-KEEP
     statement: 消す前の版と上書きされた版は、消してから・上書きしてから 30 日のあいだ戻せる
-    measured_by: 消してから・上書きしてから 30 日以内なのに、戻せなくなっている消す前の版・上書きされた版の数（一覧から外した項目の版を除く）
+    measured_by: 消してから・上書きしてから 30 日以内なのに、戻せなくなっている消す前の版・上書きされた版の数（一覧から外した項目の版・後から除外に当たったファイルの版・種類がぶつかって負けた項目の版（E2E-0001）を除く）
     unit: 件
     threshold: { max: 0 }
     relates_to: [E2E-0008-RESTORE, E2E-0003-NEWEST-WINS]
@@ -56,3 +56,17 @@ goals:
     threshold: { max: 60 }
     relates_to: [E2E-0022-NO-MIXED-VERSION]
     rationale: 人から聞いた（STORY-0003）：1 分以内の混在は許す
+  - id: QLT-0009-BULK-DELAY
+    statement: フォルダーの項目で一度に多くのファイルが変わったとき、別の PC へは 1 ファイルあたり 1 分以内に届く
+    measured_by: 1 台の試験の場で 2 つの常駐（別の PC として設定）を動かし、片方のフォルダーに N 個のファイルを書き終えた時刻と、もう片方にすべてが書き終わった時刻の差を、N で割った値（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0033-BULK-DELIVERY]
+    rationale: 人から聞いた（STORY-0005）：1 ファイルあたり 1 分以内でよい
+  - id: QLT-0010-BULK-NOT-BLOCKING
+    statement: フォルダーの多くのファイルを届けている間も、最初の 1 つと、ほかの項目の変更は、別の PC へ 1 分以内に届く
+    measured_by: QLT-0009 と同じ試験の場で、500 個のファイルを届けている間に、最初の 1 つと、別の項目のファイルが届くまでの時間の大きい方（同じ時計で測る）
+    unit: 秒
+    threshold: { max: 60 }
+    relates_to: [E2E-0033-BULK-DELIVERY, E2E-0007-DELIVERY-TIME]
+    rationale: 人から聞いた（STORY-0001）：別の PC へは 1 分以内。AI が決めた：大きなフォルダーの登録で、ほかの設定を待たせない

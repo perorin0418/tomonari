@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
+	ssdomain "github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
 // 見回りと突き合わせの間隔（POL-0103）。
@@ -40,6 +42,12 @@ const (
 	prefixLeft   = "l/"
 	prefixShared = "h/" // 配ったことのある印（INV-0129）
 	prefixNote   = "n/" // 負けた知らせ（INV-0132）
+	// ここから下は、フォルダーの項目です。前の版の tomonari は触れません。
+	prefixMember       = "m/" // 中のファイルの版か消した印
+	prefixMemberBackup = "k/" // 中のファイルの消す前の版・上書きされた版
+	prefixMemberShared = "s/" // 中のファイルの配ったことのある印
+	prefixExclude      = "x/" // 除外の記載
+	prefixFirst        = "i/" // 最初の分の印
 )
 
 // Engine は、1 台の PC の写しです。
@@ -55,12 +63,16 @@ type Engine struct {
 	Items func() ([]domain.SyncItem, error)
 	// BadEntries は、項目の記載の形の誤りがあるかです（無ければ、誤った項目があるかだけを見る。POL-0106）。
 	BadEntries func() bool
+	// Screen は、画面のある PC かです（通知で、端末のコマンドの代わりに画面を案内する）。
+	Screen bool
 	// OnHealth は、同期の様子の印のどれかが変わったことを受けます。ロックを放してから呼びます（REL-0005）。
 	OnHealth func(domain.SyncHealthChanged)
 	// Reconnect は、残してある保管庫の設定から部品を作り直します（無ければ、組み立てで渡した部品を使い続ける。VaultSetup.Connect）。
 	Reconnect func(current string) (*Connection, error)
 	// EntryDir は、項目の記載のファイルを置くフォルダーです。
 	EntryDir string
+	// ExcludeDir は、除外の記載のフォルダーです。項目の記載のファイル名のフォルダーの下に、指定ごとのファイルがあります。
+	ExcludeDir string
 	// Autostart は、常駐の自動起動の登録です（無ければ使わない）。
 	Autostart domain.Autostart
 	// DaemonRunning は、この PC の常駐がもう動いているかです。動いていれば、join は自動起動の登録だけをします（INV-0131）。
@@ -70,6 +82,11 @@ type Engine struct {
 	OnWarn func(error)
 	// Lock は、常駐とコマンドが同時に状態を書き換えないための、PC の中のロックです（無ければ使わない）。
 	Lock func() (unlock func(), err error)
+	// WorkLock は、中のファイルの送り受けの間だけ取る、別のプロセスとのロックです（nil なら取らない）。止めた・やめたと返す前に、
+	// 別のプロセスの進んでいる送り受けが済んだかを、これで確かめます（POL-0155）。
+	WorkLock func() (unlock func(), err error)
+	// SendWait は、参加をやめる前に、中のファイルの送り待ちを送る長さの上限です（0 なら 20 秒）。
+	SendWait time.Duration
 	// OnMark は、求める版の印のイベントを受けます（REL-0006）。ロックを放してから呼ぶので、中から RequestHold・RequestRelease を呼べます。
 	OnMark func(domain.RequiredVersionChanged)
 	// HoldForUpdate は、動き出した・つながり直した・加わったときに停止して始めるかです（POL-0142）。
@@ -84,6 +101,7 @@ type Engine struct {
 	lastFullTry      time.Time
 	lastRemovedCheck time.Time
 	entryFiles       map[domain.ItemName]string // 項目の名前 → 記載のファイル名
+	folders          []domain.SyncItem          // いちばん新しく受け取った、フォルダーの項目
 	joining          bool                       // 加え直すときは、残したやめたことの書き込みを送らずに捨てる（INV-0124）
 	lastLocalPoll    time.Time
 	removedCheck     bool   // この見回りで、外された記録をもう確かめた
@@ -136,6 +154,13 @@ type Engine struct {
 	watching         *markGuard          // 保管庫とのやり取りの見張り
 	wrapped          domain.Vault        // 打ち切れるものに替えている間の、元の保管庫
 	callNotices      domain.Notices      // 替えている間の、打ち切れる知らせ
+
+	fruns       map[domain.ItemName]*folderRun // フォルダーの項目ごとの、常駐の間だけ覚えること
+	waitEntries map[domain.ItemName]bool       // 除外を読み終えていないので、比べるのを待つ記載のファイル名（POL-0148）
+	owedEntries map[domain.ItemName]bool       // 待った後に、保管庫と比べる記載
+	heldEntries map[domain.ItemName]bool       // 除外の記載がまだ届いていないので、送らない記載のファイル名（POL-0148）
+	working     atomic.Bool                    // 中のファイルの送り受けをしている
+	cutWork     context.CancelFunc             // それを打ち切る
 }
 
 // ErrNotJoined は、この PC が同期に加わっていないことを表します（参加をやめた PC は保管庫へ書かない）。
@@ -194,6 +219,7 @@ func (e *Engine) begin() (done func(), err error) {
 		}
 	}
 	e.member.Store(e.st.Membership.State == domain.Joined)
+	e.stopWork()
 	e.updateSkew()
 	if e.st.PendingLeave && e.st.Membership.State != domain.Joined && !e.joining && e.Cipher != nil {
 		// やめたことの書き込みが PC の中に残っている：つながっていれば、どのコマンドからでも書く（INV-0122）。
@@ -204,6 +230,7 @@ func (e *Engine) begin() (done func(), err error) {
 		e.unwrapCalls()
 		e.updateSkew()
 		e.member.Store(e.st.Membership.State == domain.Joined)
+		e.stopWork()
 		_ = e.save()
 		unlock()
 		e.mu.Unlock()
@@ -229,6 +256,7 @@ type noEvents struct{}
 
 func (noEvents) OverwriteNoticeRequested(domain.OverwriteNoticeRequested)         {}
 func (noEvents) PendingChoiceNoticeRequested(domain.PendingChoiceNoticeRequested) {}
+func (noEvents) FolderNoticeRequested(domain.FolderNoticeRequested)               {}
 
 // updateSkew は、保管庫の返事から計った時計のずれを覚えます（POL-0109）。返事の時刻は秒単位なので、
 // 1 秒以内の差では替えません（同じ PC で続けて書いた 2 つの変更の前後が、計り直しで入れ替わらないように）。
@@ -261,8 +289,16 @@ func hashOf(b []byte) string {
 }
 
 func (e *Engine) objectKey(kind domain.Kind, name domain.ItemName) string {
-	if kind == domain.ItemEntry {
+	switch kind {
+	case domain.ItemEntry:
 		return prefixEntry + e.objectName("entry", string(name))
+	case domain.FolderMember, domain.ExcludeEntry:
+		item, _, _ := domain.SplitMember(name)
+		prefix := prefixMember
+		if kind == domain.ExcludeEntry {
+			prefix = prefixExclude
+		}
+		return e.folderPrefix(prefix, item) + e.objectName(string(kind), string(name))
 	}
 	return prefixConfig + e.objectName("config", string(name))
 }
@@ -270,7 +306,15 @@ func (e *Engine) objectKey(kind domain.Kind, name domain.ItemName) string {
 // objectName は、保管庫での名前を、パスの一部として使える文字にします。
 func (e *Engine) objectName(kind, name string) string { return string(e.Cipher.ObjectName(kind, name)) }
 
+// folderPrefix は、フォルダーの項目の分だけを並べる接頭辞です。
+func (e *Engine) folderPrefix(prefix string, item domain.ItemName) string {
+	return prefix + e.objectName("folder", string(item)) + "/"
+}
+
 func (e *Engine) backupPrefix(name domain.ItemName) string {
+	if item, _, ok := domain.SplitMember(name); ok {
+		return e.folderPrefix(prefixMemberBackup, item) + e.objectName(string(domain.FolderMember), string(name)) + "/"
+	}
 	return prefixBackup + e.objectName("config", string(name)) + "/"
 }
 
@@ -307,8 +351,21 @@ func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, er
 	}
 	var env envelope
 	if err := e.openJSON(obj.Data, &env); err != nil {
-		return vaultSide{}, fmt.Errorf("保管庫の中身を復号できません：%w", err)
+		return vaultSide{}, fmt.Errorf("%w：%w", errSealed, err)
 	}
+	if (kind == domain.FolderMember || kind == domain.ExcludeEntry) && (env.Kind != kind || domain.MemberName(env.Name, env.Path) != name) {
+		return vaultSide{}, errMisplaced // 名前と中身が合わない（POL-0160-MEMBER-PATH）
+	}
+	return sideOf(env, obj), nil
+}
+
+// errSealed は、保管庫の中身を復号できないことを表します。読み出せなかった（一時的な）誤りとは分けます。
+var errSealed = errors.New("保管庫の中身を復号できません")
+
+// errMisplaced は、保管庫の中身が、その名前のものではないことを表します。
+var errMisplaced = errors.New("保管庫の中身が、その名前のものではありません")
+
+func sideOf(env envelope, obj domain.VaultObject) vaultSide {
 	vs := vaultSide{env: env, tag: obj.Version}
 	vs.Known = true
 	vs.Version = domain.Version{Exists: env.Exists, Maker: env.Maker, Resent: env.Resent, At: obj.ModTime.Truncate(time.Second).UTC()}
@@ -318,7 +375,7 @@ func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, er
 	if env.Exists {
 		vs.Hash = hashOf(env.Content)
 	}
-	return vs, nil
+	return vs
 }
 
 // target は、写す 1 つのファイルと、この PC での置き場所です。
@@ -357,7 +414,9 @@ func (e *Engine) Tick(receive bool) error {
 	if q == "" {
 		return e.TickWith(Received{})
 	}
-	return e.TickWith(e.receive(n, q, seq, 0))
+	err := e.TickWith(e.receive(n, q, seq, 0))
+	_, werr := e.WorkFolders()
+	return errors.Join(err, werr)
 }
 
 // Received は、常駐が SQS の長いポーリングで受け取った結果です。
@@ -532,6 +591,7 @@ func (e *Engine) tickSync(r Received) error {
 		return nil
 	}
 	if e.st.Gate.Held {
+		e.recountExcludes()
 		// 入れ替え待ちの停止：届いた知らせは、解いた後の突き合わせで拾う（POL-0141）。
 		// キューが無くなっていたら、外されたかだけを確かめ（読むだけ）、作り直しは解いた後に回す。
 		if errors.Is(r.Err, domain.ErrQueueMissing) && !e.needQueue {
@@ -665,13 +725,22 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 	if err != nil {
 		return err
 	}
+	if items, err = e.healExcludes(items); err != nil {
+		return err
+	}
 	if localDue || full {
 		for _, it := range items {
 			e.noteChange(it)
 		}
 	}
-	// 2. 項目の記載をそろえる。
+	// 2. 項目の記載をそろえる。フォルダーの項目の除外の記載は、それより先にそろえる（POL-0148）。
 	var unread error
+	if err := e.syncExcludes(noticed, full); err != nil {
+		return err
+	}
+	if localDue || full {
+		e.noteFolders()
+	}
 	badEntries, err := e.syncEntries(noticed, full)
 	if err != nil {
 		return err
@@ -727,6 +796,19 @@ func (e *Engine) run(keys []string, full, localDue bool) error {
 		}
 		if e.st.Membership.State != domain.Joined || e.interrupted() {
 			return nil // 打ち切った後は、同じ PC の中の写しも続けない（REQ-0007-17）
+		}
+	}
+	if localDue || full || len(noticed) > 0 {
+		if err := e.roundFolders(noticed, full); err != nil {
+			unread = errors.Join(unread, err)
+		}
+	}
+	if e.online && (full || len(noticed) > 0) {
+		if err := e.purgeOtherKind(items, noticed, full); errors.Is(err, domain.ErrOffline) {
+			e.wentOffline(err)
+		} else if err != nil {
+			e.missed = true
+			unread = errors.Join(unread, err)
 		}
 	}
 	e.forgetGone(items)
@@ -791,6 +873,9 @@ func (e *Engine) afterSync(noticed map[string]bool, full bool) error {
 func configTarget(it domain.SyncItem) target {
 	t := target{kind: domain.ConfigFile, name: domain.ItemName(it.Name)}
 	for _, l := range it.Locations {
+		if slices.Contains(it.KindMismatched, l) {
+			continue // 種類が合わない置き場所には写さない（INV-0011）
+		}
 		t.locs = append(t.locs, string(l))
 	}
 	return t
@@ -888,7 +973,19 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) (map[domain.Ite
 	}
 	sort.Strings(names)
 	for _, f := range names {
-		switch err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); {
+		name := domain.ItemName(f)
+		need := vaultFiles[f] || full
+		if e.online && e.waitEntries[name] {
+			if need {
+				e.owedEntries[name] = true
+			}
+			continue
+		}
+		if e.online && e.owedEntries[name] {
+			need = true
+			delete(e.owedEntries, name)
+		}
+		switch err := e.reconcile(e.entryTarget(f), need); {
 		case err == nil || isLocalRead(err): // 読めない記載は、同期の一覧が利用者に知らせる
 		case errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline):
 			return bad, err
@@ -963,12 +1060,20 @@ func (e *Engine) PlacesChanged(name domain.ItemName) error {
 	}
 	defer done()
 	rf := e.st.Replicas[replicaKey(domain.ConfigFile, name)]
-	if rf == nil {
+	if rf == nil && e.st.Folders[name] == nil {
 		return nil
 	}
 	items, err := e.items()
 	if err != nil {
 		return err
+	}
+	for _, it := range e.folders {
+		if domain.ItemName(it.Name) == name {
+			e.tendFolder(it)
+		}
+	}
+	if rf == nil {
+		return e.save()
 	}
 	for _, it := range items {
 		if domain.ItemName(it.Name) != name {
@@ -1118,6 +1223,9 @@ func (e *Engine) entryIsCurrent(name domain.ItemName) (bool, error) {
 }
 
 func (e *Engine) sharedKey(name domain.ItemName) string {
+	if item, _, ok := domain.SplitMember(name); ok {
+		return e.folderPrefix(prefixMemberShared, item) + e.objectName(string(domain.FolderMember), string(name))
+	}
 	return prefixShared + e.objectName("shared", string(name))
 }
 
@@ -1163,25 +1271,36 @@ func (e *Engine) markShared(rf *domain.ReplicaFile) error {
 	return nil
 }
 
-// items は、同期の一覧から SyncItem を受け取り、項目の名前と記載のファイル名の対応を覚えます。
+// items は、同期の一覧から SyncItem を受け取り、項目の名前と記載のファイル名の対応を覚えます。返すのはファイルの項目だけで、
+// フォルダーの項目は e.folders に分けます（中のファイルごとに写すため。POL-0145）。
 func (e *Engine) items() ([]domain.SyncItem, error) {
 	items, err := e.Items()
 	if err != nil {
 		return nil, err
 	}
 	m := map[domain.ItemName]string{}
+	files := make([]domain.SyncItem, 0, len(items))
+	e.folders = nil
 	for _, it := range items {
+		if it.Kind == ssdomain.FolderItem || it.Kind == "" && e.st.Folders[domain.ItemName(it.Name)] != nil {
+			e.folders = append(e.folders, it)
+		} else {
+			files = append(files, it)
+		}
 		if it.EntryFile != "" {
 			m[domain.ItemName(it.Name)] = it.EntryFile
 		}
 	}
 	e.entryFiles = m
-	return items, nil
+	return files, nil
 }
 
 // forgetGone は、一覧から無くなった項目（記載のファイルごと無い）の、読めないことの覚えを捨てます。
 func (e *Engine) forgetGone(items []domain.SyncItem) {
 	have := map[string]bool{}
+	for _, it := range e.folders {
+		have[string(it.Name)] = true
+	}
 	for _, it := range items {
 		have[string(it.Name)] = true
 	}

@@ -20,10 +20,21 @@ var ErrNameTaken = errors.New("その PC の名前はほかの PC が使って�
 var ErrLeaveOffline = errors.New("保管庫につながらないので、やめたことは、つながったときに保管庫へ書きます")
 
 // ErrPendingQueue は、送り待ちがあって送れないことを表します（AC-0006-10）。
-type ErrPendingQueue struct{ Count int }
+type ErrPendingQueue struct {
+	Count int
+	Slow  bool // つながっているのに、送り終えられない
+}
+
+// Why は、送れない理由です。
+func (e ErrPendingQueue) Why() string {
+	if e.Slow {
+		return "保管庫への送りが終わらない"
+	}
+	return "保管庫につながらない"
+}
 
 func (e ErrPendingQueue) Error() string {
-	return fmt.Sprintf("保管庫につながらないので、送り待ちが %d 件あります。やめると送り待ちは捨てられます", e.Count)
+	return fmt.Sprintf("%sので、送り待ちが %d 件あります。やめると送り待ちは捨てられます", e.Why(), e.Count)
 }
 
 // DeviceInfo は、PC の一覧の 1 行です（AC-0006-09）。
@@ -323,6 +334,10 @@ func (e *Engine) resetForRejoin() error {
 			rf.Place(l).Missing = true
 		}
 	}
+	for _, f := range e.st.Folders {
+		f.Rejoin()
+	}
+	e.fruns = nil
 	e.st.Unreadable, e.st.Broken = map[string]string{}, nil
 	e.asked = nil
 	e.st.Queue = map[string]*QueueEntry{}
@@ -332,6 +347,54 @@ func (e *Engine) resetForRejoin() error {
 
 // Leave は、この PC の参加をやめます（REQ-0006-03・INV-0122）。force は、送れない送り待ちを捨てて続けるかです。
 func (e *Engine) Leave(force bool) error {
+	err := e.leave(force, false)
+	if errors.Is(err, errSendFolders) {
+		e.sendFolders()
+		err = e.leave(force, true)
+	}
+	if err == nil {
+		e.waitWork() // 進んでいる中のファイルの送り受けは、打ち切って、済んでから返す
+	}
+	return err
+}
+
+// errSendFolders は、参加をやめる前に、中のファイルの送り待ちを送ることを表します。
+var errSendFolders = errors.New("中のファイルの送り待ちを、先に送ります")
+
+const sendBeforeLeave = 20 * time.Second
+
+// sendFolders は、中のファイルの送り待ちを、長くても SendWait の間だけ送ります。常駐が送っていれば、終わるのを待ちます。
+func (e *Engine) sendFolders() {
+	wait := e.SendWait
+	if wait == 0 {
+		wait = sendBeforeLeave
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	for ctx.Err() == nil {
+		if more, _ := e.workFolders(ctx); more {
+			continue
+		}
+		if !e.working.Load() {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+func (e *Engine) foldersOut() (n int) {
+	for _, f := range e.st.Folders {
+		if f.State == domain.Syncing {
+			n += f.Out
+		}
+	}
+	return n
+}
+
+func (e *Engine) leave(force, sent bool) error {
 	done, err := e.begin()
 	if err != nil {
 		return err
@@ -347,6 +410,7 @@ func (e *Engine) Leave(force bool) error {
 	if removed, err := e.checkRemoved(); err == nil && removed {
 		return domain.ErrRemoved
 	}
+	e.dropFirstMarks()
 	if e.pendingCount() > 0 {
 		e.online = true
 		e.removedCheck = false
@@ -358,15 +422,21 @@ func (e *Engine) Leave(force bool) error {
 			return err
 		}
 	}
+	if e.online && !sent && e.foldersOut() > 0 {
+		return errSendFolders
+	}
 	if e.pendingCount() > 0 {
 		if !force {
-			return ErrPendingQueue{Count: e.pendingCount()}
+			return ErrPendingQueue{Count: e.pendingCount(), Slow: e.online}
 		}
 		e.st.Queue = map[string]*QueueEntry{}
 		for _, rf := range e.st.Replicas {
 			if rf.Unsent != nil && rf.Unsent.Exists {
 				rf.Unsent = nil // 捨てた消したことは、加え直したときに選ばせるために残す
 			}
+		}
+		for _, f := range e.st.Folders {
+			f.Out, f.Left = 0, 0 // 中のファイルは、加え直したときに、最初の突き合わせからやり直す
 		}
 		e.st.Membership.State = domain.Left
 		e.st.PendingLeave = true

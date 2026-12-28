@@ -31,8 +31,8 @@ func (e *Engine) classify(rf *domain.ReplicaFile, ls localState) placeClass {
 		return same
 	case p.Stale != nil && p.Stale.Same(v):
 		return stale
-	case !ls.exists && rf.Relisted:
-		return empty // 外れている間に無くなったファイルは、消したとはみなさない（INV-0115）
+	case !ls.exists && (rf.Relisted || p.Paused):
+		return empty // 外れている間・同期していなかった間に無くなったファイルは、消したとはみなさない（INV-0115・POL-0149）
 	}
 	return changed
 }
@@ -45,7 +45,11 @@ func (e *Engine) changeOf(rf *domain.ReplicaFile, ls localState) domain.Version 
 		v.At = domain.CompareTime(ls.mod, e.st.Skew, e.now())
 		return v
 	}
-	v.At = domain.DeletionTime(e.lastSeen(ls.loc), base.At, e.now())
+	seen := e.lastSeen(ls.loc)
+	if rf.Kind == domain.FolderMember {
+		seen = rf.Place(ls.loc).Gone // 初めて見つからなかったときに固定した時刻（POL-0147）
+	}
+	v.At = domain.DeletionTime(seen, base.At, e.now())
 	v.Before = base.Hash
 	return v
 }
@@ -167,6 +171,7 @@ func (e *Engine) tryReconcile(t target, needVault bool) error {
 // wentOffline は、保管庫につながらないことを覚えます。
 func (e *Engine) wentOffline(err error) {
 	e.online, e.linkTried, e.linkErr, e.failedSeq = false, true, err, e.connSeq
+	e.staleExcludes()
 }
 
 // localsID は、手元の様子です。変わるまでは、知らせが無ければ保管庫と比べ直しません。
@@ -184,6 +189,11 @@ func (e *Engine) reconcileConfig(t target, needVault bool) error {
 	locals, err := e.observe(t.locs)
 	if err != nil {
 		return err
+	}
+	if t.kind == domain.ExcludeEntry {
+		for i := range locals {
+			locals[i].settled = true // 記載は別名で書いてから置き換えるので、書きかけを待たない
+		}
 	}
 	compared := true
 	for _, ls := range locals {
@@ -359,7 +369,14 @@ func (e *Engine) keepLost(rf *domain.ReplicaFile, locals []localState, d domain.
 				content = b
 			}
 		}
-		e.queueBackup(rf, BackupToSend{DeletedAt: e.now(), Content: content, Kind: keptAs(d.Winner), Maker: c.Maker})
+		b := BackupToSend{DeletedAt: e.now(), Content: content, Kind: keptAs(d.Winner), Maker: c.Maker}
+		if rf.Kind == domain.FolderMember {
+			b.Exec = rf.Exec != nil && rf.Exec.On
+			if !d.Winner.Exists {
+				b.By, b.ErasedAt = d.Winner.Maker, d.Winner.At
+			}
+		}
+		e.queueBackup(rf, b)
 	}
 	return nil
 }
@@ -450,7 +467,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	if rf.Pending != nil {
 		pending = rf.Pending.Reason
 	}
-	if reason := domain.PendingReasonOf(sides, v.VaultSide, rf.Migrated, pending); reason != "" {
+	if reason := domain.PendingReasonOf(sides, v.VaultSide, rf.Migrated, pending); reason != "" && t.kind != domain.ExcludeEntry { // 除外の記載は選ばせず、時刻で決める（INV-0127・POL-0148）
 		rf.Migrated = false
 		rf.StartPending(reason, e.now())
 		if reason == domain.PendingExpired {
@@ -522,7 +539,7 @@ func (e *Engine) remembered(rf *domain.ReplicaFile, locals []localState, v vault
 	var out []domain.Candidate
 	for _, ls := range locals {
 		p := rf.Place(ls.loc)
-		if e.classify(rf, ls) != same || p.Vault == nil {
+		if ls.ghost || e.classify(rf, ls) != same || p.Vault == nil {
 			continue
 		}
 		b := *p.Base
@@ -655,7 +672,7 @@ func (e *Engine) deliver(t target, rf *domain.ReplicaFile, locals []localState, 
 	if err := e.save(); err != nil {
 		return err
 	}
-	if !win.Resent {
+	if !win.Resent && t.kind != domain.ExcludeEntry { // 除外の変更は、記載の比べる時刻に映さない（POL-0148）
 		// 記載の比べる時刻を先に進める。記載が、外した印に負けたら、設定ファイルは送らない（INV-0128・POL-0101）。
 		listed, err := e.sendTouch(t.name, win.At)
 		if err != nil {
@@ -724,6 +741,9 @@ const maxPrev = 16 // 置き換えてきた書き込みの識別を、いくつ�
 func (e *Engine) putEnvelope(t target, env envelope, v vaultSide) (string, error) {
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return "", err
+	}
+	if item, path, ok := domain.SplitMember(env.Name); ok {
+		env.Name, env.Path = item, path
 	}
 	if v.env.ID != "" {
 		env.Prev = append(append([]string{}, v.env.Prev...), v.env.ID)

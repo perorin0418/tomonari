@@ -27,16 +27,27 @@ func (n NoticeSender) OverwriteNoticeRequested(e domain.OverwriteNoticeRequested
 	if n.Tray {
 		back = "元の中身は 30 日間、タスクトレイの tomonari の画面の「前の版に戻す」から戻せます"
 	}
+	what := string(e.Item)
+	if e.Files > 0 {
+		what = fmt.Sprintf("%s の %d 個のファイル", e.Item, e.Files)
+	}
 	switch e.Kind {
 	case domain.NoticeDeletionReverted:
-		n.send("tomonari：消したことが戻りました", fmt.Sprintf("%s は、消した後にほかの PC で新しく書き換えられていたので、ファイルが戻りました", e.Item))
+		n.send("tomonari：消したことが戻りました", fmt.Sprintf("%s は、消した後にほかの PC で新しく書き換えられていたので、ファイルが戻りました", what))
 	case domain.NoticeRestoredOver:
-		n.send("tomonari：前の版に戻されました", fmt.Sprintf("%s が、ほかの PC で前の版に戻されたので、この PC の中身が置き換わりました。%s", e.Item, back))
+		n.send("tomonari：前の版に戻されました", fmt.Sprintf("%s が、ほかの PC で前の版に戻されたので、この PC の中身が置き換わりました。%s", what, back))
 	case domain.NoticeSyncEnded:
 		n.send("tomonari：同期をやめました", fmt.Sprintf("%s は、ほかの PC で同期の一覧から外されました。この PC の新しい変更は、ほかの PC に届いていません（ファイルはそのまま残っています）", e.Item))
+	case domain.NoticeKindChanged:
+		n.send("tomonari：同期をやめました", fmt.Sprintf("%s の種類（ファイルかフォルダーか）が、ほかの PC で後から指定されたものにそろったので、この PC の置き場所の同期をやめました。この PC の新しい変更は、ほかの PC に届いていません（ファイルはそのまま残っています）", e.Item))
 	default:
-		n.send("tomonari：新しい方で上書きしました", fmt.Sprintf("%s は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。%s", e.Item, back))
+		n.send("tomonari：新しい方で上書きしました", fmt.Sprintf("%s は、この PC の中身よりほかの変更の方が新しかったので、新しい方にそろえました。%s", what, back))
 	}
+}
+
+// FolderNoticeRequested は、フォルダーの項目を止めている理由を知らせます。
+func (n NoticeSender) FolderNoticeRequested(e domain.FolderNoticeRequested) {
+	n.send("tomonari：フォルダーの同期を止めています", e.Text)
 }
 
 // PendingChoiceNoticeRequested は、選び待ちがあることを知らせます。

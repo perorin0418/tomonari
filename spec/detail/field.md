@@ -1,10 +1,10 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: syncset, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
-  - { id: replication, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
-  - { id: desktop, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
-  - { id: update, blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc }
+  - { id: syncset, blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0 }
+  - { id: replication, blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0 }
+  - { id: desktop, blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0 }
+  - { id: update, blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0 }
 ---
 # 視野の詳細
 

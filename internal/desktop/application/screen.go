@@ -45,7 +45,7 @@ type Reply struct {
 	Data  any    `json:"data,omitempty"`
 	Error string `json:"error,omitempty"` // 断られた理由（上流の文のまま）
 	// Ask は、続けるために画面が利用者へ尋ねることです：queue（送り待ちを捨てる）・overwrite（届いていない中身を置き換える）・
-	// again（合言葉をもう一度）・version（版を選ぶ）・stale（見せ直す）。
+	// again（合言葉をもう一度）・version（版を選ぶ）・stale（見せ直す）・confirm（Error の文を見せて了承を得て、yes を付けて呼び直す）。
 	Ask   string `json:"ask,omitempty"`
 	Count int    `json:"count,omitempty"`
 }
@@ -77,7 +77,10 @@ func (d *Desk) Handle(source, message string) string {
 func ask(err error) (kind string, count int, data any) {
 	var queue rapp.ErrPendingQueue
 	var version rapp.ErrChooseVersion
+	var sure errConfirm
 	switch {
+	case errors.As(err, &sure):
+		return "confirm", sure.count, nil
 	case errors.As(err, &queue):
 		return "queue", queue.Count, nil
 	case errors.Is(err, rapp.ErrLeaveOffline):

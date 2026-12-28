@@ -145,9 +145,34 @@ func (e *Engine) RequestHold(reason string) error {
 	if err != nil {
 		return err
 	}
-	defer done()
 	e.st.Gate.Hold(reason)
+	done()
+	e.waitWork()
 	return nil
+}
+
+// workWaitLimit は、打ち切った中のファイルの送り受けが済むのを待つ長さの上限です。
+const workWaitLimit = 30 * time.Second
+
+// waitWork は、打ち切った中のファイルの送り受けが済むのを待ちます。済んでから、止まったと返すためです（POL-0155）。
+func (e *Engine) waitWork() {
+	for end := time.Now().Add(workWaitLimit); e.working.Load() && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if e.WorkLock == nil {
+		return
+	}
+	free := make(chan struct{})
+	go func() { // 別のプロセス（常駐か端末）の送り受けは、状態を読み直したときに打ち切られる
+		defer close(free)
+		if unlock, err := e.WorkLock(); err == nil {
+			unlock()
+		}
+	}()
+	select {
+	case <-free:
+	case <-time.After(workWaitLimit):
+	}
 }
 
 // RequestRelease は、停止を解くよう頼みます。number は、最後に受けた RequiredVersionChanged の番号です（REL-0006 の公開の口）。
@@ -280,6 +305,16 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 		m, err = last, nil
 	} else if err == nil {
 		e.lastMarkOK = now
+	}
+	if pending == "" && e.cutWork != nil && errors.Is(err, domain.ErrNoAnswer) {
+		// 中のファイルの送り受けが回線をふさいでいるときは、1 回応答が無いだけで切れたとみなさない（REQ-0007-17）。
+		if e.markFailSince.IsZero() {
+			e.markFailSince = now
+		}
+		if at := e.Clock.Now(); at.Sub(e.markFailSince) < MarkFailLimit && (e.lastMarkOK.IsZero() || at.Sub(e.lastMarkOK) < markStaleLimit) {
+			e.lastMarkRead = now
+			return nil, nil
+		}
 	}
 	switch {
 	case errors.Is(err, domain.ErrOffline) && !(pending != "" && errors.Is(err, domain.ErrNoAnswer)):

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/perorin0418/tomonari/internal/syncset/application"
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
 
@@ -64,22 +65,38 @@ func (e EntryDir) Rewrite(fileName string, data []byte) error {
 	return writeAtomicAt(p, data, 0o600, fi.ModTime())
 }
 
-// LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。
-type LocationFile struct{ Path string }
+// LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。フォルダーの置き場所は、前の版の tomonari が
+// 読めるように、別のファイルに分けます（spec/detail/model-syncset.md）。
+type LocationFile struct {
+	Path    string
+	Folders string // フォルダーの置き場所のファイル
+}
 
 // Load は、置き場所の組を読みます。
 func (l LocationFile) Load() (*domain.DeviceLocations, error) {
 	d := domain.NewDeviceLocations()
-	b, err := os.ReadFile(l.Path)
+	if err := loadLocations(d, l.Path, domain.FileItem); err != nil {
+		return nil, err
+	}
+	if l.Folders != "" {
+		if err := loadLocations(d, l.Folders, domain.FolderItem); err != nil {
+			return nil, err
+		}
+	}
+	return d, nil
+}
+
+func loadLocations(d *domain.DeviceLocations, path string, kind domain.ItemKind) error {
+	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return d, nil
+		return nil
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var raw map[string][]string
 	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("この PC の置き場所を覚えるファイル %s が壊れていて読めないので、同期を止めています。別の場所へ移してから、置き場所を指定し直してください（%w）", l.Path, err)
+		return fmt.Errorf("この PC の置き場所を覚えるファイル %s が壊れていて読めないので、同期を止めています。別の場所へ移してから、置き場所を指定し直してください（%w）", path, err)
 	}
 	names := make([]string, 0, len(raw))
 	for n := range raw {
@@ -88,17 +105,24 @@ func (l LocationFile) Load() (*domain.DeviceLocations, error) {
 	sort.Strings(names)
 	for _, n := range names {
 		for _, p := range raw[n] {
-			d.Restore(domain.ItemName(n), domain.Location(p))
+			d.Restore(domain.ItemName(n), domain.Location(p), kind)
 		}
 	}
-	return d, nil
+	return nil
 }
 
 // Save は、置き場所の組を書きます。
 func (l LocationFile) Save(d *domain.DeviceLocations) error {
+	if err := saveLocations(d, l.Path, domain.FileItem); err != nil || l.Folders == "" {
+		return err
+	}
+	return saveLocations(d, l.Folders, domain.FolderItem)
+}
+
+func saveLocations(d *domain.DeviceLocations, path string, kind domain.ItemKind) error {
 	raw := map[string][]string{}
-	for n, locs := range d.All() {
-		for _, loc := range locs {
+	for _, n := range d.Names() {
+		for _, loc := range d.OfKind(n, kind) {
 			raw[string(n)] = append(raw[string(n)], string(loc))
 		}
 	}
@@ -106,10 +130,34 @@ func (l LocationFile) Save(d *domain.DeviceLocations) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(l.Path), 0o700); err != nil {
+	old, err := os.ReadFile(path)
+	if err == nil && string(old) == string(b) || errors.Is(err, fs.ErrNotExist) && len(raw) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return writeAtomic(l.Path, b, 0o600)
+	return writeAtomic(path, b, 0o600)
+}
+
+// ExcludeDirs は、除外の記載を、項目の記載のファイル名ごとのフォルダーに置きます。
+func ExcludeDirs(dir string) func(itemFile string) application.EntryStore {
+	return func(itemFile string) application.EntryStore { return EntryDir{Dir: filepath.Join(dir, itemFile)} }
+}
+
+// KindFile は、最後に正しく読めた記載の種類を覚えるファイルです。
+type KindFile struct{ Path string }
+
+// Kinds は覚えを読みます。
+func (k KindFile) Kinds() (map[string]string, error) { return NotifiedFile(k).Notified() }
+
+// SetKinds は覚えを書きます。
+func (k KindFile) SetKinds(m map[string]string) error { return NotifiedFile(k).SetNotified(m) }
+
+// IsFile は、フォルダーでないものがもうあるかです。
+func IsFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir()
 }
 
 // NotifiedFile は、記載の誤りについて通知したかを覚えるファイルです。

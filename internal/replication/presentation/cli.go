@@ -97,7 +97,7 @@ func (c *CLI) Leave(yes bool) error {
 	err := c.Engine.Leave(yes)
 	var pq application.ErrPendingQueue
 	if errors.As(err, &pq) {
-		fmt.Fprintf(c.Out, "保管庫につながらないので、まだ送っていない変更が %d 件あります。\n", pq.Count)
+		fmt.Fprintf(c.Out, "%sので、まだ送っていない変更が %d 件あります。\n", pq.Why(), pq.Count)
 		fmt.Fprint(c.Out, "やめると、この変更はほかの PC に届きません（この PC のファイルは残ります）。続けますか？ [y/N]: ")
 		line, _ := c.In.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
@@ -198,7 +198,7 @@ func (c *CLI) Restore(item, version string) error {
 }
 
 // Status は、写しの状態を示します（ほかの PC から外されたことを含む。AC-0006-08）。
-func (c *CLI) Status() error {
+func (c *CLI) Status(all bool) error {
 	m := c.Engine.Membership()
 	switch {
 	case m.State == domain.Joined:
@@ -217,6 +217,9 @@ func (c *CLI) Status() error {
 	}
 	for _, line := range c.describe() {
 		fmt.Fprintf(c.Out, "様子: %s\n", line)
+	}
+	if err := c.folders(all); err != nil {
+		return err
 	}
 	if n := c.Engine.QueueLength(); n > 0 {
 		fmt.Fprintf(c.Out, "送り待ち: %d 件（保管庫につながると送ります）\n", n)

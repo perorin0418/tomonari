@@ -51,22 +51,38 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
 
 同期の一覧:
   tomonari item add <名前> [<置き場所>...]       項目を足す（名前は英数字と - _ . の 1〜100 文字）
+  tomonari item add --folder <名前> [<置き場所>...] [--exclude <指定>]...
+                                                 フォルダーを丸ごと同期する項目を足す（--exclude は同期しないファイル）
   tomonari item set-location <名前> <絶対パス>   この PC での置き場所を指定する
   tomonari item unset-location <名前> <絶対パス> この PC での置き場所の指定を外す
   tomonari item remove <名前>                    項目を一覧から外す（ファイルは残る）
   tomonari item list                              一覧を見る
 
+同期しないファイル（除外。フォルダーの項目だけ。すべての PC で共通）:
+  tomonari item exclude <名前> <指定>... [--yes]  除外を足す（同期をやめるファイルの数を確かめてから）
+  tomonari item unexclude <名前> <指定>...        除外を外す
+  tomonari item discard-exclude <名前> <記載の名前> [--yes]
+                                                  読めなくなった除外の記載を捨てる（名前は tomonari status に出る）
+      '*.log'        名前が .log で終わるもの（どの深さでも）
+      'projects/'    projects という名前のフォルダーの中すべて（どの深さでも）
+      'projects/**'  いちばん上の projects の中だけ
+
 どちらの中身を使うか選ぶ（この PC のファイルが、共有の中身と違うとき）:
   tomonari pending [<名前>]                       選ぶのを待っている項目と違いを見る
   tomonari choose <名前> --local <置き場所>       この PC の中身を使う
   tomonari choose <名前> --shared                 共有の中身を使う
+  tomonari choose <名前> --missing restore        この PC から無くなっていたファイルを戻す（フォルダーの項目）
+  tomonari choose <名前> --missing delete         無くなっていたファイルを、ほかの PC からも消す（フォルダーの項目）
+  tomonari start-now <名前> <置き場所> [--yes]    ほかの PC が最初に送り終えるのを待たずに、比べ始める
 
 戻す（消したか上書きされてから 30 日以内の中身）:
-  tomonari versions <名前>                        戻せる版の一覧を見る
-  tomonari restore <名前> [--version <版>]        戻す（消したファイルは、版を選ばなくても戻せる）
+  tomonari versions <名前> [--path <中のパス>]    戻せる版の一覧を見る（--path はフォルダーの項目だけ）
+  tomonari restore <名前> [--version <版>]        戻す（ファイルの項目で消したものは、版を選ばなくても戻せる）
+  tomonari restore <名前> --version <版> --together [--yes]
+                                                  フォルダーの項目で、一緒に消したものもまとめて戻す
 
 PC:
-  tomonari status                                 状態を見る
+  tomonari status [--all]                         状態を見る（--all は、対象外のファイルをすべて出す）
   tomonari devices                                加わっている PC の一覧
   tomonari remove-device <PC の名前>              別の PC の参加をやめさせる
   tomonari leave [--yes]                          この PC の参加をやめる
@@ -114,9 +130,13 @@ func build() (*app, error) {
 	onError := func(err error) { fmt.Fprintln(os.Stderr, "tomonari:", err) }
 	a.list = &ssapp.Service{
 		Entries:   ssinfra.EntryDir{Dir: paths.Entries()},
-		Locations: ssinfra.LocationFile{Path: paths.Locations()},
+		Locations: ssinfra.LocationFile{Path: paths.Locations(), Folders: paths.Folders()},
 		Notifier:  rinfra.DesktopNotifier{},
 		Memory:    ssinfra.NotifiedFile{Path: paths.Notified()},
+		Excludes:  ssinfra.ExcludeDirs(paths.Excludes()),
+		Kinds:     ssinfra.KindFile{Path: paths.Kinds()},
+		IsFile:    ssinfra.IsFile,
+		Own:       []string{paths.Dir},
 		RealPath:  ssinfra.RealPath,
 		Platform:  platform(),
 		Tray:      trayAvailable,
@@ -128,9 +148,9 @@ func build() (*app, error) {
 		return nil, err
 	}
 	a.engine = &rapp.Engine{
-		FS: rinfra.OSFS{}, Clock: realClock{},
-		Store: &rinfra.StateFile{Path: paths.State()}, Lock: rinfra.FileLock(paths.Lock()),
-		EntryDir: filepath.ToSlash(paths.Entries()), Autostart: autostart(exe),
+		FS: rinfra.OSFS{Home: paths.Dir}, Clock: realClock{},
+		Store: &rinfra.StateFile{Path: paths.State()}, Lock: rinfra.FileLock(paths.Lock()), WorkLock: rinfra.FileLock(paths.WorkLock()),
+		EntryDir: filepath.ToSlash(paths.Entries()), ExcludeDir: filepath.ToSlash(paths.Excludes()), Autostart: autostart(exe),
 		HoldForUpdate: true, // 加えた直後は、常駐が求める版の印を確かめるまで停止して始める
 		DaemonRunning: a.lock.Alive,
 		Events:        rapp.NoticeSender{Notify: rinfra.DesktopNotifier{}.Notify, OnError: onError, Tray: trayAvailable},
@@ -139,6 +159,7 @@ func build() (*app, error) {
 			return items, err
 		},
 		BadEntries: a.list.HasBadEntry,
+		Screen:     trayAvailable,
 	}
 	a.list.TellUnset(func(name string) error { return a.engine.PlacesChanged(rdomain.ItemName(name)) })
 	a.vault = &rapp.VaultSetup{Engine: a.engine, Opener: rinfra.SettingsFile{Paths: paths, Ring: rinfra.SystemKeyring{}}}
@@ -219,7 +240,8 @@ func run(args []string) error {
 		}
 		return a.daemon(*noUpdate, claimWait)
 	case cmd == "item":
-		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: a.replCLI().Compare}).Run(rest)
+		r := a.replCLI()
+		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: r.Compare, Hooks: a.itemHooks(), Input: sspres.Input{In: r.In, NoInput: r.NoInput}}).Run(rest)
 	case cmd == "status":
 		if err := a.replCLI().Run(cmd, rest); err != nil {
 			return err
@@ -232,6 +254,17 @@ func run(args []string) error {
 		return a.replCLI().Run(cmd, rest)
 	}
 	return fmt.Errorf("知らないコマンドです：%s（tomonari help で一覧を見られます）", cmd)
+}
+
+// itemHooks は、同期の一覧のコマンドのうち、写しが受け持つ部分です（同期の一覧は写しに依存しない）。
+func (a *app) itemHooks() sspres.Hooks {
+	return sspres.Hooks{
+		Count: func(item string, patterns []string) (string, error) {
+			return a.engine.ExcludeCountText(rdomain.ItemName(item), patterns)
+		},
+		DiscardSealed: func(item, file string) error { return a.engine.DiscardSealed(rdomain.ItemName(item), file) },
+		Unknown:       a.engine.UnknownPlace,
+	}
 }
 
 func (a *app) replCLI() *rpres.CLI {

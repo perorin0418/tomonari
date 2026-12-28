@@ -2,11 +2,11 @@ package infrastructure_test
 
 import (
 	"errors"
+	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	"strings"
 	"testing"
 	"time"
 
-	rapp "github.com/perorin0418/tomonari/internal/replication/application"
 	"github.com/perorin0418/tomonari/internal/update/domain"
 )
 
@@ -759,4 +759,64 @@ func TestRepublished(t *testing.T) {
 	w.run(31 * time.Minute)
 	t.Logf("実際: 取り下げの間の注意=%q、公開し直した後の注意=%q", gone, a.status().Note)
 	w.want(gone != "" && a.status().Note == "", "公開し直しても、リリースに無い版のままです")
+}
+
+// folderSend は、フォルダーの項目を同期している PC で、中のファイルの送りを終わらせず、送り始めて 5 秒たったら during を呼びます。
+func (p *pc) folderSend(during func()) time.Duration {
+	p.w.t.Helper()
+	p.FS.Mkdir("/home/u/skills")
+	p.AddFolder("skills", "/home/u/skills")
+	p.Write("/home/u/skills/a.md", "a")
+	p.w.run(20 * time.Second)
+	var at time.Time
+	p.Trouble.Latency = func(op, key string) time.Duration {
+		if op == "put" && strings.HasPrefix(key, "m/") {
+			return 10 * time.Minute
+		}
+		return 0
+	}
+	p.Trouble.OnWait = func(_, _ string, d time.Duration) { // 本物の常駐と同じく、送っている間も見回りと自動アップデートが動く
+		if d >= 5*time.Second && at.IsZero() {
+			at = p.w.now()
+			during()
+		}
+		p.stepAside()
+	}
+	p.Write("/home/u/skills/a.md", "long")
+	_, cut := p.w.until(time.Minute, func() bool { return p.Trouble.Cuts > 0 })
+	took := p.w.now().Sub(at)
+	p.w.t.Logf("実際: 中のファイルの送りの途中で起きてから、打ち切るまで=%s（打ち切り=%v）", took, cut)
+	p.w.want(cut && !at.IsZero() && took <= time.Minute, "1 分以内に打ち切っていません")
+	return took
+}
+
+// REQ-0007-17：フォルダーの項目の中のファイルを送っている途中でも、印が上がったら 1 分以内に止まり、入れ替わった後に届く。
+func TestFolderSendRaised(t *testing.T) {
+	w, a := synced(t, "v1.0.0")
+	var at time.Time
+	a.folderSend(func() {
+		at = w.now()
+		w.publish("v1.1.0")
+		w.setMark("v1.1.0")
+		a.gh.Offline = true
+	})
+	_, held := w.until(time.Minute, func() bool { return a.Engine.Gate().Held })
+	took := w.now().Sub(at)
+	stopped := a.stopped()
+	a.Trouble.Latency, a.gh.Offline = nil, false
+	w.run(11 * time.Minute)
+	left := a.Folder("skills").Left
+	t.Logf("実際: 印が置かれてから止まるまで=%s（%v）、入れ替わった版=%s、届け残り=%d", took, held, a.version(), left)
+	w.want(held && took <= time.Minute && stopped && a.version() == "v1.1.0" && left == 0, "止まらないか、入れ替わらないか、届きません")
+}
+
+// REQ-0007-17：フォルダーの項目の中のファイルを送っている途中で印を読めなくなっても、1 分以内に止まる。
+func TestFolderSendMarkUnread(t *testing.T) {
+	w, a := synced(t, "v1.1.0")
+	w.run(31 * time.Second)
+	a.folderSend(func() { a.Trouble.MarkErr = errDenied })
+	_, held := w.until(time.Minute, func() bool { return a.Engine.Gate().Held })
+	took := w.now().Sub(a.Trouble.MarkOKAt)
+	t.Logf("実際: 直近に読み出せてから止まるまで=%s（%v）、理由=%q", took, held, a.status().Reason)
+	w.want(held && took <= time.Minute && a.stopped() && strings.Contains(a.status().Reason, unread), "1 分以内に止まっていません")
 }

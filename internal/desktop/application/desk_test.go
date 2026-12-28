@@ -25,7 +25,12 @@ import (
 func (p *trayPC) terminal(input string, args ...string) (string, error) {
 	out := &bytes.Buffer{}
 	if args[0] == "item" {
-		err := (&sspres.CLI{Service: p.List, Out: out}).Run(args[1:])
+		hooks := sspres.Hooks{Unknown: p.Engine.UnknownPlace,
+			Count: func(item string, ps []string) (string, error) {
+				return p.Engine.ExcludeCountText(rapp.ItemName(item), ps)
+			},
+			DiscardSealed: func(item, file string) error { return p.Engine.DiscardSealed(rapp.ItemName(item), file) }}
+		err := (&sspres.CLI{Service: p.List, Out: out, Hooks: hooks, Input: sspres.Input{In: bufio.NewReader(strings.NewReader(input))}}).Run(args[1:])
 		return out.String(), err
 	}
 	term := p.w.Terminal(p.Device)
@@ -72,8 +77,8 @@ func TestAC_0010_19_SameRefusal(t *testing.T) {
 	}
 	w, a, b := sharing(t)
 	p := withTray(t, w, b)
-	refused(p, "名前の決まりに合わない項目", "item add", map[string]any{"name": "a b"}, "item", "add", "a b")
-	p.do("item add", map[string]any{"name": "b"})
+	refused(p, "名前の決まりに合わない項目", "item add", map[string]any{"name": "a b", "kind": "file"}, "item", "add", "a b")
+	p.do("item add", map[string]any{"name": "b", "kind": "file"})
 	refused(p, "同じファイルの置き場所", "item set-location", map[string]any{"name": "b", "path": L1}, "item", "set-location", "b", L1)
 
 	c := withTray(t, w, w.NewDevice("third"))
@@ -124,7 +129,7 @@ func TestAC_0010_20_LeaveConfirm(t *testing.T) {
 func TestAC_0010_21_OnlyOwnPage(t *testing.T) {
 	w, _, b := sharing(t)
 	p := withTray(t, w, b)
-	msg := `{"id":1,"op":"item add","args":{"name":"evil"}}`
+	msg := `{"id":1,"op":"item add","args":{"name":"evil","kind":"file"}}`
 	for _, src := range []string{"https://example.com/", "http://tomonari.localhost.example.com/", "http://tomonari.localhost:8080/", "https://tomonari.localhost/", "http://x@tomonari.localhost/", "null", "", "about:blank", "file:///C:/x.html"} {
 		got, nav := p.tray.Desk.Handle(src, msg), application.AllowNavigation(src)
 		t.Logf("実際: 出どころ %q：答え=%q、移せる=%v", src, got, nav)
@@ -302,7 +307,7 @@ func TestVersionContentAndUnseenChoice(t *testing.T) {
 // REQ-0010-06（置き場所だけが断られたときは、項目は足せたことと、断った理由の両方を返す。外された項目への指定は、そのことを返す）
 func TestAddItemPartly(t *testing.T) {
 	_, _, p := joining(t)
-	r := p.do("item add", map[string]any{"name": "new", "path": "relative.txt"}).(map[string]any)
+	r := p.do("item add", map[string]any{"name": "new", "kind": "file", "path": "relative.txt"}).(map[string]any)
 	p.do("item remove", map[string]any{"name": "new"})
 	set := p.do("item set-location", map[string]any{"name": "new", "path": L2}).(map[string]any)
 	var locs any
