@@ -51,3 +51,46 @@ relations:
     pattern: open-host-service
     carries: [RequiredVersion]
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：新しい版に入れ替えたことを、保管庫の求める版の印でほかの PC に 1 分以内で知らせる（人から聞いた）。AI が決めた：保管庫を読み書きするのは replication だけなので、replication が公開の口（印を読んで中身と一緒に知らせるイベント RequiredVersionChanged、印を条件付きで置く口、入れ替え待ちの停止を頼む・解くよう頼む、ログイン時の自動起動の名前）を開き、update はそれを使う側にそろえる。版を比べて止めるかを決めるのは update。実際に止める（写しと送りを止める・保管庫や置き場所へ書く操作を断る・途中の保管庫とのやり取りを打ち切る）のと、動き出したとき・つながり直したとき・加わったときに自分から停止に入るのは replication で、版の中身は見ない（版の規則を 2 か所に散らさない）。update は止める頼みに理由の文を添え、解く頼みには、どの停止を確かめ終えたかを示す番号（イベントに添えて受け取ったもの）を添える。replication は理由の文を読み解かずに、断るときの文と同期の様子に出す。入れ替え待ちの停止の間も、印を読んで知らせることと書く口は動き続ける（止めたまま抜け出せなくならないため）
+public_contracts:
+  - name: 端末のコマンド tomonari
+    kind: コマンド
+    document: README.md
+    items:
+      - name: setup・join・leave・daemon
+        description: 保管庫の設定、PC の参加・取りやめ、常駐
+        data: バケット・リージョン・AWS のプロファイル名・PC の名前（文字列のオプション）と、--yes・--no-auto-update（有無だけ）。成功は終了コード 0、失敗は 1 と標準エラーの文
+        change_risk: daemon の名前や受け付けるオプションを変えると、自動起動の登録（systemd・タスクスケジューラ）に残っている前の形の呼び出しが拒まれ、ログインしても同期が始まらない。setup・join の必須を増やすと、PC を用意するスクリプトが止まる
+      - name: item add・set-location・unset-location・remove・list
+        description: 同期の一覧の項目と、この PC での置き場所を扱う
+        data: 項目の名前（英数字と - _ . の 1〜100 文字）と、置き場所の絶対パス（文字列）。list は人が読む文
+        change_risk: 置き場所にフォルダーを渡したときの扱いを、断るから受け付けるに変えると、ファイルのつもりでフォルダーを渡した呼び出しが、エラーにならずに中のファイルをすべて全 PC へ送る。名前の決まりを狭めると、使っている項目を名前で指せなくなる
+      - name: pending・choose・versions・restore
+        description: 選ぶのを待っている項目を選ぶ。前の版に戻す
+        data: 項目の名前、--local の置き場所（パス）、--shared・--overwrite（有無だけ）、--version の版の識別（文字列）
+        change_risk: 版の識別の形や、版を省いたときに選ぶ版を変えると、エラーにならないまま、思ったものと違う中身に戻り、それが全 PC へ届く
+      - name: status・devices・remove-device・version
+        description: 様子・PC の一覧・版を見る。別の PC の参加をやめさせる
+        data: 人が読む日本語の文（version だけは版の文字列 1 行）と、PC の名前（文字列）
+        change_risk: version の出力に文字を足すと、自動アップデートが取ってきた実行ファイルを試しに動かして版を確かめられず、入れ替えが失敗し続ける。status の文を変えると、文を読み取るスクリプトが値を見つけられない
+  - name: 環境変数
+    kind: 設定
+    contexts: [replication]
+    document: README.md
+    items:
+      - name: TOMONARI_HOME
+        description: tomonari が設定と状態を置くフォルダー
+        data: フォルダーのパス（文字列）。無ければ OS ごとの既定の場所
+        change_risk: 名前や既定の場所を変えると、前の設定と状態を見つけられず、同期に加わっていない PC として動き出す
+      - name: TOMONARI_PASSPHRASE
+        description: 合言葉を、尋ねずに渡す
+        data: 合言葉（文字列）。空なら端末で尋ねる
+        change_risk: 名前を変えると、人のいない場所で動かすスクリプトが、合言葉を尋ねるところで止まる
+  - name: リリースの実行ファイル
+    kind: 配布するファイル
+    contexts: [update]
+    document: https://github.com/perorin0418/tomonari/releases
+    items:
+      - name: tomonari_<OS>_<CPU>（Windows は末尾に .exe）
+        description: OS と CPU ごとの実行ファイル
+        data: 1 つで動く実行ファイル。名前と、GitHub が出す SHA-256 で見分ける
+        change_risk: 名前の形を変えると、すでに配った版の自動アップデートが自分向けのファイルを見つけられず、求める版に追いつけないまま同期を止める
