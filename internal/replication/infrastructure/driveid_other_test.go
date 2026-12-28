@@ -69,7 +69,7 @@ func TestAC_0015_16_Volume(t *testing.T) {
 
 // REQ-0015-01・REQ-0015-08：同じファイルシステムの別の部分（btrfs のサブボリュームや bind マウント）は別の識別になり、
 // 装置の別名（LUKS・LVM の /dev/mapper）でも UUID を読める。
-func TestVolumePartsAndAliases(t *testing.T) {
+func TestAC_0015_20_PartsAndAliases(t *testing.T) {
 	dir := t.TempDir()
 	real, alias := filepath.Join(dir, "dm-0"), filepath.Join(dir, "luks-1")
 	if err := os.WriteFile(real, nil, 0o600); err != nil {

@@ -77,8 +77,9 @@ func (s *Service) writeExclude(itemFile string, e domain.ExcludeEntry) error {
 // 読めた分だけを渡しません（POL-0006-BAD-EXCLUDE-STOPS-ITEM）。
 func (s *Service) fillExcludes(it *domain.SyncItem) ([]Problem, error) {
 	recs, err := s.readExcludes(it.Name, it.EntryFile)
-	if err != nil {
-		return nil, err
+	if err != nil { // 除外のフォルダーを開けない：この項目だけを止める（POL-0006・E2E-0012）
+		it.ExcludesUnreadable = true
+		return []Problem{{FileName: it.EntryFile, Item: it.Name, Kind: domain.Unreadable, Reason: "除外の記載のフォルダーを読めない（" + err.Error() + "）", Unread: true, Exclude: true}}, nil
 	}
 	var problems []Problem
 	for _, r := range recs {
@@ -225,7 +226,7 @@ func (s *Service) DiscardExclude(rawName, excludeFile string) (domain.SyncItemCh
 func excludeRemedy(p Problem, tray bool) string {
 	stops := "それまで、フォルダーの同期を止めています。"
 	if p.Quiet {
-		stops = "この PC には、このフォルダーの置き場所がありません。"
+		stops = "この PC には、このフォルダーを同期している置き場所がありません。"
 	}
 	switch {
 	case p.Unread:

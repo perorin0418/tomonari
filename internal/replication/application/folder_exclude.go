@@ -30,7 +30,7 @@ const (
 )
 
 func (e *Engine) excludeTarget(item domain.ItemName, file string) target {
-	return target{kind: domain.ExcludeFile, name: domain.MemberName(item, file), locs: []string{path.Join(e.excludeDir(item), file)}}
+	return target{kind: domain.ExcludeEntry, name: domain.MemberName(item, file), locs: []string{path.Join(e.excludeDir(item), file)}}
 }
 
 func (e *Engine) excludeDir(item domain.ItemName) string {
@@ -41,7 +41,7 @@ func (e *Engine) excludeDir(item domain.ItemName) string {
 func (e *Engine) excludeFiles(item domain.ItemName) map[string]*domain.ReplicaFile {
 	out := map[string]*domain.ReplicaFile{}
 	for _, rf := range e.st.Replicas {
-		if rf.Kind != domain.ExcludeFile {
+		if rf.Kind != domain.ExcludeEntry {
 			continue
 		}
 		if it, file, ok := domain.SplitMember(rf.Name); ok && it == item {
@@ -190,8 +190,9 @@ func (e *Engine) localExcludes(item domain.ItemName) (files []string, id string,
 func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed map[string]bool, full bool) (wrote bool, err error) {
 	x := &r.exclude
 	files, id, err := e.localExcludes(f.Item)
-	if err != nil {
-		return false, err
+	if err != nil { // 除外のフォルダーを開けない：この項目だけを止める（E2E-0012）
+		x.read, f.Unread, e.missed = false, "除外の記載のフォルダーを読めない："+err.Error(), true
+		return false, nil
 	}
 	prefix := e.folderPrefix(prefixExclude, f.Item)
 	need := !x.read || e.online && x.stale || full || id != x.local || noticed[r.entryKey]
@@ -313,7 +314,7 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 			f.Seal(k, tag)
 			continue
 		}
-		if env.Kind == domain.ExcludeFile && env.Name == f.Item && safeEntryFile(env.Path) && e.excludeKey(f.Item, env.Path) == k {
+		if env.Kind == domain.ExcludeEntry && env.Name == f.Item && safeEntryFile(env.Path) && e.excludeKey(f.Item, env.Path) == k {
 			todo[env.Path] = true
 		}
 	}
@@ -356,7 +357,7 @@ func (e *Engine) excludesSettled(f *domain.FolderReplica, r *folderRun) bool {
 }
 
 func (e *Engine) excludeKey(item domain.ItemName, file string) string {
-	return e.objectKey(domain.ExcludeFile, domain.MemberName(item, file))
+	return e.objectKey(domain.ExcludeEntry, domain.MemberName(item, file))
 }
 
 func (e *Engine) alignExclude(f *domain.FolderReplica, r *folderRun, file string, tags map[string]string) error {
@@ -661,6 +662,9 @@ func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
 	delete(f.Sealed, k)
 	e.runOf(name).exclude.read = false
 	e.st.touchFolder(name)
+	if version == "" {
+		return fmt.Errorf("%s の除外の記載 %s は、すでに捨てられています（ほかの PC で捨てたか、項目を外しました）。このまま同期を再開します", name, file)
+	}
 	return nil
 }
 

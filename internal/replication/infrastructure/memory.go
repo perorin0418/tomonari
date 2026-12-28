@@ -565,9 +565,10 @@ func (n MemoryNotices) QueueExists(q string) (bool, error) {
 
 // MemoryFS は、試験の場の 1 台の PC のファイルです（更新時刻は時計から取る）。
 type MemoryFS struct {
-	mu    sync.Mutex
-	Clock domain.Clock
-	files map[string]memFile
+	ListErr func(dir string) error // フォルダーを開くときの誤り
+	mu      sync.Mutex
+	Clock   domain.Clock
+	files   map[string]memFile
 	// FailWrite は、書けない置き場所です（試験で、書き込みの失敗を表す）。
 	FailWrite map[string]bool
 	// FailRead は、読めないファイルです（権限が無い、ファイルでない）。
@@ -653,6 +654,11 @@ func (f *MemoryFS) Remove(p string) error {
 
 // List は、フォルダーの直下のファイル名を返します。
 func (f *MemoryFS) List(dir string) ([]string, error) {
+	if f.ListErr != nil {
+		if err := f.ListErr(path.Clean(dir)); err != nil {
+			return nil, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []string

@@ -292,10 +292,10 @@ func (e *Engine) objectKey(kind domain.Kind, name domain.ItemName) string {
 	switch kind {
 	case domain.ItemEntry:
 		return prefixEntry + e.objectName("entry", string(name))
-	case domain.FolderMember, domain.ExcludeFile:
+	case domain.FolderMember, domain.ExcludeEntry:
 		item, _, _ := domain.SplitMember(name)
 		prefix := prefixMember
-		if kind == domain.ExcludeFile {
+		if kind == domain.ExcludeEntry {
 			prefix = prefixExclude
 		}
 		return e.folderPrefix(prefix, item) + e.objectName(string(kind), string(name))
@@ -353,7 +353,7 @@ func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, er
 	if err := e.openJSON(obj.Data, &env); err != nil {
 		return vaultSide{}, fmt.Errorf("%w：%w", errSealed, err)
 	}
-	if (kind == domain.FolderMember || kind == domain.ExcludeFile) && (env.Kind != kind || domain.MemberName(env.Name, env.Path) != name) {
+	if (kind == domain.FolderMember || kind == domain.ExcludeEntry) && (env.Kind != kind || domain.MemberName(env.Name, env.Path) != name) {
 		return vaultSide{}, errMisplaced // 名前と中身が合わない（POL-0160-MEMBER-PATH）
 	}
 	return sideOf(env, obj), nil

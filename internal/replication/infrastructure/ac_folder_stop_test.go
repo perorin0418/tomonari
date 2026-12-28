@@ -429,6 +429,21 @@ func TestDiscardRace(t *testing.T) {
 	check(t, there && strings.Contains(fmt.Sprint(err), "直って"), "直ったばかりの記載を消しました")
 }
 
+// POL-0148：ほかの PC が先に捨てていたら、すでに捨てられたことを示し、同期を再開する。
+func TestDiscardTwice(t *testing.T) {
+	w, a, b := excludedPair(t, []string{"*.key"}, "a.md", "a")
+	unreadable(t, w, 0)
+	steps(w, 2*time.Minute)
+	name := a.Folder("skills").Sealed[0]
+	first := a.Engine.DiscardSealed("skills", name)
+	second := b.Engine.DiscardSealed("skills", name)
+	left := b.Folder("skills").Sealed
+	a.Write(F1+"/a.md", "a2")
+	_, ok := w.Until(2*time.Minute, func() bool { return b.Has(F1+"/a.md", "a2") })
+	t.Logf("実際: 1 台目=%v、2 台目=%v、残り=%v、再開した=%v", first, second, left, ok)
+	check(t, first == nil && strings.Contains(fmt.Sprint(second), "すでに捨てられています") && len(left) == 0 && ok, "すでに捨てられたことが示されないか、再開しません")
+}
+
 // AC-0012-44：切れている・停止している・置き場所の無い PC では、捨てる操作を断る。
 func TestAC_0012_44_DiscardRefused(t *testing.T) {
 	w, a, b := excludedPair(t, []string{"*.key"}, "a.md", "a")

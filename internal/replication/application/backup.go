@@ -23,7 +23,7 @@ func (e *Engine) queueOf(rf *domain.ReplicaFile) *QueueEntry {
 }
 
 func (e *Engine) queueBackup(rf *domain.ReplicaFile, b BackupToSend) {
-	if rf.Kind == domain.ExcludeFile {
+	if rf.Kind == domain.ExcludeEntry {
 		return // 除外の記載は、戻す対象にしない（POL-0148）
 	}
 	b.Content = append([]byte{}, b.Content...)
@@ -32,7 +32,7 @@ func (e *Engine) queueBackup(rf *domain.ReplicaFile, b BackupToSend) {
 }
 
 func (e *Engine) queueNote(rf *domain.ReplicaFile, n NoteToSend) {
-	if rf.Kind == domain.ExcludeFile {
+	if rf.Kind == domain.ExcludeEntry {
 		return // 除外の記載は、上書きされても知らせない（POL-0148）
 	}
 	q := e.queueOf(rf)

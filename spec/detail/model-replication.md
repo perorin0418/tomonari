@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: ReplicaFile, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: DeletedBackup, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: FirstMark, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: FolderReplica, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: DeviceMembership, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0102-LOCAL-FIRST, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0103-RECONCILE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0106-HEALTH-NOTICE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0108-ONE-DAEMON, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0109-CLOCK-SKEW, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: VersionMark, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: SyncGate, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0140-MARK-RECHECK, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0142-START-HELD, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0146-FOLDER-REPLICA, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0147-FOLDER-PLACE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0150-SKIPPED, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0151-DRIVE-LOST, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0153-FOLDER-CHOICE, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0154-FOLDER-ROUND, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0155-BULK-IN-SLICES, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0158-KIND-CONFLICT, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0159-EXEC-BIT, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
-  - { id: POL-0160-MEMBER-PATH, blob: e781040fd49c0977da428f00c88cbfdcc82039c5 }
+  - { id: VaultKey, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: ReplicaFile, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: DeletedBackup, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: FirstMark, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: FolderReplica, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: DeviceMembership, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0102-LOCAL-FIRST, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0103-RECONCILE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0108-ONE-DAEMON, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0109-CLOCK-SKEW, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: VersionMark, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: SyncGate, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0140-MARK-RECHECK, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0142-START-HELD, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0147-FOLDER-PLACE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0150-SKIPPED, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0151-DRIVE-LOST, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0154-FOLDER-ROUND, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0158-KIND-CONFLICT, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0159-EXEC-BIT, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
+  - { id: POL-0160-MEMBER-PATH, blob: 5bb6dc17ac19c5e4e99e8062f681a73ac76ffeff }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -183,11 +183,11 @@ derives_from:
 ### ドライブの識別（POL-0151）
 
 - 置き場所が tomonari 自身の状態のフォルダーと同じファイルシステムにあれば、そのことを識別とする（そこが外れれば tomonari も動けないので、外れたことと消したことを取り違えない）。ふだんの、ホームフォルダーの下の置き場所はこれに当たり、ファイルシステムの種類によらずに見分けられる。
-- そうでなければ、Linux では、マウントの一覧（/proc/self/mountinfo）で置き場所のあるマウントの元の装置を調べ、その装置の UUID（/dev/disk/by-uuid）を使う。UUID を取れなければ、見分けられない置き場所とする（ネットワークのフォルダー、tmpfs、コンテナーの重ね合わせのファイルシステムなど）。statfs の番号は、ファイルシステムの種類によって、つなぐたびに変わる装置の番号から作られるので使わない。
+- そうでなければ、Linux では、マウントの一覧（/proc/self/mountinfo）で置き場所のあるマウントの元の装置を調べ、装置の別名（LUKS や LVM の /dev/mapper の名前）は元の装置に解いてから、その装置の UUID（/dev/disk/by-uuid）を使う。装置の一部だけがつながっているとき（btrfs のサブボリューム、一部だけのマウント）は、その部分の名前も識別に足す。UUID を取れなければ、見分けられない置き場所とする（ネットワークのフォルダー、tmpfs、コンテナーの重ね合わせのファイルシステムなど）。statfs の番号は、ファイルシステムの種類によって、つなぐたびに変わる装置の番号から作られるので使わない。
 - Windows では、置き場所のあるボリュームのシリアル番号を使う。ネットワークのドライブは、見分けられない置き場所とする。
 - 普段のファイルシステム（ext4・btrfs・NTFS）で、起動し直し・つなぎ直しの後も同じ値が取れることは、実物が要るので手で確かめる（まだ確かめていない。spec/detail/features.md）。自動のテストでは、識別を差し替えられる部品にして、外れる・戻る・違うものになる・取れない、を確かめる。
 - サブフォルダーが別のファイルシステムかは、並べている間だけ、装置の番号で比べる（覚えないので、つなぐたびに変わってもよい）。btrfs のサブボリュームも別の番号になるので飛ばし、状態に出す。
-- 外れたことに気づく前に「ほかの置き場所で消したこと」を反映しても、外れた場所には書かない・消さない（書く・消す直前にも比べる）。
+- 外れたことに気づく前に「ほかの置き場所で消したこと」を反映しても、外れた場所には書かない・消さない（書く・消す直前にも比べる。反映した後で外れたと分かったものは、消したとは覚えない）。
 
 ### 細かい決まり
 

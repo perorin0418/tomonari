@@ -76,7 +76,11 @@ func (c *CLI) setLocation(name, path string) (listed bool, err error) {
 	}
 	fmt.Fprintf(c.Out, "項目 %s の、この PC での置き場所に %s を指定しました（ほかの PC へは写しません）。\n", name, path)
 	if ev.State == domain.Removed {
-		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s でもう一度足すまで同期しません。\n", name, name)
+		folder := ""
+		if ev.Kind == domain.FolderItem {
+			folder = "--folder "
+		}
+		fmt.Fprintf(c.Out, "項目 %s は一覧から外されているので、tomonari item add %s%s でもう一度足すまで同期しません。\n", name, folder, name)
 		return false, nil
 	}
 	if ev.Kind == domain.FolderItem && c.Hooks.Unknown != nil {

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
@@ -74,9 +75,13 @@ type Problem struct {
 // key は、通知の覚えの鍵です。除外の記載は、項目ごとに分けます。
 func (p Problem) key() string {
 	if p.Exclude {
-		return "excludes/" + domain.EncodeFileName(p.Item) + "/" + p.FileName
+		return excludeKey(p.Item, p.FileName)
 	}
 	return p.FileName
+}
+
+func excludeKey(item domain.ItemName, file string) string {
+	return "excludes/" + domain.EncodeFileName(item) + "/" + file
 }
 
 // Title は、誤りの見出しです。
@@ -468,13 +473,13 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	sort.Slice(problems, func(i, j int) bool { return problems[i].key() < problems[j].key() })
-	if err := s.notifyOnce(problems); err != nil {
+	if err := s.notifyOnce(items, problems); err != nil {
 		return nil, nil, err
 	}
 	return items, problems, nil
 }
 
-func (s *Service) notifyOnce(problems []Problem) error {
+func (s *Service) notifyOnce(items []domain.SyncItem, problems []Problem) error {
 	if s.Memory == nil {
 		return nil
 	}
@@ -493,10 +498,23 @@ func (s *Service) notifyOnce(problems []Problem) error {
 	byFile := map[string]Problem{}
 	for _, p := range problems {
 		if p.Quiet {
-			continue // 知らせたとも覚えない：置き場所が指定されたら、そのときに知らせる
+			if prev[p.key()] == p.Kind {
+				now[p.key()] = p.Kind // 前に知らせた誤りが直っていない：指定し直しても、もう知らせない
+			}
+			continue // まだ知らせていなければ覚えない：置き場所が指定されたら、そのときに知らせる
 		}
 		now[p.key()] = p.Kind
 		byFile[p.key()] = p
+	}
+	for _, it := range items { // 今は除外を読んでいない項目（外した・記載が読めない）：直ったとは確かめていないので、覚えを残す
+		if it.State == domain.Listed {
+			continue
+		}
+		for k, kind := range prev {
+			if strings.HasPrefix(k, excludeKey(it.Name, "")) {
+				now[k] = kind
+			}
+		}
 	}
 	notify, nextKinds := domain.NotifyOnce(prev, now)
 	for _, f := range notify {
@@ -574,10 +592,14 @@ func Remedy(p Problem, tray bool) string {
 }
 
 func again(p Problem, tray bool) string {
-	if tray {
-		return "画面の「項目を足す」で " + string(p.Item) + " を足し直してください"
+	folder, as := "", ""
+	if p.Hint == domain.FolderItem {
+		folder, as = "--folder ", "フォルダーとして"
 	}
-	return "tomonari item add " + string(p.Item) + " を打ってください"
+	if tray {
+		return "画面の「項目を足す」で " + string(p.Item) + " を" + as + "足し直してください"
+	}
+	return "tomonari item add " + folder + string(p.Item) + " を打ってください"
 }
 
 // HasBadEntry は、記載の形の誤り（ファイル名の誤りと、この PC に置き場所の無い項目の記載の誤りを含む）があるかです。
@@ -589,7 +611,7 @@ func (s *Service) HasBadEntry() bool {
 		return true // 一覧か置き場所を読めず、どの項目も写せない：動いているとは言わない
 	}
 	for _, p := range problems {
-		if p.Kind != NotRewritten && !p.Quiet {
+		if (p.Exclude || p.Kind != NotRewritten) && !p.Quiet { // 除外を書き直せないときは、フォルダーの同期が止まっている（POL-0006）
 			return true
 		}
 	}

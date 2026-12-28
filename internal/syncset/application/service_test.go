@@ -15,10 +15,14 @@ import (
 type memFS struct {
 	files      map[string][]byte
 	unreadable map[string]bool
-	full       bool // 書けない
+	full       bool   // 書けない
+	noList     string // 開けないフォルダー
 }
 
 func (m *memFS) List(dir string) ([]string, error) {
+	if dir == m.noList {
+		return nil, errors.New("permission denied")
+	}
 	var out []string
 	for p := range m.files {
 		if path.Dir(p) == dir {

@@ -78,7 +78,7 @@ func TestStaleExcludeAfterReconnect(t *testing.T) {
 }
 
 // REQ-0012-05・REQ-0011-15：覚えを読めずに止まっている PC で足した除外も、ほかの PC に届く。
-func TestExcludeFromDamaged(t *testing.T) {
+func TestAC_0011_40_ExcludeFromDamaged(t *testing.T) {
 	w, a, b := folderPair(t, "a.md", "a")
 	spoil(t, w, b, nil)
 	sent := watchSends(a, b)
@@ -221,7 +221,7 @@ func TestRestoreReadError(t *testing.T) {
 }
 
 // REQ-0016-05：この PC に写せる置き場所が無ければ、何も変えずに断り、直し方を示す。
-func TestRestoreRefusedWhenDriveLost(t *testing.T) {
+func TestAC_0016_14_RefusedWhenDriveLost(t *testing.T) {
 	w, a, b := drivePair(t, false, three...)
 	b.Remove(F1 + "/a.md")
 	if _, ok := w.Until(2*time.Minute, func() bool { return a.Missing(EXT + "/a.md") }); !ok {
@@ -277,4 +277,30 @@ func TestSilentMarkCutsSend(t *testing.T) {
 		<-worked
 	}
 	check(t, cut && w.Clock.Now().Sub(start) <= time.Minute, "1 分以内に打ち切っていません")
+}
+
+// E2E-0012：1 つの項目の除外のフォルダーを開けなくても、ほかの項目は写し続ける。
+func TestExcludeFolderUnreadable(t *testing.T) {
+	w, a, b := excludedPair(t, []string{"*.key"}, "a.md", "a")
+	a.AddItem("other", "/home/u/other")
+	w.Until(time.Minute, func() bool { return b.ItemState("other") != "" })
+	if err := b.SetLocation("other", "/home/u/other"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Tolerant = true
+	b.FS.ListErr = func(dir string) error {
+		if strings.HasSuffix(dir, "/skills") {
+			return errors.New("permission denied")
+		}
+		return nil
+	}
+	a.Write("/home/u/other", "新しい")
+	a.Write(F1+"/a.md", "a2")
+	_, ok := w.Until(90*time.Second, func() bool { return b.Has("/home/u/other", "新しい") })
+	held := b.Has(F1+"/a.md", "a")
+	b.FS.ListErr = nil
+	_, back := w.Until(2*time.Minute, func() bool { return b.Has(F1+"/a.md", "a2") })
+	t.Logf("実際: ほかの項目が届いた=%v、skills は止まっている=%v、直すと届く=%v", ok, held, back)
+	check(t, ok && held && back, "ほかの項目まで止まったか、続きが届きません")
 }

@@ -584,3 +584,15 @@ func TestAC_0012_46_BadView(t *testing.T) {
 		check(t, strings.Contains(menu, "skills") == sealed && (sealed || strings.Contains(menu, "誤り")), "メニューの出し方が違います")
 	}
 }
+
+// REQ-0011-02：外してあるフォルダーの項目に置き場所を指定したときの案内は、そのとおりに打てば足し直せる。
+func TestSetLocationOnRemovedFolder(t *testing.T) {
+	_, _, p := joined(t, "a.md", "a")
+	if _, err := p.List.Remove("skills"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.terminal("", "item", "set-location", "skills", "/home/u/other")
+	_, again := p.terminal("", "item", "add", "--folder", "skills")
+	t.Logf("実際: 案内=%q（%v）、そのとおりに打った結果=%v", out, err, again)
+	check(t, err == nil && strings.Contains(out, "tomonari item add --folder skills") && again == nil, "案内どおりに足し直せません")
+}

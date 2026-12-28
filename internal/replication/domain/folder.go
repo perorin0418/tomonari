@@ -10,7 +10,7 @@ import (
 // フォルダーの項目で写すものの種類（POL-0145・POL-0148）。
 const (
 	FolderMember Kind = "folder-member"
-	ExcludeFile  Kind = "exclude-entry"
+	ExcludeEntry Kind = "exclude-entry"
 )
 
 // MemberName は、中のファイルを見分ける名前（項目の名前とパス）です。項目の名前に / は使えないので、ファイルの項目とぶつかりません。

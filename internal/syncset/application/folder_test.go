@@ -440,3 +440,101 @@ func TestAC_0012_34_Held(t *testing.T) {
 		t.Fatal("停止中の扱いが違います")
 	}
 }
+
+// REQ-0012-10・INV-0007：同じ誤りは、置き場所を外して指定し直しても、項目を外して足し直しても、直るまでもう知らせない。
+func TestExcludeNoticeOnce(t *testing.T) {
+	file := domain.ExcludePattern("*.log").FileName()
+	s, fs, nt := newFolderService()
+	addFolder(t, s, "skills", "*.log")
+	reload := func() {
+		for range 2 {
+			_, _, err := s.Reload()
+			must(t, err)
+		}
+	}
+	set := func() { _, err := s.SetLocation("skills", "/home/u/skills"); must(t, err); reload() }
+	set()
+	fs.files[path.Join(exDir, "skills", file)] = []byte("壊れた")
+	reload()
+	first := len(nt.n)
+	_, err := s.UnsetLocation("skills", "/home/u/skills")
+	must(t, err)
+	reload()
+	set()
+	again := len(nt.n)
+	_, err = s.Remove("skills")
+	must(t, err)
+	reload()
+	addFolder(t, s, "skills")
+	reload()
+	back := len(nt.n)
+	_, err = s.AddExcludes("skills", "*.log")
+	must(t, err)
+	reload()
+	fs.files[path.Join(exDir, "skills", file)] = []byte("また壊れた")
+	reload()
+	t.Logf("実際: 通知の数：初め=%d、指定し直した後=%d、足し直した後=%d、直ってまた誤った後=%d", first, again, back, len(nt.n))
+	if first != 1 || again != 1 || back != 1 || len(nt.n) != 2 {
+		t.Fatal("通知の回数が違います")
+	}
+}
+
+// POL-0006：種類の合わない置き場所だけの PC では、除外の誤りを状態に出すだけにする。
+func TestExcludeQuietOnMismatch(t *testing.T) {
+	s, fs, nt := newFolderService()
+	_, err := s.Add("skills")
+	must(t, err)
+	_, err = s.SetLocation("skills", "/home/u/skills")
+	must(t, err)
+	other, from, _ := newFolderService() // ほかの PC の記載が届いて、フォルダーの項目に替わった
+	addFolder(t, other, "skills")
+	fs.files[path.Join(dir, "skills")] = from.files[path.Join(dir, "skills")]
+	fs.files[path.Join(exDir, "skills", domain.ExcludePattern("*.log").FileName())] = []byte("壊れた")
+	_, problems, err := s.Reload()
+	must(t, err)
+	t.Logf("実際: 誤り=%+v、通知=%d、印=%v", problems, len(nt.n), s.HasBadEntry())
+	if len(problems) != 1 || !problems[0].Exclude || len(nt.n) != 0 || s.HasBadEntry() || !strings.Contains(application.Remedy(problems[0], false), "同期している置き場所がありません") {
+		t.Fatal("種類の合わない置き場所だけの項目の扱いが違います")
+	}
+}
+
+// POL-0006・E2E-0012：除外を開けない・書き直せないときは、その項目だけを止め、印を出す。
+func TestExcludeFolderTrouble(t *testing.T) {
+	s, fs, _ := newFolderService()
+	addFolder(t, s, "skills", "*.log")
+	_, err := s.SetLocation("skills", "/home/u/skills")
+	must(t, err)
+	_, err = s.Add("b")
+	must(t, err)
+	fs.noList = path.Join(exDir, "skills")
+	items, problems, err := s.Reload()
+	t.Logf("実際: 開けない：項目=%d、誤り=%+v、印=%v、%v", len(items), problems, s.HasBadEntry(), err)
+	if err != nil || len(items) != 2 || len(problems) != 1 || !s.HasBadEntry() {
+		t.Fatal("ほかの項目まで止まるか、印が出ません")
+	}
+	fs.noList = ""
+	f := path.Join(exDir, "skills", domain.ExcludePattern("*.log").FileName())
+	fs.files[f] = append(fs.files[f], '\n', '\n')
+	fs.full = true
+	_, problems, err = s.Reload()
+	t.Logf("実際: 書き直せない：誤り=%+v、印=%v、%v", problems, s.HasBadEntry(), err)
+	if err != nil || len(problems) != 1 || problems[0].Kind != application.NotRewritten || !s.HasBadEntry() {
+		t.Fatal("印が出ません")
+	}
+}
+
+// INV-0009：読めない記載の案内は、フォルダーと分かっていれば --folder を付ける。
+func TestAgainKeepsFolder(t *testing.T) {
+	s, fs, _ := newFolderService()
+	addFolder(t, s, "skills")
+	_, _, err := s.Reload()
+	must(t, err)
+	fs.unreadable[path.Join(dir, "skills")] = true
+	_, problems, err := s.Reload()
+	must(t, err)
+	cli, tray := application.Remedy(problems[0], false), application.Remedy(problems[0], true)
+	t.Logf("実際: 端末=%q、画面=%q", cli, tray)
+	if !strings.Contains(cli, "item add --folder skills") || !strings.Contains(tray, "フォルダーとして足し直して") {
+		t.Fatal("案内どおりにすると、ファイルの項目になります")
+	}
+}
