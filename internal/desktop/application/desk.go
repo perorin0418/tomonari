@@ -154,7 +154,7 @@ func (d *Desk) status(p params) (any, error) {
 	l := list.(ItemsView)
 	v.Problems = l.Problems
 	for _, it := range l.Items {
-		if it.State != "removed" {
+		if it.State != string(ssapp.Removed) {
 			v.Items++
 			v.List = append(v.List, it)
 			if len(it.Locations) > 0 {
@@ -210,7 +210,10 @@ func (d *Desk) deleteList(p params) (any, error) {
 		return nil, err
 	}
 	v := DeletableView{Paths: append([]string{}, l.Paths...)}
-	if l.Offline {
+	switch {
+	case l.Refused != "":
+		v.Note = l.Refused // 消せない理由（一覧は空）
+	case l.Offline:
 		v.Note = OfflineDeleteNote
 	}
 	return v, nil

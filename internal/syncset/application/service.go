@@ -60,6 +60,9 @@ const (
 	NotRewritten = domain.NotRewritten
 )
 
+// Removed は、外した印のある項目の状態です（画面が、外した項目を数えないために使う）。
+const Removed = domain.Removed
+
 // Problem は、状態を見るコマンドに示す記載の誤りです。
 type Problem struct {
 	FileName string

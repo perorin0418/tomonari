@@ -153,7 +153,8 @@ func (e *Engine) PreviewDelete(name domain.ItemName, paths ...string) DeletePrev
 	return p
 }
 
-// DeleteFile は、消す操作の消す口です。token は、確かめの口が返した版の識別です（--yes で確かめていなければ空）。
+// DeleteFile は、消す操作の消す口です。token は、確かめの口が返した版の識別です。空は、確かめの口を経ない呼び出し（テストの
+// 道具など）です（端末は --yes でも確かめの口を呼んで、その識別を渡します）。
 // 比べる時刻は、この口が呼ばれた時刻です（INV-0125・INV-0151）。保管庫を読むことと (5) で置くことはロックの外で行い、
 // 判定・状態を書くこと・置き場所を消すことだけをロックの中で行います。
 // フォルダーの項目では、中のパス（paths。無ければ中のすべて）も受け取ります（INV-0152）。
@@ -522,7 +523,7 @@ func (e *Engine) prepareDelete(op deleteOp, v vaultSide, plan deletePlan, token 
 		}
 	}
 	var kept []BackupToSend
-	changed := token != "" && token != v.tag // 確かめた後に、ほかの PC の版が届いた（--yes で確かめていなければ空）
+	changed := token != "" && token != v.tag // 確かめた後に、ほかの PC の版が届いた（token が空なのは、確かめの口を経ない呼び出し）
 	if plan.kind == DeleteAll {
 		b := BackupToSend{DeletedAt: now, Content: v.env.Content, Kind: domain.BeforeDelete, Maker: v.Maker}
 		if changed {

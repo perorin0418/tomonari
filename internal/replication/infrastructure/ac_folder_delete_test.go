@@ -259,12 +259,19 @@ func TestAC_0017_41_FolderPartial(t *testing.T) {
 	clash = false
 	_, ok := w.Until(time.Minute, func() bool { return b.Missing(F1+"/a.md") && b.Missing(F1+"/c.md") })
 	keptB := b.Has(F1+"/b.md", "b") && a.Has(F1+"/b.md", "b")
+	// 消せずに残った b.md の、消す前の版が増えていない（ぶつかってやり直した回と、断ったときに置いた分を片付けた。INV-0151 の (5)）。
+	keptVersions := memberVersions(a, "b.md")
 	second := a.Engine.DeleteFile("skills", "")
 	_, ok2 := w.Until(time.Minute, func() bool { return b.Missing(F1+"/b.md") && a.Missing(F1+"/b.md") })
-	t.Logf("実際: 1 回目=%s（一部=%v、断った=%v）%q、a・c が消えた=%v、b が残った=%v、2 回目=%s（一部=%v）%q、b が消えた=%v", first.Kind, first.Partial, first.Refused, first.Text, ok, keptB, second.Kind, second.Partial, second.Text, ok2)
+	afterVersions := memberVersions(a, "b.md")
+	t.Logf("実際: 1 回目=%s（一部=%v、断った=%v）%q、a・c が消えた=%v、b が残った=%v、1 回目の後の b の戻せる版=%s、2 回目=%s（一部=%v）%q、b が消えた=%v、2 回目の後の b の戻せる版=%s",
+		first.Kind, first.Partial, first.Refused, first.Text, ok, keptB, keptVersions, second.Kind, second.Partial, second.Text, ok2, afterVersions)
 	if !first.Partial || first.Refused || !strings.Contains(first.Text, "1 個のファイルは、保管庫に届かずに消せませんでした") || !ok || !keptB ||
 		second.Kind != application.DeleteAll || second.Partial || second.Refused || !ok2 {
 		t.Fatal("一部を消せなかったときの扱いが違います")
+	}
+	if strings.Count(keptVersions, string(domain.BeforeDelete)) != 0 || strings.Count(afterVersions, string(domain.BeforeDelete)) != 1 {
+		t.Fatal("消せなかったファイルの消す前の版が残りすぎています")
 	}
 }
 

@@ -1,6 +1,8 @@
 package application_test
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +139,82 @@ func TestAC_0017_38_FolderRefuseBoth(t *testing.T) {
 	check(t, c["ask"] == false && c["kind"] == "refused" && strings.Contains(str(c["text"]), "ネットにつながっていない"), "画面が理由を示して断っていません")
 	check(t, r.code == 1 && strings.Contains(r.out, str(c["text"])) && r.deletes == 0, "端末が同じ理由で断らないか、終了コードが 1 ではありません")
 	check(t, w.Cloud.Writes == writes && a.Has(F1+"/a.md", "a") && p.Has(F1+"/a.md", "a"), "変わりました")
+}
+
+// AC-0017-38-FOLDER-REFUSE（画面：除外の記載が読めずに止まっている・この PC の中の覚えが読めずに止まっている・除外をまだ
+// 読み終えていない場面。選ぶ窓（delete-list）は一覧を出さずに理由を出し、続けて確かめても（delete-check）同じ理由で断り、
+// 何も変わらない。場面の作り方は internal/replication/infrastructure/ac_folder_delete_test.go の AC-0017-38 と同じ）
+func TestAC_0017_38_FolderRefuseScreen(t *testing.T) {
+	try := func(scene string, w *rinfra.World, a *rinfra.Device, p *trayPC, want string) {
+		t.Helper()
+		before := vaultMembers(w)
+		list := p.call("delete-list", map[string]any{"name": "skills"})
+		shown := str(list["error"]) // この PC の中の覚えが読めないときは、写しを開けずに理由が返る
+		if data, ok := list["data"].(map[string]any); ok {
+			shown = str(data["note"])
+			if len(texts(data["paths"])) > 0 {
+				t.Errorf("%s：一覧を出しました：%v", scene, data["paths"])
+			}
+		}
+		c := p.do("delete-check", map[string]any{"name": "skills"}).(map[string]any)
+		w.Settle()
+		t.Logf("実際: %s：選ぶ窓=%v、確かめ=%v %v %q、変わらない=%v", scene, list, c["ask"], c["kind"], c["text"], vaultMembers(w) == before)
+		check(t, strings.Contains(shown, want), "%s：選ぶ窓に理由が出ません", scene)
+		check(t, c["ask"] == false && c["kind"] == "refused" && strings.Contains(str(c["text"]), want), "%s：確かめが同じ理由で断りません", scene)
+		check(t, vaultMembers(w) == before && a.Has(F1+"/a.md", "a") && p.Has(F1+"/a.md", "a"), "%s：変わりました", scene)
+	}
+
+	// (3) 除外をまだ読み終えていない：保管庫の除外の記載を読めない。
+	w, a, p := joined(t, "a.md", "a", "b.md", "b")
+	if _, err := a.List.AddExcludes("skills", "*.key"); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(time.Minute)
+	p.Tolerant = true
+	p.Trouble.GetErr = func(k string) error {
+		if strings.HasPrefix(k, "x/") {
+			return errors.New("一時的な誤り")
+		}
+		return nil
+	}
+	try("除外を読み終えていない", w, a, p, "いまは消せません")
+	p.Trouble.GetErr = nil
+
+	// (1) 除外の記載が読めずに止まっている：保管庫に読めない除外の記載がある。
+	key := ""
+	for k := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "x/") {
+			key = k
+		}
+	}
+	if _, err := a.Engine.Vault.Put(key+"0", []byte("壊れた記載"), rdomain.PutOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(3 * time.Minute)
+	try("除外の記載が読めない", w, a, p, "同期を止めている")
+
+	// (2) この PC の中の覚えが読めずに止まっている。
+	w, a, p = joined(t, "a.md", "a", "b.md", "b")
+	st := p.Engine.State().Clone()
+	st.Folders["skills"] = &rdomain.FolderReplica{Item: "skills", Damaged: "覚えの中身が壊れています"}
+	if err := p.Engine.Store.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	p = withTray(t, w, w.Restart(p.Device))
+	w.Settle()
+	try("この PC の中の覚えが読めない", w, a, p, "覚えを読め")
+}
+
+// vaultMembers は、保管庫の中のファイルの版の識別の並びです（変わっていないことを確かめる）。
+func vaultMembers(w *rinfra.World) string {
+	var out []string
+	for k, o := range w.Cloud.Objects() {
+		if strings.HasPrefix(k, "m/") {
+			out = append(out, k+"="+o.Version)
+		}
+	}
+	slices.Sort(out)
+	return strings.Join(out, " ")
 }
 
 // AC-0017-41-FOLDER-PARTIAL（端末の終了コード）

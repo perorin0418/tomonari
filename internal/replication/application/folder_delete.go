@@ -34,6 +34,7 @@ type DeleteSkip struct {
 type DeletableList struct {
 	Paths   []string // パスの文字の順
 	Offline bool     // つながっていないので、覚えているそろった版から作った
+	Refused string   // 消せないので一覧を返さないときの理由（確かめの口と同じ文。Paths は空）
 }
 
 // folderDeletePlan は、フォルダーの項目の、消す対象と消さないパスです。
@@ -91,31 +92,44 @@ func (e *Engine) openForDelete(name domain.ItemName) (*domain.FolderReplica, *fo
 	if !online {
 		return nil, nil, offlineDeleteText
 	}
+	f, r, why, err := e.excludesReady(name, f, r)
+	switch {
+	case err != nil:
+		return nil, nil, deleteRefusal(err)
+	case why != "":
+		return nil, nil, why
+	}
+	if err := e.fetchAll(f, r); err != nil {
+		return nil, nil, deleteRefusal(err)
+	}
+	return f, r, ""
+}
+
+// excludesReady は、保管庫の除外の記載をそろえて読み直した写しと、除外の記載・この PC の中の覚えが読めずに止まっているか、
+// 除外をまだ読み終えていないときの断る文を返します（つながっているときに、ロックの中で呼ぶ。確かめの口と一覧の口で同じ文）。
+func (e *Engine) excludesReady(name domain.ItemName, f *domain.FolderReplica, r *folderRun) (*domain.FolderReplica, *folderRun, string, error) {
 	for try := 0; try < 4; try++ { // 除外の記載をそろえると当てはめる指定が変わるので、変わらなくなるまで読み直す（戻す操作と同じ）
 		was := e.online
 		e.online = true // つながっていることは、いま確かめた
 		wrote, err := e.syncExcludesOf(f, r, nil, true)
 		e.online = was
 		if err != nil {
-			return nil, nil, deleteRefusal(err)
+			return nil, nil, "", err
 		}
 		if !wrote {
 			break
 		}
 		if f, r, _, err = e.openFolder(name); err != nil {
-			return nil, nil, err.Error()
+			return nil, nil, "", err
 		}
 	}
 	switch {
 	case f.State == domain.Suspended || r.item.ExcludesUnreadable || len(f.Sealed) > 0:
-		return nil, nil, fmt.Sprintf("%s の除外の記載か、この PC の中の同期の覚えを読めずに同期を止めているので、消せません。tomonari status で直し方を確かめてください。", name)
+		return f, r, fmt.Sprintf("%s の除外の記載か、この PC の中の同期の覚えを読めずに同期を止めているので、消せません。tomonari status で直し方を確かめてください。", name), nil
 	case !r.exclude.read:
-		return nil, nil, fmt.Sprintf("%s は、%sので、いまは消せません。少し待ってから、もう一度試してください。", name, cmp.Or(f.Unread, unreadYet))
+		return f, r, fmt.Sprintf("%s は、%sので、いまは消せません。少し待ってから、もう一度試してください。", name, cmp.Or(f.Unread, unreadYet)), nil
 	}
-	if err := e.fetchAll(f, r); err != nil {
-		return nil, nil, deleteRefusal(err)
-	}
-	return f, r, ""
+	return f, r, "", nil
 }
 
 // fetchAll は、パスの分からない中のファイルと、読み直す中のファイルの、保管庫の版を今ここで読みます。
@@ -333,9 +347,17 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 		}
 	}
 	locals := e.localsAt(f, r, path, m, roots)
+	// 消す前の版の時刻は、操作の中で 1 つにする（やり直しで、別名の消す前の版を増やさない）。
+	now := e.now()
+	// この操作の中で置けた版（種類と中身の指紋）。やり直すときは置き直さず、消せずに終わるときは片付ける（INV-0151 の (5)）。
+	placed := map[string]vaultWrite{}
+	refuse := func(why string) memberResult {
+		e.cleanupPlaced(m.Name, placed)
+		return memberResult{DeleteRefused, why}
+	}
 	for tries := 0; ; tries++ {
 		if e.Clock.Now().Sub(start) > DeleteLimit {
-			return memberResult{DeleteRefused, "保管庫の応答がありません"}
+			return refuse("保管庫の応答がありません")
 		}
 		v := metaSide(m)
 		live := v.Known && v.Exists
@@ -353,6 +375,7 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 			}
 		} else {
 			if !live {
+				e.cleanupPlaced(m.Name, placed) // 前の回に置いた版は、消さないので片付ける
 				return memberResult{kind: DeleteNothing}
 			}
 			// (4) まだ送っていない書き換え：消す操作より新しいものがあれば、消さずに常駐が届ける。古いものは残す。
@@ -361,35 +384,33 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 					continue
 				}
 				if c.At.After(opAt) {
+					e.cleanupPlaced(m.Name, placed)
 					return memberResult{kind: DeleteLocalNewer}
 				}
 				b, ok := e.memberContent(r, path, m, locals, c.Hash)
 				if !ok {
-					return memberResult{DeleteRefused, "この PC のファイルを読めません"}
+					return refuse("この PC のファイルを読めません")
 				}
 				keep[c.Hash] = b
 			}
 		}
 		// (5) 消す前の版を先に置き、続けて条件付きの書き込みで消した印を置く。
-		now, exec := e.now(), m.Meta != nil && m.Meta.Exec
+		exec := m.Meta != nil && m.Meta.Exec
 		var backups []BackupToSend
 		if live {
 			b, ok := e.memberContent(r, path, m, locals, v.Hash)
 			if !ok {
 				if _, read := r.content[path]; read {
-					return memberResult{DeleteRefused, "保管庫の中身を読めません"}
+					return refuse("保管庫の中身を読めません")
 				}
 				if err := e.fetchNow(f, r, path); err != nil {
-					return memberResult{DeleteRefused, deleteFailText(err)}
+					return refuse(deleteFailText(err))
 				}
 				continue // 保管庫の版の中身を読んだ：(2) からやり直す
 			}
 			kind := domain.BeforeDelete
 			if changed {
 				kind = domain.Overwritten
-				if v.Maker != "" && v.Maker != me {
-					e.queueNote(m, NoteToSend{To: v.Maker, Kind: domain.NoticeOverwritten, At: now})
-				}
 			}
 			backups = append(backups, BackupToSend{DeletedAt: now, Content: b, Kind: kind, Maker: v.Maker, Exec: exec, By: me, ErasedAt: opAt})
 		}
@@ -401,12 +422,16 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 		}
 		for _, b := range backups {
 			w, err := e.backupWrite(m.Name, b)
-			if err == nil {
-				_, err = e.Vault.Put(w.key, w.data, w.opt)
-			}
 			if err != nil {
-				return memberResult{DeleteRefused, deleteFailText(err)}
+				return refuse(deleteFailText(err))
 			}
+			if _, ok := placed[w.kind]; ok {
+				continue // 前の回に置けた版：置き直さない
+			}
+			if _, err := e.Vault.Put(w.key, w.data, w.opt); err != nil {
+				return refuse(deleteFailText(err))
+			}
+			placed[w.kind] = w
 		}
 		tomb := domain.Version{At: opAt, Maker: me}
 		kind := DeleteThisPC
@@ -419,20 +444,24 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 			}
 			data, err := e.sealJSON(env)
 			if err != nil {
-				return memberResult{DeleteRefused, deleteFailText(err)}
+				return refuse(deleteFailText(err))
 			}
 			tag, err := e.Vault.Put(e.keyOf(f, r, path), data, domain.PutOptions{IfMatch: v.tag, Tags: map[string]string{ExpireTagKey: expireTag(opAt, now)}})
 			if isPrecondition(err) {
 				if tries >= deleteRetries {
-					return memberResult{DeleteRefused, "ほかの PC の書き込みとぶつかり続けました"}
+					return refuse("ほかの PC の書き込みとぶつかり続けました")
 				}
 				if err := e.fetchNow(f, r, path); err != nil {
-					return memberResult{DeleteRefused, deleteFailText(err)}
+					return refuse(deleteFailText(err))
 				}
 				continue // ほかの PC の版が届いた：読み直して、(2) からやり直す
 			}
 			if err != nil {
-				return memberResult{DeleteRefused, deleteFailText(err)}
+				return refuse(deleteFailText(err))
+			}
+			if changed && v.Maker != "" && v.Maker != me {
+				// 消した印を置けたときだけ、確かめた後に届いた版を作った PC へ負けた知らせを置く（INV-0132）。
+				e.queueNote(m, NoteToSend{To: v.Maker, Kind: domain.NoticeOverwritten, At: now})
 			}
 			r.tags[e.keyOf(f, r, path)] = tag
 			m.Meta = &domain.VaultMeta{Tag: tag, Now: tomb, ID: id, Prev: env.Prev}
@@ -448,6 +477,17 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 			}
 		}
 		return memberResult{kind: kind}
+	}
+}
+
+// cleanupPlaced は、この操作の中で置いた消す前の版を片付けます。片付けられなくても、戻せる版が残るだけで害は無いので、
+// ログに残します（ファイルの項目の消す操作の片付けと同じ）。
+func (e *Engine) cleanupPlaced(name domain.ItemName, placed map[string]vaultWrite) {
+	for _, k := range slices.Sorted(maps.Keys(placed)) {
+		if err := e.Vault.Delete(placed[k].key); err != nil && !errors.Is(err, domain.ErrNotFound) {
+			e.warn(fmt.Errorf("%s の、先に置いた消す前の版を片付けられません（戻せる版が残るだけです）：%w", name, err))
+		}
+		delete(placed, k)
 	}
 }
 
@@ -508,7 +548,8 @@ func (e *Engine) removeMember(f *domain.FolderReplica, r *folderRun, path string
 }
 
 // ListDeletable は、画面が消すファイルを選ぶための、同期している中のファイル（保管庫の今の版が中身の版で、除外に当たらない
-// もの）のパスの一覧を返します。つながっていなければ、覚えているそろった版から作り、そのことを添えます。何も変えません。
+// もの）のパスの一覧を返します。つながっていなければ、覚えているそろった版から作り、そのことを添えます。除外の記載・この PC の
+// 中の覚えが読めずに止まっているか、除外をまだ読み終えていなければ、一覧を返さずに確かめの口と同じ理由を返します。何も変えません。
 func (e *Engine) ListDeletable(name domain.ItemName) (DeletableList, error) {
 	var out DeletableList
 	done, err := e.begin()
@@ -519,6 +560,20 @@ func (e *Engine) ListDeletable(name domain.ItemName) (DeletableList, error) {
 	f, r, online, err := e.openFolder(name)
 	if err != nil {
 		return out, err
+	}
+	if online {
+		g, s, why, err := e.excludesReady(name, f, r)
+		switch {
+		case errors.Is(err, domain.ErrOffline):
+			online = false
+		case err != nil:
+			return out, err
+		case why != "":
+			out.Refused = why
+			return out, nil
+		default:
+			f, r = g, s
+		}
 	}
 	if online {
 		if err := e.fetchAll(f, r); errors.Is(err, domain.ErrOffline) {

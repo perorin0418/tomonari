@@ -113,11 +113,12 @@ function confirmBox({ title, body, yes, danger }) {
 }
 
 // deleteBox は、「ファイルを消す」の確かめの窓。文は写しが返したものをそのまま出す。「消す」を選んだら work を呼び、
-// 答えが返るまで「消しています」と出して窓のボタンを押せなくし、答えの文を同じ窓に出す（INV-0311）。
+// 答えが返るまで「消しています」と出して窓のボタンを押せなくし、答えの文を同じ窓に出す（INV-0311）。答えを出した後は、
+// 「閉じる」でも Esc でも、一覧を描き直す（true を返す）。
 function deleteBox(name, text, work) {
   const d = document.getElementById("dialog");
   return new Promise((done) => {
-    let running = false;
+    let running = false, answered = false; // answered：答えを出した（その後に閉じても、一覧を描き直す）
     const body = h("p", { class: "body" }, text);
     const stop = h("button", { type: "button", autofocus: true, onclick: () => { d.close(); done(false); } }, "やめる");
     const yes = h("button", {
@@ -127,6 +128,7 @@ function deleteBox(name, text, work) {
         body.replaceChildren(busy("消しています"));
         const ans = await work();
         running = false;
+        answered = true;
         const close = h("button", { type: "button", class: "primary", onclick: () => { d.close(); done(true); } }, "閉じる");
         body.replaceChildren(ans.text);
         body.className = ans.refused || ans.partial ? "body note error" : "body";
@@ -135,7 +137,7 @@ function deleteBox(name, text, work) {
       },
     }, "消す");
     d.replaceChildren(h("h2", { id: "dialog-title" }, `${name} の設定ファイルを消しますか`), body, h("div", { class: "row" }, stop, yes));
-    d.oncancel = (e) => { e.preventDefault(); if (!running) { d.close(); done(false); } };
+    d.oncancel = (e) => { e.preventDefault(); if (!running) { d.close(); done(answered); } };
     d.showModal();
   });
 }

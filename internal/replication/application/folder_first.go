@@ -215,7 +215,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 			continue
 		}
 		if v.Known {
-			if p.Vault == nil && ls.version().Same(v.Version) { // 同じ中身：あったと覚え、選び待ちの間に消したら、消したこととして届ける（POL-0153）
+			if p.Vault == nil && ls.version().Same(v.Version) { // 同じ中身：あったと覚える。選び待ちの間に無くなっても消したとはみなさず、選び終えた後に作り直す（POL-0153）
 				p.Base = copyOf(ls.version())
 				m.VaultVersion = v.tag // 見た版をもとにした変更は、上書きとして知らせない（INV-0132）
 				e.st.touchFolder(f.Item)

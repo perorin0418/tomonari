@@ -120,7 +120,7 @@ type DeleteView struct {
 // DeletableView は、フォルダーの項目で消すファイルを選ぶ窓に出す、同期している中のファイルのパスです。
 type DeletableView struct {
 	Paths []string `json:"paths"`
-	Note  string   `json:"note,omitempty"` // つながっていないときの文（一覧は覚えている分）
+	Note  string   `json:"note,omitempty"` // つながっていないときの文（一覧は覚えている分）か、消せない理由（一覧は空）
 }
 
 // ProblemView は、項目の記載の誤りです。
