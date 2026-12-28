@@ -1,0 +1,35 @@
+format: sdh/signoff@1
+kind: approval
+bundle: change:CHG-0001-EXPLICIT-DELETE
+by: ai-panel
+at: "2026-12-28T13:08:53Z"
+tool_version: 0.10.0
+files:
+    - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
+      blob: 2ea83c7d687cc350e7850fca4da0f054650638e5
+    - path: spec/contexts/desktop/model.yaml
+      blob: f8990287252c066e9867de090b726c3323a7b4da
+    - path: spec/contexts/replication/model.yaml
+      blob: ae35967ca1d150683e03a573f59a3baea82ece63
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: dea19a0389fb91ea4a28ff2ffd2cd681ba59f4e6
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: a089b6f28eb23635d5a2bb6c2b1901df79121035
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: f8a0af2c6d6df0d078ef434092adb0ff1251e00d
+    - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
+      blob: 66a7aae0e20abbcf4bf0b0095855255586bb0e4a
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: 0517cb1429e49cd29776ccd7490deac8e5d4800e
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: fe7f6820de763e195f51ae127fd0cbc6d14eb4c5
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: 72c3eb4662dd15430f7fc586392a3e900ef27513
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 0cde02bcde7db288e0a95838caa4b369bd53d99e
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 613ec7ce3800e8bc8e42882cec049cd999ac3129
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
+    - path: spec/strategic/context-map.yaml
+      blob: 623d5ceffb163a9c7c9fff17f0936952fac3e853

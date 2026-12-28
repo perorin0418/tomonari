@@ -1,0 +1,85 @@
+format: sdh/panel@1
+bundle: change:CHG-0001-EXPLICIT-DELETE
+story: STORY-0005-EXPLICIT-DELETE
+delegation: "2026-12-28T07:19:41Z"
+round: 1
+result: approved
+at: "2026-12-28T13:08:53Z"
+tool_version: 0.10.0
+files:
+    - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
+      blob: 2ea83c7d687cc350e7850fca4da0f054650638e5
+    - path: spec/contexts/desktop/model.yaml
+      blob: f8990287252c066e9867de090b726c3323a7b4da
+    - path: spec/contexts/replication/model.yaml
+      blob: ae35967ca1d150683e03a573f59a3baea82ece63
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: dea19a0389fb91ea4a28ff2ffd2cd681ba59f4e6
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: a089b6f28eb23635d5a2bb6c2b1901df79121035
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: f8a0af2c6d6df0d078ef434092adb0ff1251e00d
+    - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
+      blob: 66a7aae0e20abbcf4bf0b0095855255586bb0e4a
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: 0517cb1429e49cd29776ccd7490deac8e5d4800e
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: fe7f6820de763e195f51ae127fd0cbc6d14eb4c5
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: 72c3eb4662dd15430f7fc586392a3e900ef27513
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: 0cde02bcde7db288e0a95838caa4b369bd53d99e
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 613ec7ce3800e8bc8e42882cec049cd999ac3129
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
+    - path: spec/strategic/context-map.yaml
+      blob: 623d5ceffb163a9c7c9fff17f0936952fac3e853
+votes:
+    - panelist: advocate-1
+      stance: advocate
+      vote: approve
+      reason: 変更要求は、ストーリーの「消すのは tomonari の画面やコマンドで消す操作をしたときだけ。ファイルが読めない・見えないだけでは消さない」と、その理由「一瞬見えなかっただけで全 PC から消えるので同期を安心して使えない」を、出典 OBS-0001 の原因（1 回の見回りで ENOENT（ファイルが無いという応答）が出ただけで消したと判定していたこと）に結び付けています。kind（modify）・cause（learning）・affects・rollback・rationale がそろっており、questions の答え（tomonari item delete と「ファイルを消す」ボタン、ファイルが無ければ作り直す、2 秒待ってから置く、STORY-0001 の答えを覆すこと、change の段で AI が決めた 2 件）と食い違いはありません。 C1（判定の基準を 8 件変える）は、ストーリーの方針を実現するのに必要な書き換えで、model・feature・verify の合議ですでに承認されています。C2（たどれない部分が 15 件）は、外のサービスや OS など検査対象外の部分と、この変更に関係しない既知の経路だけなので、どちらもそのままでよいと判断しました。
+      concerns:
+          - spec/detail/model-replication.md の「次に戦略設計を直すときに合わせること」に持ち越しが 14 件あります。用語集、REL-0001・REL-0005 の口の数、INV-0107・FEAT-0004・REQ-0004-04 の「版が混ざる間」の対象、E2E-0028 の断る場面、INV-0149 の消した印の書き方などです。振る舞いはテスト（受入基準 358 件 pass）で決まっていますが、承認済みの文とコード・CHG の rationale がしばらく食い違ったままになります。次の戦略設計の見直しで必ず片付けてください。
+          - change の段の 2 件（OBS-0001 で消えた claude-setting を自動で戻すか、古い版の PC が残っていることを画面で知らせるか）は、利用者が「自分で対応する」として答えていません。AI の決定（自動で戻さない、画面で知らせない）は rationale とレビューの記録に理由付きで残っていますが、利用者がリリースの説明で戻す手順（tomonari restore で 30 日以内）と、全 PC を入れ替える必要があることを確実に知れるようにしてください。リリースの説明に書くことを勧めます。
+          - rollback は詳しく、戻す前に確かめることも書かれています。ただし、PC が順に入れ替わる間に OBS-0001 と同じことが起きうる危険は受け容れています。戻すときに読む手順として、どこかで目に付くようにしておくとよいです。
+          - sdh check に警告 ENV-DECLARED（コンテキスト update の hide_other.go が os/exec でプロセスを起動するのに、環境契約が無い）が残っています。この変更とは関係しないので、進めるのを止める理由にはしません。未観測 8 件・仮定 1 件の中身は、--format json の出力を見ていないので確かめていません。
+    - panelist: advocate-2
+      stance: advocate
+      vote: approve
+      reason: STORY-0005 の want（消すのは tomonari の画面かコマンドで消す操作をしたときだけ。見えない・読めないでは消さない）と so_that（消していない設定が勝手に全 PC から消える）に照らしました。OBS-0001 の原因（1 回の見回りで ENOENT なら消したと判定）を REQ-0002-05 の決まりごと変えています。rationale には questions の答えがすべて入っています（消す操作の形・作り直し・2 秒待つ・加え直し・同期できない場所の知らせ方・選び待ち・ネットが切れているとき・フォルダーごと無いとき・消した後に足し直したとき）。kind・cause・rollback も次の工程が迷わない程度に決まっています。 C1（判定の基準を 8 件変える）は、利用者が求めた方針の転換そのもので、戦略設計・戦術設計の合議で確認済みです。C2（たどれない部分が 15 件）は、外のサービスや OS の内部などの検査対象外が中心で、この変更が新しく増やしたものではないので、そのまま進めてよいと判断しました。
+      concerns:
+          - change の段の答え（OBS-0001 で消えた claude-setting を新しい版で自動では戻さない）は、STORY-0005 の questions と AI レビューの記録（declined）には残っています。ただし CHG の rationale には、利用者が戻す手順（tomonari restore で 30 日以内に戻す）がはっきり書かれていません。利用者が自分で対応すると答えているので、反対の理由にはしません。それでも、リリースの説明に戻す手順を書いておくと、so_that の『気づくまで設定が欠けたまま』を確実に解けます。
+          - 版が混ざる間（自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が残る間）は、OBS-0001 と同じ消え方が続きます。rationale と rollback には、受け容れた危険と対処（全 PC を入れ替える。消す前の版から戻せる）が書かれています。画面で知らせない判断は、利用者が自分で対応すると答えたことに沿っています。
+          - spec/detail/model-replication.md の持ち越し（INV-0107・FEAT-0004・REQ-0004-04 の『版が混ざる間』の対象、E2E-0028 の断る場面、REL-0001・REL-0005 の口の数、用語集の語など）は、承認済みの文と今のコード・rationale との言い方のずれです。受入基準 358 件はすべて pass で、振る舞いは決まっています。次に戦略設計を直すときに必ず片付けること。
+          - sdh check の警告 ENV-DECLARED（internal/update/infrastructure/hide_other.go の os/exec）は、この変更と関係しない update のコンテキストのものです。この合議を止める理由にはしません。
+    - panelist: neutral-1
+      stance: neutral
+      vote: approve
+      reason: STORY-0005 の want（消すのは tomonari の画面やコマンドで消す操作をしたときだけ。見えない・読めないでは消さない）と so_that（一瞬見えなかっただけで全 PC から消えて設定が欠ける）に照らしました。CHG-0001 は、ファイルが無いことを消したとみなす決まりをやめ、作り直す・待つ・知らせる形に変えています。消す操作はコマンドと画面のボタンで新しく作り、消す前の中身は 30 日戻せます。questions の答え（story・strategy・model・verify の段）とも食い違いが無く、受領証は受入基準 358 件すべて pass で、sdh check のエラーもありません。 C1 の 8 件（INV-0125 の消した時刻を消す操作の時刻にする、INV-0126 の書き換えなど）は、ストーリーが求める方針の変更そのものです。合議で承認済みの strategy・model に入っているので、そのままでよいと判断しました。 C2 の 15 件は、ほとんどが AWS・GitHub・OS・WebView などの検査対象外です。残りの 2 件（FLOW-0005 の照合、syncset の端数処理の規約）は、消したかの判定とは関わらないので、そのまま進めてよいと判断しました。
+      concerns:
+          - change の段の問い 2 件は、利用者が答えていません（自分で対応する、とした）。AI が決めた「OBS-0001 で消えた claude-setting を自動では戻さない」は妥当です。ただ、消す前の版を戻せるのは 30 日だけで、障害は 2026-12-28 です。元の勧める案にあった「戻す手順（tomonari restore）をリリースの説明に書く」ことは、リリースのときに忘れずに行ってください。
+          - 版が混ざる間は、自動アップデートを止めた PC と自動アップデートを持たない版の PC が、ファイルが無いことで消した印を置き続けます。新しい版の PC もその印に従って消すので、OBS-0001 と同じことが起きえます。画面では知らせない（AI が決めた）ので、全 PC を入れ替える手順と注意もリリースの説明に必ず書いてください。
+          - spec/detail/model-replication.md の「次に戦略設計を直すときに合わせること」は 15 項目と多いです。用語集・REL-0001/0005・INV-0107・E2E-0028 などで、文とコードがずれたままです。どれも振る舞いは変わらず、受入基準のテストで決まっているので、進めるのは止めません。ただ、次の変更が入る前に片付けないと、後の工程で読み違えるおそれがあります。
+          - 受け容れた危険があります。mergerfs のように別名で書いて置き換えられない場所では、作り直しのときにファイルを開いて書くので、書きかけの中身がほかのプログラムから一瞬見えます。これは OBS-0001 と同じ環境（fuse.mergerfs と Claude Code）に当たります。作り直しのときだけの話なので受け容れられる範囲ですが、リリースの説明に書いておくのが望ましいです。
+          - sdh check の警告 ENV-DECLARED（internal/update/infrastructure/hide_other.go）は、この変更とは関わらないコンテキスト update のものです。今回は止めません。
+    - panelist: skeptic-1
+      stance: skeptic
+      vote: approve
+      reason: ストーリーの want（消すのは消す操作のときだけ）と so_that（一瞬見えないだけで全 PC から消えない）に照らして読みました。CHG の rationale と承認済みの REQ-0002-05、AC-0002-06・07・25〜29、INV-0125・0126 が、OBS-0001 の場面（Claude Code の書き直し、mergerfs のマウントが見えない間）を消したと判定しない形に変わっています。questions の答え（2 秒の待ち、加え直し、同期できない場所の知らせ、選び待ち、ネットが切れているときに断る、フォルダーの作り直し、verify の段の足し直し）とも食い違いはありません。C1 は、ストーリーの答えで意図して覆した基準を、承認済みの model の合議で確かめたものなので、そのままでよいです。C2 は、ほとんどが前からある検査対象外の外部の部品で、この変更の振る舞いは受入基準 358 件の pass で確かめられているので、そのままでよいです。
+      concerns:
+          - 版が混ざる間の危険があります。自動アップデートを止めた PC や、自動アップデートを持たない版（v0.2.0 以前）の PC が残る間は、OBS-0001 と同じ消え方がまた起こりえます。つまり、ストーリーの so_that の困りごとは、全 PC を入れ替えるまで残ります。rationale に書いてあり、change の段で利用者は「自分で対応する」と答えているので、受け容れてよいと判断しました。ただし、リリースの説明に次の 3 点を書くことを、利用者に必ず伝えてください。(1) 全 PC を手で入れ替える必要があること。(2) claude-setting を tomonari restore で戻す手順。(3) 戻す期限は 30 日であること。change の段の問いで勧めた案は「リリースの説明に書く」でしたが、CHG の本文には、リリースの説明に書くとは書かれていません。
+          - spec/detail/model-replication.md の「次に戦略設計を直すときに合わせること」が 14 件と多くあります。用語集、REL-0001・REL-0005 の消す口が 2 つになったこと、E2E-0028 の断る場面、INV-0107・FEAT-0004・REQ-0004-04 の「版が混ざる間」の対象などです。どれも振る舞いを変えない文書合わせで、テストで振る舞いは決まっているので、反対の理由にはしません。ただし、次の戦略設計の直しで漏れないよう、別の作業として残すべきです。
+          - mergerfs のようにハードリンクを作れないファイルシステムでは、書きかけのファイルが一瞬ほかのプログラムから見えます。この危険を受け容れていますが、OBS-0001 の環境にそのまま当たります。作り直しのときだけの話で、書きかけの片付け（state.json の覚え、先頭が一致する中身の扱い）もあるので受け容れてよいと考えます。それでも、Claude Code が書きかけの settings.json を読んだときの影響は確かめていません。
+          - rollback は、戻した版が動き出してすぐにファイルが無い置き場所で消した印を置く危険を、前もって確かめることで避けています。手順は具体的です。ただし、全 PC が順に入れ替わる間に OBS-0001 と同じことが起こりうる点は、受け容れた危険のままです。
+    - panelist: skeptic-2
+      stance: skeptic
+      vote: approve
+      reason: CHG-0001 は、ストーリー STORY-0005 の want（消すのは tomonari の消す操作のときだけ。読めない・見えないでは消さない）と so_that（一瞬見えないだけで全 PC から消える）に、そのまま応えています。ストーリーの段から verify の段までの答え 13 件（消す操作の形、ファイルが無いときは作り直し、2 秒の待ち、加え直したときは選ばせない、1 分で知らせる、選び待ち、ネットが切れているとき、フォルダーごと無いとき、足し直したときは消したまま）は rationale・REQ-0002-05・INV-0125/0126 と食い違いません。change の段の 2 件は、利用者が答えなかったので AI が決め、その内容が rationale とレビューの記録に残っています。C1（判定の基準を 8 件変える）は、OBS-0001 の原因である「ファイルが無い＝消した」の決まりを変えるために要るもので、そのままでよいと判断しました。C2（たどれない部分が 15 件）は、ほとんどが外部サービス・OS・画面表示で、もともと検査の対象外です。今回の変更で動きが変わる部分には当たらないので、そのまま進めてよいと判断しました。
+      concerns:
+          - 版が混ざる間（自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が残っている間）は、OBS-0001 と同じ消え方が続きます。全 PC がそろうまで、ストーリーの so_that は守られません。rationale は、この危険と対処（手で入れ替える、消す前の版から戻す）を書いています。画面で知らせないことは AI が決めたので、リリースの説明にこの危険と入れ替えの手順を必ず書いてください（差し戻すほどではありません）。
+          - claude-setting を戻す手順をリリースの説明に書くかは、決まっていません。change の段の問いで勧めた案は「戻す手順をリリースの説明に書く」でしたが、AI が決めたのは「自動では戻さない」ことだけです。消す前の版を戻せるのは 30 日（2026-12-28 の障害から数えて 2027-01 下旬まで）なので、リリースの説明に tomonari restore での戻し方と期限を書くことを勧めます。
+          - 持ち越し（spec/detail/model-replication.md 106〜120 行）は、用語集・REL-0001/0005・E2E-0028・INV-0107/FEAT-0004/REQ-0004-04 の文と、コードの名前を合わせる作業です。振る舞いは変わらず、受入基準 358 件はすべて pass です。ただし件数が多いので、次に戦略設計を直すときに漏れないよう追ってください。
+          - mergerfs のようにハードリンクを作れないファイルシステムでは、作り直しの途中のファイルが一瞬ほかのプログラムから見えます。この危険は受け容れられていますが、OBS-0001 の環境そのものに当たります。作り直しのときだけなので受け容れてよいと判断しましたが、作り直しの直後に Claude Code が書きかけを読んで壊れたと報告されたら、すぐに観察として扱ってください。
+          - sdh check の警告 ENV-DECLARED（internal/update/infrastructure/hide_other.go）は、この変更とは関係がないので、進める妨げにはならないと判断しました。

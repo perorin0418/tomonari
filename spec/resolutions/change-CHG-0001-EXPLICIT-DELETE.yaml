@@ -1,0 +1,19 @@
+format: sdh/resolutions@1
+bundle: change:CHG-0001-EXPLICIT-DELETE
+entries:
+    - key: C1:chg-CHG-0001-EXPLICIT-DELETE
+      rule: C1
+      title: この変更は、判定の基準（通しの約束・法則・コンテキスト）を 8 件変えます。
+      how: accepted
+      note: 判定の基準を 8 件変えるのは、STORY-0005 の答え（消すのは消す操作のときだけ）を実現するための方針の変更そのものです。前の答え（STORY-0001・field・strategy の段）を覆したことも、rationale に明記されています。strategy・model・feature・verify は合議で承認済みで、受入基準もすべて pass しています。文のずれは持ち越しに書かれ、振る舞いには影響しないので、そのままでよいと判断しました。
+      by: ai-panel
+      at: "2026-12-28T13:08:53Z"
+      via: panel
+    - key: C2:chg-CHG-0001-EXPLICIT-DELETE
+      rule: C2
+      title: 影響範囲に、たどれない部分が 15 件あります。影響が無いとは言えないまま進めてよいですか。
+      how: accepted
+      note: 15 件のうち 13 件は、外のサービスや OS の内部の振る舞い、起動の入口、UI の表示、暗号ライブラリなどの検査対象外です。残りの 2 件（FLOW-0005 の replication から update への照合、syncset から desktop への ItemName の端数処理の規約）は、消したかの判定とは関わりません。ファイルの見え方やマウントの扱いは受入基準のテストで確かめており、mergerfs の危険は rationale で受け容れを明記しています。影響が無いとは言えないままでも、進めてよいと判断しました。
+      by: ai-panel
+      at: "2026-12-28T13:08:53Z"
+      via: panel
