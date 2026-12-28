@@ -112,6 +112,58 @@ function confirmBox({ title, body, yes, danger }) {
   });
 }
 
+// deleteBox は、「ファイルを消す」の確かめの窓。文は写しが返したものをそのまま出す。「消す」を選んだら work を呼び、
+// 答えが返るまで「消しています」と出して窓のボタンを押せなくし、答えの文を同じ窓に出す（INV-0309）。
+function deleteBox(name, text, work) {
+  const d = document.getElementById("dialog");
+  return new Promise((done) => {
+    let running = false;
+    const body = h("p", { class: "body" }, text);
+    const stop = h("button", { type: "button", autofocus: true, onclick: () => { d.close(); done(false); } }, "やめる");
+    const yes = h("button", {
+      type: "button", class: "danger", onclick: async () => {
+        running = true;
+        stop.disabled = yes.disabled = true;
+        body.replaceChildren(busy("消しています"));
+        const ans = await work();
+        running = false;
+        const close = h("button", { type: "button", class: "primary", onclick: () => { d.close(); done(true); } }, "閉じる");
+        body.replaceChildren(ans.text);
+        body.className = ans.refused ? "body note error" : "body";
+        d.querySelector(".row").replaceChildren(close);
+        close.focus();
+      },
+    }, "消す");
+    d.replaceChildren(h("h2", { id: "dialog-title" }, `${name} の設定ファイルを消しますか`), body, h("div", { class: "row" }, stop, yes));
+    d.oncancel = (e) => { e.preventDefault(); if (!running) { d.close(); done(false); } };
+    d.showModal();
+  });
+}
+
+// deleting は、消す口の答えを待っている項目。その間は「ファイルを消す」を押せない。
+const deleting = new Set();
+
+// deleteFile は、「ファイルを消す」を押したときの流れ。確かめの口が断る・消すファイルが無いと答えたら、窓を出さずに文を出す。
+async function deleteFile(it, button, err, redraw) {
+  if (deleting.has(it.name)) return;
+  button.disabled = true;
+  err.replaceChildren();
+  let check;
+  try { check = await call("delete-check", { name: it.name }); } catch (e) { err.replaceChildren(note(e.message, "error")); button.disabled = false; return; }
+  if (!check.ask) {
+    err.replaceChildren(note(check.text, check.kind === "refused" ? "error" : ""));
+    button.disabled = false;
+    return;
+  }
+  const done = await deleteBox(it.name, check.text, async () => {
+    deleting.add(it.name);
+    try { return await call("item delete", { name: it.name, token: check.token }); } catch (e) { return { text: e.message, refused: true }; }
+    finally { deleting.delete(it.name); }
+  });
+  button.disabled = false;
+  if (done) await redraw();
+}
+
 // act は、ボタンの仕事をする間だけ押せなくし、断られた理由を box に出す。
 async function act(button, box, work) {
   const label = button.textContent;
@@ -210,6 +262,7 @@ function statusCards(s) {
           h("div", { class: "row" }, next, logButton())))),
   ];
   if (s.problems.length) cards.push(problemsCard(s.problems));
+  if (s.uncopyable && s.uncopyable.length) cards.push(placesCard(s.uncopyable));
   if (s.joined) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" },
       fact("この PC の名前", s.device), fact("この PC で同期する項目", s.unlisted ? "読めません" : `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
@@ -221,6 +274,14 @@ function statusCards(s) {
   cards.push(updateCard(s));
   return cards;
 }
+
+// placesCard は、1 分より長く同期できない置き場所の表。欄の文は写しが作ったものをそのまま出す（tomonari status と同じ中身）。
+const placesCard = (rows) => h("section", { class: "card" },
+  h("header", {}, h("h2", {}, "同期できない場所（1 分より長く続いています）")),
+  h("p", { class: "sub" }, "この置き場所のファイルは変えずに待っています。ほかの置き場所とほかの PC との同期は続けています。"),
+  h("table", { class: "places" },
+    h("thead", {}, h("tr", {}, h("th", {}, "項目"), h("th", {}, "置き場所"), h("th", {}, "理由"), h("th", {}, "直し方"))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.item), h("td", {}, h("code", {}, r.path)), h("td", {}, r.reason), h("td", {}, r.fix))))));
 
 // summary は、いまの様子が利用者にとって何を意味するかを 1 文で言う。
 function summary(s) {
@@ -370,11 +431,12 @@ function itemRow(it, redraw, notice, settled) {
         act(drop, err, async () => { await call("item remove", { name: it.name }); toast(`${it.name} を一覧から外しました`); await settled(); });
     },
   }, "全 PC の一覧から外す");
+  const del = h("button", { class: "quiet danger", "aria-label": `${it.name} の設定ファイルを全 PC から消す`, disabled: deleting.has(it.name), onclick: () => deleteFile(it, del, err, settled) }, deleting.has(it.name) ? "消しています" : "ファイルを消す");
   if (none && params.place === it.name) { adding.hidden = false; params.place = ""; setTimeout(() => path.input.focus()); }
   return h("li", {},
     h("div", { class: "item-head" }, h("h3", {}, it.name),
       it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.pending ? pendingTag() : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
-      h("span", { class: "end" }, it.fixable && fix, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"),
+      h("span", { class: "end" }, it.fixable && fix, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"), del,
         h("details", { class: "more" }, h("summary", { "aria-label": `${it.name} のほかの操作`, title: "ほかの操作" }, "…"), drop))),
     it.locations.length ? placeRows(it, err, settled) : h("p", { class: "sub small" }, "この PC での置き場所を指定すると、この PC でも同期します。"),
     adding, err);

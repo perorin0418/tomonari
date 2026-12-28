@@ -70,9 +70,8 @@ func TestAC_0009_02_JoinSame(t *testing.T) {
 
 // AC-0009-03-JOIN-DELETED
 func TestAC_0009_03_JoinDeleted(t *testing.T) {
-	skipPartB(t)
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	c := w.AddDevice("third", "P1")
 	c.Write(L1, "left-over")
@@ -257,9 +256,8 @@ func TestAC_0009_07_08_09_NewLocation(t *testing.T) {
 		check(t, !c.IsPending("a") && !a.IsPending("a") && quiet(a, c), "選び待ちか通知になりました")
 	})
 	t.Run("消した印があり、手元に無い", func(t *testing.T) {
-		skipPartB(t) // AC-0009-09：消す操作で置いた消した印
 		w, a, _ := twoPCs(t)
-		a.Remove(L1)
+		mustDelete(t, a)
 		w.Settle()
 		c := w.AddDevice("third", "P1")
 		w.Settle()
@@ -341,11 +339,10 @@ func TestAC_0009_47_RelistPendingShared(t *testing.T) {
 
 // AC-0009-10-LONG-OFFLINE・AC-0009-20-CHOOSE-DELETE-LONG
 func TestAC_0009_10_20_LongOffline(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
 	b.Stopped = true
 	w.Step(24 * time.Hour)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(30*24*time.Hour + time.Hour)
 	empty := countPrefix(w, "f/")
@@ -364,9 +361,8 @@ func TestAC_0009_10_20_LongOffline(t *testing.T) {
 
 // AC-0009-11-LONG-NEW-PC
 func TestAC_0009_11_LongNewPC(t *testing.T) {
-	skipPartB(t)
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(32 * 24 * time.Hour)
 	c := w.AddDevice("third", "P1")
@@ -380,11 +376,10 @@ func TestAC_0009_11_LongNewPC(t *testing.T) {
 
 // AC-0009-12-RECREATED
 func TestAC_0009_12_Recreated(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
 	_ = a.SetLocation("a", L2)
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(32 * 24 * time.Hour)
 	empty := gone(a, b)() && a.Missing(L2) && countPrefix(w, "f/") == 0
@@ -476,12 +471,11 @@ func TestAC_0009_21_ChooseAbsent(t *testing.T) {
 
 // AC-0009-16-REJOIN-BOTH-DELETED
 func TestAC_0009_16_RejoinBothDeleted(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()
 	b.Remove(L1)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	err := b.Join()
 	w.Step(time.Minute)
@@ -491,11 +485,10 @@ func TestAC_0009_16_RejoinBothDeleted(t *testing.T) {
 
 // AC-0009-17-REJOIN-DELETED-ELSEWHERE
 func TestAC_0009_17_RejoinDeletedElsewhere(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
 	_ = a.Engine.RemoveOther("laptop")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	err := b.Join()
 	w.Step(time.Minute)

@@ -2,6 +2,7 @@ package infrastructure_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -333,6 +334,8 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	for name, err := range map[string]error{
 		"戻す（restore）": a.Engine.Restore("a", ""), "別の PC を外す": a.Engine.RemoveOther("B"),
 		"参加をやめる（leave）": a.Engine.Leave(true), "選び待ちで選ぶ（choose）": a.ChooseShared("a"),
+		"項目の設定ファイルを消す（確かめの口）": deleteRefused(a.Engine.PreviewDelete("a").Kind, a.Engine.PreviewDelete("a").Text),
+		"項目の設定ファイルを消す（消す口）":   deleteRefused(a.Engine.DeleteFile("a", "").Kind, a.Engine.DeleteFile("a", "").Text),
 	} {
 		lines := strings.Split(errString(err), "\n")
 		t.Logf("実際: %s → %q", name, err)
@@ -345,6 +348,17 @@ func TestAC_0007_69_StaleCommand(t *testing.T) {
 	err := a.Engine.Restore("a", "")
 	t.Logf("実際: 常駐が比べ終えた後の戻す=%v（状態=%s）", err, a.u.State())
 	w.want(errors.Is(err, rapp.ErrNoBackup), "比べ終えても受け付けません") // 戻せる版が無い、という本来の答えまで進む
+	p := a.Engine.PreviewDelete("a")
+	t.Logf("実際: 常駐が比べ終えた後の消す操作の確かめ=%s、その後の保管庫の部品=%T", p.Kind, a.Engine.Vault)
+	w.want(p.Kind == rapp.DeleteAll && fmt.Sprintf("%T", a.Engine.Vault) == "infrastructure.MemoryVault", "消す操作を受け付けないか、見張りの後に保管庫の部品が元に戻りません")
+}
+
+// deleteRefused は、消す操作の答えを、断ったときだけ誤りにします（端末のコマンドが終了コード 1 で終える場面）。
+func deleteRefused(kind rapp.DeleteKind, text string) error {
+	if kind != rapp.DeleteRefused {
+		return nil
+	}
+	return errors.New(text)
 }
 
 // AC-0007-73-STALE-COMMAND-OLDER

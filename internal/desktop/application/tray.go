@@ -105,6 +105,9 @@ type Menu struct {
 	Icon    domain.TrayIcon
 	Lines   []string // 状態の文（押せない）
 	Pending bool     // 選び待ちがある
+	// Places は、同期できない置き場所ごとの短い文です（写しの文のまま）。あれば、Details の行を押すと状態の画面を開きます。
+	Places  []string
+	Details string
 }
 
 // Menu は、メニューを開いたときに、いまの様子から中身を作ります。
@@ -114,6 +117,12 @@ func (t *Tray) Menu() Menu {
 	h := t.state().Health()
 	t.mu.Unlock()
 	m := Menu{Icon: h.Icon(), Lines: h.Lines(), Pending: h.PendingChoice}
+	for _, u := range h.Uncopyable {
+		m.Places = append(m.Places, u.Menu)
+	}
+	if len(m.Places) > 0 {
+		m.Details = domain.DetailsLine
+	}
 	if h.UpdateHeld {
 		if s := t.Desk.update().line(h.HeldReason); s != "" {
 			m.Lines = slices.Insert(m.Lines, len(m.Lines)-1, s) // 最後の「常駐は動いています」の前に出す

@@ -389,6 +389,26 @@ func (d *Device) ChooseShared(name string) error {
 	return d.Engine.Choose(domain.ItemName(name), application.Choice{Shared: true})
 }
 
+// PreviewDelete は、消す操作の確かめの口を呼びます。
+func (d *Device) PreviewDelete(name string) application.DeletePreview {
+	return d.Engine.PreviewDelete(domain.ItemName(name))
+}
+
+// DeleteFile は、消す操作の消す口を、確かめの口が返した版の識別 token を添えて呼びます。
+func (d *Device) DeleteFile(name, token string) application.DeleteAnswer {
+	return d.Engine.DeleteFile(domain.ItemName(name), token)
+}
+
+// Delete は、利用者が消す操作をしたことを表します（確かめの文を出して答えたところまで）。確かめの口が断る・消すファイルが無いと
+// 答えたときは、消す口を呼ばずにその答えを返します。
+func (d *Device) Delete(name string) application.DeleteAnswer {
+	p := d.PreviewDelete(name)
+	if p.Kind == application.DeleteRefused || p.Kind == application.DeleteNothing {
+		return application.DeleteAnswer{Kind: p.Kind, Text: p.Text}
+	}
+	return d.DeleteFile(name, p.Token)
+}
+
 // WriteAt は、更新時刻を決めてファイルを書いたことを表します（古い更新時刻のファイルで置き換えるなど）。
 func (d *Device) WriteAt(p, content string, mod time.Time) { _ = d.FS.WriteAt(p, []byte(content), mod) }
 

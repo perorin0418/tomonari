@@ -1,0 +1,489 @@
+package infrastructure_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/perorin0418/tomonari/internal/replication/application"
+	"github.com/perorin0418/tomonari/internal/replication/domain"
+	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
+)
+
+// 消す操作（FEAT-0011・INV-0149）の受入基準のうち、写しの口で確かめるもの。端末の受入基準は cmd/tomonari、画面の受入基準は
+// internal/desktop で確かめます。
+
+// noAnswer は、保管庫の返事が無いことを表す誤りです（本物の部品が、待つ長さを超えたときに返すもの）。
+var noAnswer = fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
+
+// putsTo は、ops の from 番目から後の、接頭辞 prefix への書き込みの数です。
+func putsTo(w *rinfra.World, from int, prefix string) int {
+	n := 0
+	for _, op := range w.Cloud.Ops[from:] {
+		if strings.HasPrefix(op, "put:"+prefix) {
+			n++
+		}
+	}
+	return n
+}
+
+// keptContents は、戻せる版の中身を「種類=中身」の形で並べます。
+func keptContents(t *testing.T, w *rinfra.World, d *rinfra.Device) string {
+	t.Helper()
+	var out []string
+	for _, v := range versions(t, d, "a") {
+		old, _, err := d.Engine.CompareVersion("a", v.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, string(v.Kind)+"="+string(old.Content))
+	}
+	return strings.Join(out, ",")
+}
+
+// AC-0011-05-CONFIRM-TEXT（写しの口が作る文。端末と画面で同じになることは、それぞれの試験で確かめる）
+func TestAC_0011_05_ConfirmText(t *testing.T) {
+	_, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	t.Logf("実際: 答えの種類=%s、確かめの文=%q", p.Kind, p.Text)
+	for _, want := range []string{"a の設定ファイル", "全 PC から消します", "30 日のあいだ戻せます", "項目は一覧に残り", "ファイルを作り直せばまた同期します"} {
+		check(t, strings.Contains(p.Text, want), "確かめの文に「"+want+"」がありません")
+	}
+	check(t, p.Kind == application.DeleteAll && p.Token != "" && !strings.Contains(p.Text, "写す") && !strings.Contains(p.Text, "写し"), "答えの種類か版の識別が違うか、「写す」があります")
+	check(t, a.Has(L1, "v1"), "確かめの口が置き場所を変えました")
+}
+
+// AC-0011-06-REFUSE-OFFLINE
+func TestAC_0011_06_RefuseOffline(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Offline()
+	writes := w.Cloud.Writes
+	ans := a.Delete("a")
+	t.Logf("実際: 答え=%s %q、保管庫へ書いた回数=%d、A の a=%q、B の a=%q", ans.Kind, ans.Text, w.Cloud.Writes-writes, mustRead(a, L1), mustRead(b, L1))
+	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "ネットにつながっていないので消せません"), "ネットが切れているという理由で断っていません")
+	check(t, w.Cloud.Writes == writes && a.Has(L1, "v1") && b.Has(L1, "v1"), "何かを変えました")
+}
+
+// AC-0011-07-REFUSE-STATES
+func TestAC_0011_07_RefuseStates(t *testing.T) {
+	cases := []struct {
+		name, item, want string
+		prep             func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device
+	}{
+		{"加わっていない", "a", "同期に加わっていません", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			c := w.NewDevice("third")
+			if err := c.Setup("P1"); err != nil {
+				t.Fatal(err)
+			}
+			return c
+		}},
+		{"ほかの PC から外された", "a", "ほかの PC から外されました", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			if err := b.Engine.RemoveOther("desk"); err != nil {
+				t.Fatal(err)
+			}
+			w.Settle()
+			return a
+		}},
+		{"鍵が確かめられていない", "a", "合言葉が確かめられていません", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			a.Engine.Cipher = nil
+			return a
+		}},
+		{"入れ替え待ちの停止", "a", "新しい版に入れ替えています", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			if err := a.Engine.RequestHold("新しい版に入れ替えています"); err != nil {
+				t.Fatal(err)
+			}
+			return a
+		}},
+		{"記載の形が誤っている", "a", "記載の形が誤っている", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			a.Write(rinfra.EntryPath("a"), "壊れた記載")
+			w.Settle()
+			return a
+		}},
+		{"保管庫の読み取りが応答しない", "a", "保管庫に届かない", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			a.Trouble.GetErr = func(key string) error {
+				if strings.HasPrefix(key, "f/") {
+					w.Clock.Advance(30 * time.Second)
+					return noAnswer
+				}
+				return nil
+			}
+			return a
+		}},
+		{"一覧に無い名前", "z", "z は一覧にありません", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device { return a }},
+		{"外した項目", "r", "r は一覧から外されています", func(t *testing.T, w *rinfra.World, a, b *rinfra.Device) *rinfra.Device {
+			a.Write(L2, "r1")
+			a.AddItem("r", L2)
+			w.Settle()
+			if _, err := a.List.Remove("r"); err != nil {
+				t.Fatal(err)
+			}
+			w.Settle()
+			return a
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, a, b := twoPCs(t)
+			a.Tolerant = true
+			d := c.prep(t, w, a, b)
+			writes, before := w.Cloud.Writes, mustRead(d, L1)
+			ans := d.Delete(c.item)
+			t.Logf("実際: 答え=%s %q、保管庫へ書いた回数=%d、L1=%q→%q", ans.Kind, ans.Text, w.Cloud.Writes-writes, before, mustRead(d, L1))
+			check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, c.want), "場面の理由で断っていません")
+			check(t, w.Cloud.Writes == writes && mustRead(d, L1) == before, "何かを変えました")
+		})
+	}
+}
+
+// AC-0011-08-NOTHING
+func TestAC_0011_08_Nothing(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if ans := b.Delete("a"); ans.Kind != application.DeleteAll {
+		t.Fatalf("前提：PC B で消せません：%s", ans.Text)
+	}
+	within(t, w, "PC A にも届く", func() bool { return a.Missing(L1) })
+	w.Settle()
+	from, backups := len(w.Cloud.Ops), countPrefix(w, "b/")
+	ans := a.Delete("a")
+	t.Logf("実際: 答え=%s %q、消した印の書き込み=%d、消す前の版 %d→%d", ans.Kind, ans.Text, putsTo(w, from, "f/"), backups, countPrefix(w, "b/"))
+	check(t, ans.Kind == application.DeleteNothing && strings.Contains(ans.Text, "すでに消えているか"), "「消すファイルが無い」と答えません")
+	check(t, putsTo(w, from, "f/") == 0 && countPrefix(w, "b/") == backups, "消した印か消す前の版が増えました")
+}
+
+// AC-0011-09-PENDING-ALL
+func TestAC_0011_09_PendingAll(t *testing.T) {
+	w, a, b := addDifferentLocation(t)
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	ans := a.Delete("a")
+	within(t, w, "全 PC から消える", func() bool { return a.Missing(L1) && a.Missing(L2) && b.Missing(L1) })
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s %q、選び待ち=%v、戻せる版=%s", ans.Kind, ans.Text, a.IsPending("a"), kept)
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, "消しました"), "答えが「消した」ではありません")
+	check(t, !a.IsPending("a") && strings.Contains(kept, "deleted=different") && strings.Contains(kept, "deleted=v1"), "選び待ちが終わらないか、両方の中身が消す前の版として戻せません")
+}
+
+// AC-0011-10-PENDING-THIS-PC
+func TestAC_0011_10_PendingThisPC(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if ans := b.Delete("a"); ans.Kind != application.DeleteAll {
+		t.Fatalf("前提：PC B で消せません：%s", ans.Text)
+	}
+	within(t, w, "PC A にも届く", func() bool { return a.Missing(L1) })
+	a.Write(L2, "x-content")
+	_ = a.SetLocation("a", L2)
+	w.Settle()
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	from, at := len(w.Cloud.Ops), w.Clock.Now()
+	ans := a.Delete("a")
+	vs := versions(t, a, "a")
+	var x *application.BackupView
+	for i := range vs {
+		if old, _, _ := a.Engine.CompareVersion("a", vs[i].ID); string(old.Content) == "x-content" {
+			x = &vs[i]
+		}
+	}
+	t.Logf("実際: 答え=%s %q、選び待ち=%v、L2 に無い=%v、消した印の書き込み=%d、X の版=%+v", ans.Kind, ans.Text, a.IsPending("a"), a.Missing(L2), putsTo(w, from, "f/"), x)
+	check(t, ans.Kind == application.DeleteThisPC && strings.Contains(ans.Text, "この PC から消しました（ほかの PC ではすでに消えています）"), "答えが「この PC だけ消した」ではありません")
+	check(t, !a.IsPending("a") && a.Missing(L2) && putsTo(w, from, "f/") == 0, "選び待ちが終わらないか、L2 が残るか、消した印を置きました")
+	check(t, x != nil && x.Kind == domain.BeforeDelete && !x.Expires.Before(at.Add(domain.Retention)), "X が、置いた時刻から 30 日戻せる消す前の版になっていません")
+}
+
+// AC-0011-11-LOCAL-NEWER
+func TestAC_0011_11_LocalNewer(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := a.PreviewDelete("a")
+	done := false
+	a.Trouble.GetErr = func(key string) error {
+		if strings.HasPrefix(key, "f/") && !done {
+			done = true
+			w.Clock.Advance(2 * time.Second) // 保管庫の読み取りを 2 秒遅らせる
+			a.Write(L1, "newer")             // その間に、ほかのプログラムが書き換える
+		}
+		return nil
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.GetErr = nil
+	placedNow := tombstone(w, a, "a")
+	within(t, w, "書き換えた中身が PC B に届く", func() bool { return b.Has(L1, "newer") })
+	w.Settle()
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s %q、A の a=%q、消した印=%v、戻せる版=%s、通知 %s", ans.Kind, ans.Text, mustRead(a, L1), placedNow || tombstone(w, a, "a"), kept, notices(a, b))
+	check(t, ans.Kind == application.DeleteLocalNewer && strings.Contains(ans.Text, "消さずに、書き換えた中身を全 PC に届けました"), "答えが「手元の書き換えの方が新しいので消さなかった」ではありません")
+	check(t, a.Has(L1, "newer") && !placedNow && !tombstone(w, a, "a"), "消えたか、消した印が置かれました")
+	check(t, strings.Contains(kept, "overwritten=v1"), "元の中身が上書きされた版として戻せません")
+	check(t, a.Overwritten("a", domain.NoticeDeletionReverted) == 1 && a.OverwriteNotices() == 1, "PC A に「消したことが戻った」が 1 回頼まれていません")
+}
+
+// AC-0011-12-LOCAL-OLDER
+func TestAC_0011_12_LocalOlder(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Stopped = true
+	a.Write(L1, "edited-while-stopped")
+	w.Step(10 * time.Second)
+	ans := a.Delete("a")
+	within(t, w, "全 PC から消える", gone(a, b))
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s %q、戻せる版=%s", ans.Kind, ans.Text, kept)
+	check(t, ans.Kind == application.DeleteAll, "消しません")
+	check(t, strings.Contains(kept, "deleted=edited-while-stopped") && strings.Contains(kept, "deleted=v1"), "書き換えた中身と保管庫の中身が、どちらも消す前の版として戻せません")
+}
+
+// AC-0011-13-CHANGED-AFTER-CONFIRM
+func TestAC_0011_13_ChangedAfterConfirm(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := b.PreviewDelete("a")
+	w.Step(2 * time.Second)
+	a.Write(L1, "a-edit")
+	if _, ok := w.Until(time.Minute, func() bool { _, _, c := vaultOf(w, a, "a"); return c == "a-edit" }); !ok {
+		t.Fatal("前提：PC A の書き換えが保管庫に届きません")
+	}
+	ans := b.DeleteFile("a", p.Token)
+	within(t, w, "全 PC から消える", gone(a, b))
+	w.Settle()
+	kept := keptContents(t, w, b)
+	t.Logf("実際: 答え=%s %q、戻せる版=%s、通知 %s", ans.Kind, ans.Text, kept, notices(a, b))
+	check(t, ans.Kind == application.DeleteAll, "消しません")
+	check(t, strings.Contains(kept, "overwritten=a-edit"), "PC A の書き換えた中身が上書きされた版として戻せません")
+	check(t, a.OverwriteNotices() == 1 && b.OverwriteNotices() == 0, "PC A に通知が 1 回頼まれていません")
+}
+
+// AC-0011-14-UNCOPYABLE-KEPT
+func TestAC_0011_14_UncopyableKept(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Tolerant = true
+	a.Write(L1, "v1")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	_ = b.SetLocation("a", L1)
+	within(t, w, "前提：そろう", func() bool { return b.Has(L1, "v1") && a.Has(L2, "v1") })
+	a.FS.FailStat = map[string]bool{L2: true}
+	w.Settle()
+	ans := a.Delete("a")
+	from := len(w.Cloud.Ops)
+	l1Gone := a.Missing(L1)
+	w.Settle()
+	delete(a.FS.FailStat, L2)
+	keptWhileBlocked := a.Has(L2, "v1")
+	took, ok := w.Until(restoreIn, func() bool { return a.Missing(L2) })
+	t.Logf("実際: 答え=%s %q、答えた時点で L1 に無い=%v、読めない間 L2 が残った=%v、読めるようになってから消えるまで=%s（%v）、その後の保管庫への送り=%d", ans.Kind, ans.Text, l1Gone, keptWhileBlocked, took, ok, putsTo(w, from, "f/"))
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, "同期できない場所（"+L2+"）のファイルは、同期できるようになったときに消えます"), "答えに同期できない場所のことがありません")
+	check(t, l1Gone && keptWhileBlocked && ok && putsTo(w, from, "f/") == 0, "L1 が消えないか、L2 が読めない間に変わったか、読めるようになって 10 秒以内に消えないか、保管庫に版を送りました")
+}
+
+// AC-0011-15-UNPLACED
+func TestAC_0011_15_Unplaced(t *testing.T) {
+	w, a, b := twoPCs(t)
+	c := w.AddDevice("third", "P1")
+	w.Settle()
+	ans := c.Delete("a")
+	within(t, w, "PC A・PC B から消える", gone(a, b))
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s %q、戻せる版=%s", ans.Kind, ans.Text, kept)
+	check(t, ans.Kind == application.DeleteAll && kept == "deleted=v1", "消さないか、消す前の版が残りません")
+}
+
+// AC-0011-16-RECREATE
+func TestAC_0011_16_Recreate(t *testing.T) {
+	w, a, b := twoPCs(t)
+	if ans := a.Delete("a"); ans.Kind != application.DeleteAll {
+		t.Fatalf("前提：消せません：%s", ans.Text)
+	}
+	if _, ok := a.Engine.Vault.(rinfra.MemoryVault); !ok {
+		t.Fatalf("消す操作の後に、保管庫の部品が元に戻っていません（%T）", a.Engine.Vault)
+	}
+	within(t, w, "前提：全 PC から消える", gone(a, b))
+	w.Step(time.Minute)
+	listed := a.ItemState("a") == "listed" && b.ItemState("a") == "listed"
+	a.Write(L1, "recreated")
+	within(t, w, "PC B にも同じ中身ができる", func() bool { return b.Has(L1, "recreated") })
+	t.Logf("実際: 消した後も一覧に残っている=%v", listed)
+	check(t, listed, "項目が一覧に残っていません")
+}
+
+// AC-0011-17-VAULT-FAIL
+func TestAC_0011_17_VaultFail(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	conflicts := 0
+	a.Trouble.PutErr = func(key string) error {
+		if strings.HasPrefix(key, "f/") {
+			conflicts++
+			return domain.ErrPrecondition // ほかの PC の書き込みとぶつかる
+		}
+		return nil
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.PutErr = nil
+	t.Logf("実際: 答え=%s %q、ぶつかった回数=%d、A の a=%q、消す前の版=%d", ans.Kind, ans.Text, conflicts, mustRead(a, L1), countPrefix(w, "b/"))
+	check(t, ans.Kind == application.DeleteRefused && conflicts == 4, "4 回ぶつかったときに断っていません")
+	check(t, a.Has(L1, "v1") && countPrefix(w, "b/") == 0 && !tombstone(w, a, "a"), "置き場所が変わったか、先に置いた消す前の版が残りました")
+}
+
+// AC-0011-18-TIMEOUT
+func TestAC_0011_18_Timeout(t *testing.T) {
+	w, a, _ := twoPCs(t)
+	p := a.PreviewDelete("a")
+	start := w.Clock.Now()
+	a.Trouble.GetErr = func(key string) error {
+		w.Clock.Advance(30 * time.Second)
+		return noAnswer
+	}
+	a.Trouble.PutErr = func(key string) error {
+		w.Clock.Advance(30 * time.Second)
+		return noAnswer
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.GetErr, a.Trouble.PutErr = nil, nil
+	t.Logf("実際: 答え=%s %q、かかった時間=%s、A の a=%q、消した印=%v、消す前の版=%d", ans.Kind, ans.Text, w.Clock.Now().Sub(start), mustRead(a, L1), tombstone(w, a, "a"), countPrefix(w, "b/"))
+	check(t, ans.Kind == application.DeleteRefused && strings.Contains(ans.Text, "保管庫に届かない"), "「保管庫に届かない」という理由で断っていません")
+	check(t, a.Has(L1, "v1") && !tombstone(w, a, "a") && countPrefix(w, "b/") == 0, "置き場所か保管庫が変わりました")
+}
+
+// AC-0011-23-PENDING-UNSHARED
+func TestAC_0011_23_PendingUnshared(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	c := w.AddDevice("third", "P1")
+	a.AddItem("a")
+	w.Settle()
+	if _, err := c.List.Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	c.Write(L1, "x-content")
+	_ = c.SetLocation("a", L1)
+	if _, err := c.List.Add("a"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	found, _, _ := vaultOf(w, c, "a")
+	if !c.IsPending("a") || found {
+		t.Fatalf("前提：選び待ち=%v、保管庫の版=%v", c.IsPending("a"), found)
+	}
+	at := w.Clock.Now()
+	ans := c.Delete("a")
+	found, _, _ = vaultOf(w, c, "a")
+	vs := versions(t, c, "a")
+	t.Logf("実際: 答え=%s %q、選び待ち=%v、C の a に無い=%v、保管庫の版=%v、戻せる版=%s", ans.Kind, ans.Text, c.IsPending("a"), c.Missing(L1), found, keptContents(t, w, c))
+	check(t, ans.Kind == application.DeleteThisPC && strings.Contains(ans.Text, "まだ共有されていないので、この PC からだけ消しました"), "答えが違います")
+	check(t, !c.IsPending("a") && c.Missing(L1) && !found, "選び待ちが終わらないか、C の a が残るか、保管庫に消した印を置きました")
+	check(t, len(vs) == 1 && keptContents(t, w, c) == "deleted=x-content" && !vs[0].Expires.Before(at.Add(domain.Retention)), "X が、置いた時刻から 30 日戻せません")
+}
+
+// AC-0011-25-SAME-SECOND
+func TestAC_0011_25_SameSecond(t *testing.T) {
+	w, a, b := twoPCs(t)
+	a.Stopped = true // まだ送っていない書き換え
+	if ns := w.Clock.Now().Nanosecond(); ns != 0 {
+		w.Clock.Advance(time.Second - time.Duration(ns))
+	}
+	w.Clock.Advance(100 * time.Millisecond)
+	a.Write(L1, "same-second")
+	w.Clock.Advance(300 * time.Millisecond) // 同じ秒のうちに、消す口が呼ばれる
+	ans := a.Delete("a")
+	a.Stopped = false
+	within(t, w, "全 PC から消える", gone(a, b))
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s %q、戻せる版=%s、通知 %s", ans.Kind, ans.Text, kept, notices(a, b))
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(kept, "deleted=same-second"), "消さないか、書き換えた中身が消す前の版として戻せません")
+	check(t, a.Overwritten("a", domain.NoticeDeletionReverted) == 0, "「消したことが戻った」が頼まれました")
+}
+
+// AC-0011-26-OVER-LIMIT
+func TestAC_0011_26_OverLimit(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := a.PreviewDelete("a")
+	placed := false
+	start := w.Clock.Now()
+	a.Trouble.PutErr = func(key string) error {
+		switch {
+		case placed:
+			w.Clock.Advance(10 * time.Second)
+		case strings.HasPrefix(key, "b/"):
+			w.Clock.Advance(27 * time.Second)
+		case strings.HasPrefix(key, "f/"):
+			w.Clock.Advance(28 * time.Second)
+		}
+		return nil
+	}
+	a.Trouble.AfterPut = func(key string) { placed = placed || strings.HasPrefix(key, "f/") }
+	a.Trouble.GetErr = func(string) error {
+		if placed {
+			w.Clock.Advance(10 * time.Second)
+		}
+		return nil
+	}
+	ans := a.DeleteFile("a", p.Token)
+	took := w.Clock.Now().Sub(start)
+	a.Trouble.PutErr, a.Trouble.AfterPut, a.Trouble.GetErr = nil, nil, nil
+	t.Logf("実際: 答え=%s %q、かかった時間=%s、A に無い=%v", ans.Kind, ans.Text, took, a.Missing(L1))
+	check(t, ans.Kind == application.DeleteAll && took > time.Minute && a.Missing(L1), "60 秒を超えたときに断ったか、A の a が残りました")
+	within(t, w, "PC B からも無くなる", func() bool { return b.Missing(L1) })
+}
+
+// AC-0011-27-WRITTEN-DURING
+func TestAC_0011_27_WrittenDuring(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := a.PreviewDelete("a")
+	done := false
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "f/") && !done {
+			done = true
+			w.Clock.Advance(2 * time.Second)
+			a.Write(L1, "written-during")
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	a.Trouble.AfterPut = nil
+	kept := a.Has(L1, "written-during")
+	within(t, w, "新しい中身が PC B に届く", func() bool { return b.Has(L1, "written-during") })
+	w.Settle()
+	_, _, shared := vaultOf(w, a, "a")
+	t.Logf("実際: 答え=%s %q、L1 が残った=%v、保管庫の a=%q、通知 %s", ans.Kind, ans.Text, kept, shared, notices(a, b))
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(ans.Text, L1+" は消す間に書き換えられたので残し、その中身を全 PC に届けます"), "答えの文が違います")
+	check(t, kept && shared == "written-during", "L1 が消されたか、保管庫がその中身になりません")
+	check(t, a.Overwritten("a", domain.NoticeDeletionReverted) == 1 && a.OverwriteNotices() == 1, "PC A に「消したことが戻った」が 1 回頼まれていません")
+}
+
+// AC-0011-28-MOUNT-GONE
+func TestAC_0011_28_MountGone(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Tolerant = true
+	a.FS.Mount(pool, poolType)
+	a.Write(M, first)
+	a.AddItem("a", M, L2)
+	w.Settle()
+	_ = b.SetLocation("a", M)
+	within(t, w, "前提：そろう", func() bool { return b.Has(M, first) && a.Has(L2, first) })
+	a.FS.Unmount(pool)
+	a.Write(M, "other-program") // マウント先の下の、別の a
+	w.Settle()
+	ans := a.Delete("a")
+	from := len(w.Cloud.Ops)
+	l2Gone, under := a.Missing(L2), mustRead(a, M)
+	w.Settle()
+	a.FS.Mount(pool, poolType)
+	took, ok := w.Until(restoreIn, func() bool { return a.Missing(M) })
+	a.FS.Unmount(pool)
+	underAfter := mustRead(a, M)
+	t.Logf("実際: 答え=%s %q、答えた時点で L2 に無い=%v、マウント先の下の a=%q→%q、マウントし直してから消えるまで=%s（%v）、その後の保管庫への送り=%d", ans.Kind, ans.Text, l2Gone, under, underAfter, took, ok, putsTo(w, from, "f/"))
+	check(t, ans.Kind == application.DeleteAll && l2Gone && under == "other-program" && underAfter == "other-program", "L2 が消えないか、マウント先の下の a を消しました")
+	check(t, ok && putsTo(w, from, "f/") == 0, "マウントし直して 10 秒以内に消えないか、保管庫に版を送りました")
+}
+
+// mustDelete は、d で項目 a を消す操作をし、「消した」と答えることを確かめます（ほかの受入基準のはじめの状態を作る）。
+func mustDelete(t *testing.T, d *rinfra.Device) {
+	t.Helper()
+	if ans := d.Delete("a"); ans.Kind != application.DeleteAll {
+		t.Fatalf("前提：%s で a を消せません：%s %s", d.Name, ans.Kind, ans.Text)
+	}
+}

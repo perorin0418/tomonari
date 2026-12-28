@@ -55,6 +55,7 @@ Windows では、tomonari.exe を開くとタスクトレイにアイコンが�
   tomonari item unset-location <名前> <絶対パス> この PC での置き場所の指定を外す
   tomonari item remove <名前>                    項目を一覧から外す（ファイルは残る）
   tomonari item list                              一覧を見る
+  tomonari item delete <名前> [--yes]            項目の設定ファイルを全 PC から消す（確かめてから。項目は一覧に残る）
 
 どちらの中身を使うか選ぶ（この PC のファイルが、共有の中身と違うとき）:
   tomonari pending [<名前>]                       選ぶのを待っている項目と違いを見る
@@ -219,7 +220,8 @@ func run(args []string) error {
 		}
 		return a.daemon(*noUpdate, claimWait)
 	case cmd == "item":
-		return (&sspres.CLI{Service: a.list, Out: os.Stdout, Compare: a.replCLI().Compare}).Run(rest)
+		r := a.replCLI()
+		return itemCLI(a.list, a.engine, r.Compare, r.In, os.Stdout, !r.NoInput).Run(rest)
 	case cmd == "status":
 		if err := a.replCLI().Run(cmd, rest); err != nil {
 			return err
@@ -232,6 +234,24 @@ func run(args []string) error {
 		return a.replCLI().Run(cmd, rest)
 	}
 	return fmt.Errorf("知らないコマンドです：%s（tomonari help で一覧を見られます）", cmd)
+}
+
+// itemCLI は、同期の一覧の端末のコマンドに、写しの比べる口・確かめの口・消す口を関数として渡して組み立てます（REL-0001・POL-0003）。
+func itemCLI(list *ssapp.Service, e *rapp.Engine, compare func(...string) error, in *bufio.Reader, out io.Writer, terminal bool) *sspres.CLI {
+	return &sspres.CLI{
+		Service: list, Out: out, Compare: compare, In: in, Terminal: terminal,
+		PreviewDelete: func(name string) sspres.DeleteCheck {
+			p := e.PreviewDelete(rdomain.ItemName(name))
+			return sspres.DeleteCheck{
+				Text: p.Text, Token: p.Token, Refused: p.Kind == rapp.DeleteRefused,
+				Ask: p.Kind != rapp.DeleteRefused && p.Kind != rapp.DeleteNothing,
+			}
+		},
+		DeleteFile: func(name, token string) sspres.DeleteReply {
+			ans := e.DeleteFile(rdomain.ItemName(name), token)
+			return sspres.DeleteReply{Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}
+		},
+	}
 }
 
 func (a *app) replCLI() *rpres.CLI {

@@ -12,9 +12,8 @@ import (
 
 // AC-0004-01-RESTORE
 func TestAC_0004_01_Restore(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(10 * 24 * time.Hour)
 	err := b.Engine.Restore("a", "")
@@ -38,9 +37,8 @@ func tombstoned(w *rinfra.World, d *rinfra.Device) bool {
 
 // AC-0004-03-EXPIRE
 func TestAC_0004_03_Expire(t *testing.T) {
-	skipPartB(t)
 	w, a, _ := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(30*24*time.Hour + time.Hour)
 	_ = a.Engine.FullReconcile()
@@ -107,9 +105,8 @@ func TestAC_0004_08_ExpireTagEdge(t *testing.T) {
 
 // AC-0004-10-RESTORE-REMOVED
 func TestAC_0004_10_RestoreRemoved(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	_, _ = a.List.Remove("a")
 	w.Settle()
@@ -123,9 +120,8 @@ func TestAC_0004_10_RestoreRemoved(t *testing.T) {
 
 // AC-0004-06-RESTORE-EXPIRED
 func TestAC_0004_06_RestoreExpired(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	// どの PC の常駐も動いていない間に 30 日と 1 時間たった（保管庫に消す前の版が残っている）。
 	a.Stopped, b.Stopped = true, true
@@ -140,16 +136,15 @@ func TestAC_0004_06_RestoreExpired(t *testing.T) {
 
 // AC-0004-07-RESTORE-LATEST
 func TestAC_0004_07_RestoreLatest(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
 	a.Write(L1, "X")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(24 * time.Hour)
 	a.Write(L1, "Y")
 	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	before := countPrefix(w, "b/")
 	err := b.Engine.Restore("a", "")

@@ -17,6 +17,9 @@ func healthOf(h rapp.SyncHealth) domain.SyncHealth {
 		Running: h.Running, Offline: h.Offline, NotJoined: h.NotJoined, Removed: h.Removed, LeavePending: h.LeavePending,
 		BadEntry: h.BadEntry, PendingChoice: h.PendingChoice, UpdateHeld: h.Held, OfflineText: h.OfflineText, HeldReason: h.HeldReason, NoticesOnly: h.NoticesOnly,
 	}
+	for _, u := range h.UncopyablePlaces {
+		out.Uncopyable = append(out.Uncopyable, domain.UncopyablePlace{Item: domain.ItemName(u.Item), Path: u.Path, Reason: u.Reason, Fix: u.Fix, Menu: u.Menu})
+	}
 	if h.Offline {
 		out.OfflineReason = domain.NetworkDown
 		if h.Auth {
@@ -86,6 +89,31 @@ type StatusView struct {
 	Unlisted bool            `json:"unlisted"` // 項目の一覧か置き場所を読めない（件数は分からない）
 	Reading  bool            `json:"reading"`  // 印はつながっていないでも、保管庫は読み書きでき、同期は続いている
 	Troubles []string        `json:"troubles"` // 読めなかったもの（設定・置き場所のファイル）
+	// Uncopyable は、1 分より長く同期できない置き場所の表です（写しが作った欄のまま。tomonari status と同じ中身）。
+	Uncopyable []UncopyableView `json:"uncopyable"`
+}
+
+// UncopyableView は、状態の画面の「同期できない場所」の表の 1 行です。
+type UncopyableView struct {
+	Item   domain.ItemName `json:"item"`
+	Path   string          `json:"path"`
+	Reason string          `json:"reason"`
+	Fix    string          `json:"fix"`
+}
+
+// DeleteCheckView は、「ファイルを消す」を押したときの、写しの確かめの口の答えです。Ask なら確かめの窓を出します。
+type DeleteCheckView struct {
+	Kind  string `json:"kind"`
+	Text  string `json:"text"`
+	Token string `json:"token,omitempty"`
+	Ask   bool   `json:"ask"`
+}
+
+// DeleteView は、写しの消す口の答えです。文はそのまま見せます。
+type DeleteView struct {
+	Kind    string `json:"kind"`
+	Text    string `json:"text"`
+	Refused bool   `json:"refused"`
 }
 
 // ProblemView は、項目の記載の誤りです。

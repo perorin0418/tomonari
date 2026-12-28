@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/perorin0418/tomonari/internal/replication/application"
 	rinfra "github.com/perorin0418/tomonari/internal/replication/infrastructure"
 )
 
@@ -128,14 +129,23 @@ func TestAC_0002_05_Partial(t *testing.T) {
 
 // AC-0002-06-DELETE
 func TestAC_0002_06_Delete(t *testing.T) {
-	skipPartB(t)
-	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	w := rinfra.NewWorld()
+	a := w.AddDevice("desk", "P1")
+	b := w.AddDevice("laptop", "P1")
+	a.Write(L1, "v1")
+	a.AddItem("a", L1, L2)
+	w.Settle()
+	_ = b.SetLocation("a", L1)
+	within(t, w, "前提：そろう", func() bool { return b.Has(L1, "v1") && a.Has(L2, "v1") })
+	ans := a.Delete("a")
+	atAnswer := a.Missing(L1) && a.Missing(L2)
 	took, ok := w.Until(time.Minute, func() bool { return b.Missing(L1) })
+	restored := stepWatch(w, 10*time.Second, func() bool { return !a.Missing(L1) || !a.Missing(L2) })
 	backups := countPrefix(w, "b/")
-	t.Logf("実際: PC B で無くなるまで=%s（%v）、保管庫の消す前の版=%d 件", took, ok, backups)
-	if !ok || backups != 1 {
-		t.Fatalf("消したことが届かないか、消す前の版が残っていません")
+	t.Logf("実際: 答え=%s、答えた時点で A の L1・L2 に無い=%v、PC B で無くなるまで=%s（%v）、保管庫の消す前の版=%d 件、項目の状態=%s、10 秒の間に写し直された=%v",
+		ans.Kind, atAnswer, took, ok, backups, a.ItemState("a"), restored)
+	if ans.Kind != application.DeleteAll || !atAnswer || !ok || backups != 1 || a.ItemState("a") != "listed" || restored {
+		t.Fatalf("消す操作で全 PC から消えないか、消す前の版が残らないか、項目が一覧から無くなったか、写し直されました")
 	}
 }
 
@@ -159,48 +169,50 @@ func TestAC_0002_08_Catchup(t *testing.T) {
 
 // AC-0002-09-BOTH-DELETED
 func TestAC_0002_09_BothDeleted(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Offline()
-	b.Remove(L1)
-	w.Settle()
-	w.Step(29*24*time.Hour - 20*time.Second)
-	a.Remove(L1)
-	deletedAtA := w.Clock.Now()
-	w.Settle()
-	w.Step(2 * 24 * time.Hour)
-	a.Online()
+	pa, pb := a.PreviewDelete("a"), b.PreviewDelete("a")
+	ansA := a.DeleteFile("a", pa.Token)
+	ansB := b.DeleteFile("a", pb.Token)
 	w.Settle()
 	stopped := a.IsPending("a") || b.IsPending("a")
 	notes := a.OverwriteNotices() + b.OverwriteNotices() + a.PendingNotices() + b.PendingNotices()
 	backups := countPrefix(w, "b/")
-	bothMissing := a.Missing(L1) && b.Missing(L1)
-	elapsedFromA := w.Clock.Now().Sub(deletedAtA)
-	err := b.Engine.Restore("a", "")
-	t.Logf("実際: ぶつかり=%v、ぶつかりの知らせ=%d、両方の PC で無い=%v、消す前の版=%d 件、A で消してから %s で戻す→誤り=%v",
-		stopped, notes, bothMissing, backups, elapsedFromA, err)
-	if stopped || notes != 0 || !bothMissing || backups < 1 || err != nil {
-		t.Fatalf("両方で消したときに黙ってそろわないか、A の消す前の版が残っていません")
+	t.Logf("実際: 確かめた版が同じ=%v、答え A=%s・B=%s（%q）、選び待ち=%v、通知=%d、両方の PC で無い=%v、消す前の版=%d 件",
+		pa.Token == pb.Token, ansA.Kind, ansB.Kind, ansB.Text, stopped, notes, gone(a, b)(), backups)
+	if pa.Token != pb.Token || ansA.Kind != application.DeleteAll || ansB.Kind != application.DeleteNothing {
+		t.Fatalf("片方が「消した」、もう片方が「消すファイルが無い」になりません")
+	}
+	if stopped || notes != 0 || !gone(a, b)() || backups != 1 {
+		t.Fatalf("選び待ちか通知になったか、どちらかに残るか、消す前の版が 1 つではありません")
 	}
 }
 
 // AC-0002-11-BOTH-DELETED-LATE
 func TestAC_0002_11_BothDeletedLate(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Offline()
-	b.Remove(L1)
-	w.Settle()
-	a.Remove(L1)
+	mustDelete(t, b)
 	w.Settle()
 	w.Step(31 * 24 * time.Hour)
-	a.Online()
-	w.Settle()
-	stopped := a.IsPending("a") || b.IsPending("a")
-	f, bk := countPrefix(w, "f/"), countPrefix(w, "b/")
-	t.Logf("実際: ぶつかり=%v、A に無い=%v、B に無い=%v、保管庫の版と消した印=%d、消す前の版=%d", stopped, a.Missing(L1), b.Missing(L1), f, bk)
-	if stopped || !a.Missing(L1) || !b.Missing(L1) || f != 0 || bk != 0 {
-		t.Fatalf("31 日後に黙ってそろわないか、保管庫に残っています")
+	if n := countPrefix(w, "f/") + countPrefix(w, "b/"); n != 0 {
+		t.Fatalf("前提：31 日たっても保管庫に a の版か消す前の版が %d 件あります", n)
+	}
+	writes, before := w.Cloud.Writes, a.Missing(L1)
+	ans := a.Delete("a")
+	t.Logf("実際: 答え=%s %q、保管庫へ書いた回数=%d、A の置き場所に無い=%v→%v", ans.Kind, ans.Text, w.Cloud.Writes-writes, before, a.Missing(L1))
+	if ans.Kind != application.DeleteNothing || w.Cloud.Writes != writes || !a.Missing(L1) {
+		t.Fatalf("「消すファイルが無い」と答えないか、保管庫に何か置いたか、置き場所が変わりました")
+	}
+}
+
+// AC-0002-25-NO-RESTORE-AFTER-DELETE
+func TestAC_0002_25_NoRestoreAfterDelete(t *testing.T) {
+	w, a, b := twoPCs(t)
+	term := w.Terminal(a)           // 常駐が動いている PC A の端末から
+	ans := term.DeleteFile("a", "") // tomonari item delete a --yes
+	restored := stepWatch(w, 30*time.Second, func() bool { return !a.Missing(L1) })
+	t.Logf("実際: 答え=%s、30 秒の間に写し直された=%v、保管庫の今の版が消した印=%v、PC B に無い=%v", ans.Kind, restored, tombstone(w, a, "a"), b.Missing(L1))
+	if ans.Kind != application.DeleteAll || restored || !tombstone(w, a, "a") || !b.Missing(L1) {
+		t.Fatalf("写し直されたか、消した印が残らないか、PC B に残りました")
 	}
 }
 

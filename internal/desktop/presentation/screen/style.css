@@ -146,6 +146,8 @@ th, td { text-align: left; padding: 9px 12px 9px 0; border-top: 1px solid var(--
 thead th { border-top: 0; color: var(--sub); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 td:last-child { text-align: right; padding-right: 0; }
+table.places td { vertical-align: top; overflow-wrap: anywhere; }
+table.places td:last-child { text-align: left; }
 .nowrap { white-space: nowrap; }
 .ends { display: flex; gap: 6px; justify-content: flex-end; align-items: center; white-space: nowrap; }
 tr.seen td { border-top: 0; text-align: left; padding: 0 0 14px; }

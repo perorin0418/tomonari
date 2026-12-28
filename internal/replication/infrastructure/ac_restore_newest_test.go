@@ -22,9 +22,8 @@ func pick(vs []application.BackupView, k domain.BackupKind) (application.BackupV
 
 // AC-0004-02-RECREATED
 func TestAC_0004_02_Recreated(t *testing.T) {
-	skipPartB(t)
 	w, a, b := twoPCs(t)
-	a.Remove(L1)
+	mustDelete(t, a)
 	w.Settle()
 	w.Step(time.Hour)
 	b.Write(L1, "recreated")

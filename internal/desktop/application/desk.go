@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
@@ -28,7 +29,13 @@ type Desk struct {
 	LogPath  string
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
+
+	mu       sync.Mutex
+	deleting map[string]bool // 消す口の答えを待っている項目（その間は、もう一度押しても呼ばない）
 }
+
+// Deleting は、消す口の答えを待つ間に見せる文です（spec/detail/model-replication.md の消す操作の待ち方）。
+const Deleting = "消しています"
 
 // params は、画面の操作に添える値です。
 type params struct {
@@ -50,7 +57,8 @@ type params struct {
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
-// 下の 5 つは、画面だけが使います（比べ終わるのを待つ・一覧を見せたと返す・ログを開く・ファイルを選ぶ窓を出す・前の版の中身を見る）。
+// 下の 6 つは、画面だけが使います（比べ終わるのを待つ・消す前に確かめる・一覧を見せたと返す・ログを開く・ファイルを選ぶ窓を出す・
+// 前の版の中身を見る）。
 var operations = map[string]func(d *Desk, p params) (any, error){
 	"status":              (*Desk).status,
 	"item list":           (*Desk).items,
@@ -62,17 +70,19 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"choose":              (*Desk).choose,
 	"versions":            (*Desk).versions,
 	"restore":             func(d *Desk, p params) (any, error) { return nil, d.Engine.Restore(rapp.ItemName(p.Name), p.Version) },
+	"item delete":         (*Desk).deleteFile,
 	"devices":             (*Desk).devices,
 	"remove-device":       func(d *Desk, p params) (any, error) { return nil, d.Engine.RemoveOther(p.Name) },
 	"leave":               func(d *Desk, p params) (any, error) { return nil, d.Engine.Leave(p.Yes) },
 	"setup":               (*Desk).setup,
 	"join":                (*Desk).join,
 
-	"await":   (*Desk).await,
-	"shown":   (*Desk).shown,
-	"log":     func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
-	"browse":  func(d *Desk, p params) (any, error) { return d.PickFile() },
-	"version": (*Desk).version,
+	"await":        (*Desk).await,
+	"delete-check": (*Desk).deleteCheck,
+	"shown":        (*Desk).shown,
+	"log":          func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"browse":       func(d *Desk, p params) (any, error) { return d.PickFile() },
+	"version":      (*Desk).version,
 }
 
 // Operations は、画面から呼べる操作の名前です。
@@ -130,7 +140,47 @@ func (d *Desk) status(params) (any, error) {
 		}
 	}
 	v.Pending = len(d.Engine.PendingNames())
+	v.Uncopyable = []UncopyableView{}
+	for _, u := range h.Uncopyable {
+		v.Uncopyable = append(v.Uncopyable, UncopyableView{Item: u.Item, Path: u.Path, Reason: u.Reason, Fix: u.Fix})
+	}
 	return v, nil
+}
+
+// deleteCheck は、「ファイルを消す」を押したときに、写しの確かめの口を呼びます（INV-0309）。答えはそのまま返します。
+func (d *Desk) deleteCheck(p params) (any, error) {
+	if d.busy(p.Name) {
+		return DeleteCheckView{Kind: "busy", Text: Deleting}, nil
+	}
+	c := d.Engine.PreviewDelete(rapp.ItemName(p.Name))
+	return DeleteCheckView{Kind: string(c.Kind), Text: c.Text, Token: c.Token, Ask: c.Kind != rapp.DeleteRefused && c.Kind != rapp.DeleteNothing}, nil
+}
+
+// deleteFile は、確かめの窓で「消す」を選んだときに、写しの消す口を呼びます。答えを待つ間にもう一度頼まれても、呼びません。
+func (d *Desk) deleteFile(p params) (any, error) {
+	d.mu.Lock()
+	if d.deleting[p.Name] {
+		d.mu.Unlock()
+		return DeleteView{Kind: "busy", Text: Deleting}, nil
+	}
+	if d.deleting == nil {
+		d.deleting = map[string]bool{}
+	}
+	d.deleting[p.Name] = true
+	d.mu.Unlock()
+	defer func() {
+		d.mu.Lock()
+		delete(d.deleting, p.Name)
+		d.mu.Unlock()
+	}()
+	ans := d.Engine.DeleteFile(rapp.ItemName(p.Name), p.Token)
+	return DeleteView{Kind: string(ans.Kind), Text: ans.Text, Refused: ans.Kind == rapp.DeleteRefused}, nil
+}
+
+func (d *Desk) busy(name string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.deleting[name]
 }
 
 func (d *Desk) update() UpdateView {

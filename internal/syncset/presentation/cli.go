@@ -2,6 +2,8 @@
 package presentation
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -16,7 +18,31 @@ type CLI struct {
 	Out     io.Writer
 	// Compare は、置き場所を指定した後に、共有の中身と比べて違えば選ばせる部品です（写しが受け持つ。無ければ何もしない）。
 	Compare func(items ...string) error
+	// PreviewDelete と DeleteFile は、写しの確かめの口と消す口です（組み立てで関数として渡す。POL-0003）。
+	// 断るかどうかと文の中身は写しが決め、ここではそのまま出します。
+	PreviewDelete func(name string) DeleteCheck
+	DeleteFile    func(name, token string) DeleteReply
+	// In は、確かめの答えを読む標準入力です。Terminal は、標準入力が端末かです。
+	In       *bufio.Reader
+	Terminal bool
 }
+
+// DeleteCheck は、写しの確かめの口の答えです。
+type DeleteCheck struct {
+	Text    string // 確かめの文。断った・消すファイルが無いときは、その理由か文
+	Token   string // 消す口へそのまま渡す、版の識別
+	Refused bool   // 確かめの口が断った
+	Ask     bool   // 確かめて消す口を呼ぶ（false なら、Text を出して終える）
+}
+
+// DeleteReply は、写しの消す口の答えです。
+type DeleteReply struct {
+	Text    string
+	Refused bool
+}
+
+// ErrNotTerminal は、端末から実行しておらず --yes も無いので、確かめられないことを表します。
+var ErrNotTerminal = errors.New("端末から実行していないので、消してよいかを確かめられません。消すときは --yes を付けてください（何も変えていません）")
 
 func (c *CLI) compare(name string) error {
 	if c.Compare == nil {
@@ -81,6 +107,40 @@ func (c *CLI) UnsetLocation(name, path string) error {
 		return err
 	}
 	fmt.Fprintf(c.Out, "項目 %s から置き場所 %s を外しました。ファイルはそのまま残ります。\n", name, path)
+	return nil
+}
+
+// Delete は、項目の設定ファイルを全 PC から消します（tomonari item delete <名前> [--yes]。POL-0003）。
+// 断ったときだけ誤りを返します（終了コード 1）。
+func (c *CLI) Delete(name string, yes bool) error {
+	if c.PreviewDelete == nil || c.DeleteFile == nil {
+		return errors.New("この PC では、まだ消す操作を使えません")
+	}
+	check := c.PreviewDelete(name)
+	if check.Refused {
+		return errors.New(check.Text)
+	}
+	fmt.Fprintln(c.Out, check.Text)
+	if !check.Ask {
+		return nil // 消すファイルが無い：聞かずに終える
+	}
+	if !yes {
+		if !c.Terminal || c.In == nil {
+			return ErrNotTerminal
+		}
+		fmt.Fprint(c.Out, "消しますか [y/N]: ")
+		line, _ := c.In.ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			fmt.Fprintln(c.Out, "消していません。")
+			return nil
+		}
+	}
+	fmt.Fprintln(c.Out, "消しています…")
+	reply := c.DeleteFile(name, check.Token)
+	if reply.Refused {
+		return errors.New(reply.Text)
+	}
+	fmt.Fprintln(c.Out, reply.Text)
 	return nil
 }
 

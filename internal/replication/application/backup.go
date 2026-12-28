@@ -187,8 +187,14 @@ func (e *Engine) resendQueues() error { // 選び待ちと形の誤りの間も�
 }
 
 func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
+	_, err := e.putBackupKey(name, b)
+	return err
+}
+
+// putBackupKey は、残す中身を保管庫に置き、置いた名前を返します（片付けるときに使う）。
+func (e *Engine) putBackupKey(name domain.ItemName, b BackupToSend) (string, error) {
 	if err := e.ensureNotRemovedForWrite(); err != nil {
-		return err
+		return "", err
 	}
 	kind := b.Kind
 	if kind == "" {
@@ -196,11 +202,11 @@ func (e *Engine) putBackup(name domain.ItemName, b BackupToSend) error {
 	}
 	data, err := e.sealJSON(backupRecord{Kind: domain.ConfigFile, Name: name, DeletedAt: b.DeletedAt, Content: b.Content, Why: kind, Maker: b.Maker})
 	if err != nil {
-		return err
+		return "", err
 	}
 	key := e.backupPrefix(name) + e.objectName("backup", fmt.Sprintf("%s|%d|%s|%s", name, b.DeletedAt.UnixNano(), kind, hashOf(b.Content)))
 	_, err = e.Vault.Put(key, data, domain.PutOptions{Tags: map[string]string{ExpireTagKey: expireTag(b.DeletedAt, e.now())}})
-	return err
+	return key, err
 }
 
 func (e *Engine) notePrefix(device string) string {

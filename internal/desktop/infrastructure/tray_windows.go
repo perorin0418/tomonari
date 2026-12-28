@@ -17,6 +17,9 @@ const menuRefresh = time.Second
 // maxLines は、メニューの状態の文の行数の上限です（印の種類と、入れ替えの 1 行と、常駐の 1 行）。
 const maxLines = 10
 
+// maxPlaces は、メニューに出す同期できない場所の行数の上限です（残りは状態の画面で見る）。
+const maxPlaces = 8
+
 // TrayIcon は、タスクトレイのアイコンとメニューです。
 type TrayIcon struct {
 	changed chan struct{}
@@ -52,6 +55,15 @@ func (i *TrayIcon) Run(t *application.Tray, ready, quit func()) {
 			it.Hide()
 			lines = append(lines, &line{item: it})
 		}
+		var places []*line
+		for n := 0; n < maxPlaces; n++ {
+			it := systray.AddMenuItem("", "")
+			it.Disable()
+			it.Hide()
+			places = append(places, &line{item: it})
+		}
+		details := &line{item: systray.AddMenuItem("", "")}
+		details.item.Hide()
 		systray.AddSeparator()
 		pending := &line{item: systray.AddMenuItem("", "")}
 		pending.item.Hide()
@@ -72,6 +84,14 @@ func (i *TrayIcon) Run(t *application.Tray, ready, quit func()) {
 					l.set("")
 				}
 			}
+			for n, l := range places {
+				if n < len(m.Places) {
+					l.set(m.Places[n])
+				} else {
+					l.set("")
+				}
+			}
+			details.set(m.Details)
 			if m.Pending {
 				pending.set("選ぶのを待っている項目…")
 			} else {
@@ -80,6 +100,8 @@ func (i *TrayIcon) Run(t *application.Tray, ready, quit func()) {
 			select {
 			case <-tick.C:
 			case <-i.changed:
+			case <-details.item.ClickedCh:
+				go t.OpenScreen(application.PageStatus)
 			case <-pending.item.ClickedCh:
 				go t.OpenScreen(application.PagePending)
 			case <-open.ClickedCh:

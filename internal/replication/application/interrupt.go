@@ -162,7 +162,11 @@ func (e *Engine) resumeAfterCut() {
 
 // interrupted は、この回のやり取りが打ち切られたかを返します。残りの写し（同じ PC の中を含む）をやめるために見ます。
 func (e *Engine) interrupted() bool {
-	v, ok := e.Vault.(interruptedVault)
+	vault := e.Vault
+	if l, ok := vault.(limitedVault); ok {
+		vault = l.Vault // 消す操作の間の、待つ長さの上限を付けた包み（delete.go）
+	}
+	v, ok := vault.(interruptedVault)
 	return ok && e.watching != nil && v.ctx.Err() != nil
 }
 

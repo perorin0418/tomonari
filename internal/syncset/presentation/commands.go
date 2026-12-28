@@ -1,6 +1,9 @@
 package presentation
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 type command struct {
 	usage    string
@@ -16,6 +19,7 @@ var commands = map[string]command{
 	"set-location":   {"set-location <名前> <絶対パス>", 2, 2, func(c *CLI, a []string) error { return c.SetLocation(a[0], a[1]) }},
 	"unset-location": {"unset-location <名前> <絶対パス>", 2, 2, func(c *CLI, a []string) error { return c.UnsetLocation(a[0], a[1]) }},
 	"list":           {"list", 0, 0, func(c *CLI, a []string) error { return c.List() }},
+	"delete":         {"delete <名前> [--yes]", 1, 2, runDelete},
 }
 
 // Commands は、同期の一覧の端末のコマンドの名前です。
@@ -30,7 +34,7 @@ func Commands() []string {
 // Run は、コマンドを行います。
 func (c *CLI) Run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("使い方が違います。tomonari item add|remove|set-location|unset-location|list")
+		return errors.New("使い方が違います。tomonari item add|remove|set-location|unset-location|list|delete")
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
@@ -40,4 +44,24 @@ func (c *CLI) Run(args []string) error {
 		return errors.New("使い方が違います。tomonari item " + cmd.usage)
 	}
 	return cmd.run(c, args[1:])
+}
+
+// runDelete は、tomonari item delete <名前> [--yes] の引数を読みます（--yes は名前の前でも後でもよい）。
+func runDelete(c *CLI, a []string) error {
+	var name string
+	yes := false
+	for _, s := range a {
+		switch {
+		case s == "--yes" || s == "-yes" || s == "-y":
+			yes = true
+		case name == "" && !strings.HasPrefix(s, "-"):
+			name = s
+		default:
+			return errors.New("使い方が違います。tomonari item delete <名前> [--yes]")
+		}
+	}
+	if name == "" {
+		return errors.New("使い方が違います。tomonari item delete <名前> [--yes]")
+	}
+	return c.Delete(name, yes)
 }

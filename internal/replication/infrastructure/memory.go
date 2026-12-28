@@ -181,6 +181,7 @@ type VaultTrouble struct {
 	NoticeErr  func(op string) error       // 知らせの呼び出しの誤り（"subscribe" など）
 	DeleteErr  func(key string) error      // 消すときの誤り
 	PutErr     func(key string) error      // 送りの誤り（送る前に見る。nil なら送る）
+	AfterPut   func(key string)            // 書けた直後に呼ぶ（応答を返す前。その間に起きることを表す）
 
 	tick chan time.Time
 }
@@ -316,6 +317,11 @@ func (v MemoryVault) Put(key string, data []byte, opt domain.PutOptions) (string
 	c.Writes++
 	c.Ops = append(c.Ops, "put:"+key)
 	c.publish(key)
+	if v.Trouble != nil && v.Trouble.AfterPut != nil {
+		c.mu.Unlock()
+		v.Trouble.AfterPut(key)
+		c.mu.Lock()
+	}
 	if v.Trouble != nil && v.Trouble.ReplyErr != nil {
 		if err := v.Trouble.ReplyErr(key); err != nil {
 			return "", err
