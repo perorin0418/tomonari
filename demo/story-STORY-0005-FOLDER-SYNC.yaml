@@ -1,0 +1,217 @@
+# 画面は、製品のコードと画面（HTML）を、差し替えた S3・SNS・SQS と時計の上で動かし、ブラウザーで撮ったスクリーンショット。時間は demo/scenes の「folder-」の出力。
+format: "sdh/demo@1"
+kind: "story"
+story: "STORY-0005-FOLDER-SYNC"
+title: "フォルダー単位の同期"
+summary: "skills のように複数のファイルでできた設定は、1 ファイルずつ登録する必要があり、ファイルが増えると登録を忘れていました。今は、フォルダーを 1 回登録するだけで、中のファイルがすべて同期されます。"
+readings:
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "Claude Code", say: "クロードコード" }
+  - { word: "skills", say: "スキルズ" }
+  - { word: "agents", say: "エージェンツ" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "Windows", say: "ウィンドウズ" }
+scenes:
+  - title: "tomonari とは"
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。" }
+      - { text: "同期とは、すべての PC で同じ内容にそろえることです。", focus: "sync" }
+      - { text: "今回、ファイル 1 つずつに加えて、フォルダーを丸ごと同期できるようになりました。", focus: "desk note" }
+    points: ["PC を何台も使う開発者が使います", "フォルダーを丸ごと同期できます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>デスクトップ PC</b><code>skills</code> フォルダー</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b"><b>tomonari</b>変更を送信・受信する</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>ノート PC</b><code>skills</code> フォルダー</div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、同じ内容にそろえること</div>
+      caption: "2 台の PC で、同じ skills フォルダーを tomonari が同期する図"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "AI ツールの Claude Code には、skills や agents という設定があります。" }
+      - { text: "どちらも、1 つのフォルダーに複数のファイルが入っています。", focus: "files" }
+      - { text: "これまでは、ファイルを 1 つずつ登録する必要がありました。", focus: "one" }
+      - { text: "さらに、後からファイルが増えたときに登録を忘れると、そのファイルだけがほかの PC に届きませんでした。", focus: "miss" }
+    points: ["ファイルの数だけ、登録する手間がかかりました", "増えたファイルの登録を忘れることがありました"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b" data-k="files"><b><code>skills</code> フォルダー</b><code>review/SKILL.md</code><br><code>review/checklist.md</code><br><code>release/SKILL.md</code><br><code>test/SKILL.md</code>（後から追加）</div>
+        <span class="a"><i>→</i>1 つずつ登録</span>
+        <div class="b"><div data-k="one"><b>登録したファイル</b><code>review/SKILL.md</code><br><code>review/checklist.md</code><br><code>release/SKILL.md</code></div><div class="y" data-k="miss" style="padding-left:0"><code>test/SKILL.md</code> は登録を忘れたので、届かない</div></div></div>
+      caption: "skills フォルダーの中身と、これまで必要だった登録"
+  - title: "フォルダーを登録する"
+    lines:
+      - { text: "では、フォルダーを登録してみます。「同期する項目」のページで「項目を足す」を押すと、この欄が開きます。" }
+      - { text: "「フォルダー丸ごと」を選びます。サブフォルダーの中のファイルも、すべて対象になります。", focus: "59,19,35,6.6" }
+      - { text: "名前を付けて、この PC のフォルダーの場所を指定します。", focus: "23.5,26.7,70.5,15.4" }
+      - { text: "ログや認証情報のように送りたくないファイルは、ここで除外できます。", focus: "23.5,42.4,70.5,16.6" }
+      - { text: "「*.log」と書くと、名前が .log で終わるファイルは、どの深さにあっても送りません。", focus: "23.5,59.5,70.5,10.5" }
+      - { text: "最後に「足す」を押します。登録は、フォルダーにつきこの 1 回だけです。", focus: "22.5,69.5,13,6" }
+    points: ["登録は、フォルダーにつき 1 回です", "送りたくないファイルは、登録するときに除外できます"]
+    screen:
+      kind: "image"
+      src: "assets/folder-add.png"
+      caption: "項目を足す画面。「フォルダー丸ごと」を選び、名前・場所・除外を入力したところ"
+  - title: "ファイルの追加・書き換え・削除"
+    lines:
+      - { text: "登録した後は、いつもどおりファイルを編集するだけです。" }
+      - { text: "デスクトップ PC でファイルを追加すると、1 秒後にノート PC にも届きました。", focus: "new" }
+      - { text: "ノート PC で書き換えると、2 秒後にデスクトップ PC にも届きました。", focus: "edit" }
+      - { text: "ファイルを消すと、ほかの PC からも消えます。消した内容は 30 日間戻せます。", focus: "del" }
+      - { text: "増えたファイルを登録し直す必要は、もうありません。" }
+    points: ["増えたファイルも、自動でほかの PC に届きます", "消した内容は 30 日間戻せます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t"><tr><th>したこと</th><th>結果</th><th>かかった時間</th></tr>
+        <tr data-k="new"><td>デスクトップ PC で <code>test/SKILL.md</code> を追加</td><td>ノート PC に届いた</td><td class="n">1 秒</td></tr>
+        <tr data-k="edit"><td>ノート PC で <code>review/SKILL.md</code> を書き換え</td><td>デスクトップ PC に届いた</td><td class="n">2 秒</td></tr>
+        <tr data-k="del"><td>デスクトップ PC で <code>release/SKILL.md</code> を削除</td><td>ノート PC からも消えた</td><td class="n">2 秒</td></tr></table></div>
+      caption: "デスクトップ PC とノート PC の間で、追加・書き換え・削除が届くまでの時間。テスト環境で動かして測った値"
+  - title: "元からファイルが入っている PC で始める"
+    lines:
+      - { text: "次は、すでに skills フォルダーを使っている別の PC で、同期を始める場合です。" }
+      - { text: "片方の PC にしか無いファイルは、自動で両方にそろいます。", focus: "23.5,23,70.5,7" }
+      - { text: "同じ名前で内容が違うファイルがあるときだけ、「選び待ち」のページに出ます。", focus: "23.5,31,70.5,29" }
+      - { text: "ファイル名を開くと、違う行が分かります。青がこの PC だけの行、オレンジが共有している内容だけの行です。", focus: "23.5,41,70.5,13.5" }
+      - { text: "どちらを使うかは、フォルダーでまとめて 1 回選ぶだけです。", focus: "23.5,61,70.5,21.5" }
+      - { text: "使わなかった内容も、30 日間戻せます。", focus: "23.5,82.5,50,4.5" }
+    points: ["片方にしか無いファイルは、自動でそろいます", "内容が違うときは、まとめて 1 回選びます"]
+    screen:
+      kind: "image"
+      src: "assets/folder-pending.png"
+      caption: "選び待ちの画面。内容の違うファイルが 2 個あり、README.md の違う行を開いたところ"
+  - title: "登録したフォルダーを確認する"
+    lines:
+      - { text: "登録したフォルダーは一覧に並び、「フォルダー」の印が付きます。", focus: "23.5,31,70.5,8.5" }
+      - { text: "ほかの場所を指すだけのファイル、つまりリンクは同期しません。「対象外のファイル」に名前が出ます。", focus: "23.5,40.3,70.5,10.4" }
+      - { text: "除外の設定は、すべての PC で共通です。1 台で変えると、ほかの PC にも反映されます。", focus: "23.5,51.2,70.5,17.8" }
+      - { text: "除外は、後からここで追加することも、外すこともできます。", focus: "23.5,70.5,70.5,19" }
+    points: ["同期しなかったファイルは、理由と一緒に表示されます", "除外の設定は、すべての PC で共通です"]
+    screen:
+      kind: "image"
+      src: "assets/folder-list.png"
+      caption: "同期する項目の一覧。skills フォルダーの対象外のファイル 1 件と、除外の設定 3 件を開いたところ"
+  - title: "後から除外を追加する"
+    lines:
+      - { text: "除外を後から追加すると、同期をやめるファイルを先に確認できます。" }
+      - { text: "ここでは release フォルダーを除外するので、中の 2 個のファイル名が出ています。", focus: "29,38,43,16.5" }
+      - { text: "除外しても、それぞれの PC にあるファイルは残ります。", focus: "29,37.5,43,7" }
+      - { text: "S3 に保存した内容はすぐ消えて、以前の内容には戻せなくなります。そのため、確認してから実行します。", focus: "29,55.5,43,12.5" }
+    points: ["PC にあるファイルは残ります", "S3 に保存した内容は、すぐ消えます"]
+    screen:
+      kind: "image"
+      src: "assets/folder-exclude.png"
+      caption: "除外を追加する前の確認。同期をやめる 2 個のファイル名が表示されている"
+  - title: "消したファイルを戻す"
+    lines:
+      - { text: "間違えて消したときは、「前の版に戻す」のページから戻せます。" }
+      - { text: "フォルダーを選ぶと、消したファイルが並びます。どの PC で消したかと、戻せる期限も分かります。", focus: "23.5,27,70.5,47" }
+      - { text: "1 つだけ戻すなら、「戻す」を押します。", focus: "88,28.5,7,6.5" }
+      - { text: "フォルダーごと消したときは、「一緒に消した分も戻す」を押します。", focus: "73.5,28.5,14.5,6.5" }
+    points: ["消したファイルは、30 日以内なら戻せます", "一緒に消したファイルは、まとめて戻せます"]
+    screen:
+      kind: "image"
+      src: "assets/folder-restore.png"
+      caption: "前の版に戻す画面。デスクトップ PC で消した 4 個のファイルが並んでいる"
+  - title: "まとめて戻す"
+    lines:
+      - { text: "すると、一緒に消した 4 個のファイルが表示されます。", focus: "29,46.5,43,13.8" }
+      - { text: "「まとめて戻す」を押すと、4 個とも消す前の内容に戻ります。", focus: "58,60.5,13,8" }
+      - { text: "戻した内容は、ほかの PC にも届きます。" }
+    points: ["戻すファイルを確認してから実行します", "戻した内容は、ほかの PC にも届きます"]
+    screen:
+      kind: "image"
+      src: "assets/folder-together.png"
+      caption: "まとめて戻す前の確認。戻す 4 個のファイル名が表示されている"
+  - title: "外付けドライブが外れたとき"
+    lines:
+      - { text: "外付けドライブのフォルダーも同期できます。ドライブが外れると、中のファイルがすべて無くなったように見えます。" }
+      - { text: "tomonari は、消したのではなく、ドライブが外れたと判断して、この場所の同期を停止します。", focus: "23.5,60.5,70.5,10.8" }
+      - { text: "ほかの PC のファイルは消えません。外してから 10 分たっても、すべて残っていました。" }
+      - { text: "つなぎ直すと同期が再開し、外れている間の書き換えも届きます。" }
+    points: ["ドライブが外れても、ほかの PC のファイルは残ります", "つなぎ直すと、同期が再開します"]
+    screen:
+      kind: "image"
+      src: "assets/folder-drive.png"
+      caption: "状態のページ。skills のドライブが外れたため、この場所の同期を停止していると表示されている"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、前と後を比べます。" }
+      - { text: "登録は、ファイルの数だけ必要だったのが、フォルダーにつき 1 回になりました。", focus: "reg" }
+      - { text: "増えたファイルは自動で届くので、登録を忘れることもなくなりました。", focus: "new" }
+      - { text: "まだ終わっていないこともあります。ここまでの画面と時間は、S3 などを差し替えたテスト環境のものです。", focus: "todo" }
+      - { text: "Windows の PC、本物の外付けドライブ、本物の S3 では、まだ確認していません。", focus: "todo" }
+      - { text: "最終の検証も途中で、直す所がいくつか残っています。", focus: "todo" }
+    points: ["登録は、フォルダーにつき 1 回です", "実機での確認と最終の検証は、これからです"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t"><tr><th></th><th>前</th><th>後</th></tr>
+        <tr data-k="reg"><td>登録</td><td>ファイルごとに 1 回ずつ</td><td class="n">フォルダーにつき 1 回</td></tr>
+        <tr data-k="new"><td>増えたファイル</td><td>登録を忘れると届かない</td><td class="n">自動で届く</td></tr></table>
+        <ul class="y" data-k="todo"><li>Windows の PC、本物の外付けドライブ、本物の S3 での確認は、これから</li><li>最終の検証は途中で、直す所が残っている</li></ul></div>
+      caption: "フォルダー単位の同期の前と後、まだ終わっていないこと"
