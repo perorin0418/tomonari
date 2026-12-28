@@ -879,3 +879,20 @@ func TestNewFileWhenRemoved(t *testing.T) {
 		check(t, b.ItemState("skills") == "removed" && b.Has(F1+"/new.md", "新しい") && ended == 1, "届いていない新しいファイルがあるのに、知らせません")
 	}
 }
+
+// AC-0011-44：できて 1 秒たたない一時ファイルは、届いていない変更に数えず、外れても知らせない。
+func TestTempFileWhenRemoved(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a")
+	b.Stopped = true
+	removeItem(t, a, "skills")
+	w.Step(time.Minute)
+	b.WriteAt(F1+"/tmp.123", "一時", w.Clock.Now().Add(-500*time.Millisecond))
+	b.Stopped = false
+	w.Restart(b)
+	_ = b.Engine.Tick(true)
+	b.Remove(F1 + "/tmp.123")
+	steps(w, 2*time.Minute)
+	ended := b.Overwritten("skills", domain.NoticeSyncEnded)
+	t.Logf("実際: 2 台の状態=%q・%q、同期をやめた通知=%d", a.ItemState("skills"), b.ItemState("skills"), ended)
+	check(t, a.ItemState("skills") == "removed" && b.ItemState("skills") == "removed" && ended == 0, "一時ファイルを、届いていない変更に数えました")
+}

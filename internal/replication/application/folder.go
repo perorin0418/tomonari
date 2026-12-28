@@ -266,9 +266,8 @@ func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun, why domain.O
 		delete(e.st.Queue, replicaKey(domain.FolderMember, domain.MemberName(f.Item, path)))
 		if f.Choice == nil && !undelivered {
 			for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
-				c, late := e.classify(m, ls), m.Place(ls.loc).Late
-				counted := c == changed || c == fresh && !late && f.Places[ls.loc].First // 外したことと比べるとき（newestChange）と同じ
-				undelivered = undelivered || counted && (!ls.unread() || e.rewritten(m, ls))
+				_, ok := e.pendingChange(f, m, ls)
+				undelivered = undelivered || ok || e.classify(m, ls) == changed && !ls.unread() // 更新時刻が古くても、届いていない書き換えは知らせる
 			}
 		}
 	}
@@ -637,21 +636,26 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 			newer(*m.Unsent)
 		}
 		for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
-			p := m.Place(ls.loc)
-			if p.Late || ls.unread() && !e.rewritten(m, ls) {
-				continue
-			}
-			c, v := e.classify(m, ls), e.changeOfAny(m, ls)
-			if !ls.settled && c == fresh && e.Clock.Now().Sub(ls.mod) < StableAfter {
-				continue // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
-			}
-			switch { // 書きかけの書き換えも数える：動き出した直後は、どのファイルも落ち着いたか分からない（REQ-0011-08）
-			case c == changed && !v.At.Before(p.Base.At), c == fresh && f.Places[ls.loc].First:
+			if v, ok := e.pendingChange(f, m, ls); ok {
 				newer(v)
 			}
 		}
 	}
 	return at
+}
+
+// pendingChange は、置き場所のファイルが、これから届けることになる変更か（外したことと比べ、外れたら知らせる変更か）と、その版です。
+func (e *Engine) pendingChange(f *domain.FolderReplica, m *domain.ReplicaFile, ls localState) (domain.Version, bool) {
+	p := m.Place(ls.loc)
+	if p.Late || ls.unread() && !e.rewritten(m, ls) {
+		return domain.Version{}, false
+	}
+	c, v := e.classify(m, ls), e.changeOfAny(m, ls)
+	if !ls.settled && c == fresh && e.Clock.Now().Sub(ls.mod) < StableAfter {
+		return v, false // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
+	}
+	// 書きかけの書き換えも数える：動き出した直後は、どのファイルも落ち着いたか分からない（REQ-0011-08）
+	return v, c == changed && !v.At.Before(p.Base.At) || c == fresh && f.Places[ls.loc].First
 }
 
 // unread は、あるが、中身がまだ分からないかです（使用中・まだ読んでいない）。
