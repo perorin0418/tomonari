@@ -1,8 +1,8 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Tray, blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1 }
-  - { id: POL-0301-ICON-PRIORITY, blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1 }
+  - { id: Tray, blob: abf667f7636856fe8c710356f2b936357a964497 }
+  - { id: POL-0301-ICON-PRIORITY, blob: abf667f7636856fe8c710356f2b936357a964497 }
 ---
 # デスクトップの操作（desktop）の戦術設計の詳細
 

@@ -1,38 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: ReplicaFile, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: DeletedBackup, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: DeviceMembership, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0102-LOCAL-FIRST, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0103-RECONCILE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0106-HEALTH-NOTICE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0108-ONE-DAEMON, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0109-CLOCK-SKEW, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: VersionMark, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: SyncGate, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0140-MARK-RECHECK, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0142-START-HELD, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0146-FOLDER-REPLICA, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0147-FOLDER-PLACE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0150-SKIPPED, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0151-DRIVE-LOST, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0153-FOLDER-CHOICE, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0154-FOLDER-ROUND, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0155-BULK-IN-SLICES, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0158-KIND-CONFLICT, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0159-EXEC-BIT, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
-  - { id: POL-0160-MEMBER-PATH, blob: 2e1c9d15413ede6afe756a2f15805b6b0e231d1a }
+  - { id: VaultKey, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: ReplicaFile, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: DeletedBackup, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: FirstMark, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: FolderReplica, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: DeviceMembership, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0102-LOCAL-FIRST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0103-RECONCILE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0108-ONE-DAEMON, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0109-CLOCK-SKEW, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: VersionMark, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: SyncGate, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0140-MARK-RECHECK, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0142-START-HELD, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0147-FOLDER-PLACE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0150-SKIPPED, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0151-DRIVE-LOST, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0154-FOLDER-ROUND, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0158-KIND-CONFLICT, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0159-EXEC-BIT, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
+  - { id: POL-0160-MEMBER-PATH, blob: 7240bc77b252c663818364534a8e3536d9a2fb17 }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -115,7 +117,9 @@ derives_from:
 | 今の状態 | 起きたこと | 次の状態 |
 |---|---|---|
 | untracked | 置き場所があり、listed | syncing |
-| untracked・syncing | 選ぶもの（違うファイルか、無くなっていたファイル）が見つかった | pending_choice |
+| syncing | 選ぶもの（違うファイルか、無くなっていたファイル）が見つかった | pending_choice |
+| untracked | 置き場所が戻り、覚えていた選ぶものが残っていた | pending_choice |
+| どれでも | この PC の中の覚えを読めない | suspended（置き場所の指定をすべて外すと、覚えを捨てて untracked） |
 | pending_choice | 両方とも選び終えた・選ぶものが無くなった | syncing |
 | syncing・pending_choice | 記載か除外が読めない | suspended |
 | suspended | 読めるようになった | 止める前の状態（syncing か pending_choice） |
@@ -125,7 +129,7 @@ derives_from:
 
 | 様子 | 今 | 起きたこと | 次 |
 |---|---|---|---|
-| 最初の突き合わせ | 済んでいない | 並べた中のファイルをすべて比べ、選ぶものがあれば選び終えた | 済んだ |
+| 最初の突き合わせ | 済んでいない | 並べた中のファイルをすべて比べ、選ぶものがあれば選び終えた（最初の分を送っている置き場所では、加えて、送り終えた） | 済んだ |
 | 最初の突き合わせ | どちらでも | 置き場所の指定を外した・加え直した | （捨てる。次は「済んでいない」から） |
 | 写せるか | 写せる | 識別が違う・取れなくなった | ドライブが外れている |
 | 写せるか | ドライブが外れている | 覚えた識別に戻った | 写せる |
