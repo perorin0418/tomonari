@@ -1,63 +1,81 @@
 format: sdh/review@1
 bundle: verify
-round: 2
-at: "2026-12-27T11:40:00Z"
-tool_version: 0.9.19
+round: 1
+at: "2026-12-28T12:30:35Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: f8990287252c066e9867de090b726c3323a7b4da
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: ae35967ca1d150683e03a573f59a3baea82ece63
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 6d45e03f285061b690e522741349f3b840008cdd
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: b59abdebc1af0299b3a9619ac7804961302f9dc0
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
-      blob: fe9520b694f853e162ac753f7d0292ed14c5a3a4
+      blob: dea19a0389fb91ea4a28ff2ffd2cd681ba59f4e6
     - path: spec/features/FEAT-0004-RESTORE.yaml
-      blob: d067a00b85021e8e5fc678dd04a874097181dd74
+      blob: a089b6f28eb23635d5a2bb6c2b1901df79121035
     - path: spec/features/FEAT-0005-VAULT-KEY.yaml
       blob: 7bc2642db464f935d251992d7e7e844cb7739856
     - path: spec/features/FEAT-0006-DEVICE.yaml
-      blob: 6116e58a097eb09b4ae823b1bf2eef2cb855c17b
+      blob: f8a0af2c6d6df0d078ef434092adb0ff1251e00d
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
-      blob: 29285a206ac7ddfa8c49c381a571a24d101538fe
+      blob: 66a7aae0e20abbcf4bf0b0095855255586bb0e4a
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
-      blob: ad182481eed0b063bb8889cce2f8ed239e5f32f5
+      blob: 0517cb1429e49cd29776ccd7490deac8e5d4800e
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
-      blob: 61a7065dbb96b5890466560ea0223a7c93ad942a
+      blob: fe7f6820de763e195f51ae127fd0cbc6d14eb4c5
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
+      blob: 72c3eb4662dd15430f7fc586392a3e900ef27513
+    - path: spec/features/FEAT-0011-DELETE.yaml
+      blob: 95092264071e740df96cb8e9991eaeed82c1777d
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: 0cde02bcde7db288e0a95838caa4b369bd53d99e
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: 613ec7ce3800e8bc8e42882cec049cd999ac3129
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: code#field
-      blob: b39a748a2c2a847720f6023a2600ab5c3ad91feb
+      blob: f92311c1520f7c9e545a80757a570ac29bd5140b
 reviews:
     - reviewer: code-reviewer
       findings:
-          - summary: '[replication] 別の AWS アカウントだと分かった後、確かめ直せない間に状態へ出す文を、直接確かめるテストが無い'
-            at: internal/replication/application/account.go
+          - summary: '[replication] 置き場所の無い項目で、消す操作の途中の覚え（DeletingNote）が、項目が一覧から外れるまで残る'
+            at: internal/replication/application/delete.go
             resolution: declined
-            reason: 4 回目のレビュアーが、実害が無いので指摘にしないとした点。止まり続けること・直せばつながることは TestOtherAccountAcrossOutage と TestSlowIdentityAfterOtherAccount で確かめている
-          - summary: '[replication] レビューの後のコミット（鍵ファイルの権限のテストを、Linux でだけビルドするファイルへ移した）は、AI レビュアーが読んでいない'
-            at: internal/replication/infrastructure/ac_key_unix_test.go
+            reason: 覚えは、判定に使った版から替わった・90 秒たった・項目が一覧から外れた、のどれかで捨てる。置き場所の無い項目では作り直しも写しもしないので、残っても振る舞いは変わらない
+          - summary: '[replication] 覚えを捨てる 90 秒を、PC の時計で数えている'
+            at: internal/replication/application/delete.go
             resolution: declined
-            reason: テストの中身は変えず、Windows で飛ばす分岐をビルドの条件に替えただけ。Linux で合格し、Windows でもビルドと全部のテストが通っている
+            reason: 時計がずれても、捨てるのが早まるか遅れるだけで、判定に使った版から替わったときは時計に関わらず捨てる。消した印の時刻（INV-0125）は保管庫の版の時刻で決めるので影響しない
+          - summary: '[replication] 見回りのたびに、消す操作の途中の覚えを状態のファイルから読む'
+            at: internal/replication/application/engine.go
+            resolution: declined
+            reason: 状態のファイルは変わったときだけ読み直す（StateFile.Changed）ので、2 秒ごとの読み込みは小さい。常駐と端末が別プロセスなので、覚えはファイルに置く必要がある
     - reviewer: domain-reviewer
       findings:
-          - summary: '[desktop] AWS のプロファイルが理由でつながらないときも、OfflineReason の型の値は network になる'
-            at: internal/desktop/domain/health.go
+          - summary: 用語集の「共有の今の中身」「写したことのある置き場所」「写せない置き場所」の定義が、INV-0148 と合わない
+            at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: この型の値はどこからも読まれず、画面とトレイは正しい理由の文を出す。承認済みの戦術設計にある型なので、次に戦術設計を直すときに扱う
-          - summary: '[replication] 一度、別の AWS アカウントだと分かった設定では、同じだと確かめられるまで読み書きしない、という例外が、機能仕様の文に無い'
-            at: internal/replication/application/account.go
+            reason: 用語集は審査済みの戦略設計にあり、直すと審査をやり直すことになる。コードと機能仕様は INV-0148 の意味で書き、書き直しは spec/detail/model-replication.md の持ち越しに入れた
+          - summary: REL-0001・REL-0005 が消す操作を 1 つの口と書いているが、コードは確かめの口と消す口の 2 つ。REL-0005 の「写せない置き場所の値は desktop の domain の型にしない」とコード（UncopyablePlace）が合わない
+            at: spec/strategic/context-map.yaml
             resolution: declined
-            reason: 別の認証情報で保管庫に触れないための安全な側の作り。仕様は承認済みなので、次に機能仕様を直すときに足す。利用者には作業の報告で伝える
+            reason: 2 つの口の間で行き来するのは画面に出すだけの文と中身を解釈しない値なので、REL-0005 の決まりに従い carries には足していない。文の書き直しは持ち越しに入れた
+          - summary: domain.Tombstone を宣言しているのに使っていない。SyncItem の状態を文字列で比べている。model の FileChanged イベントがコードに無い
+            at: internal/replication/domain
+            resolution: declined
+            reason: どれもこの変更より前からある。この変更では振る舞いを変えないので直さず、持ち越しに入れた
+          - summary: restore が「作り直す」と「版を戻す」の 2 つの意味で使われている。確かめの口と答えの名前が、コンテキストごとに分かれている
+            at: internal/replication/application
+            resolution: declined
+            reason: 名前の付け替えは振る舞いを変えず、範囲が広い。用語集の書き直しと合わせて行うため、持ち越しに入れた
+          - summary: delete.go の settleState の untracked→syncing が、model の delete_file の from に無い
+            at: internal/replication/application/delete.go
+            resolution: declined
+            reason: 置き場所を指定した直後で、常駐がまだ比べていないときに起きる正しい動き。model の from に untracked を足すことを持ち越しに入れた
