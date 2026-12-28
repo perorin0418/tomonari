@@ -17,7 +17,7 @@ requirements:
     rationale: 人から聞いた（STORY-0005）：フォルダーが丸ごと無くなったときは、ほかでも消す。AI が決めた：確かめられないときは消さない側に倒す
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-04-REJOIN
-    ears: PC を加え直したとき、システムは、ドライブが外れたかどうかを先に確かめ、外れている置き場所のファイルを、無くなっていたファイルとして選ばせてはならない
+    ears: PC を加え直したとき、システムは、ドライブが外れたかどうかを先に確かめ、外れている置き場所のファイルも、見分けられない置き場所のファイルも、無くなっていたファイルとして選ばせず、見分けられない置き場所で無くなっていたファイルは、書き戻さずに無いままにしなければならない
     rationale: AI が決めた：外れているだけのファイルを「全 PC から消す」と選ばせないため（E2E-0034・E2E-0029）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST, POL-0153-FOLDER-CHOICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-05-UNKNOWN-DRIVE
@@ -25,16 +25,20 @@ requirements:
     rationale: AI が決めた：つながりが切れたのか消したのかを見分けられないので、消さない側に倒す。書き戻すと、消した直後に戻ってきて消せないように見える（E2E-0034）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-06-ALL-GONE
-    ears: 見分けられない置き場所で、そこにあった中のファイルがすべて無くなったとき、システムは、その置き場所に書くのを止め、ファイルが 1 つでも戻るか、置き場所を指定し直したら再開しなければならない。まだ何も写していない空の置き場所には、届いた分を書く
+    ears: 見分けられない置き場所で、そこにあった中のファイルがすべて無くなったとき（ほかの置き場所で消したことの反映・除外・飛ばしたものによるときを除く）、システムは、その置き場所に書くのを止め、ファイルが 1 つでも戻るか、置き場所を指定し直したら再開しなければならない。まだ何も写していない空の置き場所には、届いた分を書く
     rationale: AI が決めた：接続が切れて、空のフォルダーだけが見えているのかもしれないため（E2E-0034）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-07-SHOWN
     ears: ドライブが外れている・書くのを止めている・見分けられない置き場所があるとき、システムは、状態を見るコマンドと画面に、項目の名前・置き場所・何が起きているか・直し方を出し、外れていることと書くのを止めていることは、トレイのメニューにも出さなければならない。見分けられない置き場所を指定したときは、そこで消してもほかでは消えないことを、指定した結果と一緒に示す
     rationale: AI が決めた：消したのにほかで消えない理由と、同期が止まっている理由に、利用者が気づけるようにする（INV-0309・INV-0310）
-    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, INV-0309-FOLDER-EDIT], flows: [FLOW-0004-SYNC-HEALTH] }
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, INV-0309-FOLDER-EDIT], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-08-IDENTIFY
-    ears: tomonari の状態と同じファイルシステムにある置き場所と、ファイルシステムが持つ番号を読める置き場所を、システムは、見分けられる置き場所としなければならない。番号には、つなぐたびに変わる値を使ってはならない
+    ears: 置き場所を最初に並べたとき、tomonari の状態と同じファイルシステムにある置き場所と、ファイルシステムが持つ番号を読める置き場所を、システムは、見分けられる置き場所としなければならない。番号には、つなぐたびに変わる値を使ってはならない
     rationale: AI が決めた：変わる値を使うと、つなぎ直しただけで違うドライブとみなして止まり続ける（POL-0151）
+    touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0015-09-UNKNOWN-STAYS
+    ears: 最初に並べたときに見分けられなかった置き場所で、識別が取れるようになったとき、システムは、つながりが切れて下のフォルダーが見えたとみなし、ドライブが外れているのと同じに扱い、識別がまた取れなくなったら続きから同期しなければならない。見分けられる置き場所に変えるのは、利用者が置き場所を指定し直したときだけにする
+    rationale: AI が決めた：ネットワークのフォルダーのつながりが切れて、内蔵のドライブの空のフォルダーが見えたときに、全 PC から消えるのを防ぐ（POL-0151）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0015-01-UNMOUNT, requirement: REQ-0015-01-NOT-DELETED, given: "PC A の外付けドライブの上の L1 と、内蔵ドライブの上の L2、PC B が、中のファイル 3 つを同期している", when: "ドライブが外れて、L1 の場所に空のフォルダーが残る（別の場合では、L1 の場所ごと無くなる）。その後 PC B で a.md を書き換える", then: "どちらの場合も、L2 と PC B の 3 つは消えず、L2 に a.md の書き換えが写り、L1 の場所にはフォルダーもファイルも作られない" }
@@ -44,7 +48,7 @@ acceptance:
   - { id: AC-0015-05-DELETED, requirement: REQ-0015-03-REALLY-DELETED, given: "PC A の外付けドライブの上の置き場所と PC B が、中のファイル 3 つを同期している", when: "ドライブはつないだまま、置き場所のフォルダーを丸ごと消す", then: "3 分以内に PC B の 3 つが消え、30 日戻せる" }
   - { id: AC-0015-06-CANNOT-READ, requirement: REQ-0015-03-REALLY-DELETED, given: "PC A と PC B が中のファイル 3 つを同期している", when: "PC A の置き場所のフォルダーを読めない権限にする（別の場合では、並べる途中で読み取りの誤りを返す）", then: "どちらの場合も、PC B の 3 つは消えず、読めないことが PC A の状態に出る" }
   - { id: AC-0015-07-REJOIN, requirement: REQ-0015-04-REJOIN, given: "PC A が参加をやめ、置き場所のドライブが外れている", when: "PC A を加え直す", then: "無くなっていたファイルとして選ばせず、ドライブが外れていることが状態に出て、つなぎ直すと合わせ始める" }
-  - { id: AC-0015-08-UNKNOWN, requirement: REQ-0015-05-UNKNOWN-DRIVE, given: "PC A の L1 はドライブを見分けられない置き場所で、PC B と a.md・b.md・c.md・d.md を同期している", when: "L1 で a.md を消し、b.md を書き換え、e.md を足す。PC B で d.md を消す", then: "2 分以内に、PC B では a.md が残り、b.md が L1 の中身になり、e.md があり、L1 では d.md が消え、a.md は無いままである" }
+  - { id: AC-0015-08-UNKNOWN, requirement: REQ-0015-05-UNKNOWN-DRIVE, given: "PC A の L1 はドライブを見分けられない置き場所で、PC B と a.md・b.md・c.md・d.md を同期している", when: "L1 で a.md を消し、b.md を書き換え、e.md を足す。PC B で d.md を消す", then: "3 分以内に、PC B では a.md が残り、b.md が L1 の中身になり、e.md があり、L1 では d.md が消え、a.md は無いままである" }
   - { id: AC-0015-09-UNKNOWN-EDIT, requirement: REQ-0015-05-UNKNOWN-DRIVE, given: "AC-0015-08 の後である", when: "PC B で a.md を書き換える", then: "1 分以内に L1 に a.md が写る" }
   - { id: AC-0015-10-ALL-GONE, requirement: REQ-0015-06-ALL-GONE, given: "見分けられない L1 が、PC B と a.md・b.md を同期している", when: "L1 の a.md と b.md がどちらも見えなくなり、その間に PC B で a.md を書き換え、その後 L1 に b.md が戻る", then: "見えない間は L1 に何も書かれず、PC B の 2 つも消えず、b.md が戻ってから 1 分以内に、L1 に a.md が写る" }
   - { id: AC-0015-11-EMPTY-START, requirement: REQ-0015-06-ALL-GONE, given: "保管庫に a.md があり、見分けられない L1 は空で、まだ指定していない", when: "L1 を置き場所に指定する", then: "1 分以内に L1 に a.md が写る" }
@@ -53,3 +57,6 @@ acceptance:
   - { id: AC-0015-14-WARN, requirement: REQ-0015-07-SHOWN, given: "フォルダーの項目 skills がある", when: "見分けられない置き場所を、端末で指定する。別の場合では、画面で指定する", then: "どちらでも指定は受け付けられ、「ここで消しても、ほかの場所・PC では消えません」という意味の注意が出る。見分けられる置き場所では出ない" }
   - { id: AC-0015-15-SAME-FS, requirement: REQ-0015-08-IDENTIFY, given: "tomonari の状態のフォルダーと同じファイルシステムに置き場所がある", when: "識別を取り、別のプロセスでもう一度取る", then: "どちらも取れて、同じ値である" }
   - { id: AC-0015-16-VOLUME, requirement: REQ-0015-08-IDENTIFY, given: "マウントの一覧と装置の UUID の一覧を差し替えられる部品で、同じ UUID の装置が、前と違う装置の番号と名前でつながった場合、違う UUID の装置が同じ場所につながった場合、UUID の無い装置の場合", when: "Linux の識別を取る", then: "順に、前と同じ値、前と違う値、見分けられない、になる" }
+  - { id: AC-0015-17-REJOIN-UNKNOWN, requirement: REQ-0015-04-REJOIN, given: "見分けられない置き場所 L1 の PC A が参加をやめ、L1 から a.md を消した。b.md は残っていて、保管庫には両方ある", when: "PC A を加え直す", then: "選び待ちにならず、L1 に a.md は書き戻されず、PC B の a.md も残る" }
+  - { id: AC-0015-18-UNKNOWN-FALLS, requirement: REQ-0015-09-UNKNOWN-STAYS, given: "見分けられない L1 が、PC B と a.md・b.md を同期している", when: "L1 の場所が、tomonari の状態と同じファイルシステムの空のフォルダーに変わり、PC B で a.md を書き換え、その後に元に戻る", then: "変わっている間は、PC B の 2 つは消えず、L1 に何も書かれず、外れていることが状態に出る。戻ってから 1 分以内に L1 に a.md の書き換えが写る" }
+  - { id: AC-0015-19-ALL-GONE-RESET, requirement: REQ-0015-06-ALL-GONE, given: "見分けられない L1 のファイルがすべて無くなり、書くのを止めている。PC B には a.md と b.md がある", when: "L1 の指定を外して、指定し直す", then: "2 分以内に L1 に a.md と b.md が写り、状態から、書くのを止めていることが消える" }

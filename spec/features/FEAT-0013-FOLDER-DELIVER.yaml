@@ -9,29 +9,29 @@ requirements:
     rationale: 人から聞いた（STORY-0005）：サブフォルダーの中も含めて全部を自動で同期し、増えたファイルは自動で届く（E2E-0028・E2E-0007）
     touches: { context: replication, elements: [ReplicaFile, POL-0145-MEMBER-AS-FILE, POL-0154-FOLDER-ROUND], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-02-DELETE
-    ears: 中のファイルが消されたとき（置き場所のフォルダーを丸ごと消した・名前を変えたときを含む）、システムはほかの置き場所からも消し、消した中身を 30 日残さなければならない。消したことで空になったサブフォルダーは消し、置き場所のフォルダーそのものと、初めから空のフォルダーと、除外に当たるファイルか飛ばしたものが残るフォルダーは消してはならない
+    ears: 中のファイルが消されたとき（置き場所のフォルダーを丸ごと消した・名前を変えたときを含む）、システムはほかの置き場所からも消し、消した中身を 30 日残さなければならない。システムが中のファイルを消したことで空になったサブフォルダーは消し、置き場所のフォルダーそのものと、利用者が空にしたフォルダーと、初めから空のフォルダーと、除外に当たるファイルか飛ばしたものが残るフォルダーは消してはならない
     rationale: 人から聞いた（STORY-0005）：消したファイルはほかでも消える。フォルダーが丸ごと無くなったときも、ほかでも消す。30 日は戻せる
     touches: { context: replication, elements: [ReplicaFile, DeletedBackup, POL-0154-FOLDER-ROUND, INV-0105-DELETE-KEEPS-BACKUP], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-03-PER-FILE
     ears: 最初の突き合わせが済んだ置き場所で、中のファイルの変更がぶつかったとき、システムは、中のファイル 1 つずつを、選ばせずに更新時刻（消したときは消した時刻）の新しい方にそろえ、負けた中身を 30 日残し、負けた変更をした PC にだけ知らせなければならない。フォルダーの名前を変えて元に戻したときも、時刻だけで決める
     rationale: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方。人から聞いた（STORY-0005）：フォルダーの名前を変えて元に戻したときも、時刻だけで決める
-    touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0105-DELETE-KEEPS-BACKUP, POL-0110-OVERWRITE-NOTICE, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-04-NOTIFY-ONCE
-    ears: 1 回の見回りで、同じフォルダーの項目の、2 つ以上の中のファイルの変更が負けたとき、システムは、負けた PC への通知を項目ごとに 1 回にまとめ、負けたファイルの数を入れなければならない
+    ears: 同じフォルダーの項目の、2 つ以上の中のファイルの変更が、同じ種類の負け方（上書きされた・消したことが戻った など）をしたことに、1 回の見回りで気づいたか、1 度に読んだ負けた知らせで気づいたとき、システムは、負けた PC への通知を、項目と種類ごとに 1 回にまとめ、負けたファイルの数を入れなければならない
     rationale: AI が決めた：ファイルの数だけ通知が並ぶと、ほかの通知を見落とすため（OverwriteNoticeRequested の file_count）
-    touches: { context: replication, elements: [ReplicaFile, INV-0132-LOSS-NOTE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, INV-0132-LOSS-NOTE, POL-0110-OVERWRITE-NOTICE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-05-FILE-VS-FOLDER
     ears: 同じパスが、片方ではファイル、もう片方ではフォルダーになったとき、システムは、比べる時刻の新しい方にそろえ、負けた方のすべての中身を 30 日残さなければならない。除外に当たるファイルか飛ばしたものが残っていてフォルダーを消せない置き場所では、そこだけファイルを書かずに、飛ばしたものとして状態に出す
     rationale: AI が決めた：中のファイル 1 つずつの決まりだけでは、両方を置けないため（E2E-0028・POL-0154）
     touches: { context: replication, elements: [ReplicaFile, POL-0154-FOLDER-ROUND, POL-0150-SKIPPED], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-06-SKIP
-    ears: フォルダーの中に、シンボリックリンク・ファイルでもフォルダーでもないもの・読めないもの・別のファイルシステムのサブフォルダー・その PC の OS で使えない名前のもの・大文字と小文字を区別しない置き場所で重なるもののどれかがあるとき、システムは、それを写さず、辿らず、そこへ書かず、消したともみなさず、ほかのファイルを写し続け、理由が無くなったら選ばせずに同期に戻さなければならない
+    ears: フォルダーの中に、シンボリックリンク・ファイルでもフォルダーでもないもの・権限などで読めないもの・別のファイルシステムのサブフォルダー・その PC の OS で使えない名前のもの・大文字と小文字を区別しない置き場所で重なるもののどれかがあるとき、システムは、それを写さず、辿らず、そこへ書かず、消したともみなさず、ほかのファイルを写し続け、理由が無くなったら選ばせずに同期に戻さなければならない。重なるものは、すでに写している方を写し続け、どちらも写していなければ、パスの文字の並びで前の方を写す。ほかのソフトが使っていて読めないと OS が答えたファイルは、飛ばしたものにせずに、読めるまで後回しにする
     rationale: 人から聞いた（STORY-0005）：シンボリックリンクは同期せず、状態に表示する。AI が決めた：写せないものが 1 つあるだけで、フォルダー全体を止めない（E2E-0031）
     touches: { context: replication, elements: [ReplicaFile, POL-0150-SKIPPED, POL-0149-NOT-SYNCED-KEEPS-BASE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-07-SKIP-SHOWN
     ears: 飛ばしたものがあるとき、システムは、状態を見るコマンドと画面に、フォルダーの項目ごとに、パスと理由を 20 件までと残りの件数を出し、利用者がすべてを見る指定をしたら全件を出さなければならない
     rationale: 人から聞いた（STORY-0005）：飛ばしたことを状態の表示で分かるようにする
-    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0004-SYNC-HEALTH] }
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-08-CASE-RENAME
     ears: 中のファイルの名前が大文字と小文字だけ変わったとき、システムは、大文字と小文字を区別する置き場所でもしない置き場所でも、中身を失わずに新しい名前にそろえなければならない
     rationale: AI が決めた：Windows では古い名前と新しい名前が同じファイルなので、消すことを後に当てると新しい中身が消えるため（E2E-0031）
@@ -41,17 +41,17 @@ requirements:
     rationale: AI が決めた：skills などに入れたスクリプトが別の PC で動くようにする。中身の新しさとは別に比べ、古い中身に戻さない（POL-0159）
     touches: { context: replication, elements: [ReplicaFile, POL-0159-EXEC-BIT], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-10-BULK
-    ears: まだ届け終えていない中のファイルが N 個あるとき、システムは、ほかの PC へは、最初の 1 つを 1 分以内、すべてを N 分以内に、同じ PC のほかの置き場所へは N × 5 秒以内に届け、その間も、ほかの項目の変更を、同じ PC の中へは 5 秒以内、ほかの PC へは 1 分以内に届けなければならない
+    ears: まだ届け終えていない中のファイル（届けている途中に変わったものと、保管庫から消すものを含む）が N 個あるとき、システムは、利用者の変更のうち、いちばん新しいものを書き終えた時刻から数えて、ほかの PC へは、最初の 1 つを 1 分以内、すべてを N 分以内に、同じ PC のほかの置き場所へは N × 5 秒以内に届け、その間も、ほかの項目の変更を、同じ PC の中へは 5 秒以内、ほかの PC へは 1 分以内に届けなければならない
     rationale: 人から聞いた（STORY-0005）：まとめて増えたときは、1 ファイルあたり 1 分以内でよい。AI が決めた：大きなフォルダーを登録しただけで、ほかの設定の同期が遅れないようにする（E2E-0033）
     touches: { context: replication, elements: [ReplicaFile, POL-0155-BULK-IN-SLICES], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-11-PROGRESS
-    ears: 届け終えるまで、システムは、残りのファイルの数を状態を見るコマンドと画面に出し、途中で常駐が止まっても、動き出したら届け終えたものを送り直さずに残りから続けなければならない
+    ears: 届けている途中で常駐が止まったとき、システムは、動き出したら、届け終えたものを送り直さずに残りから続けなければならない
     rationale: 人から聞いた（STORY-0005）：超えた分も止まらず、進み具合を状態に表示しながら届け続ける
-    touches: { context: replication, elements: [SyncHealth, POL-0146-FOLDER-REPLICA, POL-0155-BULK-IN-SLICES], flows: [FLOW-0004-SYNC-HEALTH, FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, POL-0146-FOLDER-REPLICA, POL-0155-BULK-IN-SLICES], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-12-STOP-MIDWAY
-    ears: 中のファイルを送り受けしている間に、入れ替え待ちの停止・参加をやめる・外される・除外を足す・置き場所の指定を外す、のどれかが起きたとき、システムは、当てはまるファイルをもう置き場所へ書かず、次のファイルを送り始めず、停止とやめる操作は、進んでいる送り受けが終わるか打ち切ってから、1 分以内に済んだと返さなければならない
+    ears: 中のファイルを送り受けしている間に、入れ替え待ちの停止・参加をやめる・外される・除外を足す・置き場所の指定を外す、のどれかが起きたとき、システムは、当てはまるファイルをもう置き場所へ書かず、次のファイルを送り始めてはならない。停止は、進んでいる送り受けが終わるか打ち切って、1 分以内に済んだと返し、やめる操作は、1 分以内に、済むか、送れていない件数を示して続けるかを確かめる
     rationale: AI が決めた：大きなファイルの送り受けの間に状況が変わっても、除外したファイルや指定を外した場所が書き換わらないようにする（POL-0155・POL-0141）
-    touches: { context: replication, elements: [ReplicaFile, POL-0155-BULK-IN-SLICES], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, POL-0155-BULK-IN-SLICES, POL-0141-HOLD-STOPS-ALL, INV-0122-LEAVE-NO-LOSS], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-13-SAFE-PATH
     ears: 保管庫から届いた中のファイルのパスが、空・絶対パス・空の段・. か .. の段・NUL を含むか、置かれていた名前と合わないとき、または書く先の途中の段がリンクのとき、システムは、置き場所のフォルダーの外にも中にも書いてはならない
     rationale: AI が決めた：保管庫の中身が書き換えられても、同期していない場所のファイルを上書きさせない（POL-0160）
@@ -59,7 +59,11 @@ requirements:
   - id: REQ-0013-14-NO-PLAINTEXT
     ears: フォルダーの項目を同期するとき、システムは、中のファイルの中身・パスと除外の指定を、保管庫のどこにも（名前と付随情報を含む）平文で置いてはならない
     rationale: 人から聞いた（STORY-0001）：全ファイルは PC で暗号化して、E2E でやり取りする（E2E-0009）。パスと除外の指定にも、利用者の仕事が分かる名前が入りうる
-    touches: { context: replication, elements: [ReplicaFile, POL-0160-MEMBER-PATH, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
+    touches: { context: replication, elements: [ReplicaFile, INV-0109-NO-PLAINTEXT, POL-0160-MEMBER-PATH, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0013-15-PROGRESS-SHOWN
+    ears: 届け終えていない中のファイルがあるとき、システムは、残りのファイルの数を、フォルダーの項目ごとに、状態を見るコマンドと画面に出さなければならない
+    rationale: 人から聞いた（STORY-0005）：進み具合を状態に表示しながら届け続ける
+    touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0013-01-ADD-FILE, requirement: REQ-0013-01-ALL, given: "PC A の置き場所 L1・L2 と PC B が skills を同期している", when: "PC A の L1 に、新しいサブフォルダーと一緒に x/y/new.md を作る", then: "5 秒以内に L2 に、1 分以内に PC B に、x/y/new.md がバイト単位で同じ中身で置かれる" }
   - { id: AC-0013-02-EDIT-TWO, requirement: REQ-0013-01-ALL, given: "PC A と PC B が skills を同期している", when: "同時に、PC A で a.md を、PC B で b.md を書き換える", then: "2 分以内に、両方の PC に両方の書き換えがあり、負けた通知は頼まれない" }
@@ -72,24 +76,28 @@ acceptance:
   - { id: AC-0013-09-NEW-SAME-PATH, requirement: REQ-0013-03-PER-FILE, given: "最初の突き合わせが済んだ PC A と PC B が切れていて、どちらも new.md を違う中身で作った。つないだ直後の PC B の new.md は、書きかけで読めない", when: "両方をつなぎ、PC B の new.md が読めるようになる", then: "選び待ちにならず、読めてから 1 分以内に、更新時刻の新しい方にそろう" }
   - { id: AC-0013-10-NOTIFY, requirement: REQ-0013-04-NOTIFY-ONCE, given: "切れている PC A で中のファイル 5 つを書き換え、その後 PC B で同じ 5 つを違う中身に書き換えた", when: "PC B、PC A の順につなぐ", then: "PC A で頼まれる通知は 1 回で、項目の名前と 5 つであることが入る" }
   - { id: AC-0013-11-FILE-FOLDER, requirement: REQ-0013-05-FILE-VS-FOLDER, given: "切れている PC A と PC B がそろっていて、PC A が 10:00 に x をファイルとして作り、PC B が 10:05 に x/a.md と x/b.md を作った", when: "両方をつなぐ", then: "3 分以内に、両方で x がフォルダーになって a.md と b.md があり、PC A の x の中身は戻せる。時刻が逆なら、両方で x がファイルになり、a.md と b.md の中身が戻せる" }
-  - { id: AC-0013-12-FILE-FOLDER-BLOCKED, requirement: REQ-0013-05-FILE-VS-FOLDER, given: "除外 *.log があり、PC B の x に a.md と b.log がある", when: "PC A で x をフォルダーごと消し、x というファイルを作る", then: "1 分以内に PC B の x/a.md は消え、x/b.log は残り、x が飛ばしたものとして状態に出て、PC A の x は変わらない" }
+  - { id: AC-0013-12-FILE-FOLDER-BLOCKED, requirement: REQ-0013-05-FILE-VS-FOLDER, given: "除外 *.log があり、PC B の x に a.md と b.log がある", when: "PC A で x をフォルダーごと消し、x というファイルを作る", then: "2 分以内に PC B の x/a.md は消え、x/b.log は残り、x が飛ばしたものとして状態に出て、PC A の x は変わらない" }
   - { id: AC-0013-13-SYMLINK, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が skills を同期している", when: "PC A に、中のファイルを指すリンク l1、外のフォルダーを指すリンク l2、普通のファイル a.md を作る", then: "1 分以内に PC B に a.md だけが届き、l1 と l2 の先の中身はどちらも送られず、状態に l1 と l2 がリンクという理由で出る" }
   - { id: AC-0013-14-REPLACED-BY-LINK, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が x/a.md と x/b.md を同期している", when: "PC A で x を、ほかのフォルダーを指すリンクに置き換え、その後 PC B で x/a.md を書き換える", then: "PC B の x/a.md も x/b.md も消えず、リンクの先のフォルダーは 1 バイトも変わらず、x が状態に出る" }
-  - { id: AC-0013-15-LINK-GONE, requirement: REQ-0013-06-SKIP, given: "AC-0013-14 の後である", when: "PC A でリンク x を消す", then: "1 分以内に PC A に、PC B の x/a.md と x/b.md が写り、状態から x が消える" }
+  - { id: AC-0013-15-LINK-GONE, requirement: REQ-0013-06-SKIP, given: "AC-0013-14 の後である", when: "PC A でリンク x を消す", then: "2 分以内に PC A に、PC B の x/a.md と x/b.md が写り、状態から x が消える" }
   - { id: AC-0013-16-UNREADABLE, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が x/a.md と b.md を同期している", when: "PC A で x を読めない権限にし、b.md を書き換える", then: "1 分以内に PC B の b.md が変わり、PC B の x/a.md は残り、x が読めないという理由で状態に出る" }
   - { id: AC-0013-17-OTHER-FS, requirement: REQ-0013-06-SKIP, given: "置き場所の中のサブフォルダー m が、別のファイルシステムである（部品を差し替えて作る）", when: "m に a.md を作り、その後 m が外れて空になる", then: "a.md は送られず、PC B のどのファイルも消えず、m が状態に出る" }
-  - { id: AC-0013-18-BAD-NAME, requirement: REQ-0013-06-SKIP, given: "PC B は Windows の名前の決まりで動く（部品を差し替えて作る）", when: "PC A に a:b.md・CON・c.・d.md を作る", then: "1 分以内に PC B に d.md だけが届き、ほかの 3 つが、使えない名前という理由で PC B の状態に出て、PC A の 3 つは消えない" }
+  - { id: AC-0013-18-BAD-NAME, requirement: REQ-0013-06-SKIP, given: "PC B は Windows の名前の決まりで動く（部品を差し替えて作る）", when: "PC A に a:b.md・CON・c.・d.md を作る", then: "4 分以内に PC B に d.md だけが届き、ほかの 3 つが、使えない名前という理由で PC B の状態に出て、PC A の 3 つは消えない" }
   - { id: AC-0013-19-CASE-CLASH, requirement: REQ-0013-06-SKIP, given: "PC B は大文字と小文字を区別しない置き場所で、a.md を同期している", when: "PC A に、違う中身の A.md を作る", then: "PC B の a.md は変わらず、A.md が PC B の状態に出て、PC A には両方が残る" }
   - { id: AC-0013-20-SKIP-LIST, requirement: REQ-0013-07-SKIP-SHOWN, given: "リンクが 25 個ある", when: "状態を見るコマンドと画面の状態を、指定なしと、すべてを見る指定で見る", then: "指定なしでは 20 件のパスと理由と「ほか 5 件」が、すべてを見る指定では 25 件が、端末でも画面でも同じに出る" }
   - { id: AC-0013-21-CASE-RENAME, requirement: REQ-0013-08-CASE-RENAME, given: "PC A は区別する置き場所、PC B は区別しない置き場所で、Readme.md を同期している", when: "PC A で README.md に名前を変える。別の場合では、PC B で変える", then: "どちらの場合も、2 分以内に両方が README.md だけになり、中身は変わらない" }
   - { id: AC-0013-22-EXEC, requirement: REQ-0013-09-EXEC, given: "PC A と PC B は実行権を付け外しでき、PC W はできない。3 台が run.sh を同期している", when: "PC A で run.sh に実行権を付け、届いた後に PC W で run.sh を書き換える", then: "PC B の run.sh に実行権が付き、PC W の書き換えが届いた後も、PC A と PC B の run.sh に実行権がある" }
-  - { id: AC-0013-23-EXEC-OLD-CONTENT, requirement: REQ-0013-09-EXEC, given: "切れている PC A で 10:10 に run.sh の実行権だけを付けた。PC B は 10:05 に run.sh の中身を書き換えて送ってある", when: "PC A をつなぐ", then: "2 分以内に、両方が PC B の中身で実行権のある run.sh になり、通知も上書きされた版も作られない" }
+  - { id: AC-0013-23-EXEC-OLD-CONTENT, requirement: REQ-0013-09-EXEC, given: "切れている PC A で 10:10 に run.sh の実行権だけを付けた。PC B は 10:05 に run.sh の中身を書き換えて送ってある", when: "PC A をつなぐ", then: "1 分以内に、両方が PC B の中身で実行権のある run.sh になり、通知も上書きされた版も作られない" }
   - { id: AC-0013-24-EXEC-NOT-RELIST, requirement: REQ-0013-09-EXEC, given: "10:00 に PC B で skills を外し、切れている PC A で 10:05 に run.sh の実行権だけを付けた", when: "PC A をつなぐ", then: "skills は両方の PC で外れたままになる" }
   - { id: AC-0013-25-BULK, requirement: REQ-0013-10-BULK, given: "PC A の L1 に 300 個のファイルのあるフォルダーがあり、L2 と PC B の置き場所は空で、ファイルの項目 a も同期している。保管庫の 1 回の読み書きに 0.2 秒かかる（部品を差し替えて作る）", when: "フォルダーの項目として足し、届けている途中に a を書き換える", then: "PC B に最初の 1 つが 1 分以内、すべてが 300 分以内に届き、L2 には 25 分以内にすべて写り、a は同じ PC の別の置き場所に 5 秒以内、PC B に 1 分以内に届く" }
   - { id: AC-0013-26-BIG-FILE, requirement: REQ-0013-10-BULK, given: "中のファイル 1 つの送りに 40 秒かかる（部品を差し替えて作る）", when: "送っている途中に、ほかの項目 a を書き換える", then: "5 秒以内に、a が同じ PC の別の置き場所に写る" }
-  - { id: AC-0013-27-PROGRESS, requirement: REQ-0013-11-PROGRESS, given: "PC A で 100 個のファイルのあるフォルダーを足し、30 個を届け終えた", when: "状態を見るコマンドを打ち、常駐を止めて動かし、すべて届くまで待つ", then: "残りの数 70 が出て、動かした後に、届け終えた 30 個の版は置き直されず、届き終えると残りの数が出なくなる" }
+  - { id: AC-0013-27-PROGRESS, requirement: REQ-0013-11-PROGRESS, given: "PC A で 100 個のファイルのあるフォルダーを足し、30 個を届け終えた", when: "常駐を止めて動かし、すべて届くまで待つ", then: "届け終えた 30 個の版は置き直されず、残りの 70 個が届く" }
   - { id: AC-0013-28-STOP-EXCLUDE, requirement: REQ-0013-12-STOP-MIDWAY, given: "PC B が、中のファイル a.log と b.md を保管庫から受け取っている途中で止めてある（部品を差し替えて作る）", when: "除外 *.log を足す（別の場合では、置き場所の指定を外す）のが済んだ後に、受け取りを終わらせる", then: "除外の場合は a.log が書かれず b.md は書かれ、指定を外した場合はどちらも書かれない" }
-  - { id: AC-0013-29-STOP-HOLD, requirement: REQ-0013-12-STOP-MIDWAY, given: "中のファイルの送りが終わらない（部品を差し替えて作る）", when: "入れ替え待ちの停止を始める。別の場合では、参加をやめる", then: "どちらも 1 分以内に済んだと返り、その後に保管庫にも置き場所にも書かれない" }
+  - { id: AC-0013-29-STOP-HOLD, requirement: REQ-0013-12-STOP-MIDWAY, given: "中のファイル 2 つの送りが終わらない（部品を差し替えて作る）", when: "(1) 入れ替え待ちの停止を始める (2) 参加をやめて、確かめに「続ける」と答える (3) 参加をやめて、確かめに「続けない」と答える", then: "(1) は 1 分以内に済んだと返り、(2) と (3) は 1 分以内に送れていない 2 件が示され、(2) はやめて送り待ちが捨てられ、(3) は加わったままで 2 件が残る。(1) と (2) の後は、保管庫の版にも置き場所にも書かれない" }
   - { id: AC-0013-30-SAFE-PATH, requirement: REQ-0013-13-SAFE-PATH, given: "パスが ../out.md・/etc/x・a//b・./a・空のもの、正しいパスだが別の名前の場所に置いた版が、正しい鍵で暗号化されて保管庫にある", when: "PC B が見回る", then: "置き場所の中にも外にもファイルは作られず、ほかの中のファイルは届く" }
   - { id: AC-0013-31-WRITE-THROUGH-LINK, requirement: REQ-0013-13-SAFE-PATH, given: "PC B の置き場所の x が、外のフォルダー O を指すリンクである", when: "PC A で x/new.md を作る", then: "O には何も作られず、PC B の状態に x が出る" }
   - { id: AC-0013-32-NO-PLAINTEXT, requirement: REQ-0013-14-NO-PLAINTEXT, given: "中のファイル secret-plan/token.md（中身は決まった文字列）と除外 private-*.key のある skills を同期した", when: "保管庫のすべての名前・付随情報・中身を調べる", then: "secret-plan・token.md・private-・skills と、中身の文字列のどれも見つからない" }
+  - { id: AC-0013-33-NOTIFY-LATER, requirement: REQ-0013-04-NOTIFY-ONCE, given: "PC A が中のファイル 5 つを書き換えて送り終えて、常駐を止めた。その後の時刻に PC B が、5 つのうち 3 つを違う中身に書き換え、2 つを消した", when: "PC B の変更が保管庫に届いた状態で、PC A の常駐を動かす", then: "PC A で頼まれる通知は、上書きされた 3 つの分と、消された 2 つの分の、2 回だけである" }
+  - { id: AC-0013-34-BUSY-DELETED, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が a.md を同期していて、PC A の a.md は、ほかのソフトが使っていて読めない", when: "PC A で a.md が読めるようになると同時に消える", then: "1 分以内に PC B の a.md も消え、消す前の版が戻せる" }
+  - { id: AC-0013-35-CASE-BOTH, requirement: REQ-0013-06-SKIP, given: "PC A に違う中身の A.md と a.md があり、PC B は大文字と小文字を区別しない、空の置き場所である", when: "PC B で置き場所を指定する", then: "2 分以内に PC B に A.md の中身だけが写り、a.md が飛ばしたものとして状態に出る" }
+  - { id: AC-0013-36-PROGRESS-SHOWN, requirement: REQ-0013-15-PROGRESS-SHOWN, given: "PC A で 100 個のファイルのあるフォルダーを足し、30 個を届け終えた", when: "端末の状態と画面の状態を見る。すべて届いた後にもう一度見る", then: "どちらにも skills の残りが 70 と出て、届いた後は残りの数が出ない" }
