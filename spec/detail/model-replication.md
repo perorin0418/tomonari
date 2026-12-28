@@ -1,38 +1,38 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: ReplicaFile, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: DeletedBackup, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: DeviceMembership, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0102-LOCAL-FIRST, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0103-RECONCILE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0106-HEALTH-NOTICE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0108-ONE-DAEMON, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0109-CLOCK-SKEW, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: VersionMark, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: SyncGate, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0140-MARK-RECHECK, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0142-START-HELD, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0146-FOLDER-REPLICA, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0147-FOLDER-PLACE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0150-SKIPPED, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0151-DRIVE-LOST, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0153-FOLDER-CHOICE, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0154-FOLDER-ROUND, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0155-BULK-IN-SLICES, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0158-KIND-CONFLICT, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0159-EXEC-BIT, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
-  - { id: POL-0160-MEMBER-PATH, blob: 9f29de320b2197198656a589fbcb3b5dc4dcb07a }
+  - { id: VaultKey, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: ReplicaFile, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: DeletedBackup, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: DeviceMembership, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0102-LOCAL-FIRST, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0103-RECONCILE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0108-ONE-DAEMON, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0109-CLOCK-SKEW, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: VersionMark, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: SyncGate, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0140-MARK-RECHECK, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0142-START-HELD, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0147-FOLDER-PLACE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0150-SKIPPED, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0151-DRIVE-LOST, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0154-FOLDER-ROUND, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0158-KIND-CONFLICT, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0159-EXEC-BIT, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
+  - { id: POL-0160-MEMBER-PATH, blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a }
 ---
 # 写し（replication）の戦術設計の詳細
 
