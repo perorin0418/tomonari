@@ -678,12 +678,10 @@ func TestAC_0008_28_29_30_31_32_RemoveVersusChange(t *testing.T) {
 							check(t, countPrefix(w, "f/")+countPrefix(w, "b/")+countPrefix(w, "h/") == 0, "保管庫に a が残っています")
 							check(t, a.Has(L1, "v1") && (del || b.Has(L1, "from-b")) && b.Missing(L1) == del, "手元のファイルが変わりました")
 							if del {
-								// AC-0008-42 の「PC B で「同期をやめた」という通知が 1 回頼まれる」：B の消す操作はもう保管庫へ届いていて、
-								// POL-0110 の「remove_item のときに届いていない変更があった」に当たらない。B は、外した PC が消した印を
-								// 受け取る前に外したのかを見分けられないので、知らせる規則が仕様に無い。仕様の確かめを待つ（実装の報告に書いた）。
-								t.Logf("実際: 通知 %s（「同期をやめた」の通知は仕様の確かめ待ち）", notices(a, b))
-								check(t, a.OverwriteNotices() == 0, "PC A で通知が頼まれました")
-								t.Skip("AC-0008-42 の「同期をやめた」の通知は、知らせる規則が仕様に無いので確かめ待ち")
+								// AC-0008-42：B の消す操作は外す前に保管庫へ届いているので、どちらの PC にも通知は頼まれない（POL-0110）。
+								t.Logf("実際: 通知 %s", notices(a, b))
+								check(t, a.OverwriteNotices() == 0 && b.OverwriteNotices() == 0, "通知が頼まれました")
+								return
 							}
 							want := 0 // B の書き換えがもう保管庫へ届いていたら、知らせるものは無い
 							if aFirst {

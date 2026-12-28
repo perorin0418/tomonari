@@ -2,7 +2,7 @@ format: sdh/signoff@1
 kind: approval
 bundle: feature
 by: ai-panel
-at: "2026-12-28T08:41:18Z"
+at: "2026-12-28T09:52:58Z"
 tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
@@ -26,7 +26,7 @@ files:
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
       blob: 66a7aae0e20abbcf4bf0b0095855255586bb0e4a
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
-      blob: 8cfced2470af76272273ee8b8a7c2c708e40c74a
+      blob: 0517cb1429e49cd29776ccd7490deac8e5d4800e
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: fe7f6820de763e195f51ae127fd0cbc6d14eb4c5
     - path: spec/features/FEAT-0010-TRAY.yaml
@@ -41,5 +41,5 @@ files:
       blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
-round: 1
+round: 2
 epoch: 1
