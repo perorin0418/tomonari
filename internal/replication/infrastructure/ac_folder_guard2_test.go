@@ -685,7 +685,7 @@ func rejoinTwo(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
 	return w, a, b
 }
 
-// POL-0147・POL-0153：無くなっていたファイルを「消す」と選んでも、別の置き場所の書きかけの中身は消さずに、後で選ばせる。
+// AC-0014-31・POL-0147・POL-0153：無くなっていたファイルを「消す」と選んでも、別の置き場所の書きかけの中身は消さずに、後で選ばせる。
 func TestDeleteKeepsUnsettled(t *testing.T) {
 	w, _, b := rejoinTwo(t)
 	if err := b.Join(); err != nil {
@@ -730,7 +730,7 @@ func TestChooseWhileUnplugged(t *testing.T) {
 	check(t, was == "違う：｜無い：a.md" && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a") && asked(b) == "違う：a.md｜無い：", "選ばせずに、時刻で決めました")
 }
 
-// INV-0105・POL-0153：片方の置き場所で無くなり、もう片方で違う中身のファイルは、どちらを使うかだけを尋ね、選んだ中身を消さない。
+// AC-0014-30（選んだ中身を消さない）・INV-0105・POL-0153：片方の置き場所で無くなり、もう片方で違う中身のファイルは、どちらを使うかだけを尋ね、選んだ中身を消さない。
 func TestMissingAndDiffersAskOnce(t *testing.T) {
 	w, a, b := rejoinTwo(t)
 	b.Write(EXT+"/a.md", "a2")
@@ -748,7 +748,7 @@ func TestMissingAndDiffersAskOnce(t *testing.T) {
 	check(t, was == "違う：a.md｜無い：b.md" && b.Has(F1+"/a.md", "a2") && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a2") && a.Missing(F1+"/b.md") && asked(b) == "", "選んだ中身が消えました")
 }
 
-// POL-0153：違う中身があり、片方の置き場所で無くなっていたファイルで、共有のものを選ぶか、無くなった置き場所を選ぶと、尋ね直さずに共有の中身にそろう。
+// AC-0014-30（共有か、無い置き場所を選ぶ）・POL-0153：違う中身があり、片方の置き場所で無くなっていたファイルで、共有のものを選ぶか、無くなった置き場所を選ぶと、尋ね直さずに共有の中身にそろう。
 func TestMissingAndDiffersTakeShared(t *testing.T) {
 	for name, pick := range map[string]application.Choice{"共有": {Shared: true}, "無い置き場所": {Location: F1}} {
 		w, a, b := rejoinTwo(t)
@@ -765,4 +765,21 @@ func TestMissingAndDiffersTakeShared(t *testing.T) {
 		t.Logf("実際: %sを選ぶ：初めの一覧=%q、すべて a にそろった=%v、残りの一覧=%q", name, was, same, asked(b))
 		check(t, was == "違う：a.md｜無い：" && same && asked(b) == "", "決めたのに、もう一度尋ねました")
 	}
+}
+
+// AC-0011-43：使用中で読めないファイルが読めるようになるのを待たずに、外したことが届き、書き換えた中身は手元に残る。
+func TestRemovedWhileBusy(t *testing.T) {
+	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+	b.Offline()
+	removeItem(t, a, "skills")
+	w.Step(10 * time.Second)
+	b.Write(F1+"/a.md", "a2")
+	b.FS.Busy[F1+"/a.md"] = true
+	b.Online()
+	at, ok := w.Until(2*time.Minute, func() bool { return b.ItemState("skills") == "removed" })
+	steps(w, 2*time.Minute)
+	state := b.ItemState("skills")
+	delete(b.FS.Busy, F1+"/a.md")
+	t.Logf("実際: 外れた=%v（%v 後）、その後の状態=%q、PC B の a.md=%q", ok, at, state, mustRead(b, F1+"/a.md"))
+	check(t, ok && state == "removed" && b.Has(F1+"/a.md", "a2"), "使用中のファイルを待って、外したことが届きません")
 }

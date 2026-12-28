@@ -59,13 +59,13 @@ func TestBrokenLocationFile(t *testing.T) {
 	}
 }
 
-// AC-0009-38（外したことを写しに伝えられなかったら、次に置き場所を指定する前に伝え直す）
+// AC-0011-42・AC-0009-38（外したことを写しに伝えられなかったら、次に置き場所を指定する前に伝え直す）
 func TestUnsetToldAgain(t *testing.T) {
 	dir := t.TempDir()
 	var told []string
 	fail := true
-	s := &application.Service{Entries: infrastructure.EntryDir{Dir: filepath.Join(dir, "items")}, Locations: infrastructure.LocationFile{Path: filepath.Join(dir, "locations")}, Platform: domain.Linux}
-	for _, op := range []func() error{func() error { _, err := s.Add("a"); return err }, func() error { _, err := s.SetLocation("a", "/x"); return err }} {
+	s := &application.Service{Entries: infrastructure.EntryDir{Dir: filepath.Join(dir, "items")}, Locations: infrastructure.LocationFile{Path: filepath.Join(dir, "locations"), Folders: filepath.Join(dir, "folders")}, Platform: domain.Linux}
+	for _, op := range []func() error{func() error { _, err := s.AddItem("a", domain.FolderItem); return err }, func() error { _, err := s.SetLocation("a", "/x"); return err }} {
 		if err := op(); err != nil {
 			t.Fatal(err)
 		}
@@ -80,10 +80,12 @@ func TestUnsetToldAgain(t *testing.T) {
 	}
 	_, unset := s.UnsetLocation("a", "/x")
 	_, refused := s.SetLocation("a", "/x")
+	items, _, _ := s.Reload()
+	none := len(items[0].Locations) == 0
 	fail = false
 	_, again := s.SetLocation("a", "/x")
-	t.Logf("実際: 外す=%v、伝わらないうちの指定=%v、伝わる指定=%v、伝えたときの置き場所の数=%v", unset, refused, again, told)
-	if unset != nil || refused == nil || again != nil || len(told) != 1 || told[0] != "a:0" {
+	t.Logf("実際: 外す=%v、伝わらないうちの指定=%v（置き場所は無いまま=%v）、伝わる指定=%v、伝えたときの置き場所の数=%v", unset, refused, none, again, told)
+	if unset != nil || refused == nil || !none || again != nil || len(told) != 1 || told[0] != "a:0" {
 		t.Fatal("外したことが伝わる前に、置き場所を指定できました")
 	}
 }

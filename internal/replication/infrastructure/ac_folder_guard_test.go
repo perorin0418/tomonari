@@ -281,7 +281,7 @@ func TestSilentMarkCutsSend(t *testing.T) {
 	check(t, cut && w.Clock.Now().Sub(start) <= time.Minute, "1 分以内に打ち切っていません")
 }
 
-// E2E-0012：1 つの項目の除外のフォルダーを開けなくても、ほかの項目は写し続ける。
+// AC-0012-47・E2E-0012：1 つの項目の除外のフォルダーを開けなくても、ほかの項目は写し続ける。
 func TestExcludeFolderUnreadable(t *testing.T) {
 	w, a, b := excludedPair(t, []string{"*.key"}, "a.md", "a")
 	a.AddItem("other", "/home/u/other")

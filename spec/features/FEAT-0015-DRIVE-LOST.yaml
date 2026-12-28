@@ -34,7 +34,7 @@ requirements:
     touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, INV-0309-FOLDER-EDIT], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-08-IDENTIFY
     ears: 置き場所を最初に並べたとき、tomonari の状態と同じファイルシステムにある置き場所と、ファイルシステムが持つ番号を読める置き場所を、システムは、見分けられる置き場所としなければならない。番号には、つなぐたびに変わる値を使ってはならない。同じ装置でも、違う部分がつながっている場所（btrfs のサブボリューム、一部だけのマウント）は、違うものとして見分けなければならない
-    rationale: AI が決めた：変わる値を使うと、つなぎ直しただけで違うドライブとみなして止まり続ける（POL-0151）
+    rationale: AI が決めた：変わる値を使うと、つなぎ直しただけで違うドライブとみなして止まり続ける。同じ装置の違う部分を同じとみなすと、外れて下の空のフォルダーが見えたときに、消したと取り違える（POL-0151）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-09-UNKNOWN-STAYS
     ears: 最初に並べたときに見分けられなかった置き場所で、識別が取れるようになったとき、システムは、つながりが切れて下のフォルダーが見えたとみなし、ドライブが外れているのと同じに扱い、識別がまた取れなくなったら続きから同期しなければならない。見分けられる置き場所に変えるのは、利用者が置き場所を指定し直したときだけにする
