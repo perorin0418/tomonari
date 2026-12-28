@@ -33,3 +33,11 @@ entries:
       by: 16815485+perorin0418@users.noreply.github.com
       at: "2026-12-28T18:26:36Z"
       via: resolve
+    - key: V6:verify-receipt
+      rule: V6
+      title: テストのコマンドが、ほかで作ったテストの結果のファイルを 1 件読んでいます。その結果は、どこで作られたものか確認しましたか。
+      how: accepted
+      note: 読んでいる外のファイルは、Windows の CI の結果 1 件です。出どころは、GitHub Actions run 52356289500（windows-latest、push で起動、success）の成果物 test-Windows とされています。その run の head SHA が受領証のコミット 326566d と同じことを、gh run view で確かめた記録があります。中身も pass 878・fail 0 で、説明と食い違いません。前回勧めた run ID の記録も済んでいるので、このままでよいと判断します。
+      by: ai-panel
+      at: "2026-12-28T18:28:36Z"
+      via: panel
