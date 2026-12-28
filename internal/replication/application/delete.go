@@ -551,9 +551,8 @@ func (e *Engine) prepareDelete(op deleteOp, v vaultSide, plan deletePlan, token 
 	for _, c := range plan.keep {
 		note.Keep = append(note.Keep, hashOf(c))
 	}
-	for _, h := range p.before {
-		note.Keep = append(note.Keep, h)
-	}
+	// 操作の前のそろった版は、保管庫の今の版か残す対象と同じときにしか消す前の版として置かないので、覚えに入れない
+	// （入れると、判定の後に別の置き場所へ現れた同じ中身の書き換えを、どこにも残さずに捨ててしまう）。
 	e.st.Deleting[string(op.t.name)] = note
 	return p, nil
 }
