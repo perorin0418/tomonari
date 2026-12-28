@@ -1,47 +1,55 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-22T03:23:47Z"
-tool_version: 0.9.5
+at: "2026-12-28T03:00:51Z"
+tool_version: 0.9.19
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
       blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: 7dcf608535a1008a7f240a01046a1fc5d76b15eb
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: 7f38e3f64eb99aac26cf1a7df419957fa9a6c8ba
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc
+      blob: 2076066ca430af6759ad67ad79be67f50d33b083
     - path: spec/strategic/glossary.yaml
-      blob: f2349fc9d564eea47473e57de61401573fd8d564
+      blob: ae6841442e69ed4687b473598d2067c2d95768a8
     - path: spec/strategic/quality.yaml
-      blob: be4b470d9eaa9c1d4aebca318603d7fb36fa3bc4
+      blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
 reviews:
     - reviewer: spec-reviewer
       findings:
-          - summary: 戦略設計の文（E2E-0003・E2E-0019 の「選んだ時刻」、QLT-0004 の「消した日」）が、戦術設計の例外（choose_shared は保管庫を変えない、30 日を過ぎて届いた消したことは置いた日から数える）を書いていない
-            at: spec/detail/model-replication.md
+          - summary: この PC で除外を変えた直後に項目を外したとき、外した記載をすぐ送る（POL-0148）か、除外を読み終えるまで比べない（POL-0101）かが食い違う。置き場所の無い項目で待つかも書かれていない
+            at: spec/contexts/replication/model.yaml
             resolution: declined
-            reason: 戦略設計を直すと、その確かめをやり直すことになる。読み方を spec/detail/model-replication.md の末尾「次に戦略設計を直すときに合わせること」に書いた
+            reason: どちらに読んでも届くのが遅れるだけで、中身は失われず、除外したものも送られない。4 回目のレビューの後なので今は直さず、機能仕様で「この PC で外した記載と、写している置き場所の無い項目は待たない」と受入基準に決め、実装で型を作って model を直すときに文をそろえる
     - reviewer: domain-reviewer
       findings:
-          - summary: 参加をやめたときの Rollout に、止めるための状態（stop）が無い
-            at: spec/contexts/update/model.yaml
+          - summary: 自分の PC で外した記載を、除外を読み終える前に送るかが、POL-0101 と POL-0148 で違って読める
+            at: spec/contexts/replication/model.yaml
             resolution: declined
-            reason: 状態は足さず、入口（cmd/tomonari）が Rollout と UpdateHold を捨てる形にした（POL-0108・spec/detail/model-update.md）。2 回目のレビューで、この形で足りると確かめた
+            reason: spec-reviewer の指摘と同じ。機能仕様で決め、実装で model を直すときに文をそろえる
+          - summary: 用語集の「フォルダーの項目」「除外」「飛ばしたもの」「最初の分の印」に、desktop での意味が無い
+            at: spec/strategic/glossary.yaml
+            resolution: declined
+            reason: 戦略設計は確認済みで、直すと確認のやり直しになる。desktop は規則を持たず、上流から受け取ったものを見せるだけ（INV-0301・INV-0310）なので、意味は replication・syncset のものと変わらない。実装で用語集に code_name を足すときに一緒に足す
     - reviewer: flow-reviewer
-      findings: []
+      findings:
+          - summary: 除外を取り込めない理由が「壊れている」以外（権限など）で続くと、項目を外したことが届かない
+            at: spec/contexts/replication/model.yaml
+            resolution: declined
+            reason: まれで、原因が無くなれば進み、その間は中のファイルを保管庫とやり取りしないので、誤って送る・消すことは無い。状態にも出る（INV-0310）。機能仕様で「つながっているのに 1 分続けて読み終えられなければ、読めないものとして進む」と決め、実装で model を直すときに文をそろえる
