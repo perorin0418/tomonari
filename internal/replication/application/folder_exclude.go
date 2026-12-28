@@ -427,6 +427,7 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 type ExcludeCount struct {
 	Files    int
 	Versions int
+	Names    []string // 当てはまるファイルの、はじめの数個
 }
 
 // ErrCountOffline は、保管庫につながっていないので、数えられないことを表します。
@@ -494,6 +495,8 @@ func (e *Engine) CountExcluded(name domain.ItemName, patterns []string) (Exclude
 		}
 	}
 	n.Files = len(files)
+	n.Names = slices.Sorted(maps.Keys(files))
+	n.Names = n.Names[:min(len(n.Names), planNames)]
 	old, err := e.pathsIn(f, prefixMemberBackup)
 	if errors.Is(err, domain.ErrOffline) {
 		return n, ErrCountOffline

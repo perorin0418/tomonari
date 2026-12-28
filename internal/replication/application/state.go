@@ -93,6 +93,9 @@ type State struct {
 	touched   map[domain.ItemName]bool   // 前に書き出してから変わったかもしれない、フォルダーの写し
 }
 
+// Touch は、フォルダーの写しを、次に書き出すものに加えます。
+func (s *State) Touch(n domain.ItemName) { s.touchFolder(n) }
+
 func (s *State) touchFolder(n domain.ItemName) {
 	if s.touched == nil {
 		s.touched = map[domain.ItemName]bool{}
@@ -204,6 +207,7 @@ func (s *State) Clone() *State {
 		fb, _ := json.Marshal(f)
 		c := &domain.FolderReplica{}
 		_ = json.Unmarshal(fb, c)
+		c.Damaged = f.Damaged // JSON には入らないので、別に写す（落とすと、読めない覚えの項目を初めから比べてしまう）
 		out.Folders[n] = c
 	}
 	return out

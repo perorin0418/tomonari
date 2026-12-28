@@ -53,8 +53,15 @@ const (
 )
 
 // saveFolders は、変わったフォルダーの写しと、その中身を書きます。
-func (s *StateFile) saveFolders(st *application.State) error {
+func (s *StateFile) saveFolders(st *application.State) (err error) {
 	touched := st.TakeTouched()
+	defer func() {
+		if err != nil { // 書けなかったものは、次に書くときに書き直す
+			for name := range touched {
+				st.Touch(name)
+			}
+		}
+	}()
 	for name, f := range st.Folders {
 		if f.Damaged != "" || !touched[name] && st.FolderIDs[name] != "" {
 			continue

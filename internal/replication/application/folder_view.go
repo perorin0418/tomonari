@@ -217,7 +217,7 @@ func (e *Engine) UnknownPlace(_, location string) []string {
 }
 
 // ExcludeNothingText は、除外を足しても、いま同期をやめるファイルも、戻せなくなる版も無いときの文です。
-const ExcludeNothingText = "いま当てはまるファイルはありません（0 個）。今後できたファイルも、当てはまれば同期しません。"
+const ExcludeNothingText = "いま当てはまるファイルはありません。今後できるファイルも、当てはまれば同期しません。"
 
 // ExcludeCountText は、除外を足す前に見せる文です。端末と画面で同じ文を使います（REQ-0012-07）。
 func (e *Engine) ExcludeCountText(name domain.ItemName, patterns []string) (string, error) {
@@ -233,10 +233,23 @@ func (e *Engine) ExcludeCountText(name domain.ItemName, patterns []string) (stri
 	if n.Files == 0 && n.Versions == 0 {
 		return ExcludeNothingText, nil
 	}
-	if n.Versions == 0 {
-		return fmt.Sprintf("この除外を足すと、%d 個のファイルの同期をやめます（どの PC のファイルもそのまま残ります）。\n\n保管庫の中身はすぐ消えます。戻せなくなる前の版はありません（0 個）。", n.Files), nil
+	text := fmt.Sprintf("この除外を足すと、%d 個のファイルの同期をやめます（どの PC のファイルもそのまま残ります）。", n.Files) + namesText(n.Names, n.Files) + "\n\n保管庫の中身はすぐ消えます。"
+	if n.Versions > 0 {
+		text += fmt.Sprintf("いま戻せる %d 個の版も戻せなくなります。", n.Versions)
 	}
-	return fmt.Sprintf("この除外を足すと、%d 個のファイルの同期をやめます（どの PC のファイルもそのまま残ります）。\n\n保管庫の中身はすぐ消え、いま戻せる %d 個の版も戻せなくなります。", n.Files, n.Versions), nil
+	return text, nil
+}
+
+// namesText は、続ける前に見せる文に付ける、ファイルの名前です（多ければ残りは数だけ）。
+func namesText(names []string, all int) string {
+	if len(names) == 0 {
+		return ""
+	}
+	s := "\n\n" + strings.Join(names, "\n")
+	if rest := all - len(names); rest > 0 {
+		s += fmt.Sprintf("\nほか %d 個", rest)
+	}
+	return s
 }
 
 // StartNowText は、最初の分を待たずに始める前に見せる文です（REQ-0014-11）。

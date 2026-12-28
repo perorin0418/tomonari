@@ -86,7 +86,7 @@ textarea { resize: vertical; line-height: 1.6; }
 input:read-only, input:disabled { background: var(--bg); color: var(--sub); border-style: dashed; }
 .pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .pick button { white-space: nowrap; }
-.card > div:empty, form > div:empty, .list > li > div:empty { display: none; }
+.card > div:empty, form > div:empty, .excludes .page > div:empty, .list > li > div:empty { display: none; }
 ::placeholder { color: var(--sub); opacity: .85; }
 form { display: grid; gap: 14px; }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
@@ -120,8 +120,12 @@ button.tag.wait:hover { text-decoration: underline; }
 .notes li, .skipped li { overflow-wrap: anywhere; }
 .notes-box { display: grid; gap: 8px; min-width: 0; }
 .pair .notes-box { grid-column: 1 / -1; }
+.excludes .loc + .loc { margin-top: -10px; } /* 置き場所の行と同じ 8px にそろえる */
 .traits { font-size: 12.5px; color: var(--sub); overflow-wrap: anywhere; }
-.reasons { display: grid; gap: 10px; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; max-height: 300px; overflow: auto; }
+.reasons { display: grid; gap: 10px; margin-top: 6px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+.reasons.wide { max-height: 300px; overflow: auto; }
+.reasons .root { font-weight: 400; color: var(--sub); }
+.adding .open-add { display: none; }
 .reasons p { font-weight: 600; }
 .reasons ul { display: grid; gap: 2px; color: var(--sub); }
 .wait-first { display: grid; gap: 10px; justify-items: start; }
@@ -217,7 +221,9 @@ dialog .row { justify-content: flex-end; }
   .loc .wide { display: none; }
   .versions > li { grid-template-columns: minmax(0, 1fr); }
   .versions .ends { justify-content: flex-start; flex-wrap: wrap; }
-  .versions .ends > .quiet:first-child { margin-left: -8px; }
+  .versions .ends { gap: 4px; }
+  .versions .ends > :last-child { order: -1; }
+  .versions .ends > .quiet { padding: 0 6px; }
   .pair { grid-template-columns: minmax(0, 1fr) auto; }
   .pair > div, .pair > span { grid-column: 1 / -1; }
   .pair > button { white-space: nowrap; justify-self: start; margin-left: -8px; }
