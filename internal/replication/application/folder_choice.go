@@ -262,14 +262,21 @@ func (e *Engine) applyChoice(f *domain.FolderReplica, r *folderRun) error {
 		if ch.MissingAnswer == MissingDelete && v.Known && v.Exists {
 			win := domain.Version{At: domain.OperationTime(now, v.At), Maker: e.st.Membership.Name, Before: v.Hash}
 			m.Unsent, m.Chosen, m.Unseen, m.Back, m.From = &win, true, false, false, ""
-			e.writeMember(f, r, path, m, e.localsAt(f, r, path, m, roots), win, nil, nil)
+			gone := slices.DeleteFunc(e.localsAt(f, r, path, m, roots), func(ls localState) bool {
+				if !ls.exists || ls.ghost || ls.settled {
+					return false
+				}
+				m.Place(ls.loc).Late = true // 書きかけの中身は、見せていない：消さずに、落ち着いてから選ばせる（POL-0147）
+				return true
+			})
+			e.writeMember(f, r, path, m, gone, win, nil, nil)
 		}
 		for root, p := range m.Places {
 			if p.Was == nil {
 				continue
 			}
 			p.Was = nil
-			if tv := r.trees[root]; tv == nil || !tv.files[path].exists && !tv.unsure[path] { // 中身のある置き場所の「まだ比べていない」は、選んでいない
+			if tv := r.trees[root]; tv != nil && !tv.files[path].exists && !tv.unsure[path] { // 中身のある置き場所と、今は見えない置き場所の「まだ比べていない」は、選んでいない
 				p.Late = false
 			}
 		}

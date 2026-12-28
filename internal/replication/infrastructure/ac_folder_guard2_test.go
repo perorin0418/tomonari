@@ -663,3 +663,69 @@ func TestDiscardedWhileAnotherSealed(t *testing.T) {
 	t.Logf("実際: 文=%v", err)
 	check(t, err != nil && strings.Contains(err.Error(), "すでに捨てられて") && !strings.Contains(err.Error(), "再開します"), "再開しないのに、再開すると示しました")
 }
+
+// rejoinTwo は、置き場所 F1 と EXT で skills を同期していた PC B が参加をやめ、F1 の a.md を消した場です。
+func rejoinTwo(t *testing.T) (*rinfra.World, *rinfra.Device, *rinfra.Device) {
+	t.Helper()
+	w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
+	b.FS.Drives[EXT] = "ext"
+	b.FS.Mkdir(EXT)
+	if err := b.SetLocation("skills", EXT); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := w.Until(2*time.Minute, func() bool { return b.Has(EXT+"/a.md", "a") && b.Has(EXT+"/b.md", "b") }); !ok {
+		t.Fatal("用意：そろいません")
+	}
+	w.Settle()
+	if err := b.Engine.Leave(false); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	b.Remove(F1 + "/a.md")
+	return w, a, b
+}
+
+// POL-0147・POL-0153：無くなっていたファイルを「消す」と選んでも、別の置き場所の書きかけの中身は消さずに、後で選ばせる。
+func TestDeleteKeepsUnsettled(t *testing.T) {
+	w, _, b := rejoinTwo(t)
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Until(2*time.Minute, func() bool { return asked(b) != "" })
+	was := asked(b)
+	b.Write(EXT+"/a.md", "a2 書きかけ")
+	choose(t, b, application.Choice{Missing: application.MissingDelete})
+	kept := b.Has(EXT+"/a.md", "a2 書きかけ")
+	steps(w, 3*time.Minute)
+	t.Logf("実際: 初めの一覧=%q、選んだ直後に残っている=%v、3 分後=%v、その後の一覧=%q", was, kept, b.Has(EXT+"/a.md", "a2 書きかけ"), asked(b))
+	check(t, was == "違う：｜無い：a.md" && kept && b.Has(EXT+"/a.md", "a2 書きかけ") && asked(b) == "違う：a.md｜無い：", "書きかけの中身が消えました")
+}
+
+// POL-0147：ドライブが外れている間に選んでも、外れている置き場所の、まだ比べていないファイルは、戻ってから選ばせる。
+func TestChooseWhileUnplugged(t *testing.T) {
+	w, a, b := rejoinTwo(t)
+	b.Write(EXT+"/a.md", "a2")
+	w.Step(time.Minute)
+	b.Tolerant = true
+	b.Trouble.GetErr = func(k string) error {
+		if strings.HasPrefix(k, "m/") {
+			return errors.New("内部の誤り")
+		}
+		return nil
+	}
+	if err := b.Join(); err != nil {
+		t.Fatal(err)
+	}
+	w.Step(time.Minute)
+	unplug(b, true)
+	w.Step(10 * time.Second)
+	b.Trouble.GetErr = nil
+	steps(w, 2*time.Minute)
+	was := asked(b)
+	choose(t, b, application.Choice{Missing: application.MissingRestore})
+	w.Step(30 * time.Second)
+	plug(b)
+	steps(w, 3*time.Minute)
+	t.Logf("実際: 外れている間の一覧=%q、F1 に戻った=%v、つなぎ直した後の一覧=%q、PC A の a.md=%q", was, b.Has(F1+"/a.md", "a"), asked(b), mustRead(a, F1+"/a.md"))
+	check(t, was == "違う：｜無い：a.md" && b.Has(EXT+"/a.md", "a2") && a.Has(F1+"/a.md", "a") && asked(b) == "違う：a.md｜無い：", "選ばせずに、時刻で決めました")
+}

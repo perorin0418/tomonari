@@ -554,6 +554,7 @@ func (e *Engine) takeMarkJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 			return err
 		}
 		r.mark, r.markAt = m, e.Clock.Now()
+		places := slices.DeleteFunc(slices.Clone(places), func(root string) bool { return r.trees[root] == nil }) // 今は見えない置き場所は、見えてから比べ直す
 		f.Done, f.Batch = false, &domain.FirstBatch{Places: places, Tag: m.tag}
 		for _, root := range places { // ここから写し始める
 			if !f.Place(root).First {
