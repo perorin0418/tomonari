@@ -454,7 +454,8 @@ func (e *Engine) deleteMemberNow(f *domain.FolderReplica, r *folderRun, path str
 				if err := e.fetchNow(f, r, path); err != nil {
 					return refuse(deleteFailText(err))
 				}
-				continue // ほかの PC の版が届いた：読み直して、(2) からやり直す
+				e.cleanupPlaced(m.Name, placed) // その回に先に置いた版を片付けてからやり直す（INV-0151 の (5)）
+				continue                        // ほかの PC の版が届いた：読み直して、(2) からやり直す
 			}
 			if err != nil {
 				return refuse(deleteFailText(err))

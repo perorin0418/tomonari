@@ -212,7 +212,7 @@ func (d *Desk) deleteList(p params) (any, error) {
 	v := DeletableView{Paths: append([]string{}, l.Paths...)}
 	switch {
 	case l.Refused != "":
-		v.Note = l.Refused // 消せない理由（一覧は空）
+		v.Refused = l.Refused // 消せない理由（一覧は空）
 	case l.Offline:
 		v.Note = OfflineDeleteNote
 	}

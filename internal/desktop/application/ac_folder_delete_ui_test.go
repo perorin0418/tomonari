@@ -151,7 +151,7 @@ func TestAC_0017_38_FolderRefuseScreen(t *testing.T) {
 		list := p.call("delete-list", map[string]any{"name": "skills"})
 		shown := str(list["error"]) // この PC の中の覚えが読めないときは、写しを開けずに理由が返る
 		if data, ok := list["data"].(map[string]any); ok {
-			shown = str(data["note"])
+			shown = str(data["refused"])
 			if len(texts(data["paths"])) > 0 {
 				t.Errorf("%s：一覧を出しました：%v", scene, data["paths"])
 			}

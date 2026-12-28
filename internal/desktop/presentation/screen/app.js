@@ -176,7 +176,9 @@ async function deleteFile(it, button, err, redraw) {
   let check, paths;
   try {
     if (it.kind === "folder") {
-      paths = await pickBox(it.name, await call("delete-list", { name: it.name }));
+      const list = await call("delete-list", { name: it.name });
+      if (list.refused) { err.replaceChildren(note(list.refused, "error")); button.disabled = false; return; } // 消せない：選ぶ窓を開かない
+      paths = await pickBox(it.name, list);
       if (paths === undefined) { button.disabled = false; return; } // 選ぶ窓でやめた：何も呼ばない
     }
     check = await call("delete-check", { name: it.name, paths });
