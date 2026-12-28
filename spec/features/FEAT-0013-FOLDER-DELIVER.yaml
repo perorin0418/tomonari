@@ -1,20 +1,20 @@
 format: sdh/feature@1
 id: FEAT-0013-FOLDER-DELIVER
 title: フォルダーの中のファイルを届ける
-purpose: フォルダーの中で増えた・変えた・消したファイルを、登録し直さなくても全部の場所・PC でそろえ、ファイルが増えたときの登録漏れを無くす（ストーリー STORY-0005-FOLDER-SYNC の「なぜなら」）
-stories: [STORY-0005-FOLDER-SYNC]
+purpose: フォルダーの中で増えた・変えたファイルと、消す操作で消したファイルを、登録し直さなくても全部の場所・PC でそろえ、ファイルが増えたときの登録漏れを無くす（ストーリー STORY-0005-FOLDER-SYNC の「なぜなら」）
+stories: [STORY-0005-FOLDER-SYNC, STORY-0006-EXPLICIT-DELETE]
 requirements:
   - id: REQ-0013-01-ALL
     ears: 同期しているフォルダーの中で、サブフォルダーの中も含めて、除外に当たらない普通のファイルが増えたか変わったとき、システムは、利用者に登録させずに、同じ PC のほかの置き場所へは 5 秒以内、つながっているほかの PC へは 1 分以内に、同じパス・同じ中身で届けなければならない
     rationale: 人から聞いた（STORY-0005）：サブフォルダーの中も含めて全部を自動で同期し、増えたファイルは自動で届く（E2E-0028・E2E-0007）
     touches: { context: replication, elements: [ReplicaFile, POL-0145-MEMBER-AS-FILE, POL-0154-FOLDER-ROUND], flows: [FLOW-0003-FILE-PROPAGATE] }
-  - id: REQ-0013-02-DELETE
-    ears: 中のファイルが消されたとき（置き場所のフォルダーを丸ごと消した・名前を変えたときを含む）、システムはほかの置き場所からも消し、消した中身を 30 日残さなければならない。システムが中のファイルを消したことで空になったサブフォルダーは消し、置き場所のフォルダーそのものと、利用者が空にしたフォルダーと、初めから空のフォルダーと、除外に当たるファイルか飛ばしたものが残るフォルダーは消してはならない
-    rationale: 人から聞いた（STORY-0005）：消したファイルはほかでも消える。フォルダーが丸ごと無くなったときも、ほかでも消す。30 日は戻せる
-    touches: { context: replication, elements: [ReplicaFile, DeletedBackup, POL-0154-FOLDER-ROUND, INV-0105-DELETE-KEEPS-BACKUP], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0013-02-ABSENT-RESTORE
+    ears: 同期しているフォルダーの中で、中のファイルが置き場所で無くなり（rm などで消した・途中のフォルダーや置き場所のフォルダーごと消した・置き場所のフォルダーの名前を変えたときを含む）、2 秒以上たった見回りでもまだ無いとき、システムは消したとはみなさず、ほかの置き場所・PC・保管庫から消さず、無くなってから 10 秒以内（まとめて無くなったときは、REQ-0013-10 の同じ PC の中の時間）に、その PC が持つそのパスの手元に持つ共有の中身を写し直さなければならない（途中のフォルダーと置き場所のフォルダーが無ければ作る）。写し直すのは同じ名前のファイルが無いときだけで、その間にほかのプログラムがファイルを置いたら、システムは写し直さずに、置かれたファイルをふつうの変更として扱わなければならない。フォルダーの項目が選び待ち・止まっている・除外を読み終えていないとき、その置き場所が写せないか最初の突き合わせが済んでいないとき、入れ替え待ちの停止の間、PC が加わっていない間は、システムは写し直してはならない（選び待ちが終わったときなど、理由が無くなったら写し直す）
+    rationale: 人が変えると決めた（STORY-0006 の change の段）：フォルダーでも、消すのは消す操作をしたときだけにそろえ、フォルダーの中で見えなくなったファイルも消さずに作り直す（STORY-0005 の答え「消したファイルはほかでも消える」「フォルダーが丸ごと無くなったら、ほかでも消す」を覆した）。AI が決めた：2 秒待つ・同じ名前のファイルが無いときだけ置く・10 秒は、ファイルの項目（REQ-0002-09）と同じ（INV-0150・POL-0151）。最初の突き合わせが済んでいない置き場所は、REQ-0014-01 の、片方にしか無いファイルをそろえることで写す
+    touches: { context: replication, elements: [ReplicaFile, INV-0150-ABSENT-RESTORE, POL-0151-DRIVE-LOST, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-03-PER-FILE
-    ears: 最初の突き合わせが済んだ置き場所で、中のファイルの変更がぶつかったとき、システムは、中のファイル 1 つずつを、選ばせずに更新時刻（消したときは消した時刻）の新しい方にそろえ、負けた中身を 30 日残し、負けた変更をした PC にだけ知らせなければならない。フォルダーの名前を変えて元に戻したときも、時刻だけで決める
-    rationale: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方。人から聞いた（STORY-0005）：フォルダーの名前を変えて元に戻したときも、時刻だけで決める
+    ears: 最初の突き合わせが済んだ置き場所で、中のファイルの変更がぶつかったとき、システムは、中のファイル 1 つずつを、選ばせずに更新時刻（消す操作で消したときは、消す操作の時刻）の新しい方にそろえ、負けた中身を 30 日残し、負けた変更をした PC にだけ知らせなければならない。消す操作で消したパスに、更新時刻が消す操作より古いファイルを置いたときも、時刻だけで決める（届けず、その置き場所からも消して、置いた中身を 30 日残す）
+    rationale: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方。人から聞いた（STORY-0005）：フォルダーの名前を変えて元に戻したときも、時刻だけで決める。人が変えると決めた（STORY-0006 の change の段）：名前を変えてもほかでは消えなくなったので、この答えは、消す操作で消したパスに古いファイルを置いたときに当てはめる
     touches: { context: replication, elements: [ReplicaFile, INV-0101-NEWEST-WINS, INV-0105-DELETE-KEEPS-BACKUP, POL-0110-OVERWRITE-NOTICE, POL-0145-MEMBER-AS-FILE], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0013-04-NOTIFY-ONCE
     ears: 同じフォルダーの項目の、2 つ以上の中のファイルの変更が、同じ種類の負け方（上書きされた・消したことが戻った など）をしたことに、1 回の見回りで気づいたか、1 度に読んだ負けた知らせで気づいたとき、システムは、負けた PC への通知を、項目と種類ごとに 1 回にまとめ、負けたファイルの数を入れなければならない
@@ -67,12 +67,12 @@ requirements:
 acceptance:
   - { id: AC-0013-01-ADD-FILE, requirement: REQ-0013-01-ALL, given: "PC A の置き場所 L1・L2 と PC B が skills を同期している", when: "PC A の L1 に、新しいサブフォルダーと一緒に x/y/new.md を作る", then: "5 秒以内に L2 に、1 分以内に PC B に、x/y/new.md がバイト単位で同じ中身で置かれる" }
   - { id: AC-0013-02-EDIT-TWO, requirement: REQ-0013-01-ALL, given: "PC A と PC B が skills を同期している", when: "同時に、PC A で a.md を、PC B で b.md を書き換える", then: "2 分以内に、両方の PC に両方の書き換えがあり、負けた通知は頼まれない" }
-  - { id: AC-0013-03-DELETE, requirement: REQ-0013-02-DELETE, given: "PC A と PC B に x/a.md（x の中はこれだけ）と、同期を始める前からある空のフォルダー e がある", when: "PC A で x/a.md を消す", then: "1 分以内に PC B の x/a.md と x が消え、e と置き場所のフォルダーは残り、a.md の消す前の版が戻せる" }
-  - { id: AC-0013-04-DELETE-ALL, requirement: REQ-0013-02-DELETE, given: "PC A と PC B が、中のファイル 3 つの skills を同期している", when: "PC A で置き場所のフォルダーの名前を変える", then: "3 分以内に PC B の 3 つが消え、PC B の置き場所のフォルダーは残り、3 つとも消す前の版が戻せる" }
-  - { id: AC-0013-05-DELETE-KEEPS-EXCLUDED, requirement: REQ-0013-02-DELETE, given: "除外 *.log があり、PC B の x に a.md と b.log がある", when: "PC A で x/a.md を消す", then: "1 分以内に PC B の x/a.md が消え、x/b.log は残る" }
+  - { id: AC-0013-03-ABSENT-RESTORE, requirement: REQ-0013-02-ABSENT-RESTORE, given: "PC A と PC B が skills を同期していて、x/a.md（x の中はこれだけ）がそろっている", when: "PC A で x/a.md を消し（rm）、空になった x も消して、そのままにする", then: "無くなってから 2 秒より後、10 秒以内に、PC A に x と x/a.md が元の中身とバイト単位で同じに作り直され、PC B の x/a.md は変わらず、保管庫に x/a.md の消した印も消す前の版も増えず、通知は頼まれない" }
+  - { id: AC-0013-04-FOLDER-RENAMED, requirement: REQ-0013-02-ABSENT-RESTORE, given: "PC A と PC B が、中のファイル 3 つの skills を同期している（PC A の置き場所のフォルダーは /home/u/.claude/skills で、マウントは変わらない）", when: "PC A で置き場所のフォルダーの名前を skills-old に変える", then: "1 分以内に PC A に skills が作り直されて 3 つが元の中身で置かれ、PC B の 3 つは変わらず、skills-old はそのまま残り、保管庫に消した印は置かれない" }
+  - { id: AC-0013-05-RENAME-GAP, requirement: REQ-0013-02-ABSENT-RESTORE, given: "PC A と PC B が skills を同期している", when: "ほかのプログラムが、PC A の a.md の名前を付け替えて無くし、1 秒後に新しい中身の a.md を置く", then: "tomonari は a.md を作り直さず、新しい中身が 1 分以内に PC B に届き、保管庫に a.md の消した印は置かれない" }
   - { id: AC-0013-06-CONFLICT, requirement: REQ-0013-03-PER-FILE, given: "切れている PC A と PC B で、a.md を PC A が 10:00 に、PC B が 10:05 に違う中身に書き換え、c.md を PC A だけが書き換えた", when: "両方をつなぐ", then: "2 分以内に、a.md は PC B の中身、c.md は PC A の中身で両方そろい、PC A の a.md は上書きされた版として戻せ、選び待ちにならず、通知は PC A だけに 1 回頼まれる" }
-  - { id: AC-0013-07-RENAME-BACK, requirement: REQ-0013-03-PER-FILE, given: "PC A で skills のフォルダーの名前を変え、PC B から中のファイルが消えた", when: "PC A で、中のファイルの更新時刻が古いまま、元の名前へ戻す", then: "選び待ちにならず、PC A の中のファイルも消え、消す前の版が戻せる" }
-  - { id: AC-0013-08-RECREATE, requirement: REQ-0013-03-PER-FILE, given: "PC A で a.md を消し、PC B からも消えた", when: "PC B で a.md を新しく作る", then: "1 分以内に PC A に PC B の a.md が届く" }
+  - { id: AC-0013-07-OLD-AFTER-DELETE, requirement: REQ-0013-03-PER-FILE, given: "PC A で tomonari item delete skills a.md を実行して a.md を消し、PC B からも消えた", when: "PC B に、更新時刻が消す操作より前の a.md を置く（バックアップから戻すなど）", then: "選び待ちにならず、PC A には a.md が作られず、1 分以内に PC B の a.md も消え、PC B に置いた中身は消す前の版として戻せる" }
+  - { id: AC-0013-08-RECREATE, requirement: REQ-0013-03-PER-FILE, given: "PC A で a.md を消す操作で消し、PC B からも消えた", when: "PC B で a.md を新しく作る", then: "1 分以内に PC A に PC B の a.md が届く" }
   - { id: AC-0013-09-NEW-SAME-PATH, requirement: REQ-0013-03-PER-FILE, given: "最初の突き合わせが済んだ PC A と PC B が切れていて、どちらも new.md を違う中身で作った。つないだ直後の PC B の new.md は、書きかけで読めない", when: "両方をつなぎ、PC B の new.md が読めるようになる", then: "選び待ちにならず、読めてから 1 分以内に、更新時刻の新しい方にそろう" }
   - { id: AC-0013-10-NOTIFY, requirement: REQ-0013-04-NOTIFY-ONCE, given: "切れている PC A で中のファイル 5 つを書き換え、その後 PC B で同じ 5 つを違う中身に書き換えた", when: "PC B、PC A の順につなぐ", then: "PC A で頼まれる通知は 1 回で、項目の名前と 5 つであることが入る" }
   - { id: AC-0013-11-FILE-FOLDER, requirement: REQ-0013-05-FILE-VS-FOLDER, given: "切れている PC A と PC B がそろっていて、PC A が 10:00 に x をファイルとして作り、PC B が 10:05 に x/a.md と x/b.md を作った", when: "両方をつなぐ", then: "3 分以内に、両方で x がフォルダーになって a.md と b.md があり、PC A の x の中身は戻せる。時刻が逆なら、両方で x がファイルになり、a.md と b.md の中身が戻せる" }
@@ -97,8 +97,8 @@ acceptance:
   - { id: AC-0013-30-SAFE-PATH, requirement: REQ-0013-13-SAFE-PATH, given: "パスが ../out.md・/etc/x・a//b・./a・空のもの、正しいパスだが別の名前の場所に置いた版が、正しい鍵で暗号化されて保管庫にある", when: "PC B が見回る", then: "置き場所の中にも外にもファイルは作られず、ほかの中のファイルは届く" }
   - { id: AC-0013-31-WRITE-THROUGH-LINK, requirement: REQ-0013-13-SAFE-PATH, given: "PC B の置き場所の x が、外のフォルダー O を指すリンクである", when: "PC A で x/new.md を作る", then: "O には何も作られず、PC B の状態に x が出る" }
   - { id: AC-0013-32-NO-PLAINTEXT, requirement: REQ-0013-14-NO-PLAINTEXT, given: "中のファイル secret-plan/token.md（中身は決まった文字列）と除外 private-*.key のある skills を同期した", when: "保管庫のすべての名前・付随情報・中身を調べる", then: "secret-plan・token.md・private-・skills と、中身の文字列のどれも見つからない" }
-  - { id: AC-0013-33-NOTIFY-LATER, requirement: REQ-0013-04-NOTIFY-ONCE, given: "PC B が切れている間に、PC A が中のファイル 3 つを書き換え、2 つを消して送り終え、常駐を止めた。その後の時刻に、PC B が 5 つとも違う中身に書き換えた", when: "PC B をつなぎ、PC B の変更が保管庫に届いた状態で、PC A の常駐を動かす", then: "PC A で頼まれる通知は、上書きされた 3 つの分と、消したことが戻った 2 つの分の、2 回だけである" }
-  - { id: AC-0013-34-BUSY-DELETED, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が a.md を同期していて、PC A の a.md は、ほかのソフトが使っていて読めない", when: "PC A で a.md が読めるようになると同時に消える", then: "1 分以内に PC B の a.md も消え、消す前の版が戻せる" }
+  - { id: AC-0013-33-NOTIFY-LATER, requirement: REQ-0013-04-NOTIFY-ONCE, given: "PC B が切れている間に、PC A が中のファイル 3 つを書き換え、2 つを消す操作で消して送り終え、常駐を止めた。その後の時刻に、PC B が 5 つとも違う中身に書き換えた", when: "PC B をつなぎ、PC B の変更が保管庫に届いた状態で、PC A の常駐を動かす", then: "PC A で頼まれる通知は、上書きされた 3 つの分と、消したことが戻った 2 つの分の、2 回だけである" }
+  - { id: AC-0013-34-BUSY-ABSENT, requirement: REQ-0013-06-SKIP, given: "PC A と PC B が a.md を同期していて、PC A の a.md は、ほかのソフトが使っていて読めない", when: "PC A で a.md が読めるようになると同時に消える（rm）", then: "10 秒以内に PC A の a.md が元の中身で作り直され、PC B の a.md は変わらず、保管庫に a.md の消した印は置かれない" }
   - { id: AC-0013-35-CASE-BOTH, requirement: REQ-0013-06-SKIP, given: "PC A に違う中身の A.md と a.md があり、PC B は大文字と小文字を区別しない、空の置き場所である", when: "PC B で置き場所を指定する", then: "2 分以内に PC B に A.md の中身だけが写り、a.md が飛ばしたものとして状態に出る" }
   - { id: AC-0013-36-PROGRESS-SHOWN, requirement: REQ-0013-15-PROGRESS-SHOWN, given: "PC A で 100 個のファイルのあるフォルダーを足し、30 個を届け終えた", when: "端末の状態と画面の状態を見る。すべて届いた後にもう一度見る", then: "どちらにも skills の残りが 70 と出て、届いた後は残りの数が出ない" }
   - { id: AC-0013-37-RESTART-SLOW, requirement: REQ-0013-10-BULK, given: "PC A と PC B が 6 個のファイルのある skills を同期していて、PC B では、読むのに 1 分を超える", when: "PC B の tomonari を止め、PC A で 1 つを書き換え、PC B の tomonari を動かす", then: "6 分以内に、書き換えた中身が PC B に届く" }
