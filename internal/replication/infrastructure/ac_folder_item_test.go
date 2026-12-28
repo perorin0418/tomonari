@@ -186,10 +186,10 @@ func TestAC_0011_21_WaitThenGo(t *testing.T) {
 	failExcludes(b, func() bool { return true })
 	removeItem(t, a, "skills")
 	w.Step(30 * time.Second)
-	before := memberObjects(w)
+	before, sent := memberObjects(w), watchSends(b)
 	_ = b.FS.WriteAt(F1+"/a.md", []byte("a3"), w.Clock.Now().Add(-5*time.Minute-30*time.Second))
 	w.Step(20 * time.Second)
-	still, wrote, quiet := listed(t, b), b.Has(F2+"/a.md", "a3"), !w.VaultHasPlain("a3")
+	still, wrote, quiet := listed(t, b), b.Has(F2+"/a.md", "a3"), sent("a3") == 0 && memberObjects(w) == before
 	told := ""
 	took, ok := w.Until(2*time.Minute, func() bool {
 		if s := lines(b); strings.Contains(s, "読み出せない") {

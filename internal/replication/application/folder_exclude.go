@@ -329,7 +329,32 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 			return false, err
 		}
 	}
-	return len(todo) == 0, nil
+	return len(todo) == 0 && e.excludesSettled(f, r), nil
+}
+
+// excludesSettled は、手元の読める記載がどれも、そろった版のとおりかです。違うもの（まだ取り上げていない変更）があれば、読み終えていません。
+func (e *Engine) excludesSettled(f *domain.FolderReplica, r *folderRun) bool {
+	files, _, err := e.localExcludes(f.Item)
+	if err != nil {
+		return false
+	}
+	known := e.excludeFiles(f.Item)
+	for _, file := range files {
+		if slices.Contains(r.item.UnreadableExcludes, file) {
+			continue
+		}
+		b, err := e.FS.Read(path.Join(e.excludeDir(f.Item), file))
+		if err != nil || known[file] == nil {
+			return false
+		}
+		if p := known[file].Places[path.Join(e.excludeDir(f.Item), file)]; p == nil || p.Base == nil || !p.Base.Exists || p.Base.Hash != hashOf(b) {
+			if nerr := e.noteExclude(f.Item, file); nerr != nil {
+				e.warn(nerr)
+			}
+			return false
+		}
+	}
+	return true
 }
 
 func (e *Engine) excludeKey(item domain.ItemName, file string) string {

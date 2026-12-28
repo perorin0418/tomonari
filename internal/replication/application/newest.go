@@ -189,6 +189,11 @@ func (e *Engine) reconcileConfig(t target, needVault bool) error {
 	if err != nil {
 		return err
 	}
+	if t.kind == domain.ExcludeFile {
+		for i := range locals {
+			locals[i].settled = true // 記載は別名で書いてから置き換えるので、書きかけを待たない
+		}
+	}
 	compared := true
 	for _, ls := range locals {
 		c := e.classify(rf, ls)
