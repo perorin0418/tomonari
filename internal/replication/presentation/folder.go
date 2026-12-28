@@ -21,11 +21,7 @@ func (c *CLI) folders(all bool) error {
 		return err
 	}
 	for _, f := range fs {
-		short := f.Lines(false, false)
-		lines := short
-		if all {
-			lines = f.Lines(true, false)
-		}
+		lines, rest := f.Lines(all)
 		if len(lines) == 0 {
 			continue
 		}
@@ -33,7 +29,7 @@ func (c *CLI) folders(all bool) error {
 		for _, l := range lines {
 			fmt.Fprintf(c.Out, "  %s\n", l)
 		}
-		if full := f.Lines(true, false); !all && len(full) > len(short) {
+		if rest > 0 {
 			fmt.Fprintln(c.Out, "  すべてを見るには tomonari status --all")
 		}
 	}

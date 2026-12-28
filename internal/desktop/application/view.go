@@ -110,10 +110,20 @@ type ItemView struct {
 	Hint      string          `json:"hint"`    // 記載が誤っているときの、種類の手がかり（分からなければ空）
 	Excludes  []string        `json:"excludes"`
 	Notes     []string        `json:"notes"`              // 項目に起きていることの文（端末の状態のコマンドと同じ文）
-	More      bool            `json:"more"`               // 対象外のファイルを、すべては出していない
+	Stopped   bool            `json:"stopped"`            // 項目か、置き場所のどれかの同期を止めている
+	Traits    []string        `json:"traits"`             // 起きたことではなく、置き場所の性質の文
+	Skipped   []SkippedView   `json:"skipped"`            // 対象外のファイル
+	Rest      int             `json:"rest"`               // Skipped に入れていない、対象外のファイルの件数
 	Waiting   []WaitingPlace  `json:"waiting"`            // ほかの PC が最初の分を送り終えるのを待っている置き場所
 	Sealed    []string        `json:"sealed"`             // 復号できない除外の記載の名前（捨てられる）
 	Warnings  []string        `json:"warnings,omitempty"` // 置き場所を指定した結果に添える注意
+}
+
+// SkippedView は、対象外のファイル 1 つです。
+type SkippedView struct {
+	Location string `json:"location"`
+	Path     string `json:"path"`
+	Reason   string `json:"reason"`
 }
 
 // WaitingPlace は、最初の分を待っている置き場所です。

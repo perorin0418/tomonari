@@ -26,9 +26,21 @@ type errConfirm struct {
 func (e errConfirm) Error() string { return e.text }
 
 func (v *ItemView) describe(f rapp.FolderView, all bool) {
-	notes := f.Lines(all, true)
-	v.More = !all && len(f.Lines(true, true)) > len(notes)
-	v.Notes = append(v.Notes, notes...)
+	for _, n := range f.Notes(true) {
+		switch n.Kind {
+		case rapp.NoteWaiting: // Waiting で渡す
+		case rapp.NoteTrait:
+			v.Traits = append(v.Traits, n.Text)
+		default:
+			v.Notes = append(v.Notes, n.Text)
+			v.Stopped = v.Stopped || n.Kind == rapp.NoteStopped
+		}
+	}
+	skipped, rest := f.SkippedFiles(all)
+	v.Rest = rest
+	for _, s := range skipped {
+		v.Skipped = append(v.Skipped, SkippedView{Location: s.Location, Path: s.Path, Reason: s.Reason})
+	}
 	v.Sealed = append(v.Sealed, f.Sealed...)
 	for _, p := range f.Places {
 		if p.Waiting != "" {

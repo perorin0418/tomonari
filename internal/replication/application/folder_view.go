@@ -39,54 +39,96 @@ type FolderView struct {
 	Places    []FolderPlaceView
 }
 
-// Lines は、様子の文です。all が偽なら、飛ばしたものは初めの 20 件と残りの数だけにします。tray は画面で見せるかです。
-func (v FolderView) Lines(all, tray bool) []string {
-	var out []string
+// FolderNote は、様子の文 1 つと、その種類です。
+type FolderNote struct {
+	Kind NoteKind
+	Text string
+}
+
+// NoteKind は、様子の文の種類です（画面が、文を読み解かずに出し分けるため）。
+type NoteKind int
+
+// 様子の文の種類。
+const (
+	NoteEvent   NoteKind = iota // 起きていること（届け残りなど）
+	NoteStopped                 // 止めていること
+	NoteWaiting                 // 最初の分を待っていること
+	NoteTrait                   // 置き場所の性質（見分けられない）
+)
+
+// SkippedFile は、対象外のファイル 1 つです。
+type SkippedFile struct{ Location, Path, Reason string }
+
+// Notes は、対象外のファイルを除いた様子の文です。tray は画面で見せるかです。
+func (v FolderView) Notes(tray bool) []FolderNote {
 	if v.Damaged != "" {
-		return []string{"この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定をすべて外して、もう一度指定すると、初めから比べ直します（ほかの PC にあるファイルは、ここで消していても戻ります）"}
+		return []FolderNote{{NoteStopped, "この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定をすべて外して、もう一度指定すると、初めから比べ直します（ほかの PC にあるファイルは、ここで消していても戻ります）"}}
 	}
+	var out []FolderNote
+	add := func(k NoteKind, text string) { out = append(out, FolderNote{k, text}) }
 	if v.Pending {
-		out = append(out, "この PC のファイルと共有のファイルが違うので、選ぶまで同期を待っています")
+		add(NoteStopped, "この PC のファイルと共有のファイルが違うので、選ぶまで同期を待っています")
 	}
 	if v.Unread != "" {
-		out = append(out, v.Unread+"ので、同期を待っています")
+		add(NoteStopped, v.Unread+"ので、同期を待っています")
 	}
 	if len(v.Sealed) > 0 {
-		out = append(out, sealedText(v.Name, v.Sealed, v.Patterns, tray))
+		add(NoteStopped, sealedText(v.Name, v.Sealed, v.Patterns, tray))
 	}
 	if v.Left > 0 {
-		out = append(out, fmt.Sprintf("届け終えていないファイルが %d 個あります", v.Left))
+		add(NoteEvent, fmt.Sprintf("届け終えていないファイルが %d 個あります", v.Left))
 	}
 	if v.Restoring > 0 {
-		out = append(out, fmt.Sprintf("まとめて戻す途中で止まっています（残り %d 個）。同じ操作をもう一度すると続けられます", v.Restoring))
+		add(NoteEvent, fmt.Sprintf("まとめて戻す途中で止まっています（残り %d 個）。同じ操作をもう一度すると続けられます", v.Restoring))
 	}
-	shown, rest := 0, 0
 	for _, p := range v.Places {
 		if p.Trouble != "" {
-			out = append(out, p.Trouble)
+			add(NoteStopped, p.Trouble)
 		}
 		if p.Waiting != "" {
 			how := fmt.Sprintf("待たずに始めるには tomonari start-now %s %s", v.Name, p.Location)
 			if tray {
 				how = "待たずに始めることもできます"
 			}
-			out = append(out, fmt.Sprintf("%s は、%s が最初の分を送り終えるのを待っています。%s", p.Location, p.Waiting, how))
+			add(NoteWaiting, fmt.Sprintf("%s は、%s が最初の分を送り終えるのを待っています。%s", p.Location, p.Waiting, how))
 		}
 		if p.Unknown {
-			out = append(out, unknownText(p.Location))
+			add(NoteTrait, unknownText(p.Location))
 		}
+	}
+	return out
+}
+
+// SkippedFiles は、対象外のファイルです。all が偽なら、項目ごとに初めの 20 件と、残りの件数にします（REQ-0013-07）。
+func (v FolderView) SkippedFiles(all bool) (shown []SkippedFile, rest int) {
+	if v.Damaged != "" {
+		return nil, 0
+	}
+	for _, p := range v.Places {
 		for _, s := range p.Skipped {
-			if shown++; !all && shown > SkipShown {
+			if !all && len(shown) == SkipShown {
 				rest++
 				continue
 			}
-			out = append(out, fmt.Sprintf("対象外のファイル：%s/%s（%s）", strings.TrimSuffix(p.Location, "/"), s.Path, s.Reason))
+			shown = append(shown, SkippedFile{p.Location, s.Path, s.Reason})
 		}
 	}
-	if rest > 0 {
-		out = append(out, fmt.Sprintf("ほか %d 件", rest))
+	return shown, rest
+}
+
+// Lines は、端末に出す様子の文です。rest は、出していない対象外のファイルの件数です。
+func (v FolderView) Lines(all bool) (lines []string, rest int) {
+	for _, n := range v.Notes(false) {
+		lines = append(lines, n.Text)
 	}
-	return out
+	shown, rest := v.SkippedFiles(all)
+	for _, s := range shown {
+		lines = append(lines, fmt.Sprintf("対象外のファイル：%s/%s（%s）", strings.TrimSuffix(s.Location, "/"), s.Path, s.Reason))
+	}
+	if rest > 0 {
+		lines = append(lines, fmt.Sprintf("ほか %d 件", rest))
+	}
+	return lines, rest
 }
 
 func unknownText(root string) string {

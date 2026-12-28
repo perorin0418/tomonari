@@ -233,15 +233,83 @@ func TestAC_0013_20_SkipList(t *testing.T) {
 		}
 		return n
 	}
-	s, f := texts(short["notes"]), texts(full["notes"])
+	s, f := skipLines(short), skipLines(full)
 	t.Logf("実際: 画面=%d 件・%q、すべて=%d 件、端末=%d 件、すべて=%d 件", count(s), s[len(s)-1], count(f), count(strings.Split(ts, "\n")), count(strings.Split(tf, "\n")))
-	check(t, count(s) == 20 && s[len(s)-1] == "ほか 5 件" && short["more"] == true && count(f) == 25 && full["more"] == false, "画面の件数が違います")
+	check(t, count(s) == 20 && s[len(s)-1] == "ほか 5 件" && count(f) == 25 && len(f) == 25, "画面の件数が違います")
 	for _, l := range s {
 		check(t, strings.Contains(ts, l+"\n"), "端末に %q がありません", l)
 	}
 	for _, l := range f {
 		check(t, strings.Contains(tf, l+"\n"), "端末のすべてに %q がありません", l)
 	}
+}
+
+// skipLines は、画面に渡る対象外のファイルを、端末と同じ形の行にします。
+func skipLines(it map[string]any) (out []string) {
+	for _, s := range it["skipped"].([]any) {
+		m := s.(map[string]any)
+		out = append(out, fmt.Sprintf("対象外のファイル：%s/%s（%s）", m["location"], m["path"], m["reason"]))
+	}
+	if rest := it["rest"].(float64); rest > 0 {
+		out = append(out, fmt.Sprintf("ほか %v 件", rest))
+	}
+	return out
+}
+
+// REQ-0013-07：ちょうど 21 件でも、残りの 1 件と、すべてを見る方法が出る。
+func TestAC_0013_20_SkipListEdge(t *testing.T) {
+	for n, want := range map[int]float64{20: 0, 21: 1} {
+		w := world()
+		p := withTray(t, w, w.AddDevice("desk", pass))
+		p.FS.Mkdir(F1)
+		for i := range n {
+			p.FS.Links[fmt.Sprintf("%s/link%02d", F1, i)] = "/etc/hosts"
+		}
+		p.AddFolder("skills", F1)
+		w.Settle()
+		it, term := p.item("skills", nil), p.status()
+		t.Logf("実際: %d 件：残り=%v、すべてを見る案内=%v", n, it["rest"], strings.Contains(term, "status --all"))
+		check(t, it["rest"] == want && strings.Contains(term, "status --all") == (want > 0), "残りの出し方が違います")
+	}
+}
+
+// REQ-0012-12・REQ-0012-16：画面から捨てるときは、了承を得てから捨て、見せたときから変わっていれば見せ直す。
+func TestDiscardFromScreen(t *testing.T) {
+	w, a, p := joined(t, "a.md", "a")
+	if _, err := a.List.AddExcludes("skills", "*.key"); err != nil {
+		t.Fatal(err)
+	}
+	p.until(time.Minute, "用意：除外が届いた", func() bool { return len(texts(p.item("skills", nil)["excludes"])) == 1 })
+	w.Settle()
+	key := ""
+	for k := range w.Cloud.Objects() {
+		if at := strings.LastIndex(k, "/") + 1; strings.HasPrefix(k, "x/") {
+			key = k[:at] + strings.Repeat("0", len(k)-at)
+		}
+	}
+	vault := rinfra.MemoryVault{Cloud: w.Cloud, Gate: &rinfra.NetGate{}, Clock: &rinfra.DeviceClock{Base: w.Clock}}
+	put := func(s string) {
+		if _, err := vault.Put(key, []byte(s), rdomain.PutOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func() bool { _, ok := w.Cloud.Objects()[key]; return ok }
+	put("復号できない")
+	w.Step(90 * time.Second)
+	shown := func() string { return texts(p.item("skills", nil)["sealed"])[0] }
+	args := map[string]any{"name": "skills", "file": shown()}
+	ask := p.call("item discard-exclude", args)
+	kept := there()
+	put("別の、復号できない")
+	args["yes"] = true
+	changed := p.call("item discard-exclude", args)
+	again, keptToo := shown(), there()
+	args["file"] = again
+	done := p.call("item discard-exclude", args)
+	t.Logf("実際: 確かめ=%v %q（残っている=%v）、変わった後=%q（残っている=%v）、見せ直す名前=%s、捨てた=%v（残っている=%v）", ask["ask"], ask["error"], kept, changed["error"], keptToo, again, done["ok"], there())
+	check(t, ask["ask"] == "confirm" && strings.Contains(ask["error"].(string), "送られる") && kept, "了承の取り方が違います")
+	check(t, changed["ok"] == false && strings.Contains(changed["error"].(string), again) && keptToo, "変わった記載を消したか、見せ直していません")
+	check(t, done["ok"] == true && !there(), "捨てられません")
 }
 
 // REQ-0013-07：置き場所が 2 つあっても、フォルダーの項目ごとに 20 件までと、残りの件数を 1 行で出す。
@@ -256,7 +324,7 @@ func TestAC_0013_20_SkipListTwoPlaces(t *testing.T) {
 	}
 	p.AddFolder("skills", F1, F2)
 	w.Settle()
-	notes, all := texts(p.item("skills", nil)["notes"]), texts(p.item("skills", map[string]any{"all": true})["notes"])
+	notes, all := skipLines(p.item("skills", nil)), skipLines(p.item("skills", map[string]any{"all": true}))
 	term := p.status()
 	t.Logf("実際: 画面=%d 行・最後=%q、すべて=%d 行、端末の件数=%d", len(notes), notes[len(notes)-1], len(all), strings.Count(term, "対象外のファイル："))
 	check(t, len(notes) == 21 && notes[20] == "ほか 10 件" && len(all) == 30, "画面の件数が違います")
@@ -388,7 +456,8 @@ func TestAC_0015_13_Shown(t *testing.T) {
 	w.Step(time.Minute)
 	term, menu := p.status(), p.menu()
 	for name, root := range roots {
-		notes := texts(p.item(name, nil)["notes"])
+		it := p.item(name, nil)
+		notes := append(texts(it["notes"]), texts(it["traits"])...)
 		t.Logf("実際: %s：画面=%q、メニューに出る=%v", name, notes, strings.Contains(menu, name+"："))
 		check(t, len(notes) == 1 && strings.Contains(notes[0], root) && strings.Contains(term, "フォルダー "+name+":\n  "+notes[0]), "%s が、端末と画面で違います", name)
 		check(t, strings.Contains(menu, name+"：") == (name != "blind"), "%s のメニューの出方が違います：%s", name, menu)

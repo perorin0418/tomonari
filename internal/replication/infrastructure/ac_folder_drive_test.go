@@ -44,7 +44,8 @@ func plug(d *rinfra.Device) {
 }
 
 func lines(d *rinfra.Device) string {
-	return strings.Join(d.Folder("skills").Lines(false, false), "\n")
+	out, _ := d.Folder("skills").Lines(false)
+	return strings.Join(out, "\n")
 }
 
 var three = []string{"a.md", "a", "b.md", "b", "x/c.md", "c"}

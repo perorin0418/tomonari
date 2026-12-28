@@ -236,9 +236,8 @@ function summary(s) {
   let text = "";
   if (s.icon === "offline" && s.joined && !s.reading) {
     text = (s.queue > 0 ? `この PC の変更 ${s.queue} 件は、つながりしだい送ります。` : "この PC で変えた中身は、つながりしだい送ります。") + "ファイルはこれまでどおり使えます。";
-  } else if (s.icon === "ok" && s.list.some(waitsAll)) {
-    const w = s.list.filter(waitsAll);
-    text = `${w.length} 件（${w.map((i) => i.name).join("、")}）は、${[...new Set(w.flatMap((i) => i.waiting.map((x) => x.device)))].join("、")} が最初の送信を終えるのを待っています。終わると自動で始まります。`;
+  } else if (s.icon === "ok" && s.list.some((i) => i.stopped || i.waiting.length)) {
+    text = "同期を待っているか、止めている項目があります。下の「同期する項目」で確かめられます。";
   } else if (s.icon === "ok" && s.placed > 0) {
     text = `この PC の ${s.placed} 件の${s.list.some((i) => i.kind === "folder" && i.locations.length) ? "設定ファイルとフォルダー" : "設定ファイル"}を、ほかの PC と同じ中身に保っています。`;
   } else if (s.icon === "ok" && s.items > 0) {
@@ -248,54 +247,48 @@ function summary(s) {
 }
 
 // notesView は、項目に起きていること。直すことがあるものは目立たせ、対象外のファイル（リンクなど）は件数だけを出して、押すと中身を出す。
-const skippedHead = "対象外のファイル：", restOf = /^ほか (\d+) 件$/, firstSkipped = 20;
-const isWaiting = (it, n) => it.waiting.some((w) => n.startsWith(`${w.location} は、${w.device} が`)); // 待っていることは waitingRows と札が出す
-const isUnknown = (it, n) => it.locations.some((l) => n.startsWith(`${l} は、ドライブが外れたことと`)); // 起きたことではなく、場所の性質
 // waitsAll は、項目のどの置き場所も、ほかの PC の最初の送信を待っているか。
 const waitsAll = (it) => it.waiting.length > 0 && it.waiting.length === it.locations.length;
 const waitTag = () => h("span", { class: "tag folder" }, "待っています");
 function notesView(it) {
   const box = h("div", { class: "notes-box" });
-  const show = (notes, wide) => {
-    const skipped = notes.filter((n) => n.startsWith(skippedHead)).map((n) => n.slice(skippedHead.length));
-    const rest = notes.map((n) => restOf.exec(n)).filter(Boolean).reduce((sum, m) => sum + Number(m[1]), 0);
-    const others = notes.filter((n) => !n.startsWith(skippedHead) && !restOf.test(n) && !isWaiting(it, n));
-    const bad = others.filter((n) => !isUnknown(it, n)), traits = others.filter((n) => isUnknown(it, n));
-    const total = skipped.length + rest, shown = wide ? skipped : skipped.slice(0, firstSkipped);
+  const show = (skipped, rest, wide) => {
     const groups = new Map(); // 置き場所と理由ごとに見出しを付ける（件数は項目ごと）
-    for (const one of shown) {
-      const at = one.lastIndexOf("（"), why = at > 0 ? one.slice(at + 1).replace(/）$/, "") : "";
-      const path = at > 0 ? one.slice(0, at) : one;
-      const root = it.locations.find((l) => path.startsWith(l) && /[\\/]/.test(path[l.length] || "")) || "";
-      const key = root + "\n" + why;
-      if (!groups.has(key)) groups.set(key, { root, why, paths: [] });
-      groups.get(key).paths.push(root ? path.slice(root.length + 1) : path);
+    for (const s of skipped) {
+      const key = s.location + "\n" + s.reason;
+      if (!groups.has(key)) groups.set(key, { root: s.location, why: s.reason, paths: [] });
+      groups.get(key).paths.push(s.path);
     }
-    const all = !wide && total > shown.length && h("button", { class: "quiet", onclick: async () => {
+    const all = rest > 0 && h("button", { class: "quiet", onclick: async () => {
       all.disabled = true;
       try {
-        const full = it.more ? (await call("item list", { all: true })).items.find((i) => i.name === it.name) : it;
-        if (full) show(full.notes, true);
+        const full = (await call("item list", { all: true })).items.find((i) => i.name === it.name);
+        if (full) show(full.skipped, full.rest, true);
       } catch (e) { toast(e.message); all.disabled = false; }
-    } }, `残り ${total - shown.length} 件を見る`);
+    } }, `残り ${rest} 件を見る`);
     box.replaceChildren(
-      bad.length ? h("ul", { class: "notes" }, bad.map((n) => h("li", {}, n))) : "",
-      traits.length ? h("ul", { class: "traits" }, traits.map((n) => h("li", {}, n))) : "",
-      total ? h("details", { class: "skipped", open: wide }, h("summary", {}, `対象外のファイル（${total} 件）`),
-        h("div", { class: "reasons" + (wide ? " wide" : "") }, [...groups.values()].map((g) => h("div", {}, h("p", {}, g.why), it.locations.length > 1 && g.root && h("p", { class: "root" }, h("code", {}, g.root)), h("ul", {}, g.paths.map((x) => h("li", {}, h("code", {}, x))))))), all || "") : "");
-    box.hidden = !box.querySelector("li");
+      it.notes.length ? h("ul", { class: "notes" }, it.notes.map((n) => h("li", {}, n))) : "",
+      it.traits.length ? h("ul", { class: "traits" }, it.traits.map((n) => h("li", {}, n))) : "",
+      skipped.length ? h("details", { class: "skipped", open: wide }, h("summary", {}, `対象外のファイル（${skipped.length + rest} 件）`),
+        h("div", { class: "reasons" + (wide ? " wide" : "") }, [...groups.values()].map((g) => h("div", {}, h("p", {}, g.why), it.locations.length > 1 && h("p", { class: "root" }, h("code", {}, g.root)), h("ul", {}, g.paths.map((x) => h("li", {}, h("code", {}, x))))))), all || "") : "");
   };
-  show(it.notes, false);
-  return it.notes.length ? box : "";
+  show(it.skipped, it.rest, false);
+  return it.notes.length || it.traits.length || it.skipped.length ? box : "";
 }
 const folderTag = (it) => it.kind === "folder" && h("span", { class: "tag folder" }, "フォルダー");
+
+// waitingHere は、状態のページに出す、待っている置き場所と、待たずに始めるボタン。
+function waitingHere(it) {
+  const err = h("div", {});
+  return it.waiting.length ? h("div", {}, waitingRows(it, err, async () => {}), err) : "";
+}
 
 const listCard = (list) => h("section", { class: "card" },
   h("header", {}, h("h2", {}, "同期する項目"), h("button", { class: "quiet", onclick: () => go("items") }, "項目を編集する")),
   h("ul", { class: "list tight" }, list.map((it) => h("li", {}, h("div", { class: "pair" }, h("h3", { class: "named" }, it.name, folderTag(it)),
     it.locations.length ? h("div", {}, it.locations.map((l) => h("code", {}, l))) : h("span", { class: "sub small" }, "この PC では置き場所が未定"),
     it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.locations.length ? "" : h("button", { class: "quiet", "aria-label": `${it.name} の置き場所を指定する`, onclick: () => go("items", { place: it.name }) }, "置き場所を指定する")),
-    notesView(it)))));
+    notesView(it), waitingHere(it)))));
 const pendingTag = () => h("button", { class: "tag wait", onclick: () => go("pending") }, "選び待ち");
 
 function welcomeCard(s) {
@@ -326,9 +319,14 @@ const profileFact = (s) => fact("AWS プロファイル", s.profile, noProfile(s
 // discardButton は、読めない除外の記載を捨てる。失われるものを見せて、了承を得る。
 function discardButton(item, file, err, done) {
   const b = h("button", { class: "quiet danger", "aria-label": `${item} の読めない除外の記載 ${file} を捨てる`, onclick: () => act(b, err, async () => {
-    if (!await callSure("item discard-exclude", { name: item, file }, { title: "読めない除外の記載を捨てますか", yes: "捨てる", danger: true })) return;
+    try {
+      if (!await callSure("item discard-exclude", { name: item, file }, { title: "読めない除外の記載を捨てますか", yes: "捨てる", danger: true })) return;
+    } catch (e) {
+      if (!done) throw e;
+      return done(e.message); // 見せたときから変わっていることがある：理由を残して、今の記載を見せ直す
+    }
     toast("読めない除外の記載を捨てました");
-    await done();
+    if (done) await done();
   }) }, `記載 ${file} を捨てる`);
   return b;
 }
@@ -338,7 +336,7 @@ const problemsCard = (problems, done) => h("section", { class: "card" }, h("head
     h("p", {}, p.reason), h("p", { class: "sub" }, p.remedy), p.discard && problemDiscard(p, done)))));
 function problemDiscard(p, done) {
   const err = h("div", {});
-  return h("div", {}, discardButton(p.item, p.discard, err, done || (async () => {})), err);
+  return h("div", {}, discardButton(p.item, p.discard, err, done), err);
 }
 
 // ---- 同期する項目 ----
@@ -391,7 +389,7 @@ async function itemsPage(root, alive) {
         toast(`${n} を足しました`);
         notice.replaceChildren();
         if (added.refused) notice.replaceChildren(note(`${n} は一覧に足しました。置き場所は指定できていません：${added.refused}`, "warn"));
-        else if (p) await compare([n], notice);
+        else if (p) await compare([n], notice, added);
         told(notice, n, added);
         adding.hidden = true;
         list.classList.remove("adding");
@@ -408,7 +406,11 @@ async function itemsPage(root, alive) {
   const openAdding = () => { adding.hidden = false; list.classList.add("adding"); adding.scrollIntoView({ block: "nearest" }); (form.querySelector("input[type=radio]:checked") || form.querySelector("input[type=radio]")).focus(); };
   root.append(notice, adding, list);
 
-  const settled = async () => { notice.replaceChildren(); await draw(); }; // ほかの操作が済んだら、前の案内は消す
+  const settled = async (why) => { // ほかの操作が済んだら、前の案内は消す。断られたら、理由を残して描き直す
+    notice.replaceChildren(why ? note(why, "error") : "");
+    if (why) notice.scrollIntoView({ block: "nearest" });
+    await draw();
+  };
   async function draw() {
     const v = await call("item list");
     if (!alive()) return;
@@ -457,7 +459,7 @@ function itemRow(it, redraw, notice, settled) {
       const now = await call("item set-location", { name: it.name, path: cleanPath(path.input.value) });
       toast(`${it.name} の置き場所を指定しました`);
       if (now.state === "removed") notice.replaceChildren(note(`${it.name} は、ほかの PC で一覧から外されています。もう一度足すまで、同期しません。`, "warn"));
-      else await compare([it.name], notice);
+      else await compare([it.name], notice, now);
       told(notice, it.name, now);
       await redraw();
     });
@@ -466,7 +468,7 @@ function itemRow(it, redraw, notice, settled) {
   const more = h("button", { class: none ? "" : "quiet", onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) path.input.focus(); } }, none ? "置き場所を指定する" : "置き場所を足す");
   const kindName = { file: "ファイル", folder: "フォルダー" };
   const fixes = !it.fixable ? [] : (it.hint ? [it.hint] : ["file", "folder"]).map((kind) => { // 種類が分からなければ、選んで直す
-    const b = h("button", { onclick: () => act(b, err, async () => { await call("item add", { name: it.name, kind }); toast(`${it.name} の記載を直しました`); await settled(); }) }, `${kindName[kind]}として正しい記載に直す`);
+    const b = h("button", { onclick: () => act(b, err, async () => { const added = await call("item add", { name: it.name, kind }); toast(`${it.name} の記載を直しました`); await settled(); told(notice, it.name, added); }) }, `${kindName[kind]}として正しい記載に直す`);
     return b;
   });
   const drop = h("button", {
@@ -522,7 +524,8 @@ function excludesView(it, done) {
 }
 
 // compare は、置き場所の指定か参加の後に、共有の中身と比べ終わるのを待ち、違いがあれば選ぶページへ移る（30 秒まで）。
-async function compare(names, box) {
+// result は、指定の結果に添える注意。ページを移るときは、移った先で見せる。
+async function compare(names, box, result) {
   const mine = turn;
   box.replaceChildren(busy("共有の中身と比べています（長くても 30 秒）"));
   let rep;
@@ -533,7 +536,7 @@ async function compare(names, box) {
   if (mine !== turn) return false;
   box.replaceChildren();
   if (!rep.joined) return true;
-  if (rep.items.length) { go("pending", { rep }); return false; }
+  if (rep.items.length) { go("pending", { rep, told: result && [names[0], result] }); return false; }
   if (rep.waiting.length) {
     box.replaceChildren(note([...rep.waiting.map((w) => (w.name ? w.name + "：" : "") + w.reason), rep.later].filter(Boolean).join("\n"), "warn"));
     return false;
@@ -545,8 +548,9 @@ async function compare(names, box) {
 // ---- 選び待ち ----
 async function pendingPage(root, alive) {
   root.append(head("選び待ち", "どちらを使うかを選ぶまで、その項目の同期は止めておきます。"));
-  const body = h("div", { class: "page" });
-  root.append(body);
+  const notice = h("div", {}), body = h("div", { class: "page" });
+  if (params.told) told(notice, ...params.told);
+  root.append(notice, body);
   let first = params.rep;
   async function draw(message) {
     if (!first) body.replaceChildren(busy("読み込んでいます"));
@@ -598,6 +602,7 @@ const chooser = (it, err, redraw) => (button, args, done) => act(button, err, as
   }
 });
 
+const notYet = "保管庫につながっていないので、共有の中身をまだ見られません。つながると、ここで選べるようになります。";
 function pendingCard(it, redraw) {
   if (it.folder) return folderCard(it, redraw);
   const err = h("div", {});
@@ -611,7 +616,7 @@ function pendingCard(it, redraw) {
       h("code", {}, s.location || "保管庫"), h("p", { class: "sub small" }, state), h("p", { class: "small then" }, then), b);
   };
   return h("section", { class: "card" }, h("header", {}, h("h2", {}, it.name)), h("p", {}, it.why),
-    !known && note("保管庫につながっていないので、共有の中身をまだ見られません。つながると、ここで選べるようになります。", "warn"),
+    !known && note(notYet, "warn"),
     h("div", { class: "choices" },
       it.locals.map((l) => side(l, "この PC", l.exists ? "この PC の中身を使う" : "ファイルが無いままにする", { location: l.location }, "この PC の中身",
         l.exists ? "ほかの PC のファイルが、この中身に置き換わります。" : "ほかの PC のファイルも消えます。")),
@@ -623,9 +628,9 @@ function pendingCard(it, redraw) {
 
 // folderCard は、フォルダーの項目の選び待ち。違うファイルと、無くなっていたファイルを、それぞれまとめて 1 回で選ぶ。
 function folderCard(it, redraw) {
-  const f = it.folder, err = h("div", {}), choose = chooser(it, err, redraw);
+  const f = it.folder, err = h("div", {}), choose = chooser(it, err, redraw), known = it.shared.known;
   const option = (title, sub, then, label, args, done, sure) => {
-    const b = h("button", { class: sure ? "danger" : "primary", onclick: async () => { if (!sure || await confirmBox(sure)) choose(b, args, done); } }, label);
+    const b = h("button", { class: sure ? "danger" : "primary", disabled: !known, onclick: async () => { if (!sure || await confirmBox(sure)) choose(b, args, done); } }, label);
     return h("div", { class: "choice" }, h("div", { class: "who" }, title), h("code", {}, sub), h("p", { class: "small then" }, then), b);
   };
   const states = (d) => {
@@ -653,7 +658,7 @@ function folderCard(it, redraw) {
       option("消す", "すべての PC から消える", "消した中身は、30 日間戻せます。", "すべての PC から消す", { missing: "delete" }, `${it.name} の無くなっていたファイルを、ほかの PC からも消します`,
         { title: `${f.missing.length} 個のファイルを、すべての PC から消しますか`, body: `${f.missing.slice(0, 5).join("\n")}${f.missing.length > 5 ? `\nほか ${f.missing.length - 5} 個` : ""}\n\n消した中身は 30 日間戻せます。`, yes: "すべての PC から消す", danger: true })));
   return h("section", { class: "card" }, h("header", {}, h("h2", { class: "named" }, it.name, h("span", { class: "tag folder" }, "フォルダー"))),
-    h("p", {}, both && "選ぶことが 2 つあります。", "この PC のフォルダーと、共有のフォルダーに違いがあります。片方にしか無かったファイルと、同じ中身のファイルは、選ばなくてもそのまま合わせます。"), differs, missing, err);
+    h("p", {}, both && "選ぶことが 2 つあります。", "この PC のフォルダーと、共有のフォルダーに違いがあります。片方にしか無かったファイルと、同じ中身のファイルは、選ばなくてもそのまま合わせます。"), !known && note(notYet, "warn"), differs, missing, err);
 }
 const maxFiles = 200;
 const sideText = (s) => s.exists && s.at ? `${when(s.at)}${s.maker ? `（${s.maker}）` : ""}` : s.state;
