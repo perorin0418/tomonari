@@ -1,0 +1,47 @@
+format: sdh/feature@1
+id: FEAT-0016-FOLDER-RESTORE
+title: フォルダーの中のファイルを戻す
+purpose: フォルダーごと誤って消したときや、中のファイルが上書きされたときに、30 日のうちなら、1 つずつ探さずに取り戻せるようにする（ストーリー STORY-0005-FOLDER-SYNC の答え「消したファイルはほかでも消える。30 日は戻せる」）
+stories: [STORY-0005-FOLDER-SYNC]
+requirements:
+  - id: REQ-0016-01-VERSIONS
+    ears: 利用者がフォルダーの項目の戻せる版の一覧を見たとき、システムは、30 日以内の、中のファイルの消す前の版と上書きされた版を、パス・種類・時刻・その中身を作った PC の名前・期限と一緒に新しい順に示し、パスを指定したら、そのパスの版だけを示さなければならない
+    rationale: 人から聞いた（STORY-0005）：消したファイルも 30 日は戻せる。AI が決めた：どのファイルの版かが分からないと選べない
+    touches: { context: replication, elements: [DeletedBackup, INV-0107-BACKUP-THIRTY-DAYS, POL-0157-RESTORE-TOGETHER], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-02-ONE
+    ears: 利用者が中のファイルの版を 1 つ選んで戻したとき、システムは、その中身と実行権を、戻した時刻の新しい変更としてすべての置き場所に届け、ほかの中のファイルを変えてはならない。版を選ばずにフォルダーの項目を戻そうとしたら、版を選ぶよう示して断る
+    rationale: 人から聞いた（STORY-0001・STORY-0005）：30 日は戻せる。AI が決めた：フォルダーでは「いちばん新しい版」がどのファイルのものか分からないので、選ばずには戻さない
+    touches: { context: replication, elements: [DeletedBackup, INV-0108-RESTORE-AS-NEW-CHANGE, POL-0157-RESTORE-TOGETHER, POL-0159-EXEC-BIT], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-03-TOGETHER
+    ears: 利用者が消す前の版を 1 つ選んで、一緒に消したものもまとめて戻す操作をしたとき、システムは、同じ PC で、消した時刻が前後 1 分以内（ちょうど 1 分を含む）に消した同じ項目の版を、戻すファイルの数を示して了承を得てから、すべて戻さなければならない。同じパスの版が 2 つ以上あれば、選んだ版、いちばん新しい版の順で 1 つにする
+    rationale: AI が決めた：フォルダーを丸ごと消したときに、1 つずつ戻さずに済むようにする（POL-0157）
+    touches: { context: replication, elements: [DeletedBackup, POL-0157-RESTORE-TOGETHER], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-04-OVER-NOW
+    ears: まとめて戻すパスに今の中身があるとき、システムは、戻した版にそろえ、置き換えた中身を上書きされた版として 30 日残さなければならない。除外に当たるパスは戻さず、その数を示す
+    rationale: 人から聞いた（STORY-0002）：止めずに新しい方を使い、上書きされた方も 30 日残す。AI が決めた：除外したファイルを戻すと、保管庫へ送ることになる
+    touches: { context: replication, elements: [DeletedBackup, POL-0157-RESTORE-TOGETHER, INV-0105-DELETE-KEEPS-BACKUP], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-05-REFUSE
+    ears: フォルダーの項目が、外されている・選び待ち・止まっている・除外を読み終えていないのどれかのとき、または選んだ版が 30 日を過ぎているとき、システムは、理由を示して断り、何も変えてはならない
+    rationale: AI が決めた：除外を知らないまま戻すと、除外したファイルを送りうる。選び待ちの間に戻すと、選ぶ前に中身が変わる（POL-0157）
+    touches: { context: replication, elements: [DeletedBackup, POL-0157-RESTORE-TOGETHER, POL-0146-FOLDER-REPLICA], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-06-RESUME
+    ears: まとめて戻す途中で止まったとき、システムは、戻せたものはそのままにして残りの数を示し、同じ操作をもう一度すれば残りを戻さなければならない
+    rationale: AI が決めた：ファイルが多いと、途中でネットが切れることがあるため（POL-0157）
+    touches: { context: replication, elements: [DeletedBackup, POL-0157-RESTORE-TOGETHER], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0016-07-SCREEN
+    ears: 利用者が画面から、中のファイルの版の一覧を見る・1 つ戻す・まとめて戻す操作をしたとき、システムは、端末のコマンドと同じ版と数を見せ、同じ規則で受け付け、断るときは同じ理由を示さなければならない
+    rationale: 人から聞いた（STORY-0002）：全部の操作を画面からできるようにする（E2E-0017）
+    touches: { context: desktop, elements: [Tray, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0003-FILE-PROPAGATE] }
+acceptance:
+  - { id: AC-0016-01-VERSIONS, requirement: REQ-0016-01-VERSIONS, given: "skills で、x/a.md を 2 日前に消し、b.md が 1 日前に上書きされ、c.md を 31 日前に消した", when: "skills の戻せる版の一覧を見る。続けて、パス x/a.md を指定して見る", then: "b.md、x/a.md の順に、種類・時刻・PC の名前・期限と一緒に出て、c.md は出ない。指定したときは x/a.md だけが出る" }
+  - { id: AC-0016-02-ONE, requirement: REQ-0016-02-ONE, given: "PC A と PC B が skills を同期していて、実行権のある x/run.sh を PC A で消した", when: "PC B で x/run.sh の版を選んで戻す", then: "1 分以内に、両方の x/run.sh が消す前と同じ中身になり、実行権が付き、ほかの中のファイルは変わらない" }
+  - { id: AC-0016-03-NO-VERSION, requirement: REQ-0016-02-ONE, given: "skills に消す前の版がある", when: "版を選ばずに skills を戻す", then: "版の一覧を見て選ぶよう示して断られ、何も変わらない" }
+  - { id: AC-0016-04-TOGETHER, requirement: REQ-0016-03-TOGETHER, given: "中のファイル 10 個の skills を、PC A でフォルダーごと消した。その 2 時間前に、PC A で z.md を消してある", when: "10 個のうち 1 つの版を選んで、まとめて戻す", then: "戻すファイルが 10 個と示され、了承すると 10 分以内に、両方の PC に 10 個が消す前の中身で戻り、z.md は戻らない" }
+  - { id: AC-0016-05-WINDOW, requirement: REQ-0016-03-TOGETHER, given: "消した時刻が 10:00:00 の a.md を選ぶ。同じ PC で 9:58:59・9:59:00・10:01:00・10:01:01 に消した版と、別の PC で 10:00:00 に消した版がある", when: "まとめて戻す", then: "a.md と、9:59:00 と 10:01:00 の版の、合わせて 3 つだけが戻る" }
+  - { id: AC-0016-06-DECLINE, requirement: REQ-0016-03-TOGETHER, given: "まとめて戻せる版が 3 つある", when: "まとめて戻す操作をして、了承しない。別の場合では、端末から答えを読めず、了承を省く指定も無い", then: "どちらも、3 つと示され、何も変わらない" }
+  - { id: AC-0016-07-SAME-PATH, requirement: REQ-0016-03-TOGETHER, given: "PC A で a.md を 10:00:00 に消し、作り直して 10:00:30 に消した。b.md は 10:00:30 に消した", when: "10:00:00 の a.md の版を選んで、まとめて戻す", then: "a.md は 10:00:00 に消した中身で、b.md も戻り、a.md のもう 1 つの版は期限まで残る" }
+  - { id: AC-0016-08-OVER-NOW, requirement: REQ-0016-04-OVER-NOW, given: "フォルダーごと消した 3 つのうち、a.md は PC B で違う中身で作り直されている", when: "まとめて戻す", then: "3 つとも消す前の中身になり、PC B で作り直した a.md の中身は上書きされた版として戻せる" }
+  - { id: AC-0016-09-REFUSE, requirement: REQ-0016-05-REFUSE, given: "skills が (1) 外されている (2) 選び待ち (3) 除外の記載が読めずに止まっている (4) 除外を読み終えていない、(5) 選んだ版が 30 日を過ぎている", when: "1 つ戻す操作と、まとめて戻す操作をする", then: "どれも、それぞれの理由を示して断られ、手元も保管庫も変わらない" }
+  - { id: AC-0016-10-EXCLUDED, requirement: REQ-0016-04-OVER-NOW, given: "フォルダーごと消した a.md・b.log・c.md があり、b.log の版が保管庫に残っている間に、除外 *.log が加わった", when: "a.md の版を選んで、まとめて戻す", then: "a.md と c.md が戻り、b.log は戻らず、除外に当たるので戻さないものが 1 つと示される" }
+  - { id: AC-0016-11-RESUME, requirement: REQ-0016-06-RESUME, given: "10 個をまとめて戻している途中、4 個を戻したところで保管庫につながらなくなる", when: "つながり直してから、同じ操作をもう一度する", then: "1 回目は、4 個が戻って残りが 6 個と示され、2 回目で残りの 6 個が戻り、先に戻した 4 個の中身は変わらない" }
+  - { id: AC-0016-12-SCREEN, requirement: REQ-0016-07-SCREEN, given: "まとめて戻せる版が 3 つと、30 日を過ぎた版の番号がある", when: "画面の口で、版の一覧を見て、まとめて戻す前の数を見て、まとめて戻し、30 日を過ぎた版を戻す", then: "一覧と数は端末と同じで、3 つが戻り、最後の操作は端末と同じ理由の文で断られる" }
