@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-28T08:38:58Z"
+at: "2026-12-28T09:51:21Z"
 tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
@@ -25,7 +25,7 @@ files:
     - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
       blob: 66a7aae0e20abbcf4bf0b0095855255586bb0e4a
     - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
-      blob: 8cfced2470af76272273ee8b8a7c2c708e40c74a
+      blob: 0517cb1429e49cd29776ccd7490deac8e5d4800e
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: fe7f6820de763e195f51ae127fd0cbc6d14eb4c5
     - path: spec/features/FEAT-0010-TRAY.yaml
@@ -45,7 +45,7 @@ reviews:
       findings: []
     - reviewer: domain-reviewer
       findings:
-          - summary: 用語集と E2E-0003・E2E-0007 の「共有の今の中身」が、INV-0148 の定義（この PC のそろった版のうち、いちばん新しい版の中身）と違う
+          - summary: 用語集と E2E-0003・E2E-0007 の「共有の今の中身」が、INV-0148 の定義と違う
             at: spec/strategic/glossary.yaml
             resolution: declined
-            reason: 用語集と E2E は審査済みの戦略設計にあり、直すと審査をやり直すことになる。機能仕様は INV-0148 の意味で書き、用語集と E2E の書き直しは spec/detail/model-replication.md の「次に戦略設計を直すときに合わせること」に持ち越した
+            reason: 用語集と E2E は審査済みの戦略設計にあり、直すと審査をやり直すことになる。機能仕様は INV-0148 の意味で書き、書き直しは spec/detail/model-replication.md の持ち越しに入れた
