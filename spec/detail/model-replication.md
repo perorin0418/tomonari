@@ -1,40 +1,40 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: ReplicaFile, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: DeletedBackup, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: FirstMark, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: FolderReplica, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: DeviceMembership, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0102-LOCAL-FIRST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0103-RECONCILE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0106-HEALTH-NOTICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0108-ONE-DAEMON, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0109-CLOCK-SKEW, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: VersionMark, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: SyncGate, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0140-MARK-RECHECK, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0142-START-HELD, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0146-FOLDER-REPLICA, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0147-FOLDER-PLACE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0150-SKIPPED, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0151-DRIVE-LOST, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0153-FOLDER-CHOICE, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0154-FOLDER-ROUND, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0155-BULK-IN-SLICES, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0158-KIND-CONFLICT, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0159-EXEC-BIT, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
-  - { id: POL-0160-MEMBER-PATH, blob: d2e4afeee61065cd5a343d4b04b80d45449fccef }
+  - { id: VaultKey, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: ReplicaFile, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: DeletedBackup, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: FirstMark, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: FolderReplica, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: DeviceMembership, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0102-LOCAL-FIRST, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0103-RECONCILE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0108-ONE-DAEMON, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0109-CLOCK-SKEW, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: VersionMark, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: SyncGate, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0140-MARK-RECHECK, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0142-START-HELD, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0147-FOLDER-PLACE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0150-SKIPPED, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0151-DRIVE-LOST, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0154-FOLDER-ROUND, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0158-KIND-CONFLICT, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0159-EXEC-BIT, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
+  - { id: POL-0160-MEMBER-PATH, blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -69,7 +69,7 @@ derives_from:
 - 別の保管庫へのつなぎ替え：参加している間は断る（参加をやめてから）。覚えているそろった版と送り待ちを、別の保管庫と比べると、中身を取り違えるため。
 - 常駐のロック（POL-0108）：いまある daemon.lock をそのまま使い、新しいロックは足さない。見回りのたびに取る state.lock は、コマンドと常駐が状態を同時に書き換えないための別のもの。
 - 加わる前の常駐：Windows では、保管庫の設定も鍵も無いまま始められるようにする。常駐は、設定・鍵・参加がそろったかを数秒ごとに見て、そろったら同期と自動アップデートを始める。やめた・外されたら、それらを止めてトレイだけに戻る。Linux の常駐は、これまでどおり、加わっていなければ終わる。
-- 同期の様子（SyncHealth・POL-0106）：印の組にし、入れ替え待ちの停止は理由の文を添える。仕様の値オブジェクトとしては受け取る側の desktop に書いた。コードでは、replication の domain に同じ名前の型があり、desktop の application 層が desktop の型に写す。それぞれの持ち主から集める。running の印は「常駐が見回っている」ことを表す。application 層に、今の様子を返す口と、変わったときに知らせる口（購読）を置く。
+- 同期の様子（SyncHealth・POL-0106）：印の組にし、入れ替え待ちの停止は理由の文を添える。仕様の値オブジェクトは、replication と desktop の両方に同じ形で書く。コードでは、replication の domain に同じ名前の型があり、desktop の application 層が desktop の型に写す。それぞれの持ち主から集める。running の印は「常駐が見回っている」ことを表す。application 層に、今の様子を返す口と、変わったときに知らせる口（購読）を置く。
 - 合言葉（Passphrase）：鍵を作るためだけに受け取り、鍵を作ったら捨てる（今の作りどおり）。画面から入れたときも、同じ口に渡す（desktop の INV-0302）。
 - なくしたもの：ぶつかりで止める状態（ReplicaFile の stopped）と、それを解く操作（apply_resolution・resolved_elsewhere・restop・reject_resolution）、ぶつかりの識別（ConflictId）・選んだ結果（Resolution）、公開のイベント ConflictDetected・ConflictResolved・ConflictWithdrawn・ResolutionRejected。一時停止（Pause）と WSL 側での参加の印は、作らないことになった。
 - 実装の工程に持ち越すこと：用語集の code_name（同期の様子・上書きされた版を含む）は、次に戦略設計を直すときに書く。比べる時刻は CompareTime（関数）、時計のずれは Skew（項目）として書いた。
@@ -121,7 +121,7 @@ derives_from:
 | untracked | 種類の合う置き場所が戻り、覚えていた選ぶものが残っていた（種類の合わない置き場所だけになっていた間は、選ぶものを残す） | pending_choice |
 | pending_choice | 両方とも選び終えた・選ぶものが無くなった | syncing |
 | untracked（置き場所がある）・syncing・pending_choice | 記載か除外が読めない | suspended |
-| suspended | 読めるようになった | 止める前の状態（syncing か pending_choice） |
+| suspended | 読めるようになった | 決め直す（選ぶものが残っていれば pending_choice、無ければ syncing） |
 | どれでも | 外した印・置き場所が 0・種類が変わった | untracked（ほかのどれより先に見る。覚えを読めなければ捨てる） |
 | どれでも | 上に当たらず、この PC の中の覚えを読めない | suspended |
 

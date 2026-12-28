@@ -2,7 +2,7 @@ format: sdh/model@1
 context: desktop
 value_objects:
   - name: SyncHealth
-    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice|update-held", combine: set, offline-reason: "network|auth", offline-text: "reason text, shown as is", notices-only: "only change notices are failing (part of offline)", held-reason: "text from update, shown as is", folders: "text lines for folder items, menu only", scope: device }
+    convention: { flags: "running|offline|not-joined|removed|leave-pending|bad-entry|pending-choice|update-held", combine: set, offline-reason: "network|auth", offline-text: "reason text, shown as is", notices-only: "only change notices are failing (part of offline)", held-reason: "text from update (default of replication until given), shown as is", folders: "text lines for folder items, menu only", scope: device }
   - name: Passphrase
     convention: { kept: none, vault: never, log: never, state-file: never, use: derive-key-then-discard }
   - name: ItemName
