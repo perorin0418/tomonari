@@ -2,22 +2,22 @@ format: sdh/signoff@1
 kind: examination
 bundle: strategy
 by: ai-panel
-at: "2026-12-28T06:14:34Z"
-tool_version: 0.10.0
+at: "2026-12-28T13:59:26Z"
+tool_version: 0.12.0
 files:
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: ef37dd181ff4213320329772d100694643d48323
+      blob: ae267f26bab66878145d102f169cd99330759da4
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
+      blob: d6f256d318971fcae4ccf43fd92fe60150921dcd
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/strategic/context-map.yaml
-      blob: 87e4251c898aff40cd67cf06f346a0f55bf83899
+      blob: 3426cf5d5b0f71d8cfb681958537f02cebc1dfc0
     - path: spec/strategic/glossary.yaml
-      blob: 6025ab464297188d90b9a3b036e7247f44b1e703
+      blob: 811f43dbf39aa8eee2056dfd8a2eee37c12c02be
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
-round: 2
+round: 3
 epoch: 1
