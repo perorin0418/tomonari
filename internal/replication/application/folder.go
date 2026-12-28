@@ -88,7 +88,6 @@ type folderRun struct {
 	markDue  bool
 	markAt   time.Time
 	take     []string            // 最初の分の印を取りたい置き場所
-	drop     string              // 消す印の、保管庫での版
 	judging  bool                // 読み終えたら、最初の突き合わせを判定し直す
 	verified bool                // この区切りで、除外が読み終えたときのままと確かめた
 	under    map[string][]string // 中のファイルのパス → その下にある、中のファイルのパス

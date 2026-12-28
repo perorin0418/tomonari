@@ -281,7 +281,7 @@ type SyncItem struct {
 	EntryFile string
 }
 
-// SyncItemChanged は、項目の状態か置き場所が変わったことを表す公開のイベントです（版 1）。
+// SyncItemChanged は、項目の状態か置き場所が変わったことを表す公開のイベントです（版 2）。
 type SyncItemChanged struct {
 	ItemName  ItemName
 	State     EntryState

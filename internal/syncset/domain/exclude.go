@@ -208,6 +208,13 @@ func ReadExclude(item ItemName, file string, data []byte) ExcludeRead {
 	return ExcludeRead{Entry: e, Canonical: string(e.Encode()) == string(data)}
 }
 
+// ExcludeText は、除外の記載の指定と、外した印の無い正しい記載か（listed）を答えます。読めなければ、どちらも空です。
+// 写しが、復号できない記載を書き直してよいかと、どの指定のものかを示すときだけに使います。写しは記載の書き方を読み解きません（POL-0148）。
+func ExcludeText(item, file string, data []byte) (pattern string, listed bool) {
+	r := ReadExclude(ItemName(item), file, data)
+	return string(r.Entry.Pattern), r.State() == Listed
+}
+
 func decodeExclude(data []byte) (ExcludeEntry, error) {
 	fields, err := decodeFields(data)
 	if err != nil {

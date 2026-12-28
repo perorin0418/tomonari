@@ -129,9 +129,7 @@ func (e *Engine) sealedNames(f *domain.FolderReplica) (names, patterns []string)
 	known := map[string]string{}
 	for file := range e.excludeFiles(f.Item) {
 		if b, err := e.FS.Read(path.Join(e.excludeDir(f.Item), file)); err == nil {
-			if r := ssdomain.ReadExclude(ssdomain.ItemName(f.Item), file, b); r.Err == nil {
-				known[e.excludeKey(f.Item, file)] = string(r.Entry.Pattern)
-			}
+			known[e.excludeKey(f.Item, file)], _ = ssdomain.ExcludeText(string(f.Item), file, b)
 		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(f.Sealed)) {

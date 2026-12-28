@@ -381,8 +381,7 @@ func (e *Engine) alignExclude(f *domain.FolderReplica, r *folderRun, file string
 	k := e.excludeKey(f.Item, file)
 	if p := rf.Place(t.locs[0]); p.Base != nil && p.Base.Exists {
 		content := rf.Contents[p.Base.Hash]
-		read := ssdomain.ReadExclude(r.item.Name, file, content)
-		if read.Err == nil && read.State() == ssdomain.Listed {
+		if _, listed := ssdomain.ExcludeText(string(f.Item), file, content); listed {
 			v := vaultSide{tag: tags[k]}
 			v.Known = true
 			env := envelope{Kind: t.kind, Name: t.name, Exists: true, Content: content, At: atOf(p.Base.At), Maker: p.Base.Maker, ID: newID()}
@@ -420,7 +419,7 @@ func (e *Engine) noticeSealed(f *domain.FolderReplica, r *folderRun) {
 	f.Told = id
 	e.st.touchFolder(f.Item)
 	names, patterns := e.sealedNames(f)
-	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, names, patterns, false)})
+	e.events().FolderNoticeRequested(domain.FolderNoticeRequested{Item: f.Item, Text: sealedText(f.Item, names, patterns, e.Screen)})
 }
 
 // ExcludeCount は、除外を足すと、同期をやめるファイルと、戻せなくなる版の数です（POL-0156-EXCLUDED-PURGED）。

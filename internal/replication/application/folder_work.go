@@ -403,8 +403,8 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 			return f.Removed && (r.item.State == ssdomain.Removed || r.item.Kind != ssdomain.FolderItem)
 		})
 	}
-	if !f.Removed && f.State == domain.Untracked && f.Batch != nil {
-		return e.withdrawJob(f, r), nil
+	if !f.Removed && f.State == domain.Untracked && (f.Batch != nil || f.Withdraw != "") {
+		return e.withdrawJob(f), nil
 	}
 	if f.Removed || f.State == domain.Untracked || f.State == domain.Suspended || !r.exclude.read || r.halted {
 		return nil, nil
@@ -794,7 +794,13 @@ func (e *Engine) folderPrefixes(item domain.ItemName) (prefixes []string, mark s
 }
 
 // purgeSome は、接頭辞の下を順に、1 区切り分だけ消します。残っていれば left です。
+//
+// 最初の分の印（mark）は、始めに見たときから変わっていなければ消します（足し直した項目で、ほかの PC が取り直した印を消さないため。POL-0105）。
 func purgeSome(v domain.Vault, prefixes []string, mark string) (left bool, err error) {
+	was, err := markVersion(v, mark)
+	if err != nil {
+		return true, err
+	}
 	n := 0
 	for _, prefix := range prefixes {
 		keys, err := v.List(prefix)
@@ -810,7 +816,25 @@ func purgeSome(v domain.Vault, prefixes []string, mark string) (left bool, err e
 			}
 		}
 	}
-	return false, deleteAll(v, []string{mark}, "")
+	if was == "" {
+		return false, nil
+	}
+	if now, err := markVersion(v, mark); err != nil || now != was {
+		return err != nil, err
+	}
+	if err := v.Delete(mark); err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return true, err
+	}
+	return false, nil
+}
+
+// markVersion は、最初の分の印の、保管庫での版です。無ければ空です。
+func markVersion(v domain.Vault, mark string) (string, error) {
+	obj, err := v.Get(mark)
+	if errors.Is(err, domain.ErrNotFound) {
+		return "", nil
+	}
+	return obj.Version, err
 }
 
 // purgeOtherKind は、一覧にある項目の、記載と違う種類の中身を保管庫から消します（POL-0158-KIND-CONFLICT）。

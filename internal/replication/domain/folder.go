@@ -130,6 +130,7 @@ type FolderReplica struct {
 	EverRead bool                    `json:",omitempty"` // 除外を一度は読み終えた
 	Choice   *FolderChoice           `json:",omitempty"`
 	Batch    *FirstBatch             `json:",omitempty"`
+	Withdraw string                  `json:",omitempty"` // 取り下げると決めた「送っている」の印の、保管庫での版。済むまで覚えておく（INV-0149）
 	Done     bool                    `json:",omitempty"` // 最初の分が送り終わっている
 	Removed  bool                    `json:",omitempty"`
 	Purged   bool                    `json:",omitempty"` // 外した項目の保管庫の中身を消し終えた
@@ -201,6 +202,7 @@ func (f *FolderReplica) Rejoin() {
 	for _, p := range f.Places {
 		p.First, p.StartNow, p.WaitingOn = false, false, ""
 	}
+	f.Withdraw = ""
 	f.Choice, f.Batch, f.Restore, f.Done, f.EverRead, f.Left, f.Out, f.Sealed = nil, nil, nil, false, false, 0, 0, nil
 }
 
@@ -227,6 +229,7 @@ func (f *FolderReplica) Leave(self bool) {
 		m.Meta = nil
 	}
 	f.Removed, f.State, f.Purged = true, Untracked, false
+	f.Withdraw = ""
 	f.Choice, f.Batch, f.Restore, f.Done, f.Left, f.Out, f.Sealed = nil, nil, nil, false, 0, 0, nil
 	for _, p := range f.Places {
 		p.WaitingOn = ""

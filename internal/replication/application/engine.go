@@ -63,6 +63,8 @@ type Engine struct {
 	Items func() ([]domain.SyncItem, error)
 	// BadEntries は、項目の記載の形の誤りがあるかです（無ければ、誤った項目があるかだけを見る。POL-0106）。
 	BadEntries func() bool
+	// Screen は、画面のある PC かです（通知で、端末のコマンドの代わりに画面を案内する）。
+	Screen bool
 	// OnHealth は、同期の様子の印のどれかが変わったことを受けます。ロックを放してから呼びます（REL-0005）。
 	OnHealth func(domain.SyncHealthChanged)
 	// Reconnect は、残してある保管庫の設定から部品を作り直します（無ければ、組み立てで渡した部品を使い続ける。VaultSetup.Connect）。

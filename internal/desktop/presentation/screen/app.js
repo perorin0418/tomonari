@@ -248,7 +248,7 @@ function summary(s) {
 }
 
 // notesView は、項目に起きていること。直すことがあるものは目立たせ、対象外のファイル（リンクなど）は件数だけを出して、押すと中身を出す。
-const skippedHead = "同期していないもの：", restOf = /^ほか (\d+) 件$/, firstSkipped = 5;
+const skippedHead = "同期していないもの：", restOf = /^ほか (\d+) 件$/, firstSkipped = 20;
 const isWaiting = (it, n) => it.waiting.some((w) => n.startsWith(`${w.location} は、${w.device} が`)); // 待っていることは waitingRows と札が出す
 const isUnknown = (it, n) => it.locations.some((l) => n.startsWith(`${l} は、ドライブが外れたことと`)); // 起きたことではなく、場所の性質
 // waitsAll は、項目のどの置き場所も、ほかの PC の最初の送信を待っているか。

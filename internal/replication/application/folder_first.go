@@ -344,15 +344,15 @@ func (e *Engine) batchAlive(f *domain.FolderReplica, r *folderRun) bool {
 // markJob は、最初の分の印について、次にするやり取りを決めます。無ければ nil です。
 func (e *Engine) markJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 	if f.Batch != nil && !e.batchAlive(f, r) {
-		r.drop, f.Batch = f.Batch.Tag, nil // 送っている置き場所が無くなった：取り下げる
+		f.Withdraw, f.Batch = f.Batch.Tag, nil // 送っている置き場所が無くなった：取り下げる
 	}
 	waiting := false
 	for _, p := range f.Places {
 		waiting = waiting || p.WaitingOn != "" && f.Batch == nil
 	}
 	switch {
-	case r.drop != "":
-		return e.dropMarkJob(f, r)
+	case f.Withdraw != "":
+		return e.dropMarkJob(f)
 	case r.markDue || waiting && e.Clock.Now().Sub(r.markAt) >= firstMarkPoll:
 		return e.readMarkJob(f)
 	case len(r.take) > 0:
@@ -365,9 +365,11 @@ func (e *Engine) markJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 
 // withdrawJob は、置き場所の指定がすべて無くなった項目の、この PC が置いた「送っている」の印を取り下げます（POL-0152）。
 // 済むまで印を覚えておくので、つながらない間に外しても、つながったときに取り下げます。
-func (e *Engine) withdrawJob(f *domain.FolderReplica, r *folderRun) *folderJob {
-	r.drop = f.Batch.Tag
-	j := e.dropMarkJob(f, r)
+func (e *Engine) withdrawJob(f *domain.FolderReplica) *folderJob {
+	if f.Batch != nil {
+		f.Withdraw = f.Batch.Tag
+	}
+	j := e.dropMarkJob(f)
 	if j == nil {
 		return nil
 	}
@@ -381,8 +383,8 @@ func (e *Engine) withdrawJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 	return j
 }
 
-func (e *Engine) dropMarkJob(f *domain.FolderReplica, r *folderRun) *folderJob {
-	key, tag := e.firstKey(f.Item), r.drop
+func (e *Engine) dropMarkJob(f *domain.FolderReplica) *folderJob {
+	key, tag := e.firstKey(f.Item), f.Withdraw
 	if err := e.ensureNotRemovedForWrite(); err != nil {
 		return nil
 	}
@@ -398,9 +400,9 @@ func (e *Engine) dropMarkJob(f *domain.FolderReplica, r *folderRun) *folderJob {
 			return err
 		}
 		return nil
-	}, commit: func(_ *domain.FolderReplica, r *folderRun, err error) error {
+	}, commit: func(f *domain.FolderReplica, r *folderRun, err error) error {
 		if err == nil {
-			r.drop, r.markDue, r.judging = "", true, true
+			f.Withdraw, r.markDue, r.judging = "", true, true
 		}
 		return err
 	}}
@@ -467,7 +469,7 @@ func (e *Engine) readMarkJob(f *domain.FolderReplica) *folderJob {
 		case f.Batch != nil && (mark.tag != f.Batch.Tag):
 			f.Batch = nil // 取り下げられていた：初めと同じに取り直す
 		case f.Batch == nil && mark.sending() && (mine || mark.Device == self.Name || gone):
-			r.drop = mark.tag
+			f.Withdraw = mark.tag
 		}
 		return nil
 	}}
@@ -544,16 +546,20 @@ func (e *Engine) doneMarkJob(f *domain.FolderReplica, _ *folderRun) *folderJob {
 // dropFirstMarks は、参加をやめる前に、この PC が置いた「送っている」の印を消します（POL-0152）。
 func (e *Engine) dropFirstMarks() {
 	for _, f := range e.folderList() {
-		if f.Batch == nil || e.Vault == nil || e.Cipher == nil {
+		tag := f.Withdraw
+		if f.Batch != nil {
+			tag = f.Batch.Tag
+		}
+		if tag == "" || e.Vault == nil || e.Cipher == nil {
 			continue
 		}
 		key := e.firstKey(f.Item)
-		if obj, err := e.Vault.Get(key); err == nil && obj.Version == f.Batch.Tag {
+		if obj, err := e.Vault.Get(key); err == nil && obj.Version == tag {
 			if err := e.Vault.Delete(key); err != nil {
 				continue // 残っても、ほかの PC が、一覧に無いと気づいて消す
 			}
 		}
-		f.Batch = nil
+		f.Batch, f.Withdraw = nil, ""
 		e.st.touchFolder(f.Item)
 	}
 }

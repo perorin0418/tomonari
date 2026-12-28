@@ -159,6 +159,7 @@ func build() (*app, error) {
 			return items, err
 		},
 		BadEntries: a.list.HasBadEntry,
+		Screen:     trayAvailable,
 	}
 	a.list.TellUnset(func(name string) error { return a.engine.PlacesChanged(rdomain.ItemName(name)) })
 	a.vault = &rapp.VaultSetup{Engine: a.engine, Opener: rinfra.SettingsFile{Paths: paths, Ring: rinfra.SystemKeyring{}}}

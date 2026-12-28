@@ -194,25 +194,25 @@ func TestAC_0014_19_StartNow(t *testing.T) {
 func TestAC_0014_21_Handover(t *testing.T) {
 	for _, c := range []struct {
 		name string
-		gone func(t *testing.T, a, b *rinfra.Device)
+		gone func(t *testing.T, w *rinfra.World, a, b *rinfra.Device)
 	}{
-		{"やめる", func(t *testing.T, a, _ *rinfra.Device) {
+		{"やめる", func(t *testing.T, _ *rinfra.World, a, _ *rinfra.Device) {
 			a.Engine.SendWait = 10 * time.Millisecond
 			if err := a.Engine.Leave(true); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"外される", func(t *testing.T, _, b *rinfra.Device) {
+		{"外される", func(t *testing.T, _ *rinfra.World, _, b *rinfra.Device) {
 			if err := b.Engine.RemoveOther("PC-A"); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"指定を外す", func(t *testing.T, a, _ *rinfra.Device) {
+		{"指定を外す", func(t *testing.T, _ *rinfra.World, a, _ *rinfra.Device) {
 			if _, err := a.List.UnsetLocation("skills", F1); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"切れている間に指定を外す", func(t *testing.T, a, b *rinfra.Device) {
+		{"切れている間に指定を外す", func(t *testing.T, _ *rinfra.World, a, b *rinfra.Device) {
 			a.Offline()
 			if _, err := a.List.UnsetLocation("skills", F1); err != nil {
 				t.Fatal(err)
@@ -220,9 +220,30 @@ func TestAC_0014_21_Handover(t *testing.T) {
 			_ = a.Engine.Tick(true)
 			a.Online()
 		}},
-		{"ドライブが外れる", func(_ *testing.T, a, _ *rinfra.Device) {
+		{"ドライブが外れる", func(_ *testing.T, _ *rinfra.World, a, _ *rinfra.Device) {
 			a.FS.RemoveAll(F1)
 			delete(a.FS.Drives, F1)
+		}},
+		{"ドライブが外れ、印を取り下げられないまま指定を外す", func(t *testing.T, w *rinfra.World, a, _ *rinfra.Device) {
+			a.FS.RemoveAll(F1)
+			delete(a.FS.Drives, F1)
+			tried := 0
+			a.Trouble.GetErr = func(k string) error {
+				if strings.HasPrefix(k, "i/") {
+					tried++
+					return errors.New("応答が無い")
+				}
+				return nil
+			}
+			w.Step(10 * time.Second)
+			if _, err := a.List.UnsetLocation("skills", F1); err != nil {
+				t.Fatal(err)
+			}
+			w.Step(5 * time.Second)
+			w.Restart(a)
+			w.Step(5 * time.Second)
+			check(t, tried > 0, "用意：取り下げを試していません")
+			a.Trouble.GetErr = nil
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -243,7 +264,7 @@ func TestAC_0014_21_Handover(t *testing.T) {
 			shareFolder(t, w, d, F1)
 			w.Step(20 * time.Second)
 			was := waitingFor(b) + "・" + waitingFor(d)
-			c.gone(t, a, b)
+			c.gone(t, w, a, b)
 			took, ok := w.Until(time.Minute, func() bool {
 				wb, wd := waitingFor(b), waitingFor(d)
 				return wb == "PC-C" && wd == "" || wd == "PC-B" && wb == ""
