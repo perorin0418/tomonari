@@ -65,3 +65,11 @@ entries:
       by: ai-panel
       at: "2026-12-22T03:10:46Z"
       via: panel
+    - key: S9:sec-public
+      rule: S9
+      title: このシステムが、外部に何を公開しているか（公開契約）が書かれていません。書かずに進めてよいですか。
+      how: accepted
+      note: 書かずに進めてよい。tomonari は利用者の PC で動く道具で、外部に向けた API は無い。今回足したのもコマンドと画面のボタンだけで、外部の公開契約は増えていないため。（advocate-2）
+      by: ai-panel
+      at: "2026-12-28T07:45:18Z"
+      via: panel
