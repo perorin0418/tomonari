@@ -1,0 +1,90 @@
+format: sdh/panel@1
+bundle: change:CHG-0001-EXPLICIT-DELETE
+story: STORY-0006-EXPLICIT-DELETE
+delegation: "2026-12-28T14:37:11Z"
+round: 1
+result: approved
+at: "2026-12-28T19:12:14Z"
+tool_version: 0.12.0
+files:
+    - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
+      blob: 1e8c15fcf179812d2bf261e85aa61e3ce7c1972d
+    - path: spec/contexts/desktop/model.yaml
+      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+    - path: spec/contexts/replication/model.yaml
+      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+    - path: spec/contexts/syncset/model.yaml
+      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+    - path: spec/features/FEAT-0002-PROPAGATE.yaml
+      blob: 14912f34d743a476cebb99e98ab90db44be77bb6
+    - path: spec/features/FEAT-0004-RESTORE.yaml
+      blob: 0a62f7ea8fb74b1e56e685afb84f0399b6674805
+    - path: spec/features/FEAT-0006-DEVICE.yaml
+      blob: 5fab5dbaddac323ba743f4190213de0303015b61
+    - path: spec/features/FEAT-0007-AUTO-UPDATE.yaml
+      blob: a34e66c8e54506c48e335fbeda3521ab6ec7ca40
+    - path: spec/features/FEAT-0008-NEWEST-WINS.yaml
+      blob: 4059fa22058c355bc60a0d6ca8d9f3e881f32d45
+    - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
+      blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
+    - path: spec/features/FEAT-0010-TRAY.yaml
+      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+    - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
+      blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0
+    - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
+      blob: ea3bf4d9fdeecf81d2b2a8927dd2df3b69303126
+    - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
+      blob: de5e60560b4a5b179a5ff7dfffe24a2d3cd79c24
+    - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
+      blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
+    - path: spec/features/FEAT-0017-DELETE.yaml
+      blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
+      blob: a6557f3e675701a2b68197317fc52f023bd556ae
+    - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
+      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+    - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
+      blob: e532c1f096403300b14738564cba1b426b404369
+    - path: spec/strategic/context-map.yaml
+      blob: 722c787574324096434f667da5dd58e3cfbde921
+votes:
+    - panelist: advocate-1
+      stance: advocate
+      vote: approve
+      reason: ストーリーの「何をしたい」（消すのは画面の「ファイルを消す」と tomonari item delete <名前> のときだけ、読めない・見えないでは消さない）と「なぜなら」（一瞬見えなかっただけで全 PC から消える）に対して、変更要求は出典 OBS-0001 の原因（1 回の見回りで ENOENT になれば消したと判定する）を決まりごと変えている。questions の答え（作り直し、2 秒の待ち、同期できない場所の表示、選び待ち、ネットが切れているときの断り、フォルダーの同期にもそろえる、レアケースはシンプルに、OBS-0001 で消えたファイルは自動で戻さない）は、すべて rationale に出ていて、食い違いは見つからない。受領証の受入基準 560 件はすべて pass で、strategy・model・feature・verify はすでに合議を通っているので、進めてよい。
+      concerns:
+          - 受け容れた危険として、mergerfs のようにハードリンクを作れない場所では、作り直す途中のファイルが一瞬ほかのプログラムから見える。OBS-0001 の環境そのもの（fuse.mergerfs と Claude Code）に当たるので、リリースの説明にこの危険を書いておくのがよい。作り直しのときだけなので、反対はしない。
+          - 版が混ざる間は、古い版（自動アップデートを止めた PC、自動アップデートを持たない PC）が消した印を置き続け、OBS-0001 と同じことが起きうる。対処は手で入れ替えることと、消す前の版から戻すことだけ。リリースの説明に、入れ替えの手順と、戻せる期限（2027-01-27 ごろまで）を必ず書くこと。
+          - AI レビューで直さなかった指摘（REQ-0004-04 の「版が混ざる間」の対象が、自動アップデートを止めた PC だけ）は、rationale と言葉が食い違ったまま残っている。振る舞いは変わらず、持ち越しにも入っているので許容する。あとで直すこと。
+    - panelist: advocate-2
+      stance: advocate
+      vote: approve
+      reason: 変更要求から逆向きにたどった。出典 OBS-0001 の困りごと（一瞬見えないだけで全 PC から消えた）に対して、ストーリーの want「消すのは tomonari の消す操作をしたときだけ」がそのまま決まりになっている（無いときは作り直す、読めないときは待つ、item delete と「ファイルを消す」ボタン、30 日戻せる）。STORY-0006 の questions の答え（2 秒以上続けて無いとき、選ばせずに作り直す、1 分より長く続いたら知らせる、選び待ちとネットが切れたときの扱い、フォルダー単位の同期でも同じ決まりにする、レアケースはシンプルにする、OBS-0001 で消えたファイルを自動では戻さない、古い版を画面で知らせない）と rationale が 1 つずつ合っていて、食い違いは無い。受領証は受入基準 560 件すべて pass（Windows を含む）、前の工程は合議で確認済み、sdh check にエラーは無く、次へ進めてよい。
+      concerns:
+          - 全 PC が入れ替わるまでは、古い版の PC がファイルの無さを見て消した印を置き続け、OBS-0001 と同じことが起こりうる。消す前の版から戻せること、手で入れ替えることがリリースの説明に書かれるかは、リリースのときに確かめる必要がある。OBS-0001 で消えたファイルの戻し方と期限（2027-01-27 ごろまで）も同じ。
+          - AI レビューで直さずに残した 1 件目（REQ-0004-04 の「版が混ざる間」の対象に、自動アップデートを持たない版の PC が入っていない）は、振る舞いが変わらず持ち越しの記録もあるので止める理由にはしない。ただし機能仕様の文と rationale の食い違いはそのまま残る。
+          - sdh check の警告 ENV-DECLARED（internal/update/infrastructure/hide_other.go で os/exec を使っているのに環境契約が無い）は、この変更と関係が薄い。進めてよいが、別に片付けるべき。
+    - panelist: neutral-1
+      stance: neutral
+      vote: approve
+      reason: ストーリー STORY-0006 の「何をしたい」（消すのは tomonari の消す操作をしたときだけ。見えない・読めないだけでは消さない）について、変更要求は OBS-0001 の原因（ファイルが無いと 1 回見えただけで消したと判定する REQ-0002-05 の決まり）そのものを置き換えています。questions の答え（消す操作の形、作り直し、2 秒の待ち、選び待ち、オフラインで断る、フォルダーごと作り直す、STORY-0005 にもそろえる、OBS-0001 で消えたファイルは自動で戻さない、レアケースはシンプルに）は、どれも rationale に食い違いなく入っています。受入基準 560 件はすべて pass し（Windows を含む）、sdh のエラーは残っていません。ロールバックの手順と、受け容れた危険も書かれているので、進めてよいと判断します。
+      concerns:
+          - ENV-DECLARED の警告（internal/update/infrastructure/hide_other.go が os/exec でプロセスを起動するのに、環境契約が無い）が残っています。この変更の中心（replication）とは別の update コンテキストなので止める理由にはしませんが、別の変更で environment_contracts に書くかを決めておくべきです。
+          - 版が混ざる間は、自動アップデートを止めた PC や古い版の PC が、ファイルが無いことを消したとみなし続けます。そのため OBS-0001 と同じことがまた起こりえます。画面では知らせないと決めたので、リリースの説明に次の 3 つを必ず書くことが前提です：全 PC を入れ替えること、OBS-0001 で消えたファイルの戻し方、戻せる期限（2027-01-27 ごろ）。
+          - AI レビューで直さずに残した指摘のうち、REQ-0004-04 の「版が混ざる間」の対象が rationale より狭いことは、振る舞いに影響しません。ただし文の食い違いなので、持ち越し（spec/detail/model-replication.md）のとおり、後で直してください。
+    - panelist: skeptic-1
+      stance: skeptic
+      vote: approve
+      reason: ストーリー STORY-0006 の「消すのは tomonari の画面やコマンドで消す操作をしたときだけ。読めない・見えないでは消さない」を、変更要求の rationale・kind（modify）・affects がそのまま受けている。questions の答えはすべて rationale に入っていて、食い違いは見つからない（作り直す、読めないときは待つ、2 秒の判定、加え直した PC、1 分で状態に出す、選び待ち、ネットが切れているとき、フォルダーごと無いとき、verify の段の足し直し、change の段の自動では戻さない・古い版は画面で知らせない・フォルダー単位の同期にもそろえる、strategy の段の「シンプルにして」）。出典の OBS-0001（ENOENT が 1 回出ただけで消したと判定する、マウントが外れている間も同じ）にも、原因の決まり（REQ-0002-05）を変えることで正面から応えている。受領証は 560 件すべて pass で、sdh check にエラーは無い。
+      concerns:
+          - OBS-0001 で消えた claude-setting を戻せるのは、30 日の期限（2027-01-27 ごろ）まで。リリースの説明に戻し方と期限を書くのは決まっているが、リリースが遅れると期限が切れる。早く出すこと、リリースの説明に確かに書くことを、次の作業で守ってほしい。
+          - 版が混ざる間は、自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が、消した印を置き続ける。その間は OBS-0001 と同じことがまた起きうる。受け容れた危険として書かれており、消えたファイルは 30 日戻せるので差し戻す理由にはしない。ただ、全 PC を手で入れ替えることは、リリースの説明に必ず書く必要がある。
+          - AI レビューで直さずに残した REQ-0004-04 の食い違い（版が混ざる間の対象が、自動アップデートを止めた PC だけ）は、振る舞いが変わらないので受け容れた。ただ、持ち越し（spec/detail/model-replication.md）から外れないようにしてほしい。sdh check の警告 ENV-DECLARED（update の os/exec）は今回の変更とは関係が無い。
+    - panelist: skeptic-2
+      stance: skeptic
+      vote: approve
+      reason: 変更要求から出典とストーリーへ逆にたどって確かめた。消すのは tomonari の消す操作をしたときだけで、ファイルが無い・読めない・マウントが外れているときは消さずに作り直すか待つ。これは OBS-0001 の状況（mergerfs、Claude Code が中身を変えずに書き直す）とストーリーの want・so_that に正面から応えている。questions の答えは story・strategy・model・verify・change の各段とも rationale に反映されていて、食い違いは見つからなかった。2 秒の待ち、選び待ち、ネットが切れているときに断ること、フォルダーごと無いときに作り直すこと、Windows の扱い、フォルダー単位の同期をそろえること、ファイルとフォルダーがぶつかる例外（「シンプルにして」）が該当する。
+      concerns:
+          - 版が混ざる間の危険が残る。自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が残っている間は、ファイルが無いことで消した印を置き続け、新しい版の PC もそれに従って消す。ストーリーの困りごとはこの間は解けない。変更要求は「30 日戻せる。全 PC を手で入れ替える」として受け容れ、画面では知らせないと決めている。リリースの説明に、手で入れ替える必要があることと、OBS-0001 で消えたファイルを tomonari restore で戻す手順・期限（2027-01-27 ごろ）を必ず書くこと。
+          - INV-0126 は ID を残したまま、意味を「確かめた時刻を覚えない」へ反転させている。rationale には書いてあるが、追うときに取り違えやすい。差し戻すほどではない。
+          - REQ-0004-04 の「版が混ざる間」の対象が、自動アップデートを止めた PC だけになっていて、rationale と食い違う（AI レビューで直さずに残した指摘）。振る舞いは変わらず持ち越しにも入っているので許容するが、次に機能仕様を触るときに直すこと。
