@@ -177,16 +177,18 @@ function remember(s) {
 // ---- 状態 ----
 async function statusPage(root, alive) {
   root.append(head("状態"));
-  const body = h("div", { class: "page" }, busy("読み込んでいます"));
-  root.append(body);
+  const notice = h("div", {}), body = h("div", { class: "page" }, busy("読み込んでいます"));
+  root.append(notice, body);
   let shown = "";
+  // 2 秒ごとにカードを作り直すので、断られた理由はカードの外に出し、開いた一覧は覚えておく。
+  const ui = { opened: new Map(), done: async (why) => { notice.replaceChildren(why ? note(why, "error") : ""); if (why) notice.scrollIntoView({ block: "nearest" }); } };
   while (alive()) {
     try {
       const s = await call("status");
       if (!alive()) return;
       remember(s);
       const now = JSON.stringify(s);
-      if (now !== shown) { shown = now; body.replaceChildren(...statusCards(s)); }
+      if (now !== shown) { shown = now; body.replaceChildren(...statusCards(s, ui)); }
     } catch (e) {
       if (!alive()) return;
       shown = "";
@@ -201,8 +203,8 @@ const logButton = () => h("button", { onclick: () => call("log").catch((e) => to
 
 const troubles = (s) => s.troubles.map((t) => note(t, "error"));
 
-function statusCards(s) {
-  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems) : "", updateCard(s), h("div", { class: "row" }, logButton())];
+function statusCards(s, ui) {
+  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems, ui.done) : "", updateCard(s), h("div", { class: "row" }, logButton())];
   const next = [];
   if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
   else if (s.pending > 0) next.push(h("button", { class: "primary", onclick: () => go("pending") }, `どちらを使うか選ぶ（${s.pending} 件）`));
@@ -218,12 +220,12 @@ function statusCards(s) {
           lines.length > 0 && (said && s.icon !== "ok" ? h("details", { class: "lines" }, h("summary", {}, "詳しい状態"), h("ul", {}, lines)) : h("ul", {}, lines)),
           h("div", { class: "row" }, next, logButton())))),
   ];
-  if (s.problems.length) cards.push(problemsCard(s.problems));
+  if (s.problems.length) cards.push(problemsCard(s.problems, ui.done));
   if (s.joined) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" },
       fact("この PC の名前", s.device), fact("この PC で同期する項目", s.unlisted ? "読めません" : `${s.placed} 件（全 ${s.items} 件）`), fact("送り待ち", `${s.queue} 件`),
       fact("最後にすべてを確かめた時刻", s.lastFull ? when(s.lastFull) : "まだ"), profileFact(s))));
-    if (s.list.length) cards.push(listCard(s.list));
+    if (s.list.length) cards.push(listCard(s.list, ui));
   } else if (s.setUp) {
     cards.push(h("section", { class: "card" }, h("dl", { class: "facts" }, profileFact(s)))); // 外された・やめたことを書くのを待っている PC
   }
@@ -249,8 +251,10 @@ function summary(s) {
 // notesView は、項目に起きていること。直すことがあるものは目立たせ、対象外のファイル（リンクなど）は件数だけを出して、押すと中身を出す。
 // waitsAll は、項目のどの置き場所も、ほかの PC の最初の送信を待っているか。
 const waitsAll = (it) => it.waiting.length > 0 && it.waiting.length === it.locations.length;
+const stoppedTag = () => h("span", { class: "tag bad" }, "停止あり"); // 項目か、置き場所のどれかの同期を止めている
 const waitTag = () => h("span", { class: "tag folder" }, "待っています");
-function notesView(it) {
+// opened は、描き直しても開いたままにする、対象外のファイルの一覧（項目の名前 → 見せていた中身）。
+function notesView(it, opened = new Map()) {
   const box = h("div", { class: "notes-box" });
   const show = (skipped, rest, wide) => {
     const groups = new Map(); // 置き場所と理由ごとに見出しを付ける（件数は項目ごと）
@@ -261,34 +265,38 @@ function notesView(it) {
     }
     const all = rest > 0 && h("button", { class: "quiet", onclick: async () => {
       all.disabled = true;
-      try {
-        const full = (await call("item list", { all: true })).items.find((i) => i.name === it.name);
-        if (full) show(full.skipped, full.rest, true);
-      } catch (e) { toast(e.message); all.disabled = false; }
+      try { await showAll(); } catch (e) { toast(e.message); all.disabled = false; }
     } }, `残り ${rest} 件を見る`);
     box.replaceChildren(
       it.notes.length ? h("ul", { class: "notes" }, it.notes.map((n) => h("li", {}, n))) : "",
       it.traits.length ? h("ul", { class: "traits" }, it.traits.map((n) => h("li", {}, n))) : "",
-      skipped.length ? h("details", { class: "skipped", open: wide }, h("summary", {}, `対象外のファイル（${skipped.length + rest} 件）`),
+      skipped.length ? h("details", { class: "skipped", open: wide || opened.has(it.name), ontoggle: (e) => { if (!e.target.open) opened.delete(it.name); else if (!opened.has(it.name)) opened.set(it.name, null); } }, h("summary", {}, `対象外のファイル（${skipped.length + rest} 件）`),
         h("div", { class: "reasons" + (wide ? " wide" : "") }, [...groups.values()].map((g) => h("div", {}, h("p", {}, g.why), it.locations.length > 1 && h("p", { class: "root" }, h("code", {}, g.root)), h("ul", {}, g.paths.map((x) => h("li", {}, h("code", {}, x))))))), all || "") : "");
   };
-  show(it.skipped, it.rest, false);
+  const showAll = async () => {
+    const full = (await call("item list", { all: true })).items.find((i) => i.name === it.name);
+    if (!full) return;
+    opened.set(it.name, full);
+    show(full.skipped, full.rest, true);
+  };
+  const before = it.rest > 0 && opened.get(it.name); // すべてを見せていた：その中身を見せたまま、新しい中身を取り直す
+  if (before) { show(before.skipped, before.rest, true); showAll().catch(() => {}); } else show(it.skipped, it.rest, false);
   return it.notes.length || it.traits.length || it.skipped.length ? box : "";
 }
 const folderTag = (it) => it.kind === "folder" && h("span", { class: "tag folder" }, "フォルダー");
 
 // waitingHere は、状態のページに出す、待っている置き場所と、待たずに始めるボタン。
-function waitingHere(it) {
+function waitingHere(it, done) {
   const err = h("div", {});
-  return it.waiting.length ? h("div", {}, waitingRows(it, err, async () => {}), err) : "";
+  return it.waiting.length ? h("div", {}, waitingRows(it, err, done), err) : "";
 }
 
-const listCard = (list) => h("section", { class: "card" },
+const listCard = (list, ui) => h("section", { class: "card" },
   h("header", {}, h("h2", {}, "同期する項目"), h("button", { class: "quiet", onclick: () => go("items") }, "項目を編集する")),
   h("ul", { class: "list tight" }, list.map((it) => h("li", {}, h("div", { class: "pair" }, h("h3", { class: "named" }, it.name, folderTag(it)),
     it.locations.length ? h("div", {}, it.locations.map((l) => h("code", {}, l))) : h("span", { class: "sub small" }, "この PC では置き場所が未定"),
-    it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.locations.length ? "" : h("button", { class: "quiet", "aria-label": `${it.name} の置き場所を指定する`, onclick: () => go("items", { place: it.name }) }, "置き場所を指定する")),
-    notesView(it), waitingHere(it)))));
+    it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.stopped ? stoppedTag() : it.locations.length ? "" : h("button", { class: "quiet", "aria-label": `${it.name} の置き場所を指定する`, onclick: () => go("items", { place: it.name }) }, "置き場所を指定する")),
+    notesView(it, ui.opened), waitingHere(it, ui.done)))));
 const pendingTag = () => h("button", { class: "tag wait", onclick: () => go("pending") }, "選び待ち");
 
 function welcomeCard(s) {
@@ -322,11 +330,10 @@ function discardButton(item, file, err, done) {
     try {
       if (!await callSure("item discard-exclude", { name: item, file }, { title: "読めない除外の記載を捨てますか", yes: "捨てる", danger: true })) return;
     } catch (e) {
-      if (!done) throw e;
       return done(e.message); // 見せたときから変わっていることがある：理由を残して、今の記載を見せ直す
     }
     toast("読めない除外の記載を捨てました");
-    if (done) await done();
+    await done();
   }) }, `記載 ${file} を捨てる`);
   return b;
 }
@@ -480,7 +487,7 @@ function itemRow(it, redraw, notice, settled) {
   if (none && params.place === it.name) { adding.hidden = false; params.place = ""; setTimeout(() => path.input.focus()); }
   return h("li", {},
     h("div", { class: "item-head" }, h("h3", {}, it.name), folderTag(it),
-      it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
+      it.state === "invalid" ? h("span", { class: "tag bad" }, "記載の誤り") : it.pending ? pendingTag() : waitsAll(it) ? waitTag() : it.stopped ? stoppedTag() : it.locations.length ? h("span", { class: "tag" }, "同期する") : h("span", { class: "tag off" }, "置き場所が未定"),
       h("span", { class: "end" }, fixes, more, h("button", { class: "quiet", onclick: () => go("restore", { name: it.name }) }, "前の版"),
         h("details", { class: "more" }, h("summary", { "aria-label": `${it.name} のほかの操作`, title: "ほかの操作" }, "…"), drop))),
     it.locations.length ? placeRows(it, err, settled) : h("p", { class: "sub small" }, "この PC での置き場所を指定すると、この PC でも同期します。"),
@@ -491,7 +498,9 @@ function itemRow(it, redraw, notice, settled) {
 // waitingRows は、ほかの PC が最初の分を送り終えるのを、待たずに始めるボタン。
 const waitingRows = (it, err, done) => it.waiting.map((w) => {
   const b = h("button", { "aria-label": `${w.location} を、待たずに始める`, onclick: () => act(b, err, async () => {
-    if (!await callSure("start-now", { name: it.name, path: w.location }, { title: `${w.device} を待たずに始めますか`, yes: "待たずに始める" })) return;
+    try {
+      if (!await callSure("start-now", { name: it.name, path: w.location }, { title: `${w.device} を待たずに始めますか`, yes: "待たずに始める" })) return;
+    } catch (e) { return done(e.message); } // もう待っていないことがある：理由を残して、今の様子を見せ直す
     toast("いま届いている分と比べ始めました");
     await done();
   }) }, "待たずに始める");
@@ -717,7 +726,8 @@ async function restorePage(root, alive) {
     none.hidden = !rows.length || rows.some((row) => !row.hidden);
   }
   async function draw() {
-    const name = select.value, folder = isFolder(name);
+    const name = select.value;
+    let folder = isFolder(name);
     finding.hidden = !folder;
     none.hidden = true;
     out.replaceChildren(busy("読み込んでいます"));
@@ -726,6 +736,8 @@ async function restorePage(root, alive) {
     try { vs = await call("versions", { name }); } catch (e) { out.replaceChildren(note(e.message, "error")); return; }
     if (!alive() || name !== select.value) return;
     if (!vs.length) { out.replaceChildren(empty("戻せる版はありません", h("p", {}, "消したか上書きされてから 30 日の間、ここに出ます。"))); return; }
+    folder = folder || vs.some((b) => b.path); // 記載を読めないと種類が分からないので、版にファイルのパスがあるかでも見分ける
+    finding.hidden = !folder;
     const rows = vs.map((b) => versionRow(b, name, folder));
     out.replaceChildren(folder ? h("ul", { class: "versions" }, rows) : h("div", { class: "scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, ["種類", "消した・置き換わった時刻", "戻せる期限", "作った PC"].map((t) => h("th", { scope: "col" }, t)), h("th", { scope: "col", class: "num" }, "大きさ"), h("th", {}, ""))),

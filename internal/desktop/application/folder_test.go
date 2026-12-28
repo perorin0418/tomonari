@@ -148,6 +148,9 @@ func TestAC_0011_30_KindView(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("実際: 種類=%v、置き場所=%v、画面=%q、端末=%q", p.item("a", nil)["kind"], p.item("a", nil)["locations"], notes, out)
+	stopped := p.item("a", nil)["stopped"]
+	t.Logf("実際: 止めている項目がある=%v", stopped)
+	check(t, stopped == true, "同期していないのに、同じ中身に保っていると示します")
 	for _, want := range []string{F1, "種類が合わない", "戻せる版も消えました", "指定し直すか"} {
 		check(t, len(notes) == 1 && strings.Contains(notes[0], want) && strings.Contains(out.String(), want), "%q が出ていません", want)
 	}
@@ -460,6 +463,8 @@ func TestAC_0015_13_Shown(t *testing.T) {
 		notes := append(texts(it["notes"]), texts(it["traits"])...)
 		t.Logf("実際: %s：画面=%q、メニューに出る=%v", name, notes, strings.Contains(menu, name+"："))
 		check(t, len(notes) == 1 && strings.Contains(notes[0], root) && strings.Contains(term, "フォルダー "+name+":\n  "+notes[0]), "%s が、端末と画面で違います", name)
+		t.Logf("実際: %s：止めている=%v", name, it["stopped"])
+		check(t, it["stopped"] == (name != "blind"), "%s を止めているかの値が違います", name)
 		check(t, strings.Contains(menu, name+"：") == (name != "blind"), "%s のメニューの出方が違います：%s", name, menu)
 	}
 	t.Logf("実際: アイコン=%s→%s", icon, p.parts.icon)
