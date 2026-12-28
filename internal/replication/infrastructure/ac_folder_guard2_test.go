@@ -856,3 +856,26 @@ func TestUnreadAtStart(t *testing.T) {
 		check(t, listed(t, a) == made && listed(t, b) == made && a.Has(F1+"/z-new.md", "新しい") == made && ended == 0, "動き出した直後の扱いが違います")
 	}
 }
+
+// AC-0011-44・E2E-0011：まだ送っていない新しいファイルがある間に、それより後に外されたら、同期をやめたことを 1 回知らせる。
+func TestNewFileWhenRemoved(t *testing.T) {
+	for _, stopped := range []bool{false, true} {
+		w, a, b := folderPair(t, "a.md", "a")
+		if b.Stopped = stopped; !stopped {
+			b.Offline()
+		}
+		b.Write(F1+"/new.md", "新しい")
+		steps(w, time.Minute)
+		removeItem(t, a, "skills")
+		w.Step(10 * time.Second)
+		if b.Stopped = false; stopped {
+			w.Restart(b)
+		} else {
+			b.Online()
+		}
+		steps(w, 2*time.Minute)
+		ended := b.Overwritten("skills", domain.NoticeSyncEnded)
+		t.Logf("実際: 止まっていた=%v：2 台の状態=%q・%q、PC B の new.md=%q、同期をやめた通知=%d", stopped, a.ItemState("skills"), b.ItemState("skills"), mustRead(b, F1+"/new.md"), ended)
+		check(t, b.ItemState("skills") == "removed" && b.Has(F1+"/new.md", "新しい") && ended == 1, "届いていない新しいファイルがあるのに、知らせません")
+	}
+}

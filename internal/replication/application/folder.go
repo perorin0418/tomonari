@@ -266,7 +266,9 @@ func (e *Engine) leaveFolder(f *domain.FolderReplica, r *folderRun, why domain.O
 		delete(e.st.Queue, replicaKey(domain.FolderMember, domain.MemberName(f.Item, path)))
 		if f.Choice == nil && !undelivered {
 			for _, ls := range e.localsAt(f, r, path, m, r.active(f)) {
-				undelivered = undelivered || e.classify(m, ls) == changed && (!ls.unread() || e.rewritten(m, ls))
+				c, late := e.classify(m, ls), m.Place(ls.loc).Late
+				counted := c == changed || c == fresh && !late && f.Places[ls.loc].First // 外したことと比べるとき（newestChange）と同じ
+				undelivered = undelivered || counted && (!ls.unread() || e.rewritten(m, ls))
 			}
 		}
 	}
