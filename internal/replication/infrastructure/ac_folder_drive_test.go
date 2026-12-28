@@ -75,7 +75,7 @@ func TestAC_0015_01_Unmount(t *testing.T) {
 // AC-0015-02：並べ始めた後に外れても、消した印を置かない。
 func TestAC_0015_02_UnmountMidway(t *testing.T) {
 	w, a, b := drivePair(t, false, three...)
-	before := memberObjects(w)
+	before := memberState(w)
 	a.FS.RemoveAll(EXT)
 	a.FS.Mkdir(EXT)
 	start := 0
@@ -94,7 +94,7 @@ func TestAC_0015_02_UnmountMidway(t *testing.T) {
 			erased++
 		}
 	}
-	t.Logf("実際: 識別を取った回数=%d、消した印=%d、PC B の 3 つ=%v、保管庫=%s→%s", start, erased, same(b, F1, three...), before, memberObjects(w))
+	t.Logf("実際: 識別を取った回数=%d、消した印=%d、PC B の 3 つ=%v、保管庫=%s→%s", start, erased, same(b, F1, three...), before, memberState(w))
 	if erased != 0 || !same(b, F1, three...) {
 		t.Fatal("消したことになりました")
 	}

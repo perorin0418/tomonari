@@ -80,6 +80,11 @@ type Engine struct {
 	OnWarn func(error)
 	// Lock は、常駐とコマンドが同時に状態を書き換えないための、PC の中のロックです（無ければ使わない）。
 	Lock func() (unlock func(), err error)
+	// WorkLock は、中のファイルの送り受けの間だけ取る、別のプロセスとのロックです（nil なら取らない）。止めた・やめたと返す前に、
+	// 別のプロセスの進んでいる送り受けが済んだかを、これで確かめます（POL-0155）。
+	WorkLock func() (unlock func(), err error)
+	// SendWait は、参加をやめる前に、中のファイルの送り待ちを送る長さの上限です（0 なら 20 秒）。
+	SendWait time.Duration
 	// OnMark は、求める版の印のイベントを受けます（REL-0006）。ロックを放してから呼ぶので、中から RequestHold・RequestRelease を呼べます。
 	OnMark func(domain.RequiredVersionChanged)
 	// HoldForUpdate は、動き出した・つながり直した・加わったときに停止して始めるかです（POL-0142）。

@@ -26,7 +26,9 @@ func (p *trayPC) terminal(input string, args ...string) (string, error) {
 	out := &bytes.Buffer{}
 	if args[0] == "item" {
 		hooks := sspres.Hooks{Unknown: p.Engine.UnknownPlace,
-			Count:         func(item string, ps []string) (string, error) { return p.Engine.ExcludeCountText(rapp.ItemName(item), ps) },
+			Count: func(item string, ps []string) (string, error) {
+				return p.Engine.ExcludeCountText(rapp.ItemName(item), ps)
+			},
 			DiscardSealed: func(item, file string) error { return p.Engine.DiscardSealed(rapp.ItemName(item), file) }}
 		err := (&sspres.CLI{Service: p.List, Out: out, Hooks: hooks, Input: sspres.Input{In: bufio.NewReader(strings.NewReader(input))}}).Run(args[1:])
 		return out.String(), err

@@ -159,6 +159,20 @@ func (e *Engine) waitWork() {
 	for end := time.Now().Add(workWaitLimit); e.working.Load() && time.Now().Before(end); {
 		time.Sleep(5 * time.Millisecond)
 	}
+	if e.WorkLock == nil {
+		return
+	}
+	free := make(chan struct{})
+	go func() { // 別のプロセス（常駐か端末）の送り受けは、状態を読み直したときに打ち切られる
+		defer close(free)
+		if unlock, err := e.WorkLock(); err == nil {
+			unlock()
+		}
+	}()
+	select {
+	case <-free:
+	case <-time.After(workWaitLimit):
+	}
 }
 
 // RequestRelease は、停止を解くよう頼みます。number は、最後に受けた RequiredVersionChanged の番号です（REL-0006 の公開の口）。

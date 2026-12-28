@@ -160,11 +160,11 @@ func TestAC_0012_12_Restart(t *testing.T) {
 	b.Stopped = false
 	fail := true
 	failExcludes(b, func() bool { return fail })
-	puts, objects := memberPuts(w), memberObjects(w)
+	puts, objects := memberPuts(w), memberState(w)
 	w.Step(2 * time.Minute)
 	w.Step(time.Minute)
 	kept := same(b, F1, "a.md", "a2", "b.md", "b", "c.md", "c")
-	quiet := memberPuts(w) == puts && memberObjects(w) == objects
+	quiet := memberPuts(w) == puts && memberState(w) == objects
 	fail = false
 	_, ok := w.Until(2*time.Minute, func() bool { return a.Has(F1+"/a.md", "a2") && b.Has(F1+"/b.md", "b2") && b.Missing(F1+"/c.md") })
 	t.Logf("実際: 失敗の間：手元が同じ=%v、保管庫が同じ=%v（%s）、読めた後にそろった=%v", kept, quiet, objects, ok)

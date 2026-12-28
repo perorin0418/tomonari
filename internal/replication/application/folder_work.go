@@ -239,7 +239,10 @@ func (e *Engine) behind(f *domain.FolderReplica, r *folderRun, path string, m *d
 
 // WorkFolders は、フォルダーの項目の、保管庫との送り受けを 1 区切り行います（POL-0155-BULK-IN-SLICES）。状態のロックは、
 // やり取りの間は放します。続きがあれば more です。
-func (e *Engine) WorkFolders() (more bool, err error) {
+func (e *Engine) WorkFolders() (more bool, err error) { return e.workFolders(nil) }
+
+// workFolders は、WorkFolders の中身です。limit があれば、それが終わったときも送り受けを打ち切ります。
+func (e *Engine) workFolders(limit context.Context) (more bool, err error) {
 	if e.Vault == nil || !e.working.CompareAndSwap(false, true) {
 		return false, nil
 	}
@@ -289,6 +292,10 @@ func (e *Engine) WorkFolders() (more bool, err error) {
 				base = context.Background()
 			}
 			ctx, cancel = context.WithCancel(base)
+			if limit != nil {
+				stop, off := context.AfterFunc(limit, cancel), cancel
+				cancel = func() { stop(); off() }
+			}
 			e.cutWork, v, seq = cancel, e.realVault(), e.connSeq
 			if iv, ok := v.(domain.InterruptibleVault); ok {
 				v = iv.WithContext(ctx)
@@ -307,7 +314,7 @@ func (e *Engine) WorkFolders() (more bool, err error) {
 		if !job.small {
 			n++
 		}
-		ioErr := job.run(v)
+		ioErr := e.runJob(job, v)
 		cut := ctx.Err() != nil
 		cancel()
 		err = e.locked(func() error {
@@ -331,6 +338,18 @@ func (e *Engine) WorkFolders() (more bool, err error) {
 		}
 	}
 	return true, errs
+}
+
+// runJob は、別のプロセスの送り受けと重ならないように、やり取りを 1 つ行います。
+func (e *Engine) runJob(job *folderJob, v domain.Vault) error {
+	if e.WorkLock != nil {
+		unlock, err := e.WorkLock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	return job.run(v)
 }
 
 // errNotNow は、今は保管庫とやり取りしないことを表します。

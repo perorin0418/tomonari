@@ -500,6 +500,9 @@ func (e *Engine) twin(f *domain.FolderReplica, r *folderRun, root, path string) 
 	if _, here := tv.files[path]; here {
 		return false
 	}
+	if m := f.Members[path]; m != nil && m.Unsent == nil && m.Meta != nil && m.Meta.Tag != "" && !m.Meta.Now.Exists {
+		return false // 共有で消えている：書くものが無い（大文字と小文字だけの名前の変更。POL-0150）
+	}
 	if r.lower == nil || r.lowerOf != len(f.Members) {
 		r.lower, r.lowerOf = map[string][]string{}, len(f.Members)
 		for o := range f.Members {

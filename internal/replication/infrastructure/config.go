@@ -39,6 +39,7 @@ func (p Paths) Config() string     { return filepath.Join(p.Dir, "config.json") 
 func (p Paths) Key() string        { return filepath.Join(p.Dir, "key") }
 func (p Paths) State() string      { return filepath.Join(p.Dir, "state.json") }
 func (p Paths) Lock() string       { return filepath.Join(p.Dir, "state.lock") }
+func (p Paths) WorkLock() string   { return filepath.Join(p.Dir, "work.lock") }
 func (p Paths) Entries() string    { return filepath.Join(p.Dir, "entries") }
 func (p Paths) Locations() string  { return filepath.Join(p.Dir, "locations.json") }
 func (p Paths) Folders() string    { return filepath.Join(p.Dir, "folder-locations.json") }

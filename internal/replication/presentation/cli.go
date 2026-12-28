@@ -97,7 +97,7 @@ func (c *CLI) Leave(yes bool) error {
 	err := c.Engine.Leave(yes)
 	var pq application.ErrPendingQueue
 	if errors.As(err, &pq) {
-		fmt.Fprintf(c.Out, "保管庫につながらないので、まだ送っていない変更が %d 件あります。\n", pq.Count)
+		fmt.Fprintf(c.Out, "%sので、まだ送っていない変更が %d 件あります。\n", pq.Why(), pq.Count)
 		fmt.Fprint(c.Out, "やめると、この変更はほかの PC に届きません（この PC のファイルは残ります）。続けますか？ [y/N]: ")
 		line, _ := c.In.ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {

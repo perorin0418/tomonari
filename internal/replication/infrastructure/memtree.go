@@ -37,6 +37,17 @@ func newMemTree() memTree {
 // Mkdir は、利用者がフォルダーを作ったことを表します。
 func (f *MemoryFS) Mkdir(p string) { f.mu.Lock(); f.dirs[p] = true; f.mu.Unlock() }
 
+// Snapshot は、今あるファイルと中身です。
+func (f *MemoryFS) Snapshot() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]string{}
+	for p, m := range f.files {
+		out[p] = string(m.data)
+	}
+	return out
+}
+
 // HasDir は、フォルダーがあるか（作ってあるか、中に何かあるか）を返します。
 func (f *MemoryFS) HasDir(p string) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.isDir(p) }
 
