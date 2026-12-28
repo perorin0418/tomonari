@@ -19,7 +19,7 @@ type excludeRun struct {
 	tags     map[string]string // 読み終えたときの、保管庫での名前 → 版の識別
 	local    string            // そのときの、手元の記載の様子
 	sealedAt time.Time         // 直せない記載を初めて見つけた時刻
-	failedAt time.Time         // 読み出せない誤りが続き始めた時刻
+	failedAt time.Time         // つながっているのに読み終えられない間の、始まりの時刻
 }
 
 // 除外をまだ読み終えていない理由の文です。
@@ -100,7 +100,10 @@ func (e *Engine) excludeLost(it domain.SyncItem, file, loc, base string) bool {
 
 // syncExcludes は、フォルダーの項目の除外の記載を、項目の記載と中のファイルより先にそろえます（POL-0148）。
 func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
-	e.heldEntries = map[domain.ItemName]bool{}
+	e.heldEntries, e.waitEntries = map[domain.ItemName]bool{}, map[domain.ItemName]bool{}
+	if e.owedEntries == nil {
+		e.owedEntries = map[domain.ItemName]bool{}
+	}
 	reload := false
 	for _, it := range e.folders {
 		if it.State == ssdomain.Removed || e.entryFiles[domain.ItemName(it.Name)] == "" {
@@ -114,6 +117,10 @@ func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
 		reload = reload || wrote
 		if err != nil {
 			return err
+		}
+		if e.waitEntry(f, r) {
+			e.waitEntries[domain.ItemName(e.entryFiles[f.Item])] = true
+			e.again = true
 		}
 		for _, rf := range e.excludeFiles(f.Item) {
 			if rf.Unsent != nil {
@@ -133,6 +140,25 @@ func (e *Engine) syncExcludes(noticed map[string]bool, full bool) error {
 		}
 	}
 	return nil
+}
+
+// waitEntry は、除外を読み終えるまで、項目の記載を保管庫と比べずに待つかです（REQ-0011-09）。待つのは写したことのある項目だけで、
+// つながっているのに 1 分続けて読み終えられなければ、最後に読み終えた除外に当たらない変更の時刻を記載に映して、待つのをやめます。
+func (e *Engine) waitEntry(f *domain.FolderReplica, r *folderRun) bool {
+	if !e.online || r.exclude.read || !f.Synced() {
+		return false
+	}
+	if e.Clock.Now().Sub(r.exclude.failedAt) < time.Minute {
+		return true
+	}
+	if f.State == domain.Syncing && f.EverRead {
+		if !r.scanned(f) {
+			e.scanFolder(f, r)
+		}
+		r.meet(f)
+		e.touchEntry(f.Item, e.newestChange(f, r))
+	}
+	return false
 }
 
 func (e *Engine) localExcludes(item domain.ItemName) (files []string, id string, err error) {
@@ -190,10 +216,18 @@ func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed m
 		}
 	}
 	if !e.online {
+		x.failedAt = time.Time{}
 		f.Unread = unreadOffline
 		return false, nil
 	}
 	f.Unread = unreadYet
+	if x.failedAt.IsZero() {
+		x.failedAt = e.Clock.Now()
+	}
+	failed := func(err error) {
+		f.Unread = "除外の指定を保管庫から読み出せない：" + err.Error()
+		e.missed = true // この項目だけを止める
+	}
 	for attempt := 0; attempt < 4; attempt++ {
 		tags, err := e.Vault.ListVersions(prefix)
 		if errors.Is(err, domain.ErrOffline) {
@@ -201,20 +235,20 @@ func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed m
 			return false, nil
 		}
 		if err != nil {
-			if x.failedAt.IsZero() {
-				x.failedAt = e.Clock.Now()
-			}
-			f.Unread = "除外の指定を保管庫から読み出せない：" + err.Error()
-			e.missed = true
-			return false, nil // この項目だけを止める
+			failed(err)
+			return false, nil
 		}
 		done, err := e.alignExcludes(f, r, files, tags)
 		if errors.Is(err, domain.ErrOffline) {
 			e.wentOffline(err)
 			return false, nil
 		}
-		if err != nil {
+		if errors.Is(err, domain.ErrRemoved) {
 			return false, err
+		}
+		if err != nil {
+			failed(err)
+			return false, nil
 		}
 		if done {
 			x.read, x.tags, x.failedAt = true, tags, time.Time{}
@@ -273,11 +307,11 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
 		}
-		if errors.Is(err, domain.ErrOffline) {
+		if err != nil {
 			return false, err
 		}
 		var env envelope
-		if err != nil || e.openJSON(obj.Data, &env) != nil {
+		if e.openJSON(obj.Data, &env) != nil {
 			e.seal(f, r, k, tag)
 			continue
 		}
@@ -315,7 +349,7 @@ func (e *Engine) alignExclude(f *domain.FolderReplica, r *folderRun, file string
 	switch {
 	case err == nil, isLocalRead(err):
 		return nil
-	case errors.Is(err, domain.ErrOffline), errors.Is(err, domain.ErrRemoved):
+	case !errors.Is(err, errSealed) && !errors.Is(err, errMisplaced):
 		return err
 	}
 	// 復号できない：この PC がそろえた版（外した印の無いもの）で書き直す。無ければ、直せる PC を待つ。

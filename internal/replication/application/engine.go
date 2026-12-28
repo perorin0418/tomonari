@@ -149,6 +149,8 @@ type Engine struct {
 	callNotices      domain.Notices      // 替えている間の、打ち切れる知らせ
 
 	fruns       map[domain.ItemName]*folderRun // フォルダーの項目ごとの、常駐の間だけ覚えること
+	waitEntries map[domain.ItemName]bool       // 除外を読み終えていないので、比べるのを待つ記載のファイル名（POL-0148）
+	owedEntries map[domain.ItemName]bool       // 待った後に、保管庫と比べる記載
 	heldEntries map[domain.ItemName]bool       // 除外の記載がまだ届いていないので、送らない記載のファイル名（POL-0148）
 	working     atomic.Bool                    // 中のファイルの送り受けをしている
 	cutWork     context.CancelFunc             // それを打ち切る
@@ -342,13 +344,16 @@ func (e *Engine) getVault(kind domain.Kind, name domain.ItemName) (vaultSide, er
 	}
 	var env envelope
 	if err := e.openJSON(obj.Data, &env); err != nil {
-		return vaultSide{}, fmt.Errorf("保管庫の中身を復号できません：%w", err)
+		return vaultSide{}, fmt.Errorf("%w：%w", errSealed, err)
 	}
 	if (kind == domain.FolderMember || kind == domain.ExcludeFile) && (env.Kind != kind || domain.MemberName(env.Name, env.Path) != name) {
 		return vaultSide{}, errMisplaced // 名前と中身が合わない（POL-0160-MEMBER-PATH）
 	}
 	return sideOf(env, obj), nil
 }
+
+// errSealed は、保管庫の中身を復号できないことを表します。読み出せなかった（一時的な）誤りとは分けます。
+var errSealed = errors.New("保管庫の中身を復号できません")
 
 // errMisplaced は、保管庫の中身が、その名前のものではないことを表します。
 var errMisplaced = errors.New("保管庫の中身が、その名前のものではありません")
@@ -958,7 +963,19 @@ func (e *Engine) syncEntries(noticed map[string]bool, full bool) (map[domain.Ite
 	}
 	sort.Strings(names)
 	for _, f := range names {
-		switch err := e.reconcile(e.entryTarget(f), vaultFiles[f] || full); {
+		name := domain.ItemName(f)
+		need := vaultFiles[f] || full
+		if e.online && e.waitEntries[name] {
+			if need {
+				e.owedEntries[name] = true
+			}
+			continue
+		}
+		if e.online && e.owedEntries[name] {
+			need = true
+			delete(e.owedEntries, name)
+		}
+		switch err := e.reconcile(e.entryTarget(f), need); {
 		case err == nil || isLocalRead(err): // 読めない記載は、同期の一覧が利用者に知らせる
 		case errors.Is(err, domain.ErrRemoved) || errors.Is(err, domain.ErrOffline):
 			return bad, err

@@ -233,6 +233,16 @@ func (f *FolderReplica) Leave(self bool) {
 	}
 }
 
+// Synced は、この PC で写したことのある項目かです。
+func (f *FolderReplica) Synced() bool {
+	for _, p := range f.Places {
+		if p.First {
+			return true
+		}
+	}
+	return false
+}
+
 // Back は、一覧に戻ったことを覚えます。
 func (f *FolderReplica) Back(now time.Time) {
 	if !f.Removed {
