@@ -2,33 +2,33 @@ format: sdh/signoff@1
 kind: approval
 bundle: model
 by: ai-panel
-at: "2026-12-22T03:26:30Z"
-tool_version: 0.9.5
+at: "2026-12-28T08:08:22Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: d3072fb4a6ab7d7e18bd30ab5d09a08a79d8f805
+      blob: f8990287252c066e9867de090b726c3323a7b4da
     - path: spec/contexts/replication/model.yaml
-      blob: 712b620b11f1af5135cfc35b6d808d0521b744b8
+      blob: ae35967ca1d150683e03a573f59a3baea82ece63
     - path: spec/contexts/syncset/model.yaml
-      blob: b92d0b4ae7acf5228e2f9b228e913c3eb1604aa5
+      blob: 6d45e03f285061b690e522741349f3b840008cdd
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/field.yaml
       blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 96536459137ca5d6499f610b7e165459bcab5090
+      blob: 0cde02bcde7db288e0a95838caa4b369bd53d99e
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: bc2282eddcbc13461752c27a9be75664b146ab5d
+      blob: 613ec7ce3800e8bc8e42882cec049cd999ac3129
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: c639b0c2dbff7ba6ef4596dc6eaec2393f20486f
+      blob: 77292cd76d511f20da6aaa0f80bf1645226fcac4
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: f9fa82b2c6366e4732c4f2a5ee79e947b0d82cfc
+      blob: 623d5ceffb163a9c7c9fff17f0936952fac3e853
     - path: spec/strategic/glossary.yaml
-      blob: f2349fc9d564eea47473e57de61401573fd8d564
+      blob: 53ae7650222959fa34ecfa137ca5d965538be07a
     - path: spec/strategic/quality.yaml
       blob: be4b470d9eaa9c1d4aebca318603d7fb36fa3bc4
 round: 1
