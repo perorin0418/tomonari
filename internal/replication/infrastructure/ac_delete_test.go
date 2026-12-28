@@ -647,7 +647,10 @@ func TestAC_0011_17_TombstoneUnsure(t *testing.T) {
 			if reread {
 				check(t, countPrefix(w, "b/") == 0, "置けていなかったと分かったのに、消す前の版を片付けていません")
 			} else {
-				check(t, countPrefix(w, "b/") == 1 && strings.Contains(ans.Text, "消した印を置けたか確かめられませんでした") && strings.Contains(ans.Text, "戻せる版として残っています"), "置けたか分からないのに片付けたか、答えの文が違います")
+				check(t, countPrefix(w, "b/") == 1 && strings.Contains(ans.Text, "消せたか確かめられませんでした。全 PC から消えている場合があります（消す前の中身は 30 日戻せます）") && strings.Contains(ans.Text, "tomonari status か項目の一覧で確かめてください"), "置けたか分からないのに片付けたか、答えの文が違います")
+				check(t, len(a.Engine.State().Deleting) == 1, "置けたか分からないのに、消す操作の途中の覚えを捨てました")
+				w.Step(2 * time.Minute) // 消す操作がもう置けない長さがたつ
+				check(t, len(a.Engine.State().Deleting) == 0 && !tombstone(w, a, "a") && a.Has(L1, "v1"), "置けていなかったと常駐が分かった後も、覚えが残ったか、置き場所が変わりました")
 			}
 		})
 	}
@@ -740,4 +743,69 @@ func TestAC_0011_12_DaemonAppliesFirst(t *testing.T) {
 	t.Logf("実際: 答え=%s、消す前の版=%d、戻せる版=%s、通知 %s、途中の覚え=%v", ans.Kind, countPrefix(w, "b/"), keptContents(t, w, a), notices(a, b), a.Engine.State().Deleting)
 	check(t, ans.Kind == application.DeleteAll && countPrefix(w, "b/") == 2, "消せないか、消す前の版が重なりました")
 	check(t, quiet(a, b) && len(a.Engine.State().Deleting) == 0, "通知が出たか、途中の覚えが残りました")
+}
+
+// AC-0011-12-LOCAL-OLDER（補助：判定の後に書かれた、消す操作より古い中身は、常駐が先に消した印を当てはめても、消す前の版として
+// 残る（消す口が残す中身だけを二重に残さない）。通知は出ない）
+func TestAC_0011_12_DaemonKeepsLaterWrite(t *testing.T) {
+	w, a, b := twoPCs(t)
+	p := a.PreviewDelete("a")
+	a.Trouble.AfterPut = func(key string) {
+		switch {
+		case strings.HasPrefix(key, "b/"):
+			a.WriteAt(L1, "written-after-check", w.Clock.Now().Add(-5*time.Second)) // 判定の後に、古い時刻で書かれる
+		case strings.HasPrefix(key, "f/"):
+			a.Trouble.AfterPut = nil
+			for i := 0; i < 2; i++ { // 常駐が先に、届いた消した印を当てはめる（1 回目は書きかけを見るだけ）
+				if err := a.Engine.Tick(true); err != nil {
+					t.Log("常駐の見回り：", err)
+				}
+			}
+		}
+	}
+	ans := a.DeleteFile("a", p.Token)
+	within(t, w, "全 PC から消える", gone(a, b))
+	w.Settle()
+	kept := keptContents(t, w, a)
+	t.Logf("実際: 答え=%s、戻せる版=%s、通知 %s、途中の覚え=%v", ans.Kind, kept, notices(a, b), a.Engine.State().Deleting)
+	check(t, ans.Kind == application.DeleteAll && strings.Contains(kept, "deleted=written-after-check") && strings.Count(kept, "deleted=v1") == 1, "判定の後に書かれた中身が残らないか、消す前の版が重なりました")
+	check(t, quiet(a, b) && len(a.Engine.State().Deleting) == 0, "通知が出たか、途中の覚えが残りました")
+}
+
+// AC-0011-10-PENDING-THIS-PC（補助：この PC だけ消すとき、消す前の版を置いた後に停止に入ったら、置いた版を片付けて断る）
+func TestAC_0011_10_ThisPCHeldBeforeRemove(t *testing.T) {
+	w, a, b := twoPCs(t)
+	mustDelete(t, b)
+	within(t, w, "PC A にも届く", func() bool { return a.Missing(L1) })
+	a.Write(L2, "x-content")
+	_ = a.SetLocation("a", L2)
+	w.Settle()
+	if !a.IsPending("a") {
+		t.Fatal("前提：選び待ちになっていません")
+	}
+	backups := countPrefix(w, "b/")
+	a.Trouble.AfterPut = func(key string) {
+		if strings.HasPrefix(key, "b/") && !a.Engine.Gate().Held {
+			_ = a.Engine.RequestHold("新しい版に入れ替えています")
+		}
+	}
+	ans := a.DeleteFile("a", "")
+	a.Trouble.AfterPut = nil
+	t.Logf("実際: 答え=%s %q、消す前の版 %d→%d、L2=%q、選び待ち=%v", ans.Kind, ans.Text, backups, countPrefix(w, "b/"), mustRead(a, L2), a.IsPending("a"))
+	check(t, ans.Refused && strings.Contains(ans.Text, "新しい版に入れ替えています"), "停止の理由で断っていません")
+	check(t, countPrefix(w, "b/") == backups && a.Has(L2, "x-content") && a.IsPending("a"), "置いた版が残ったか、置き場所か選び待ちが変わりました")
+}
+
+// AC-0011-12-LOCAL-OLDER（補助：消す操作の途中の覚えは、保管庫の版がほかの版に替わったら捨てる）
+func TestAC_0011_12_StaleDeletingNoteDropped(t *testing.T) {
+	w, a, b := twoPCs(t)
+	st, _ := a.Engine.Store.Load()
+	st.Deleting = map[string]application.DeletingNote{"a": {ID: "never-placed", Base: "old-tag"}} // 置かずに落ちた消す操作の覚え
+	_ = a.Engine.Store.Save(st)
+	a.Engine = w.Restart(a).Engine
+	b.Write(L1, "v2")
+	within(t, w, "PC A に届く", func() bool { return a.Has(L1, "v2") })
+	w.Settle()
+	t.Logf("実際: 途中の覚え=%v", a.Engine.State().Deleting)
+	check(t, len(a.Engine.State().Deleting) == 0, "保管庫の版が替わっても、消す操作の途中の覚えが残りました")
 }

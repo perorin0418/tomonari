@@ -98,8 +98,8 @@ func uncopyableText(item domain.ItemName, loc string, why uncopyable) domain.Unc
 // unreachableText は、保管庫の返事が無いまま待つ長さを超えたときの、断る理由です。
 const unreachableText = "保管庫に届かないので、消せませんでした（保管庫の応答がありません。何も変えていません）。少し待ってから、もう一度試してください。"
 
-// unsureText は、消した印の返事が切れて、置けたかを読み直しても確かめられなかったときの、断る理由です。
-const unsureText = "消した印を置けたか確かめられませんでした。消す前の中身は戻せる版として残っています（害はありません）。少し待ってから、もう一度試してください。"
+// unsureText は、消した印の返事が切れて、置けたかを読み直しても確かめられなかったときの、断る理由です（両方の結果がありうる）。
+var unsureText = fmt.Sprintf("消せたか確かめられませんでした。全 PC から消えている場合があります（消す前の中身は %d 日戻せます）。少し待ってから tomonari status か項目の一覧で確かめてください。", domain.RetentionDays)
 
 // offlineDeleteText は、ネットが切れているときの、断る理由です。
 const offlineDeleteText = "ネットにつながっていないので消せません。つながってからもう一度試してください。"

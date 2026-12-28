@@ -35,6 +35,14 @@ type NoteToSend struct {
 	For  string `json:",omitempty"`
 }
 
+// DeletingNote は、消す操作が途中であることの覚えです。
+type DeletingNote struct {
+	ID   string    // 消した印の書き込みの識別
+	Base string    // 判定に使った保管庫の版の識別（これのままなら、消す操作はまだ置いていないかもしれない）
+	At   time.Time // 覚えた時刻（PC の時計。DeleteLimit と DeleteCallLimit を過ぎたら、消す操作はもう置かない）
+	Keep []string  `json:",omitempty"` // 消す口が消す前の版として残す中身の指紋
+}
+
 // QueueEntry は、送り待ちの列の 1 件です。今の版と消した印は domain.ReplicaFile が持ち、ここには残す中身と知らせを入れます。
 type QueueEntry struct {
 	Kind    domain.Kind
@@ -82,9 +90,10 @@ type State struct {
 	Mounts map[string]MountMemo `json:",omitempty"`
 	// Restoring は、写し直しを始めて、まだ終えていない置き場所と、書く中身です（INV-0148）。
 	Restoring map[string]RestoreNote `json:",omitempty"`
-	// Deleting は、消す操作が途中の項目と、その消した印の書き込みの識別です（INV-0149）。常駐は、この識別の消した印を当てはめる
-	// ときに、負けた変更を残さず、知らせもしない（消す操作が残して知らせるため）。消す操作の (6) か、当てはめ終えたら消す。
-	Deleting map[string]string `json:",omitempty"`
+	// Deleting は、消す操作が途中の項目ごとの覚えです（INV-0149）。常駐は、この識別の消した印を当てはめるときに、消す口が残す中身
+	// を二重に残さず、知らせもしない。消す操作の (6) か、当てはめ終えたとき、保管庫の版が覚えと違うものに替わったとき、項目が一覧
+	// から外れたときに消す。
+	Deleting map[string]DeletingNote `json:",omitempty"`
 	// Uncopyable は、1 分より長く同期できない置き場所の行です。常駐が書き、状態を見るコマンドが読みます（POL-0145）。
 	Uncopyable []domain.UncopyablePlace `json:",omitempty"`
 }

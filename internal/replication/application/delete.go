@@ -239,8 +239,8 @@ func (e *Engine) DeleteFile(name domain.ItemName, token string) DeleteAnswer {
 				}
 			}
 			if r.why != "" || r.retry {
-				e.dropTentative(target{kind: domain.ConfigFile, name: name}, prep.id)
-				if !r.keep {
+				if !r.keep { // 置けたか分からないときは、書けたかの確かめを常駐（settleTentative）に任せ、覚えも残す
+					e.dropTentative(target{kind: domain.ConfigFile, name: name}, prep.id)
 					delete(e.st.Deleting, string(name))
 				}
 				return
@@ -251,6 +251,10 @@ func (e *Engine) DeleteFile(name domain.ItemName, token string) DeleteAnswer {
 				op = deleteOp{t: target{kind: domain.ConfigFile, name: name}, rf: e.replica(domain.ConfigFile, name), unplaced: true}
 			}
 			if prep.kind == DeleteThisPC {
+				if why := e.stillAllowed(); why != "" {
+					r.why = why // 置き場所を消す前に、断る場面になった：先に置いた版を片付けて断る
+					return
+				}
 				if placesSig(op.rf) != prep.sig {
 					r.retry = true // 判定したときからそろった版が変わった：先に置いた版を片付けて (2) からやり直す
 					return
@@ -537,9 +541,20 @@ func (e *Engine) prepareDelete(op deleteOp, v vaultSide, plan deletePlan, token 
 	}
 	p.tomb = &w
 	if e.st.Deleting == nil {
-		e.st.Deleting = map[string]string{}
+		e.st.Deleting = map[string]DeletingNote{}
 	}
-	e.st.Deleting[string(op.t.name)] = p.id // 置く前に覚える（常駐が先に当てはめても、負けた変更を二重に残さない）
+	// 置く前に覚える（常駐が先に当てはめても、消す口が残す中身を二重に残さず、知らせもしない）。
+	note := DeletingNote{ID: p.id, Base: v.tag, At: e.Clock.Now()}
+	if v.Exists {
+		note.Keep = append(note.Keep, v.Hash)
+	}
+	for _, c := range plan.keep {
+		note.Keep = append(note.Keep, hashOf(c))
+	}
+	for _, h := range p.before {
+		note.Keep = append(note.Keep, h)
+	}
+	e.st.Deleting[string(op.t.name)] = note
 	return p, nil
 }
 
@@ -850,7 +865,7 @@ type callMode int
 
 const (
 	callLimited callMode = iota // DeleteCallLimit と操作全体の残りの短い方まで。印が変わったら打ち切る
-	callConfirm                 // 消した印を置けたかの読み直し：DeleteCallLimit まで。印が変わったら打ち切る
+	callConfirm                 // 消した印を置けたかの読み直し：DeleteCallLimit まで。読むだけなので、印が変わっても打ち切らない
 	callCleanup                 // 先に置いた版の片付け：DeleteCallLimit まで。印が変わっても片付ける
 )
 
@@ -860,8 +875,8 @@ func (io deleteIO) call(mode callMode, f func(domain.Vault) error) error {
 		return io.down
 	}
 	base := io.cut
-	if mode == callCleanup {
-		base = context.Background()
+	if mode != callLimited {
+		base = context.Background() // 置けたかの読み直しと片付けは、印が変わっても行う（書かない・消した版を戻すだけ）
 	}
 	cut := fmt.Errorf("%w：%w", domain.ErrOffline, errInterrupted)
 	if base.Err() != nil {

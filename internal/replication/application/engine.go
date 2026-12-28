@@ -925,6 +925,7 @@ func (e *Engine) handleConfig(t target, state string, noticed, full, localDue bo
 	case "removed":
 		// 外した項目：同期だけやめ、保管庫の中身を消す（INV-0103・POL-0105）。
 		e.leaveList(t, rf)
+		delete(e.st.Deleting, string(t.name)) // 消す操作の途中の覚えも捨てる（INV-0149）
 		if e.online && (!e.st.Purged[k] || noticed || full) {
 			done, err := e.purgeVault(t.name)
 			if errors.Is(err, domain.ErrOffline) {

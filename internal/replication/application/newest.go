@@ -232,6 +232,9 @@ func (e *Engine) reconcileWithVault(t target, rf *domain.ReplicaFile, locals []l
 	if !compared || rf.Unsent != nil && rf.Pending == nil || e.hasTentative(k) || rf.Pending != nil && e.asked[k] != localsID(locals) {
 		needVault = true
 	}
+	if _, ok := e.st.Deleting[string(t.name)]; ok {
+		needVault = true // 消す操作の途中の覚えがある：保管庫の版と比べて、当てはめるか捨てるかを決める（INV-0149）
+	}
 	if !needVault {
 		if rf.Pending != nil {
 			return nil
@@ -528,11 +531,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		floor = nil // 共有の中身が届くまで、何もしない
 	}
 	d := domain.Decide(cands, floor, v.VaultSide)
-	// 消す操作が途中で、その消した印を当てはめる：負けた変更は消す操作が残して知らせるので、ここでは残さず知らせない（INV-0149）。
-	deleting := false
-	if id, ok := e.st.Deleting[string(t.name)]; ok && v.Known && !v.Exists && v.env.ID == id && !d.Local {
-		d.Lost, deleting = nil, true
-	}
+	deleting := e.whileDeleting(t.name, v, &d)
 	if !d.Found {
 		if !v.Known && v.Shared {
 			// 全 PC で消してから 30 日を過ぎている：「無い」をそろった版として覚える（INV-0115）。
@@ -556,6 +555,9 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	}
 	if err := e.keepLost(rf, locals, d); err != nil {
 		return err
+	}
+	if deleting {
+		d.Lost = nil // 消す操作が知らせるので、ここでは知らせない
 	}
 	if !d.Put {
 		err := e.accept(t, rf, locals, v, d, content, late)
@@ -884,4 +886,37 @@ func (e *Engine) migrate(t target) {
 		u.At, u.Maker = domain.CompareTime(at, e.st.Skew, e.now()), e.st.Membership.Name
 		rf.Unsent = &u
 	}
+}
+
+// whileDeleting は、消す操作が途中の項目で、その消した印を当てはめるときに、消す口が消す前の版として残す中身を、負けた変更から
+// 外します（二重に残さない）。ほかの負けた変更は、ふつうに消す前の版として残します。保管庫の版が覚えた消した印でなければ、
+// 覚えを捨てます（INV-0149）。
+func (e *Engine) whileDeleting(name domain.ItemName, v vaultSide, d *domain.Conflict) bool {
+	note, ok := e.st.Deleting[string(name)]
+	if !ok || !v.Known {
+		return false
+	}
+	if v.env.ID != note.ID {
+		// 保管庫の版が覚えと違う：判定に使った版から替わったか、消す操作がもう置けない長さがたったなら、消す操作は置かなかったか、
+		// 置いた後にほかの版に替わった（判定に使った版のままで、まだ置ける間は、別のプロセスの消す操作が置く前かもしれないので残す）。
+		if v.tag != note.Base || e.Clock.Now().Sub(note.At) > DeleteLimit+DeleteCallLimit {
+			delete(e.st.Deleting, string(name))
+		}
+		return false
+	}
+	if v.Exists || d.Local {
+		return false
+	}
+	keep := map[string]bool{}
+	for _, h := range note.Keep {
+		keep[h] = true
+	}
+	var lost []domain.Candidate
+	for _, c := range d.Lost {
+		if !c.Exists || !keep[c.Hash] {
+			lost = append(lost, c)
+		}
+	}
+	d.Lost = lost
+	return true
 }
