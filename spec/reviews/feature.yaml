@@ -1,15 +1,15 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-28T03:19:27Z"
-tool_version: 0.9.19
+at: "2026-12-28T06:30:34Z"
+tool_version: 0.10.0
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: 5b63a0974a27f9b948e1ed62bc14ff2b177485a1
+      blob: e8bac2cb038ca7ab97f8da6f0b1a5ee3396db789
     - path: spec/contexts/replication/model.yaml
-      blob: 51e50aa7cbe8b263652a0cde124e36983998cb1a
+      blob: 1d58b471c5bd96310eb59e6ac3e22b75a087680d
     - path: spec/contexts/syncset/model.yaml
-      blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a
+      blob: 2c17ca0d314b6dee6f3df666b4131c260493ccf1
     - path: spec/contexts/update/model.yaml
       blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
@@ -31,43 +31,27 @@ files:
     - path: spec/features/FEAT-0010-TRAY.yaml
       blob: d927c3bffcf527d9cf8b7b25d4a50d8b6e021308
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
-      blob: d75921ca6b592b68c092ebfff5c3eb44a68a0d9a
+      blob: 28654dc41f2b8fe89b2ad1dd22268714911d4867
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
-      blob: d5cedf7c791b8334032fadd2a7a6bc6ae0f48ba6
+      blob: 085811afab76663ed374da8e14404b32a9e3f68e
     - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
       blob: 7223c2306756d2d1baf6549a3ae74dcf8be3920c
     - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
-      blob: 84a24fe1507d76c2e5f9ab1b9c71a3f1f7ebb88a
+      blob: cf94d927d8f56ff3a4a8cb194d6ea40612496ee8
     - path: spec/features/FEAT-0015-DRIVE-LOST.yaml
       blob: 421e65bba1e14c27291c75dcd0cf8fe15e5a39cf
     - path: spec/features/FEAT-0016-FOLDER-RESTORE.yaml
       blob: 56ff48fdb35b4108cefea118e843d602bcb6ec9a
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
-      blob: 7dcf608535a1008a7f240a01046a1fc5d76b15eb
+      blob: ef37dd181ff4213320329772d100694643d48323
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
       blob: 4d1cd4676d979c80f07d99775fac2d65f89bde34
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: 7f38e3f64eb99aac26cf1a7df419957fa9a6c8ba
+      blob: c3304ed0bd751b828341cc4900250c19f0f46134
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: ed0f880655904386efa3f041e2d48707c0b25706
 reviews:
     - reviewer: spec-reviewer
-      findings:
-          - summary: AC-0012-38 の「secret.key の中身は一度も置かれない」は、除外を外していた間に正しく送られた分まで含めて読める
-            at: spec/features/FEAT-0012-EXCLUDE.yaml
-            resolution: declined
-            reason: 4 回目のレビューの後なので今は直さない。決まりは正しく、テストの前提の書き方だけの問題。テストでは、PC B で書き換えた secret.key の中身が一度も置かれないことを確かめる
-          - summary: 外した印の付いた除外の記載が壊れて、だれも直せないときに、捨てる案内を出すかが詳細から読み取れない
-            at: spec/detail/features.md
-            resolution: declined
-            reason: 要求 REQ-0012-16 では捨てられる。実装で、この PC では直せないもの（外した印の付いた記載しか無いものを含む）のすべてに案内を出し、詳細の文を合わせる
+      findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: 外した印の付いた除外の記載が壊れたときの、捨てる案内が詳細に無い
-            at: spec/detail/features.md
-            resolution: declined
-            reason: spec-reviewer の指摘と同じ。実装で案内を出し、分かるときは指定も示す
-          - summary: 除外を外した後に保管庫の記載が壊れ、外す前の記載を持つ PC が先に直すと、外した除外が一時的に戻り、戻せる前の版が消えることがある
-            at: spec/features/FEAT-0012-EXCLUDE.yaml
-            resolution: declined
-            reason: 3 つのことが重なるまれな場面で、手元のファイルは残り、漏れもしない。送らない側に倒した結果として受け入れ、実装のときに詳細へ 1 文書く
+      findings: []
