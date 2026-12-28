@@ -1,19 +1,19 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: ItemEntry, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: DeviceLocations, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: POL-0003-EXCLUDE-MATCH, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
-  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 53115b8dbcc389541cc58eb6275d91d540ad9e2a }
+  - { id: ItemEntry, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: DeviceLocations, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: POL-0003-EXCLUDE-MATCH, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: POL-0004-EXCLUDES-BEFORE-ITEM, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: POL-0005-EXCLUDE-PER-PATTERN, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: POL-0006-BAD-EXCLUDE-STOPS-ITEM, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
+  - { id: POL-0007-EXCLUDE-PATTERN-FORM, blob: 56f4dccd2cb53dc588f77cdac025b73de9c0845c }
 ---
 # 同期の一覧（syncset）の戦術設計の詳細
 
 ## AI が決めたこと（STORY-0005-FOLDER-SYNC）
 
-- 除外の記載は、まだコードに型が無いので、集約ではなく方針（POL-0004〜POL-0007）として書いた。実装で型（ExcludeEntry）を作るときに、状態の移り変わりを持つ集約を足す。決まりは方針に残すので、機能仕様から指す ID は変わらない。状態は項目の記載と同じ listed・removed・invalid で、移り方は次のとおり。
+- 除外の記載は、コードの型（ExcludeEntry）ができたので集約にした（INV-0012）。書き方と扱いの決まりは方針（POL-0004〜POL-0007）に残すので、機能仕様から指す ID は変わらない。状態は項目の記載と同じ listed・removed・invalid で、移り方は次のとおり。
 
 | 今の状態 | 起きたこと | 次の状態 |
 |---|---|---|

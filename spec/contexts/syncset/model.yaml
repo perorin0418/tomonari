@@ -82,6 +82,46 @@ aggregates:
         emits: [SyncItemChanged]
       - name: unset_location
         emits: [SyncItemChanged]
+  - name: ExcludeEntry
+    root: ExcludeEntry
+    states: [listed, removed, invalid]
+    invariants:
+      - id: INV-0012-EXCLUDE-STATE-FROM-ENTRY
+        statement: 除外の記載の状態は、記載の中身だけから決める。読めないか、場所・ファイル名と中身が合わなければ invalid、外した印があるか、捨てたことを表す中身なら removed、どちらでもなければ listed とする。ファイルが無いことは状態にせず、removed とみなさない
+        rationale: AI が決めた：外したかどうかを、壊れたことやファイルが無くなったことと取り違えると、除外したはずのファイルを送ってしまうため（E2E-0030・E2E-0032。項目の記載の INV-0003 と同じ考え方）
+    commands:
+      - name: add
+        emits: [SyncItemChanged]
+      - name: relist
+        emits: [SyncItemChanged]
+        from: [removed]
+        to: listed
+      - name: remove
+        emits: [SyncItemChanged]
+        from: [listed, invalid]
+        to: removed
+      - name: repair
+        emits: [SyncItemChanged]
+        from: [invalid]
+        to: listed
+      - name: discard
+        emits: [SyncItemChanged]
+        from: [invalid]
+        to: removed
+      - name: report_bad_exclude
+        emits: [BadEntryNotificationRequested]
+      - name: reload_listed
+        emits: [SyncItemChanged]
+        from: [removed, invalid]
+        to: listed
+      - name: reload_removed
+        emits: [SyncItemChanged]
+        from: [listed, invalid]
+        to: removed
+      - name: reload_invalid
+        emits: [SyncItemChanged]
+        from: [listed, removed]
+        to: invalid
 events:
   - name: BadEntryNotificationRequested
     version: 1
@@ -126,5 +166,5 @@ policies:
     rationale: AI が決めた：除外には認証情報などを指定することがあるので、読めない除外を「除外なし」と扱って送らないため（E2E-0030・E2E-0012）。ファイルを消させて直す形にすると、消したことが届いて、除外が全 PC で外れうる
   - id: POL-0007-EXCLUDE-PATTERN-FORM
     name: ExcludePatternForm
-    statement: 除外の指定は、空でなく、区切りを / にそろえた、フォルダーの中でのパスについての書き方である。改行と制御文字、`..` と `.` の段、`!` で始まる打ち消し、絶対パスは受け付けず、理由を示して断る。\ は、区切りの書き間違いのことがあるので、/ を使うよう示して断る。利用者が入れた指定の前後の空白は取り除く
-    rationale: 人から聞いた（STORY-0005）：「*.log」や「projects/」のような書き方で指定する。AI が決めた：順番と打ち消しがあると、2 台で同時に足した指定を合わせたときの結果が、合わせた順番で変わるため（E2E-0032）
+    statement: 除外の指定は、空でなく、区切りを / にそろえた、フォルダーの中でのパスについての書き方である。改行と制御文字、`..` と `.` の段、`!` で始まる打ち消し、絶対パス、`[` `]` `{` `}`、ほかの文字と混ぜた `**`（`a**` など）は受け付けず、理由を示して断る。\ は、区切りの書き間違いのことがあるので、/ を使うよう示して断る。利用者が入れた指定の前後の空白は取り除く
+    rationale: 人から聞いた（STORY-0005）：「*.log」や「projects/」のような書き方で指定する。AI が決めた：順番と打ち消しがあると、2 台で同時に足した指定を合わせたときの結果が、合わせた順番で変わるため（E2E-0032）。[ ] { } と、混ぜた ** は、道具によって意味が違い、当たると思ったものが当たらずに送られるので断る
