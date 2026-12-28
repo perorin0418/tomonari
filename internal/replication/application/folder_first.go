@@ -44,16 +44,21 @@ func (e *Engine) finishFirst(f *domain.FolderReplica, r *folderRun, root string)
 		late(path)
 	}
 	for path, ls := range tv.files {
-		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" {
+		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) {
 			late(path)
 		}
 	}
 }
 
+// unreachable は、保管庫の中身を続けて読み出せなかった中のファイルかです：後回しにして、ほかを先に進めます（POL-0147）。
+func (r *folderRun) unreachable(path string) bool { return r.check[path] && r.missed[path] >= 3 }
+
 // askReason は、置き場所のファイルを、時刻で決めずに選ばせる理由です。空なら選ばせません（INV-0127・POL-0153）。
 func askReason(first bool, m *domain.ReplicaFile, p *domain.Place, ls localState, v vaultSide) domain.PendingReason {
 	switch {
 	case !ls.exists || ls.ghost || m.Chosen && !p.Late: // 選んだときに読めなかった置き場所の中身は、選んでいない
+		return ""
+	case m.Chosen && m.Unsent != nil && ls.version().Same(*m.Unsent): // 選んだ中身と同じ
 		return ""
 	case !v.Known && v.Shared && (p.Vault != nil && p.Vault.Exists || p.Vault == nil && (!first || p.Late)):
 		return domain.PendingExpired
@@ -185,7 +190,7 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 			continue
 		}
 		key := e.keyOf(f, r, path)
-		if r.bad[key] != "" {
+		if r.bad[key] != "" || r.unreachable(path) {
 			continue
 		}
 		m := f.Members[path]
@@ -208,7 +213,7 @@ func (e *Engine) fetchForFirst(f *domain.FolderReplica, r *folderRun, ready []st
 func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string, ready []string, differs map[string]domain.PendingReason, missing, send map[string]bool) {
 	tv, pl := r.trees[root], f.Place(root)
 	for path, ls := range tv.files {
-		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.excluded(path, false) {
+		if !ls.settled || r.bad[e.keyOf(f, r, path)] != "" || r.unreachable(path) || r.excluded(path, false) {
 			continue // 後回し
 		}
 		m, p, v := f.Members[path], &domain.Place{}, vaultSide{}
@@ -238,7 +243,7 @@ func (e *Engine) compareFirst(f *domain.FolderReplica, r *folderRun, root string
 	}
 	for path, m := range f.Members {
 		p := m.Places[root]
-		if p == nil || p.Was == nil || r.excluded(path, false) || tv.unsure[path] || tv.skipped(path) != "" {
+		if p == nil || p.Was == nil || r.excluded(path, false) || r.unreachable(path) || tv.unsure[path] || tv.skipped(path) != "" {
 			continue
 		}
 		if _, there := tv.files[path]; there || pl.Unknown {
@@ -316,6 +321,11 @@ func (e *Engine) trimBatch(f *domain.FolderReplica, r *folderRun) {
 	if b == nil || b.Rest == nil {
 		return
 	}
+	for _, root := range b.Places {
+		if p := f.Places[root]; p != nil && p.Mode == domain.PlaceUsable && slices.Contains(r.roots, root) && (p.Error != "" || r.trees[root] == nil) {
+			return // 今は並べられていない：送っていないファイルが分からないので、減らさない
+		}
+	}
 	roots := r.active(f)
 	for path := range b.Rest {
 		m := f.Members[path]
@@ -325,9 +335,9 @@ func (e *Engine) trimBatch(f *domain.FolderReplica, r *folderRun) {
 		}
 		wait := r.check[path]
 		for _, root := range b.Places {
-			if tv := r.trees[root]; tv != nil { // 動き出して 1 回目は、どのファイルも落ち着いたか分からない：除くのは、一度試した後だけ
+			if tv := r.trees[root]; tv != nil { // 初めて見たファイルは、落ち着いたか分からない：除くのは、一度試した後だけ
 				ls, there := tv.files[path]
-				wait = wait || tv.unread[path] || tv.looks < 2 && there && !ls.settled
+				wait = wait || tv.unread[path] || there && ls.first && !ls.settled
 			}
 		}
 		if _, out := e.behind(f, r, path, m, roots); !out && !wait {

@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"errors"
+	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +19,13 @@ const tempMark = ".tomonari~"
 
 func isTemp(name string) bool {
 	return strings.HasPrefix(name, "~") && strings.HasSuffix(name, tempMark)
+}
+
+// tempName は、書くときの一時ファイルの名前です。長い名前のファイルも書けるように、長さを決めておきます。
+func tempName(base string) string {
+	h := fnv.New64a()
+	_, _ = h.Write([]byte(base))
+	return fmt.Sprintf("~%016x%s", h.Sum64(), tempMark)
 }
 
 // tempAge は、残った一時ファイルを片付けるまでの長さです。
@@ -40,7 +49,7 @@ func (f OSFS) Walk(root string, skip func(string) bool) (domain.Tree, error) {
 		return t, err
 	}
 	fi, err := os.Stat(base)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && !unreachable(err) {
 		return t, nil
 	}
 	if err != nil {
@@ -58,6 +67,9 @@ func (f OSFS) Walk(root string, skip func(string) bool) (domain.Tree, error) {
 		if err != nil {
 			if rel == "" {
 				return err
+			}
+			if errors.Is(err, fs.ErrNotExist) && !unreachable(err) {
+				return nil // 並べている間に消えた
 			}
 			t.Entries = append(t.Entries, domain.TreeEntry{Path: rel, Type: domain.TreeDenied})
 			return nil
@@ -219,7 +231,7 @@ func (f OSFS) WriteIn(root, p string, b []byte, mod time.Time, exec *bool) error
 	if exec != nil {
 		mode = withExec(mode, *exec)
 	}
-	tmp := filepath.Join(filepath.Dir(full), "~"+filepath.Base(full)+tempMark)
+	tmp := filepath.Join(filepath.Dir(full), tempName(filepath.Base(full)))
 	err = os.WriteFile(tmp, b, mode)
 	if err == nil {
 		err = os.Chmod(tmp, mode)
@@ -290,6 +302,29 @@ func (f OSFS) RemoveEmptyDir(root, p string) error {
 
 // ValidName は、この PC の OS で使える名前かです。
 func (OSFS) ValidName(p string) bool { return validOSPath(p) }
+
+// realNearest は、p か、残っているいちばん近い親の、リンクを辿った先です。フォルダーのある・無いで、違うファイルシステムを見ないようにします（POL-0151）。
+func realNearest(p string) string {
+	for range 255 {
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			return real
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return p
+		}
+		if to, err := os.Readlink(p); err == nil { // 辿った先が無いリンク
+			if !filepath.IsAbs(to) {
+				to = filepath.Join(filepath.Dir(p), to)
+			}
+			p = to
+			continue
+		}
+		if filepath.Dir(p) == p {
+			break
+		}
+		p = filepath.Dir(p)
+	}
+	return nearest(p)
+}
 
 // nearest は、p か、残っているいちばん近い親です。
 func nearest(p string) string {

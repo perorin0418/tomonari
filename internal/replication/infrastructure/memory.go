@@ -197,6 +197,14 @@ func (t *VaultTrouble) Every(time.Duration) (<-chan time.Time, func()) {
 	return t.tick, func() {}
 }
 
+// Tick は、やり取りの見張りを 1 回動かします。見張りがいなければ、何もしません。
+func (t *VaultTrouble) Tick() {
+	select {
+	case t.tick <- t.Clock.Now():
+	case <-time.After(20 * time.Millisecond):
+	}
+}
+
 func (t *VaultTrouble) getMark() error {
 	t.MarkGets++
 	if t.MarkHang {

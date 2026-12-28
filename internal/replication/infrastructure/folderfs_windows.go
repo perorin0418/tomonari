@@ -22,6 +22,9 @@ func isReparse(fi fs.FileInfo) bool {
 	return ok && d.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && fi.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 }
 
+// unreachable は、「無い」ではなく、届かないだけの誤りかです（ネットワークのフォルダー。Go は「無い」に数える）。
+func unreachable(err error) bool { return errors.Is(err, windows.ERROR_BAD_NETPATH) }
+
 func isBusy(err error) bool {
 	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
 }
@@ -47,7 +50,7 @@ func (f OSFS) Drive(root string) (string, bool) {
 	if err != nil || strings.HasPrefix(filepath.VolumeName(real), `\\`) && !strings.HasPrefix(real, `\\?\`) {
 		return "", false
 	}
-	kind, serial, err := volumeOf(nearest(real))
+	kind, serial, err := volumeOf(realNearest(real))
 	if err != nil || kind == windows.DRIVE_REMOTE || serial == 0 {
 		return "", false
 	}

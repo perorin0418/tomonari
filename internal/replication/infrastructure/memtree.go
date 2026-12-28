@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type memTree struct {
 	Windows bool                        // Windows の名前の決まり
 	WalkErr map[string]error            // 並べている途中の誤り
 	OnDrive func(root string, call int) // 識別を取るときに呼ぶ（call は、その置き場所で何回目か）
+	OnRead  func(full string)           // 写しが中のファイルを読む前に呼ぶ
 	driveN  map[string]int
 	Writes  map[string]int // 写しが WriteIn で書いた回数
 }
@@ -234,6 +236,9 @@ func (f *MemoryFS) StatIn(root, p string) (domain.TreeEntry, bool, error) {
 
 // ReadIn は、中身を読みます。
 func (f *MemoryFS) ReadIn(root, p string) ([]byte, error) {
+	if f.OnRead != nil {
+		f.OnRead(root + "/" + p)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	full := root + "/" + p
@@ -246,7 +251,7 @@ func (f *MemoryFS) ReadIn(root, p string) ([]byte, error) {
 	case f.FailRead[full] || f.Denied[full]:
 		return nil, errors.New("権限がありません")
 	case !ok:
-		return nil, fmt.Errorf("%s がありません", full)
+		return nil, fmt.Errorf("%s がありません：%w", full, fs.ErrNotExist)
 	}
 	return append([]byte(nil), m.data...), nil
 }

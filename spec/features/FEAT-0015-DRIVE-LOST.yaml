@@ -33,7 +33,7 @@ requirements:
     rationale: AI が決めた：消したのにほかで消えない理由と、同期が止まっている理由に、利用者が気づけるようにする（INV-0309・INV-0310）
     touches: { context: desktop, elements: [Tray, INV-0310-FOLDER-VIEW, INV-0309-FOLDER-EDIT], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-08-IDENTIFY
-    ears: 置き場所を最初に並べたとき、tomonari の状態と同じファイルシステムにある置き場所と、ファイルシステムが持つ番号を読める置き場所を、システムは、見分けられる置き場所としなければならない。番号には、つなぐたびに変わる値を使ってはならない
+    ears: 置き場所を最初に並べたとき、tomonari の状態と同じファイルシステムにある置き場所と、ファイルシステムが持つ番号を読める置き場所を、システムは、見分けられる置き場所としなければならない。番号には、つなぐたびに変わる値を使ってはならない。同じ装置でも、違う部分がつながっている場所（btrfs のサブボリューム、一部だけのマウント）は、違うものとして見分けなければならない
     rationale: AI が決めた：変わる値を使うと、つなぎ直しただけで違うドライブとみなして止まり続ける（POL-0151）
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
   - id: REQ-0015-09-UNKNOWN-STAYS
@@ -42,7 +42,7 @@ requirements:
     touches: { context: replication, elements: [ReplicaFile, POL-0151-DRIVE-LOST], flows: [FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0015-01-UNMOUNT, requirement: REQ-0015-01-NOT-DELETED, given: "PC A の外付けドライブの上の L1 と、内蔵ドライブの上の L2、PC B が、中のファイル 3 つを同期している", when: "ドライブが外れて、L1 の場所に空のフォルダーが残る（別の場合では、L1 の場所ごと無くなる）。その後 PC B で a.md を書き換える", then: "どちらの場合も、L2 と PC B の 3 つは消えず、L2 に a.md の書き換えが写り、L1 の場所にはフォルダーもファイルも作られない" }
-  - { id: AC-0015-02-UNMOUNT-MIDWAY, requirement: REQ-0015-01-NOT-DELETED, given: "PC A と PC B が中のファイル 3 つを同期している", when: "並べ始めた後、消したことを送る直前に、ドライブが外れる（部品を差し替えて作る）", then: "保管庫に消した印は置かれず、PC B の 3 つは残る" }
+  - { id: AC-0015-02-UNMOUNT-MIDWAY, requirement: REQ-0015-01-NOT-DELETED, given: "PC A（置き場所は、外付けのドライブの L1 と、内蔵の L2）と PC B が中のファイル 3 つを同期している", when: "並べ始めた後、L1 で消えたことを送る直前か L2 に反映する直前に、ドライブが外れる（部品を差し替えて作る）", then: "保管庫に消した印は置かれず、L2 と PC B の 3 つは残る" }
   - { id: AC-0015-03-BACK, requirement: REQ-0015-02-BACK, given: "PC A のドライブが外れている間に、PC B で a.md を書き換え、b.md を消した。PC A の常駐も止めて動かし直した", when: "同じドライブを、元の中身のままつなぎ直す", then: "選び待ちにならず、2 分以内に、PC A の a.md が PC B の中身になり、b.md が消え、状態から外れていることが消える" }
   - { id: AC-0015-04-OTHER-DRIVE, requirement: REQ-0015-02-BACK, given: "PC A のドライブが外れていて、同じ場所に、a.md の違う中身が入った違うドライブをつないだ", when: "1 分待ち、その後に置き場所を外して指定し直す", then: "指定し直すまでは、つないだドライブにも PC B にも何も書かれず、指定し直すと a.md で選び待ちになる" }
   - { id: AC-0015-05-DELETED, requirement: REQ-0015-03-REALLY-DELETED, given: "PC A の外付けドライブの上の置き場所と PC B が、中のファイル 3 つを同期している", when: "ドライブはつないだまま、置き場所のフォルダーを丸ごと消す", then: "3 分以内に PC B の 3 つが消え、30 日戻せる" }
@@ -60,4 +60,4 @@ acceptance:
   - { id: AC-0015-17-REJOIN-UNKNOWN, requirement: REQ-0015-04-REJOIN, given: "見分けられない置き場所 L1 の PC A が参加をやめ、L1 から a.md を消した。b.md は残っていて、保管庫には両方ある", when: "PC A を加え直す", then: "選び待ちにならず、L1 に a.md は書き戻されず、PC B の a.md も残る" }
   - { id: AC-0015-18-UNKNOWN-FALLS, requirement: REQ-0015-09-UNKNOWN-STAYS, given: "見分けられない L1 が、PC B と a.md・b.md を同期している", when: "L1 の場所が、tomonari の状態と同じファイルシステムの空のフォルダーに変わり、PC B で a.md を書き換え、その後に元に戻る", then: "変わっている間は、PC B の 2 つは消えず、L1 に何も書かれず、外れていることが状態に出る。戻ってから 1 分以内に L1 に a.md の書き換えが写る" }
   - { id: AC-0015-19-ALL-GONE-RESET, requirement: REQ-0015-06-ALL-GONE, given: "見分けられない L1 のファイルがすべて無くなり、書くのを止めている。PC B には a.md と b.md がある", when: "L1 の指定を外して、指定し直す", then: "2 分以内に L1 に a.md と b.md が写り、状態から、書くのを止めていることが消える" }
-  - { id: AC-0015-20-PARTS, requirement: REQ-0015-08-IDENTIFY, given: "マウントの一覧と装置の UUID の一覧を差し替えられる部品で、同じ装置の別の部分（btrfs のサブボリュームなど）が同じ場所につながった場合と、装置が別名（LUKS や LVM の /dev/mapper の名前）で書かれている場合", when: "Linux の識別を取る", then: "順に、前と違う値、別名を解いた装置の UUID から作った値、になる" }
+  - { id: AC-0015-20-PARTS, requirement: REQ-0015-08-IDENTIFY, given: "マウントの一覧と装置の UUID の一覧を差し替えられる部品で、同じ装置の別の部分（btrfs のサブボリュームなど）が同じ場所につながった場合と、tomonari の状態と同じファイルシステムの一部をつないだ場所（bind マウント）が外れた場合と、装置が別名（LUKS や LVM の /dev/mapper の名前）で書かれている場合", when: "Linux の識別を取る", then: "順に、前と違う値、前と違う値、別名を解いた装置の UUID から作った値、になる" }

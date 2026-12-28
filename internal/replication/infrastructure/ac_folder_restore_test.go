@@ -215,11 +215,11 @@ func TestAC_0016_08_OverNow(t *testing.T) {
 func TestAC_0016_09_Refuse(t *testing.T) {
 	try := func(name string, d *rinfra.Device, w *rinfra.World, id, want string) {
 		t.Helper()
-		before := fmt.Sprint(len(w.Cloud.Objects()))
+		before := memberState(w)
 		one := d.Engine.RestoreMember("skills", id)
 		_, all := d.Engine.RestoreTogether("skills", id)
 		t.Logf("実際: %s：1 つ=%v、まとめて=%v", name, one, all)
-		if one == nil || all == nil || !strings.Contains(one.Error(), want) || !strings.Contains(all.Error(), want) || before != fmt.Sprint(len(w.Cloud.Objects())) || !d.Missing(F1+"/a.md") {
+		if one == nil || all == nil || !strings.Contains(one.Error(), want) || !strings.Contains(all.Error(), want) || before != memberState(w) || !d.Missing(F1+"/a.md") {
 			t.Errorf("%s：断られないか、理由が違うか、変わりました", name)
 		}
 	}
@@ -300,7 +300,11 @@ func TestAC_0016_11_Resume(t *testing.T) {
 		ten = append(ten, fmt.Sprintf("%d.md", i), fmt.Sprint("中身", i))
 	}
 	w, a, b := wiped(t, ten...)
-	id := versionOf(t, b, "0.md")
+	b.Write(F1+"/0.md", "作り直し") // 同じパスの版を 2 つにする
+	w.Step(time.Minute)
+	b.Remove(F1 + "/0.md")
+	w.Step(time.Minute)
+	id := versionOf(t, b, "1.md")
 	sent := 0
 	b.Trouble.PutErr = func(k string) error {
 		if strings.HasPrefix(k, "m/") {

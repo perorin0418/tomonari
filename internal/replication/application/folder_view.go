@@ -62,7 +62,11 @@ type SkippedFile struct{ Location, Path, Reason string }
 // Notes は、対象外のファイルを除いた様子の文です。tray は画面で見せるかです。
 func (v FolderView) Notes(tray bool) []FolderNote {
 	if v.Damaged != "" {
-		return []FolderNote{{NoteStopped, "この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定をすべて外して、もう一度指定すると、初めから比べ直します（ほかの PC にあるファイルは、ここで消していても戻ります）"}}
+		out := []FolderNote{{NoteStopped, "この PC の中の同期の覚えを読めないので、同期を止めています（" + v.Damaged + "）。置き場所の指定をすべて外して、もう一度指定すると、初めから比べ直します（ほかの PC にあるファイルは、ここで消していても戻ります）"}}
+		if len(v.Sealed) > 0 {
+			out = append(out, FolderNote{NoteStopped, sealedText(v.Name, v.Sealed, v.Patterns, tray)})
+		}
+		return out
 	}
 	var out []FolderNote
 	add := func(k NoteKind, text string) { out = append(out, FolderNote{k, text}) }
@@ -191,10 +195,13 @@ func trayLines(f *domain.FolderReplica) []string {
 		return nil
 	}
 	if f.Damaged != "" {
-		return []string{string(f.Item) + "：この PC の中の同期の覚えを読めないので止めています"}
+		out = append(out, string(f.Item)+"：この PC の中の同期の覚えを読めないので止めています")
 	}
 	if len(f.Sealed) > 0 {
 		out = append(out, string(f.Item)+"：除外の指定を読めないので止めています")
+	}
+	if f.Damaged != "" {
+		return out
 	}
 	for _, root := range slices.Sorted(maps.Keys(f.Places)) {
 		switch p := f.Places[root]; {

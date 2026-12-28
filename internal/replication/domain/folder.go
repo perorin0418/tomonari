@@ -124,23 +124,23 @@ func (c *FolderChoice) Answered() bool {
 type FolderReplica struct {
 	Item     ItemName
 	State    ReplicaState
-	Members  map[string]*ReplicaFile `json:",omitempty"`
-	Places   map[string]*FolderPlace `json:",omitempty"`
-	Unread   string                  `json:",omitempty"` // 除外を読み終えていない理由（読み終えていれば空）
-	EverRead bool                    `json:",omitempty"` // 除外を一度は読み終えた
-	Choice   *FolderChoice           `json:",omitempty"`
-	Batch    *FirstBatch             `json:",omitempty"`
-	Withdraw string                  `json:",omitempty"` // 取り下げると決めた「送っている」の印の、保管庫での版。済むまで覚えておく（INV-0149）
-	Done     bool                    `json:",omitempty"` // 最初の分が送り終わっている
-	Removed  bool                    `json:",omitempty"`
-	Purged   bool                    `json:",omitempty"` // 外した項目の保管庫の中身を消し終えた
-	Sealed   map[string]string       `json:",omitempty"` // 復号できず、直せない除外の記載（保管庫での名前 → 版の識別）
-	Noticed  map[string]bool         `json:",omitempty"` // Sealed のうち、通知を頼んだもの
-	Lost     map[OverwriteKind]int   `json:",omitempty"` // まだ知らせていない、負けた手元の変更の数
-	Restore  *RestoreRun             `json:",omitempty"`
-	Left     int                     `json:",omitempty"` // 届け残りの数
-	Out      int                     `json:",omitempty"` // そのうち、この PC から送るもの
-	Damaged  string                  `json:"-"`          // この PC の中の覚えを読めない理由（写さずに残しておく）
+	Members  map[string]*ReplicaFile           `json:",omitempty"`
+	Places   map[string]*FolderPlace           `json:",omitempty"`
+	Unread   string                            `json:",omitempty"` // 除外を読み終えていない理由（読み終えていれば空）
+	EverRead bool                              `json:",omitempty"` // 除外を一度は読み終えた
+	Choice   *FolderChoice                     `json:",omitempty"`
+	Batch    *FirstBatch                       `json:",omitempty"`
+	Withdraw string                            `json:",omitempty"` // 取り下げると決めた「送っている」の印の、保管庫での版。済むまで覚えておく（INV-0149）
+	Done     bool                              `json:",omitempty"` // 最初の分が送り終わっている
+	Removed  bool                              `json:",omitempty"`
+	Purged   bool                              `json:",omitempty"` // 外した項目の保管庫の中身を消し終えた
+	Sealed   map[string]string                 `json:",omitempty"` // 復号できず、直せない除外の記載（保管庫での名前 → 版の識別）
+	Noticed  map[string]bool                   `json:",omitempty"` // Sealed のうち、通知を頼んだもの
+	Lost     map[OverwriteKind]map[string]bool `json:",omitempty"` // まだ知らせていない、手元の変更が負けた中のファイルのパス
+	Restore  *RestoreRun                       `json:",omitempty"`
+	Left     int                               `json:",omitempty"` // 届け残りの数
+	Out      int                               `json:",omitempty"` // そのうち、この PC から送るもの
+	Damaged  string                            `json:"-"`          // この PC の中の覚えを読めない理由（写さずに残しておく）
 }
 
 // RestoreRun は、まとめて戻している途中の覚えです（REQ-0016-06）。
@@ -203,7 +203,7 @@ func (f *FolderReplica) Rejoin() {
 	for _, p := range f.Places {
 		p.First, p.StartNow, p.WaitingOn = false, false, ""
 	}
-	f.Withdraw = ""
+	f.Withdraw, f.Lost = "", nil
 	f.Choice, f.Batch, f.Restore, f.Done, f.EverRead, f.Left, f.Out, f.Sealed, f.Noticed = nil, nil, nil, false, false, 0, 0, nil, nil
 }
 
@@ -216,11 +216,14 @@ func (f *FolderReplica) Seal(key, tag string) {
 }
 
 // Lose は、負けた手元の変更を、後でまとめて知らせるために数えます。動かし直しても忘れません（POL-0110）。
-func (f *FolderReplica) Lose(kind OverwriteKind) {
+func (f *FolderReplica) Lose(kind OverwriteKind, path string) {
 	if f.Lost == nil {
-		f.Lost = map[OverwriteKind]int{}
+		f.Lost = map[OverwriteKind]map[string]bool{}
 	}
-	f.Lost[kind]++
+	if f.Lost[kind] == nil {
+		f.Lost[kind] = map[string]bool{} // 同じファイルが 2 度負けても、1 つと数える
+	}
+	f.Lost[kind][path] = true
 }
 
 // Settle は、置き場所の数・記載の状態・除外を読めるかから、状態を決め直します。
@@ -244,7 +247,7 @@ func (f *FolderReplica) Leave(self bool) {
 		m.Meta = nil
 	}
 	f.Removed, f.State, f.Purged = true, Untracked, false
-	f.Withdraw = ""
+	f.Withdraw, f.Lost = "", nil // 送り待ちも捨てるので、負けた版は戻せない：後で知らせない
 	f.Choice, f.Batch, f.Restore, f.Done, f.Left, f.Out, f.Sealed, f.Noticed = nil, nil, nil, false, 0, 0, nil, nil
 	for _, p := range f.Places {
 		p.WaitingOn = ""

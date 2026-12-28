@@ -195,7 +195,7 @@ func (e *Engine) syncExcludesOf(f *domain.FolderReplica, r *folderRun, noticed m
 		return false, nil
 	}
 	prefix := e.folderPrefix(prefixExclude, f.Item)
-	need := !x.read || e.online && x.stale || full || id != x.local || noticed[r.entryKey]
+	need := !x.read || !f.EverRead || e.online && x.stale || full || id != x.local || noticed[r.entryKey]
 	for k := range noticed {
 		need = need || strings.HasPrefix(k, prefix)
 	}
@@ -319,6 +319,10 @@ func (e *Engine) alignExcludes(f *domain.FolderReplica, r *folderRun, local []st
 		}
 	}
 	for file, rf := range known {
+		if p := e.excludeTarget(f.Item, file).locs[0]; rf != nil && rf.Unsent == nil && rf.Place(p).Base == nil && tags[e.excludeKey(f.Item, file)] == "" && !slices.Contains(local, file) {
+			delete(e.st.Replicas, replicaKey(rf.Kind, rf.Name)) // 手元にも保管庫にも無く、そろえた版も無い：ほかの PC が捨てた
+			continue
+		}
 		if _, there := tags[e.excludeKey(f.Item, file)]; !there && (rf != nil || !slices.Contains(r.item.UnreadableExcludes, file)) {
 			todo[file] = true
 		}
@@ -646,8 +650,12 @@ func (e *Engine) DiscardSealed(name domain.ItemName, file string) error {
 	if version != "" {
 		err = e.Vault.DeleteIf(k, version)
 		if errors.Is(err, domain.ErrPrecondition) { // 確かめてから消すまでの間に変わった
-			if _, err := e.sealedUnchanged(f, k, file); err != nil {
-				return err
+			now, serr := e.sealedUnchanged(f, k, file)
+			if serr != nil {
+				return serr
+			}
+			if now == "" {
+				version, err = "", nil // その間に、ほかの PC が捨てた
 			}
 		}
 		if err != nil {

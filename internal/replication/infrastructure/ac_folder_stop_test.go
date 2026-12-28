@@ -429,7 +429,7 @@ func TestDiscardRace(t *testing.T) {
 	check(t, there && strings.Contains(fmt.Sprint(err), "直って"), "直ったばかりの記載を消しました")
 }
 
-// POL-0148：ほかの PC が先に捨てていたら、すでに捨てられたことを示し、同期を再開する。
+// AC-0012-42・POL-0148：ほかの PC が先に捨てていたら、すでに捨てられたことを示し、同期を再開する。
 func TestDiscardTwice(t *testing.T) {
 	w, a, b := excludedPair(t, []string{"*.key"}, "a.md", "a")
 	unreadable(t, w, 0)

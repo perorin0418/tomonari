@@ -1,7 +1,9 @@
 package application
 
 import (
+	"cmp"
 	"errors"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -52,6 +54,7 @@ type treeView struct {
 	fold   bool
 	bits   bool // 実行権を付け外しできる
 	looks  int  // この置き場所を、続けて何回並べたか
+	reads  int  // 今回読んだファイルの数
 	unseen int  // unread のうち、動き出してから 1 度も読んでいないものの数
 }
 
@@ -76,6 +79,7 @@ type folderRun struct {
 	shared  map[string]bool   // 配ったことのある印のある、中のファイルの保管庫での名前（m/ の形）
 	check   map[string]bool   // 保管庫の版を読み直すパス
 	strange map[string]bool   // パスの分からない、保管庫での名前
+	missed  map[string]int    // 保管庫から読み出せなかった、中のファイルのパスか保管庫での名前 → 続けて誤りになった回数
 	bad     map[string]string // 読めない・名前の合わないもの → そのときの版の識別
 	purge   map[string]bool   // 除外に当たったので、保管庫から消すパス
 	stray   map[string]string // 持ち主の分からない、残した版か配った印の組 → その 1 つの名前
@@ -106,7 +110,7 @@ type folderRun struct {
 func newFolderRun() *folderRun {
 	return &folderRun{excluded: domain.SyncItem{}.Excluder(), trees: map[string]*treeView{}, obs: map[string]map[string]seenFile{}, hashed: map[string]time.Time{},
 		blocked: map[string]map[string]string{}, keys: map[string]string{}, tags: map[string]string{}, shared: map[string]bool{},
-		check: map[string]bool{}, strange: map[string]bool{}, bad: map[string]string{}, purge: map[string]bool{},
+		check: map[string]bool{}, strange: map[string]bool{}, bad: map[string]string{}, missed: map[string]int{}, purge: map[string]bool{},
 		stray: map[string]string{}, content: map[string][]byte{}, failed: map[string]bool{}}
 }
 
@@ -202,6 +206,7 @@ func (e *Engine) tendFolder(it domain.SyncItem) (f *domain.FolderReplica, r *fol
 			e.forgetRun(name, it) // 指定し直したときに、保管庫のすべてを調べ直す
 			r = e.runOf(name)
 		}
+		f.Lost = nil
 		f.Members, f.Choice, f.Left, f.Out = nil, nil, 0, 0 // 最初の分の印は、取り下げてから忘れる（withdrawJob）
 	}
 	f.Settle(len(r.roots), it.State == ssdomain.Invalid || it.ExcludesUnreadable || len(f.Sealed) > 0)
@@ -332,11 +337,17 @@ func (e *Engine) scanRoot(f *domain.FolderReplica, r *folderRun, root string, pl
 	now := e.Clock.Now()
 	last := r.obs[root]
 	if now.Sub(r.hashed[root]) >= rehashEvery {
-		last, r.hashed[root] = map[string]seenFile{}, now
+		r.hashed[root] = now // これより前に読んだものを、順に読み直す
+	}
+	if least := time.Now().Add(folderSpan / 4); stop.Before(least) {
+		stop = least // 並べるのに時間がかかっても、少しずつ読み進める
 	}
 	obs := make(map[string]seenFile, len(tree.Entries))
 	hidden := false // 除外に当たるものがある
-	slices.SortFunc(tree.Entries, func(a, b domain.TreeEntry) int { return strings.Compare(a.Path, b.Path) })
+	// 読んでいないもの・前に読んだのが古いものから読む：書かれ続ける大きなファイルが、毎回ほかを待たせないように。
+	slices.SortFunc(tree.Entries, func(a, b domain.TreeEntry) int {
+		return cmp.Or(last[a.Path].read.Compare(last[b.Path].read), strings.Compare(a.Path, b.Path))
+	})
 	for _, t := range tree.Entries {
 		if r.excluded(t.Path, t.Type == domain.TreeDir) {
 			hidden = true
@@ -367,11 +378,13 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 	age := now.Sub(t.ModTime)
 	ls := localState{loc: root, path: t.Path, exists: true, size: t.Size, mod: t.ModTime}
 	ls.settled = alike && (age >= StableAfter || age < 0) // 更新時刻が未来のファイルは、変わらないことだけを見る
+	ls.first = !had
+	same := alike && prev.hash != "" && prev.read.Sub(t.ModTime) >= rereadMargin
 	switch {
-	case alike && prev.hash != "" && prev.read.Sub(t.ModTime) >= rereadMargin:
+	case same && (!prev.read.Before(r.hashed[root]) || tv.reads > 0 && time.Now().After(stop)): // 計り直しの途中で時間が切れたら、続きは次に見るとき
 		ls.hash = prev.hash
 		obs[t.Path] = prev
-	case time.Now().After(stop):
+	case tv.reads > 0 && time.Now().After(stop):
 		tv.unsure[t.Path], tv.unread[t.Path] = true, true
 		if had {
 			obs[t.Path] = prev
@@ -380,8 +393,9 @@ func (e *Engine) lookFile(r *folderRun, root string, t domain.TreeEntry, tv *tre
 		}
 		return
 	default:
+		tv.reads++
 		b, err := e.folderFS().ReadIn(root, t.Path)
-		if errors.Is(err, domain.ErrBusy) {
+		if errors.Is(err, domain.ErrBusy) || errors.Is(err, fs.ErrNotExist) { // 並べた後に消えた：次に並べたときに決める
 			tv.unsure[t.Path] = true
 			return
 		}
@@ -607,7 +621,7 @@ func (e *Engine) newestChange(f *domain.FolderReplica, r *folderRun) time.Time {
 				continue
 			}
 			c, v := e.classify(m, ls), e.changeOfAny(m, ls)
-			if !ls.settled && c == fresh && e.now().Sub(ls.mod) < StableAfter {
+			if !ls.settled && c == fresh && e.Clock.Now().Sub(ls.mod) < StableAfter {
 				continue // できたばかりの新しいファイルは、書き終わるまで待つ（すぐ消える一時ファイルを数えない）
 			}
 			switch { // 書きかけの書き換えも数える：動き出した直後は、どのファイルも落ち着いたか分からない（REQ-0011-08）

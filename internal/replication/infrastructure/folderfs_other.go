@@ -22,6 +22,9 @@ func deviceOf(fi fs.FileInfo) uint64 {
 
 func isReparse(fs.FileInfo) bool { return false }
 
+// unreachable は、「無い」ではなく、届かないだけの誤りかです（Windows のネットワークのフォルダー）。
+func unreachable(error) bool { return false }
+
 func isBusy(err error) bool { return errors.Is(err, syscall.EBUSY) || errors.Is(err, syscall.ETXTBSY) }
 
 func validOSPath(p string) bool {
@@ -156,11 +159,7 @@ func uuidsByDevice() (map[string]string, error) {
 
 // Drive は、置き場所のあるファイルシステムの識別です。
 func (f OSFS) Drive(root string) (string, bool) {
-	real, err := f.rootOf(root)
-	if err != nil {
-		return "", false
-	}
-	d := DriveID{Home: nearest(f.Home), UUIDs: uuidsByDevice,
+	d := DriveID{Home: realNearest(f.Home), UUIDs: uuidsByDevice,
 		Resolve: func(p string) string {
 			if real, err := filepath.EvalSymlinks(p); err == nil {
 				return real
@@ -175,5 +174,5 @@ func (f OSFS) Drive(root string) (string, bool) {
 			}
 			return deviceOf(fi), true
 		}}
-	return d.Of(nearest(real))
+	return d.Of(realNearest(f.native(root)))
 }

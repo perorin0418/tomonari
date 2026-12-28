@@ -29,6 +29,9 @@ func (e *Engine) roundFolders(noticed map[string]bool, full bool) error {
 	for _, it := range e.folders {
 		seen[domain.ItemName(it.Name)] = true
 		f, r, ok := e.tendFolder(it)
+		if f != nil && f.Damaged != "" {
+			e.noticeSealed(f, r) // 覚えを読めない項目でも、除外の送り受けは続ける（POL-0148）
+		}
 		if f == nil || f.Damaged != "" {
 			continue
 		}
@@ -393,6 +396,7 @@ func (e *Engine) locked(op func() error) error {
 		}
 		return errNotNow
 	}
+	e.guard(true) // ロックを取っている間の保管庫の呼び出しも、印を見張りながら行い、長引いたら打ち切る（POL-0140）
 	return op()
 }
 
@@ -442,11 +446,16 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 	if j := e.purgeMemberJob(f, r); j != nil {
 		return j, nil
 	}
+	again := "" // 前に読み出せなかったもの：ほかを先にする
 	for k := range r.strange {
-		if _, known := r.keys[k]; !known && r.bad[k] == "" {
+		switch _, known := r.keys[k]; {
+		case known || r.bad[k] != "":
+			delete(r.strange, k)
+		case r.missed[k] > 0:
+			again = k
+		default:
 			return e.learnJob(f, r, k), nil // 結果を使うまで、覚えから外さない（打ち切られたら、続きで読み直す）
 		}
-		delete(r.strange, k)
 	}
 	if f.Choice != nil {
 		return nil, nil // 選ぶまで、どのファイルも写さない（POL-0153）
@@ -465,7 +474,12 @@ func (e *Engine) nextJob(f *domain.FolderReplica, r *folderRun) (*folderJob, err
 	}
 	e.tellLost(f)
 	if f.Batch != nil && len(f.Batch.Rest) == 0 {
-		return e.markJob(f, r), nil
+		if j := e.markJob(f, r); j != nil {
+			return j, nil
+		}
+	}
+	if again != "" {
+		return e.learnJob(f, r, again), nil
 	}
 	return nil, nil
 }
@@ -579,8 +593,10 @@ func (e *Engine) learnJob(f *domain.FolderReplica, r *folderRun, key string) *fo
 		return err
 	}, commit: func(f *domain.FolderReplica, r *folderRun, err error) error {
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			r.missed[key]++
 			return err
 		}
+		delete(r.missed, key)
 		delete(r.strange, key)
 		if err != nil {
 			return nil
@@ -619,8 +635,10 @@ func (e *Engine) getJob(f *domain.FolderReplica, r *folderRun, path string) *fol
 		return err
 	}, commit: func(f *domain.FolderReplica, r *folderRun, err error) error {
 		if err != nil {
+			r.missed[path]++
 			return err
 		}
+		delete(r.missed, path)
 		if missing {
 			delete(r.check, path)
 			delete(r.tags, key)
@@ -943,7 +961,7 @@ func (e *Engine) putMemberMark(v domain.Vault, name domain.ItemName) error {
 // tellLost は、負けた変更があったことを、項目と種類ごとに 1 回にまとめて知らせます（REQ-0013-04）。
 func (e *Engine) tellLost(f *domain.FolderReplica) {
 	for _, kind := range slices.Sorted(maps.Keys(f.Lost)) {
-		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: kind, Files: f.Lost[kind]})
+		e.events().OverwriteNoticeRequested(domain.OverwriteNoticeRequested{Item: f.Item, Kind: kind, Files: len(f.Lost[kind])})
 	}
 	if len(f.Lost) > 0 {
 		f.Lost = nil

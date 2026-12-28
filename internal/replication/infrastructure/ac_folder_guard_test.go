@@ -21,7 +21,7 @@ func erasedMembers(w *rinfra.World) (n int) {
 	return n
 }
 
-// REQ-0011-08：常駐が止まっている間の書き換えも、動き出したときに数え、外したことに勝つ。
+// AC-0011-41・REQ-0011-08：常駐が止まっている間の書き換えも、動き出したときに数え、外したことに勝つ。
 func TestRewriteWhileStopped(t *testing.T) {
 	for _, after := range []bool{true, false} {
 		w, a, b := folderPair(t, "a.md", "a", "b.md", "b")
@@ -83,11 +83,13 @@ func TestAC_0011_40_ExcludeFromDamaged(t *testing.T) {
 	spoil(t, w, b, nil)
 	sent := watchSends(a, b)
 	exclude(t, b, "*.key")
-	w.Step(time.Minute)
+	took, ok := w.Until(time.Minute, func() bool { return has(t, a, "*.key") })
 	a.Write(F1+"/secret.key", "A の鍵")
+	exclude(t, a, "*.tmp")
+	back, ok2 := w.Until(time.Minute, func() bool { return has(t, b, "*.tmp") })
 	w.Step(2 * time.Minute)
-	t.Logf("実際: 鍵を送ろうとした回数=%d、PC B の状態=%q", sent("A の鍵"), lines(b))
-	check(t, sent("A の鍵") == 0 && strings.Contains(lines(b), "覚えを読めない"), "除外が届かないまま送りました")
+	t.Logf("実際: 止まっている PC の除外が届くまで=%s（%v）、ほかの PC の除外が出るまで=%s（%v）、鍵を送ろうとした回数=%d、PC B の状態=%q", took, ok, back, ok2, sent("A の鍵"), lines(b))
+	check(t, ok && ok2 && sent("A の鍵") == 0 && strings.Contains(lines(b), "覚えを読めない"), "除外が届かないまま送りました")
 }
 
 // POL-0147：停止の間に消したファイルの時刻は、常駐を動かし直しても、見つけたときのまま。
@@ -166,7 +168,7 @@ func TestDriveLostWhileErasing(t *testing.T) {
 	check(t, at == 21 && erasedMembers(w) <= at+1 && left, "外れた後にも消した印を置きました")
 }
 
-// REQ-0015-01：同じ PC のほかの置き場所から消す前にも、消した側のドライブを確かめる。
+// AC-0015-02・REQ-0015-01：同じ PC のほかの置き場所から消す前にも、消した側のドライブを確かめる。
 func TestDriveLostBeforeLocalErase(t *testing.T) {
 	w, a, _ := drivePair(t, false, three...)
 	a.FS.Mkdir(F2)
@@ -220,7 +222,7 @@ func TestRestoreReadError(t *testing.T) {
 	check(t, n1 == 4 && err != nil && strings.Contains(err.Error(), "503") && n2 == 6 && err2 == nil && ok, "版が黙って落ちました")
 }
 
-// REQ-0016-05：この PC に写せる置き場所が無ければ、何も変えずに断り、直し方を示す。
+// AC-0016-14・REQ-0016-05：この PC に写せる置き場所が無ければ、何も変えずに断り、直し方を示す。
 func TestAC_0016_14_RefusedWhenDriveLost(t *testing.T) {
 	w, a, b := drivePair(t, false, three...)
 	b.Remove(F1 + "/a.md")

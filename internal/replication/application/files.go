@@ -20,6 +20,7 @@ type localState struct {
 	size    int64
 	mod     time.Time
 	settled bool // 書き終えている（無いものも含む。INV-0104）
+	first   bool // 動き出してから初めて見たので、書き終えているか分からない
 	ghost   bool // 見分けられない置き場所で無くなったので、そろった版のままとみなしている（POL-0151）。本当は無い
 }
 

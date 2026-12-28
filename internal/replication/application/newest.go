@@ -467,7 +467,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 	if rf.Pending != nil {
 		pending = rf.Pending.Reason
 	}
-	if reason := domain.PendingReasonOf(sides, v.VaultSide, rf.Migrated, pending); reason != "" {
+	if reason := domain.PendingReasonOf(sides, v.VaultSide, rf.Migrated, pending); reason != "" && t.kind != domain.ExcludeEntry { // 除外の記載は選ばせず、時刻で決める（INV-0127・POL-0148）
 		rf.Migrated = false
 		rf.StartPending(reason, e.now())
 		if reason == domain.PendingExpired {

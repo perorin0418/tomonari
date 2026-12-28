@@ -306,6 +306,16 @@ func (e *Engine) watchMark(reason domain.MarkReason, noticed bool) (*domain.Requ
 	} else if err == nil {
 		e.lastMarkOK = now
 	}
+	if pending == "" && e.cutWork != nil && errors.Is(err, domain.ErrNoAnswer) {
+		// 中のファイルの送り受けが回線をふさいでいるときは、1 回応答が無いだけで切れたとみなさない（REQ-0007-17）。
+		if e.markFailSince.IsZero() {
+			e.markFailSince = now
+		}
+		if at := e.Clock.Now(); at.Sub(e.markFailSince) < MarkFailLimit && (e.lastMarkOK.IsZero() || at.Sub(e.lastMarkOK) < markStaleLimit) {
+			e.lastMarkRead = now
+			return nil, nil
+		}
+	}
 	switch {
 	case errors.Is(err, domain.ErrOffline) && !(pending != "" && errors.Is(err, domain.ErrNoAnswer)):
 		e.wentOffline(err)

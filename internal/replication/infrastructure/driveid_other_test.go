@@ -109,3 +109,32 @@ func TestAC_0015_20_PartsAndAliases(t *testing.T) {
 		t.Fatal("見分け方が違います")
 	}
 }
+
+// REQ-0015-01：途中の親がリンクでも、置き場所のフォルダーがある・無いで、識別が変わらない。
+func TestDriveThroughLinkedParent(t *testing.T) {
+	dir, err := os.MkdirTemp("/dev/shm", "tomonari-test-") // 状態のフォルダーとは別のファイルシステム
+	if err != nil {
+		t.Skip("別のファイルシステムに書けません：", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	home := t.TempDir()
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(link, "sub", "skills")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	on, ok := rinfra.OSFS{Home: home}.Drive(root)
+	if err := os.RemoveAll(filepath.Join(home, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	off, ok2 := rinfra.OSFS{Home: home}.Drive(root)
+	near := rinfra.RealNearest(root)
+	want, _ := filepath.EvalSymlinks(home)
+	t.Logf("実際: フォルダーがある=%q（%v）、無い=%q（%v）、残っている親=%q", on, ok, off, ok2, near)
+	if near != want || !ok || !ok2 || on != off {
+		t.Fatal("フォルダーの有無で、識別が変わりました")
+	}
+}
