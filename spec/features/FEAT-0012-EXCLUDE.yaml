@@ -65,9 +65,9 @@ requirements:
     rationale: ストーリー STORY-0003-AUTO-UPDATE から：止めている間は、置き場所へ書く操作を断る（E2E-0022・POL-0002）
     touches: { context: syncset, elements: [ItemEntry, POL-0002-ASK-BEFORE-WRITE], flows: [FLOW-0001-ITEM-SHARE] }
   - id: REQ-0012-16-UNDECRYPTABLE
-    ears: 保管庫の除外の記載を復号できないとき、システムは、この PC にそろえた正しい記載があれば、それで保管庫の記載を書き直して同期を続け、無ければ、そのフォルダーの項目を REQ-0012-14 と同じに止めて、状態とトレイに出し、通知を 1 回だけ頼まなければならない。利用者は、除外が 1 つ失われて当たっていたファイルが送られることを示されて了承したら、その記載を保管庫から捨てられなければならない
-    rationale: AI が決めた：保管庫の中だけの壊れは、正しい記載を持つ PC が直せる。直せないときも、除外なしとは扱わない（POL-0148・E2E-0030）
-    touches: { context: replication, elements: [ReplicaFile, POL-0148-EXCLUDES-READ-FIRST, POL-0146-FOLDER-REPLICA, POL-0106-HEALTH-NOTICE], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+    ears: 保管庫の除外の記載を復号できないとき、システムは、この PC にそろえた正しい記載があり、それが外した印の付いていないものなら、それで保管庫の記載を書き直して同期を続け、そうでなければ、そのフォルダーの項目を REQ-0012-14 と同じに止めて、状態とトレイに出し、通知を 1 回だけ頼み、ほかの PC が直したら自動で再開しなければならない。利用者は、除外が 1 つ失われて当たっていたファイルが送られることを示されて了承したら、その記載を保管庫から捨てられなければならない。入れ替え待ちの停止の間は、捨てる操作を、理由を示して断る
+    rationale: AI が決めた：保管庫の中だけの壊れは、正しい記載を持つ PC が直せる。外した印の付いた記載で直すと、長く切れていた PC の古い記載で、後から足し直した除外が消えうるので使わない。直せないときも、除外なしとは扱わない（POL-0148・E2E-0030）
+    touches: { context: replication, elements: [ReplicaFile, POL-0148-EXCLUDES-READ-FIRST, POL-0146-FOLDER-REPLICA, POL-0106-HEALTH-NOTICE, POL-0141-HOLD-STOPS-ALL], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
 acceptance:
   - { id: AC-0012-01-NAME, requirement: REQ-0012-01-MATCH, given: "ファイル a.log・x/a.log・x/y/.log・a.LOG・a.log.md と、フォルダー b.log の中の c.md", when: "指定 *.log で判定する", then: "a.log・x/a.log・x/y/.log・b.log/c.md が当たり、a.LOG・a.log.md は当たらない" }
   - { id: AC-0012-02-FOLDER, requirement: REQ-0012-01-MATCH, given: "ファイル projects/a.md・x/projects/b/c.md・projects2/a.md と、projects という名前の普通のファイル x/y/projects", when: "指定 projects/ で判定する", then: "projects/a.md・x/projects/b/c.md が当たり、projects2/a.md と、普通のファイル x/y/projects は当たらない" }
@@ -103,6 +103,7 @@ acceptance:
   - { id: AC-0012-32-ONLY-FOLDER, requirement: REQ-0012-03-WITH-ITEM, given: "ファイルの項目 a があり、b は一覧に無い", when: "a と b のそれぞれに除外 *.key を足す", then: "どちらも理由を示して断られ、除外の記載は作られない" }
   - { id: AC-0012-33-PATH-FOLDER, requirement: REQ-0012-01-MATCH, given: "ファイル x/b/c.md・y/x/b/c.md・projects/a.md・y/projects/a.md と、普通のファイル x/b（別の場合）", when: "指定 x/b/ と projects/** で判定する", then: "x/b/ には x/b/c.md だけが、projects/** には projects/a.md だけが当たり、普通のファイル x/b はどちらにも当たらない" }
   - { id: AC-0012-34-HELD, requirement: REQ-0012-15-HELD, given: "入れ替え待ちの停止をしている", when: "除外を足す・外す・捨てる操作と、足すときの数を尋ねる操作をする", then: "初めの 3 つは停止の理由を示して断られて除外の記載は変わらず、数は答えが返る" }
-  - { id: AC-0012-35-BAD-TOLD, requirement: REQ-0012-10-BAD, given: "PC A と PC B が skills を同期している", when: "除外の記載の 1 つを形の誤った中身に置き換え、3 分待つ", then: "読めない記載と直し方が状態とトレイのメニューに出て、通知は PC ごとに 1 回だけ頼まれる" }
+  - { id: AC-0012-35-BAD-TOLD, requirement: REQ-0012-10-BAD, given: "PC A と PC B が skills を同期している", when: "保管庫の除外の記載の 1 つを、正しく暗号化した、形の誤った中身に置き換え、3 分待つ", then: "読めない記載と直し方が状態とトレイのメニューに出て、通知は PC ごとに 1 回だけ頼まれる" }
   - { id: AC-0012-36-UNDECRYPTABLE-FIX, requirement: REQ-0012-16-UNDECRYPTABLE, given: "PC A と PC B が除外 *.key のある skills を同期している", when: "保管庫の *.key の除外の記載を、復号できない中身に置き換え、続けて PC A で a.md と secret.key を書き換える", then: "2 分以内に、保管庫の除外の記載が正しい中身に戻り、PC B に a.md が届き、保管庫に secret.key の中身は一度も置かれない" }
   - { id: AC-0012-37-UNDECRYPTABLE-DISCARD, requirement: REQ-0012-16-UNDECRYPTABLE, given: "skills の除外の記載の場所に、どの PC の記載とも対応しない、復号できないものが置かれた", when: "3 分待ち、その記載を捨てる操作をして、了承しない場合と、了承する場合", then: "捨てるまでは中のファイルが写らずに止まり、状態とトレイのメニューに出て、通知は PC ごとに 1 回だけ頼まれる。どちらの場合も失われるものが示され、了承したときだけ保管庫から消えて、1 分以内に同期が再開する" }
+  - { id: AC-0012-38-UNDECRYPTABLE-STALE, requirement: REQ-0012-16-UNDECRYPTABLE, given: "除外 *.key を外した後に、PC B が切れ、PC A が *.key を足し直して常駐を止めた。保管庫の *.key の記載が、復号できない中身に置き換わった", when: "PC B をつなぎ、1 分後に PC B で secret.key を書き換え、3 分後に PC A の常駐を動かす", then: "PC A が動くまで PC B の skills は止まり、動いてから 1 分以内に記載が直って PC B も再開し、保管庫に secret.key の中身は一度も置かれない" }
