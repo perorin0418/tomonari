@@ -381,6 +381,10 @@ func (e *Engine) PendingNames() []domain.ItemName {
 		return nil
 	}
 	defer done()
+	return e.pendingNames()
+}
+
+func (e *Engine) pendingNames() []domain.ItemName {
 	var out []domain.ItemName
 	for _, rf := range e.st.Replicas {
 		if rf.Pending != nil {

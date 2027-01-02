@@ -435,7 +435,10 @@ func (s *Service) changed(name domain.ItemName, state domain.EntryState) (domain
 // （POL-0001。置き場所が無い項目も含めます）。形の誤った記載は Problem として返し、
 // 記載ごとに 1 回だけ通知を頼みます（INV-0003・INV-0007）。決まった書き方でない正しい記載は、
 // 決まった書き方に書き直します（INV-0008）。
-func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
+func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) { return s.reload(true) }
+
+// reload は Reload の中身です。write が false なら、書き直さず、種類を覚えず、通知しません。
+func (s *Service) reload(write bool) ([]domain.SyncItem, []Problem, error) {
 	files, err := s.Entries.List()
 	if err != nil {
 		return nil, nil, err
@@ -463,7 +466,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		case domain.Unreadable:
 			problems = append(problems, Problem{FileName: file, Item: name, Kind: kind, Unread: data == nil, Reason: "記載が読めない（" + r.Err.Error() + "）"})
 		default:
-			if !r.Canonical {
+			if !r.Canonical && write {
 				// 決まった書き方でない正しい記載だけを、今の書き方に書き直す（INV-0008）。書けなくても、ほかの項目は続ける。
 				if werr := s.Entries.Rewrite(file, r.Entry.Encode()); werr != nil {
 					problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない（" + werr.Error() + "）"})
@@ -478,7 +481,7 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 			it.KindMismatched = locs.OfKind(name, otherKind(it.Kind))
 		}
 		if it.State == domain.Listed && it.Kind == domain.FolderItem {
-			bad, err := s.fillExcludes(&it)
+			bad, err := s.fillExcludes(&it, write)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -489,13 +492,15 @@ func (s *Service) Reload() ([]domain.SyncItem, []Problem, error) {
 		}
 		items = append(items, it)
 	}
-	if err := s.rememberKinds(files, kinds, problems); err != nil {
+	if err := s.rememberKinds(files, kinds, problems, write); err != nil {
 		return nil, nil, err
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Name < items[j].Name })
 	sort.Slice(problems, func(i, j int) bool { return problems[i].key() < problems[j].key() })
-	if err := s.notifyOnce(items, problems); err != nil {
-		return nil, nil, err
+	if write {
+		if err := s.notifyOnce(items, problems); err != nil {
+			return nil, nil, err
+		}
 	}
 	return items, problems, nil
 }
@@ -577,11 +582,24 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return s.views(items), problems, nil
+}
+
+// Peek は、List と同じ一覧を、何も書かず、通知せず、ロックを取らずに返します（常駐でないプロセスが読む口。POL-0XFATGNJ）。
+func (s *Service) Peek() ([]ItemView, []Problem, error) {
+	items, problems, err := s.reload(false)
+	if err != nil {
+		return nil, nil, err
+	}
+	return s.views(items), problems, nil
+}
+
+func (s *Service) views(items []domain.SyncItem) []ItemView {
 	var out []ItemView
 	for _, it := range items {
 		out = append(out, ItemView{Name: it.Name, State: it.State, Kind: it.Kind, Locations: it.Locations, ItemMarks: it.ItemMarks, Again: s.kindsAgain(it)})
 	}
-	return out, problems, nil
+	return out
 }
 
 // ErrNotListed は、項目が一覧にないことを表します。
@@ -630,8 +648,13 @@ func again(p Problem, tray bool) string {
 // HasBadEntry は、記載の形の誤り（ファイル名の誤りと、この PC に置き場所の無い項目の記載の誤りを含む）があるかです。
 // 置き場所の無い項目の、除外の記載の誤りは数えません（POL-0006）。
 // 写しがロックを取ったまま呼ぶので、ロックを取りません。
-func (s *Service) HasBadEntry() bool {
-	_, problems, err := s.Reload()
+func (s *Service) HasBadEntry() bool { return s.hasBadEntry(true) }
+
+// PeekHasBadEntry は、HasBadEntry を、何も書かず、通知せずに答えます。
+func (s *Service) PeekHasBadEntry() bool { return s.hasBadEntry(false) }
+
+func (s *Service) hasBadEntry(write bool) bool {
+	_, problems, err := s.reload(write)
 	if err != nil {
 		return true // 一覧か置き場所を読めず、どの項目も写せない：動いているとは言わない
 	}

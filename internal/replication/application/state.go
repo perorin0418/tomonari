@@ -5,6 +5,7 @@ package application
 import (
 	"encoding/json"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -266,10 +267,15 @@ type StateStore interface {
 }
 
 // MemoryStateStore は、試験のための State の置き場所です。
-type MemoryStateStore struct{ saved *State }
+type MemoryStateStore struct {
+	mu    sync.Mutex
+	saved *State
+}
 
 // Load は覚えた状態を返します。
 func (m *MemoryStateStore) Load() (*State, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.saved == nil {
 		return NewState(), nil
 	}
@@ -278,6 +284,8 @@ func (m *MemoryStateStore) Load() (*State, error) {
 
 // Save は状態を覚えます。
 func (m *MemoryStateStore) Save(s *State) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.saved = s.Clone()
 	return nil
 }

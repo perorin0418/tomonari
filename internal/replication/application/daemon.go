@@ -23,17 +23,42 @@ type Daemon struct {
 	Done <-chan struct{}
 	// Stay は、加わっていない・やめた・外された後も残って、加わるのを待つかです（トレイを兼ねる Windows の常駐。POL-0108）。
 	Stay bool
+	// Quit は、常駐でないプロセスからの終了の頼みの置き場所です（無ければ見ない）。
+	Quit domain.QuitRequestStore
+	// OnQuit は、頼みに従う前に入口に知らせます。false なら、従わずに残します（無ければいつも従う）。
+	OnQuit func() bool
 }
 
 // Run は、ctx が終わるまで常駐します。
 func (d *Daemon) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	d.Engine.forgetLink()
+	if d.takeQuit() {
+		return nil
+	}
+	if d.Quit != nil {
+		go func() {
+			t := time.NewTicker(quitCheckInterval)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					if d.takeQuit() {
+						stop()
+						return
+					}
+				}
+			}
+		}()
+	}
 	d.Engine.endWith(ctx)
 	defer d.Engine.endWith(nil)
 	got := make(chan Received, 16)
 	go func() {
-		poll, last := LongPollWait, ""
+		poll, last, cut := LongPollWait, "", false
 		for ctx.Err() == nil {
 			n, q, seq := d.Engine.receiver()
 			if q == "" {
@@ -62,11 +87,31 @@ func (d *Daemon) Run(ctx context.Context) error {
 			if err != nil {
 				poll = 0 // つながり直したことに早く気づくよう、次は待たずに受け取る（POL-0106 の 1 分以内）
 			}
+			switch { // 長い送りの間は見回りが結果を読めないので、つながりの変化はここで残す（POL-0XFATGNJ）
+			case errors.Is(err, domain.ErrOffline) || errors.Is(err, domain.ErrAuth):
+				d.Engine.reportLink(linkOf(err))
+				cut = true
+			case err == nil && cut:
+				d.Engine.reportLink(Link{})
+				cut = false
+			}
 			select {
 			case got <- r:
-			case <-ctx.Done():
-				stop()
-				return
+			default:
+				if len(r.Keys) == 0 && !errors.Is(err, ErrOtherAccount) {
+					// 結果がたまっている：同じような空の結果は捨てて、受け取りを続ける
+					select {
+					case <-ctx.Done():
+					case <-time.After(time.Second):
+					}
+					break
+				}
+				select {
+				case got <- r:
+				case <-ctx.Done():
+					stop()
+					return
+				}
 			}
 			if err != nil {
 				wait := 3 * time.Second // キューが無い・権限が無いなどの誤りで、休みなく呼び続けない

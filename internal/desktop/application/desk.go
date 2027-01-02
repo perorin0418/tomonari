@@ -29,6 +29,8 @@ type Desk struct {
 	// PickFolder は、フォルダーを選ぶ窓を出し、選んだパスを返します（やめたら空）。
 	PickFolder func() (string, error)
 	LogPath    string
+	// Browser は、ブラウザーの画面（gui-serve）の部品です。トレイの画面では nil です。
+	Browser *Browser
 	// Sleep は、比べ終わるのを待つ部品です（試験で差し替える。無ければ本物の時計）。
 	Sleep func(time.Duration)
 
@@ -96,7 +98,7 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	"delete-check": (*Desk).deleteCheck,
 	"delete-list":  (*Desk).deleteList,
 	"shown":        (*Desk).shown,
-	"log":          func(d *Desk, p params) (any, error) { return nil, d.OpenLog() },
+	"log":          (*Desk).showLog,
 	"browse": func(d *Desk, p params) (any, error) {
 		if p.Kind == folderKind {
 			return d.PickFolder()
@@ -105,6 +107,9 @@ var operations = map[string]func(d *Desk, p params) (any, error){
 	},
 	"pending file": (*Desk).pendingFile,
 	"version":      (*Desk).version,
+
+	"screen": func(d *Desk, _ params) (any, error) { return d.screen(), nil }, // 画面の種類と、種類で変わる文
+	"quit":   (*Desk).quit,                                                    // 常駐の終了（ブラウザーの画面だけ。トレイではメニューから行う）
 }
 
 // Operations は、画面から呼べる操作の名前です。
@@ -119,7 +124,7 @@ func Operations() []string {
 // Do は、操作を行います。
 func (d *Desk) Do(op string, args json.RawMessage) (any, error) {
 	run, ok := operations[op]
-	if !ok {
+	if !ok || !d.offers(op) {
 		return nil, fmt.Errorf("知らない操作です：%s", op)
 	}
 	var p params
@@ -132,15 +137,18 @@ func (d *Desk) Do(op string, args json.RawMessage) (any, error) {
 }
 
 func (d *Desk) status(p params) (any, error) {
-	h := healthOf(d.Engine.Health())
+	src := d.source()
+	h := healthOf(src.Health())
 	h.Folders = "" // 項目ごとの Notes に、詳しく出す
-	m := d.Engine.Membership()
 	v := StatusView{Icon: h.Icon(), Title: h.Title(), Reading: h.NoticesOnly, Lines: h.Lines(), Joined: !h.NotJoined && !h.Removed, Removed: h.Removed,
-		Device: m.Name, Queue: d.Engine.QueueLength(), LastFull: timeOf(d.Engine.LastFull()), Update: d.update(), Problems: []ProblemView{}, List: []ItemView{}, Troubles: []string{}, Log: d.LogPath}
+		Device: src.Name(), Queue: src.QueueLength(), LastFull: timeOf(src.LastFull()), Update: d.update(), Problems: []ProblemView{}, List: []ItemView{}, Troubles: []string{}, Log: d.LogPath}
 	if v.Device == "" {
 		v.Device, _ = d.Hostname()
 	}
-	v.Troubles = append(v.Troubles, d.Engine.Troubles()...)
+	v.Troubles = append(v.Troubles, src.Troubles()...)
+	if d.Browser != nil {
+		d.browserStatus(src.Health(), &v)
+	}
 	set, ok, err := d.Vault.Current()
 	if err != nil {
 		v.Troubles = append(v.Troubles, "保管庫の設定を読めません。設定を入れ直してください（"+err.Error()+"）") // 画面から直せるよう、残りは見せる
@@ -162,7 +170,7 @@ func (d *Desk) status(p params) (any, error) {
 			}
 		}
 	}
-	v.Pending = len(d.Engine.PendingNames())
+	v.Pending = len(src.PendingNames())
 	v.Uncopyable = []UncopyableView{}
 	for _, u := range h.Uncopyable {
 		v.Uncopyable = append(v.Uncopyable, UncopyableView{Item: u.Item, Path: u.Path, Reason: u.Reason, Fix: u.Fix})
@@ -234,16 +242,21 @@ func (d *Desk) update() UpdateView {
 
 func (d *Desk) items(p params) (any, error) {
 	all := p.All
-	items, problems, err := d.Items.List()
+	src := d.source()
+	list := d.Items.List
+	if d.Browser != nil {
+		list = d.Items.Peek // 読み直すだけで、記載も通知の覚えも書かない
+	}
+	items, problems, err := list()
 	if err != nil {
 		return nil, err
 	}
 	out := ItemsView{Items: []ItemView{}, Problems: []ProblemView{}}
-	folders, err := d.Engine.Folders()
+	folders, err := src.Folders()
 	if err != nil {
 		return nil, err
 	}
-	pending, fixable, hints := d.Engine.PendingNames(), map[domain.ItemName]bool{}, map[domain.ItemName]string{}
+	pending, fixable, hints := src.PendingNames(), map[domain.ItemName]bool{}, map[domain.ItemName]string{}
 	for _, p := range problems {
 		if p.Fixable() {
 			fixable[domain.ItemName(p.Item)], hints[domain.ItemName(p.Item)] = true, string(p.Hint)
@@ -268,7 +281,7 @@ func (d *Desk) items(p params) (any, error) {
 		out.Items = append(out.Items, v)
 	}
 	for _, p := range problems {
-		v := ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: ssapp.Remedy(p, true)}
+		v := ProblemView{Title: p.Title(), File: p.FileName, Item: domain.ItemName(p.Item), Reason: p.Reason, Remedy: d.text(ssapp.Remedy(p, true))}
 		if p.Exclude && !p.Unread && p.Kind != ssapp.NotRewritten {
 			v.Discard = p.FileName
 		}
@@ -293,7 +306,7 @@ func (d *Desk) addItem(p params) (any, error) {
 		return out, nil
 	}
 	if _, err := d.Items.SetLocation(p.Name, p.Path); err != nil {
-		out.Refused = err.Error() // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
+		out.Refused = d.text(err.Error()) // 項目はもう全 PC の一覧に入っている：足せなかったとは言わない
 		return out, nil
 	}
 	return out, nil
@@ -315,14 +328,18 @@ func (d *Desk) pending(params) (any, error) {
 
 // await は、参加か置き場所の指定の後に、いまの操作に関わる項目を保管庫と比べ終えるまで、30 秒まで待ちます（INV-0307）。
 func (d *Desk) await(p params) (any, error) {
-	rep, err := d.Engine.AwaitChoices(itemNames(p.Names), d.Sleep)
+	wait := d.Engine.AwaitChoices
+	if d.Browser != nil {
+		wait = d.Engine.AwaitChoicesAlone // 常駐が動いていなくても、違うファイルを選べる
+	}
+	rep, err := wait(itemNames(p.Names), d.Sleep)
 	if err != nil {
 		return nil, err
 	}
 	out := pendingOf(rep)
 	out.Joined = d.Engine.Joined()
 	if len(out.Waiting) > 0 {
-		out.Later = "比べ終わったら、違いがあればタスクトレイの tomonari の「選ぶのを待っている項目」から選べます"
+		out.Later = d.later()
 	}
 	return out, nil
 }
@@ -405,3 +422,15 @@ func (d *Desk) join(p params) (any, error) {
 
 // OpenLog は、常駐が書いているログを開きます（REQ-0010-12）。
 func (d *Desk) OpenLog() error { return d.OpenFile(d.LogPath) }
+
+// showLog は、ログを見せます。トレイは OS のアプリで開き、ブラウザーは末尾を答えに入れます（REQ-0XFB3YT0-11）。
+func (d *Desk) showLog(params) (any, error) {
+	if d.Browser == nil {
+		return nil, d.OpenLog()
+	}
+	text, err := d.Browser.Log()
+	if err != nil {
+		return nil, err
+	}
+	return LogView{Path: d.LogPath, Text: text}, nil
+}

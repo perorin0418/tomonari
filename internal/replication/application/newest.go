@@ -179,6 +179,7 @@ func (e *Engine) tryReconcile(t target, needVault bool) error {
 // wentOffline は、保管庫につながらないことを覚えます。
 func (e *Engine) wentOffline(err error) {
 	e.online, e.linkTried, e.linkErr, e.failedSeq = false, true, err, e.connSeq
+	e.reportLink(linkOf(err))
 	e.staleExcludes()
 }
 
@@ -546,16 +547,7 @@ func (e *Engine) compareWithVault(t target, rf *domain.ReplicaFile, locals []loc
 		pending = rf.Pending.Reason
 	}
 	if reason := domain.PendingReasonOf(sides, v.VaultSide, rf.Migrated, pending); reason != "" && t.kind != domain.ExcludeEntry { // 除外の記載は選ばせず、時刻で決める（INV-0127・POL-0148）
-		rf.Migrated = false
-		rf.StartPending(reason, e.now())
-		if reason == domain.PendingExpired {
-			// 選ぶまでは、一度もそろったことの無いファイルと同じに扱う：ほかの PC が先に違う中身を配っても、時刻で決めない（INV-0127）。
-			for _, p := range rf.Places {
-				if p.Vault != nil && p.Vault.Exists {
-					p.Base, p.Vault, p.Stale = nil, nil, nil
-				}
-			}
-		}
+		e.startPending(rf, reason)
 		return nil
 	}
 	rf.Migrated = false
@@ -967,4 +959,18 @@ func (e *Engine) whileDeleting(name domain.ItemName, v vaultSide, d *domain.Conf
 	}
 	d.Lost = lost
 	return true
+}
+
+// startPending は、選び待ちにします（INV-0127）。
+func (e *Engine) startPending(rf *domain.ReplicaFile, reason domain.PendingReason) {
+	rf.Migrated = false
+	rf.StartPending(reason, e.now())
+	if reason == domain.PendingExpired {
+		// 選ぶまでは、一度もそろったことの無いファイルと同じに扱う：ほかの PC が先に違う中身を配っても、時刻で決めない（INV-0127）。
+		for _, p := range rf.Places {
+			if p.Vault != nil && p.Vault.Exists {
+				p.Base, p.Vault, p.Stale = nil, nil, nil
+			}
+		}
+	}
 }

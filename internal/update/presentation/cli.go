@@ -18,23 +18,16 @@ type CLI struct {
 
 // Status は、今の版・求める版の印・進み具合と、止めているならその理由を示します（REQ-0007-13）。
 func (c *CLI) Status() error {
-	m, err := c.Store.Load()
+	s, err := application.ReadStatus(c.Store, c.Alive, c.Version)
 	if err != nil {
 		return err
 	}
-	s := m.Status
 	fmt.Fprintln(c.Out, "自動アップデート:")
-	if s.Version == "" {
-		fmt.Fprintf(c.Out, "  今の版: %s\n  進み具合: 常駐がまだ動いていない\n", c.Version)
-		return nil
-	}
 	fmt.Fprintf(c.Out, "  今の版: %s\n", s.Version)
-	fmt.Fprintf(c.Out, "  求める版の印: %s\n", s.Mark)
-	if !c.Alive() {
-		fmt.Fprintf(c.Out, "  進み具合: 常駐が動いていない（最後の様子：%s、%s）\n", s.Progress, s.At.Local().Format("2006-01-02 15:04"))
-	} else {
-		fmt.Fprintf(c.Out, "  進み具合: %s\n", s.Progress)
+	if s.Mark != "" {
+		fmt.Fprintf(c.Out, "  求める版の印: %s\n", s.Mark)
 	}
+	fmt.Fprintf(c.Out, "  進み具合: %s\n", s.Progress)
 	if s.Failed != "" {
 		fmt.Fprintf(c.Out, "  入れ替えに失敗した版: %s\n", s.Failed)
 	}

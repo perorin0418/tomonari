@@ -17,6 +17,17 @@ const daemonStart = 5 * time.Second
 // 長くても AwaitLimit だけ待って、選び待ちと、まだ比べていない項目の理由を返します。読めない項目と形の誤った項目は待ちません。
 // sleep は、次に見るまで待つ部品です（無ければ本物の時計で待つ）。
 func (e *Engine) AwaitChoices(names []domain.ItemName, sleep func(time.Duration)) (PendingReport, error) {
+	return e.await(names, sleep, nil)
+}
+
+// AwaitChoicesAlone は、AwaitChoices と同じに待ちますが、常駐が動いていなければ、このプロセスで保管庫と比べます
+// （ブラウザーの画面。比べる常駐が無くても、違うファイルを選べるように。compare_stopped.go）。
+func (e *Engine) AwaitChoicesAlone(names []domain.ItemName, sleep func(time.Duration)) (PendingReport, error) {
+	return e.await(names, sleep, e.compareStopped)
+}
+
+// await の alone は、常駐の代わりに比べる部品です（無ければ、常駐が動いていなければ待つのをやめる）。
+func (e *Engine) await(names []domain.ItemName, sleep func(time.Duration), alone func([]domain.ItemName) (bool, error)) (PendingReport, error) {
 	if sleep == nil {
 		sleep = time.Sleep
 	}
@@ -35,8 +46,21 @@ func (e *Engine) AwaitChoices(names []domain.ItemName, sleep func(time.Duration)
 				got <- answer{err: err}
 				return
 			}
-			if !busy || waited >= daemonStart && e.DaemonRunning != nil && !e.DaemonRunning() {
-				break // 比べ終えたか、比べる常駐が動いていない（待っても終わらない）
+			if !busy {
+				break
+			}
+			if waited >= daemonStart && e.DaemonRunning != nil && !e.DaemonRunning() {
+				if alone == nil {
+					break // 比べる常駐が動いていない（待っても終わらない）
+				}
+				retry, err := alone(names)
+				if err != nil {
+					got <- answer{err: err}
+					return
+				}
+				if !retry {
+					break
+				}
 			}
 			sleep(step)
 		}

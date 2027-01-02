@@ -59,15 +59,24 @@ func (d *Desk) Handle(source, message string) string {
 	if err := json.Unmarshal([]byte(message), &r); err != nil || r.Op == "" {
 		return ""
 	}
+	return encode(d.answer(r))
+}
+
+// answer は、頼みを行って、答えを作ります。
+func (d *Desk) answer(r request) Reply {
 	out := Reply{Reply: true, ID: r.ID}
 	data, err := d.Do(r.Op, r.Args)
 	if err == nil {
 		out.OK, out.Data = true, data
 	} else {
-		out.Error = err.Error()
+		out.Error = d.text(err.Error())
 		out.Ask, out.Count, out.Data = ask(err)
 	}
-	b, err := json.Marshal(out)
+	return out
+}
+
+func encode(r Reply) string {
+	b, err := json.Marshal(r)
 	if err != nil {
 		return ""
 	}

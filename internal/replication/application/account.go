@@ -67,16 +67,22 @@ func (e *Engine) receive(n domain.Notices, q string, seq uint64, wait time.Durat
 	keys, err := n.Receive(q, wait)
 	if err != nil {
 		// 受け取れないのは、ネットが切れていたか、別のアカウントだからかもしれない：次の受け取りの前に、間を置かずに確かめ直す。
-		e.mu.Lock()
-		e.acctTry = time.Time{}
-		e.mu.Unlock()
+		if e.tryLock() {
+			e.acctTry = time.Time{}
+			e.mu.Unlock()
+		}
 	}
 	return Received{Done: true, Keys: keys, Err: err, seq: seq}
 }
 
 func (e *Engine) checkAccount(n domain.Notices, q string, seq uint64) error {
 	now := e.Clock.Now()
-	e.mu.Lock()
+	if !e.tryLock() {
+		if e.verified.Load() == seq+1 {
+			return nil // 長い送りの間：確かめ済みの部品なら、受け取りを続ける
+		}
+		e.mu.Lock()
+	}
 	known := e.acctKnown && e.acctSeq == seq
 	recent := !e.acctTry.IsZero() && e.acctTrySeq == seq && now.Sub(e.acctTry) < accountRetryInterval
 	e.mu.Unlock()
@@ -91,6 +97,7 @@ func (e *Engine) checkAccount(n domain.Notices, q string, seq uint64) error {
 	defer e.mu.Unlock()
 	if err == nil {
 		e.acctKnown, e.acctSeq = true, seq
+		e.verified.Store(seq + 1)
 	} else {
 		e.acctTry, e.acctTrySeq = now, seq // 確かめられないだけ：違うとはみなさない
 	}
@@ -142,6 +149,7 @@ func (e *Engine) mayCreate() error {
 	}
 	if !same {
 		e.acctKnown, e.acctTry = false, time.Time{} // 次の受け取りの前に確かめ直して、つながらない部品に替える
+		e.verified.Store(0)
 		return fmt.Errorf("この PC のキューとは%wの認証情報です", ErrOtherAccount)
 	}
 	return nil
@@ -150,7 +158,9 @@ func (e *Engine) mayCreate() error {
 // polling は、受け取りを始めることを覚え、接続が替わったら終わる合図を返します。もう替わっていれば、すぐに終わる合図です。
 func (e *Engine) polling(ctx context.Context, seq uint64) (context.Context, context.CancelFunc) {
 	ctx, stop := context.WithCancel(ctx)
-	e.mu.Lock()
+	if !e.tryLock() {
+		return ctx, stop // 長い送りの間は部品が替わらない
+	}
 	defer e.mu.Unlock()
 	if e.connSeq != seq {
 		stop()

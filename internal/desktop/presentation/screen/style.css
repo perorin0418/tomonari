@@ -249,3 +249,12 @@ dialog .picks { margin: 12px 0 20px; }
   .side a[aria-current] { outline: 2px solid Highlight; }
   .code .add, .code .del { forced-color-adjust: none; }
 }
+
+/* ブラウザーの画面（gui-serve）だけの部品 */
+.log { margin: 10px 0 20px; max-height: 60vh; overflow: auto; white-space: pre; font-size: 12px; }
+dialog:has(.log) { width: min(900px, calc(100vw - 32px)); }
+/* 幅の狭い画面では、表を縮めずに横へスクロールする（トレイの画面は変えない） */
+@media (max-width: 720px) {
+  body.browser table.places { min-width: 560px; }
+  body.browser table.places thead { display: table-header-group; }
+}

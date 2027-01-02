@@ -193,6 +193,7 @@ type installer struct {
 	RestartErr       error
 	Restarts         int
 	OnRestart        func() error // 起動し直しを頼んでいる途中で呼ぶ
+	OnSwap           func()       // 置き換えている途中で呼ぶ
 }
 
 func (i *installer) Running() (domain.ReleaseDigest, error) { return domain.DigestOf(i.started), nil }
@@ -202,6 +203,9 @@ func (i *installer) Discard()                               { i.staged = nil }
 func (i *installer) Swap() error {
 	if i.RenameErr != nil {
 		return i.RenameErr
+	}
+	if i.OnSwap != nil {
+		i.OnSwap()
 	}
 	i.old, i.exe, i.staged = i.exe, i.staged, nil
 	return nil

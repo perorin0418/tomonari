@@ -1,5 +1,6 @@
 // tomonari の画面。中身は実行ファイルに埋め込まれていて、ネットからは何も読まない。
-// 操作はすべて window.chrome.webview を通して実行ファイルに頼み、受け付けるかどうかは実行ファイルの側が決める。
+// 操作はすべて実行ファイルに頼み、受け付けるかどうかは実行ファイルの側が決める。トレイの画面は window.chrome.webview を通し、
+// gui-serve の画面（ブラウザー）は HTTP で頼む。頼みと答えの形は同じで、画面の種類で変わる文は実行ファイルから受け取る。
 "use strict";
 
 // ---- 実行ファイルとのやり取り ----
@@ -12,12 +13,34 @@ class Refused extends Error {
 }
 
 function call(op, args) {
+  if (!host) return overHTTP(op, args);
   return new Promise((ok, ng) => {
-    if (!host) { ng(new Error("この画面は、タスクトレイの tomonari から開いてください")); return; }
     const id = ++lastID;
     waiting.set(id, { ok, ng });
     host.postMessage(JSON.stringify({ id, op, args: args || {} }));
   });
+}
+
+const unreachable = "gui-serve に接続できません";
+// stopped は、実行ファイルが入れ替わったという答え。受けた後は、何も頼まず、読み直さず、その文を出し続ける。
+let stopped = null;
+
+async function overHTTP(op, args) {
+  if (stopped) throw stopped;
+  let m;
+  try {
+    const res = await fetch("/op", {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "omit",
+      body: JSON.stringify({ id: ++lastID, op, args: args || {} }),
+      signal: op === "status" || op === "screen" ? AbortSignal.timeout(10000) : undefined, // 読み直しは、返事の無いまま待たない
+    });
+    if (!res.ok) throw new Error(res.statusText);
+    m = await res.json();
+  } catch { throw new Error(unreachable); }
+  if (m.ok) return m.data;
+  const refused = new Refused(m);
+  if (refused.ask === "replaced") stopped = refused;
+  throw refused;
 }
 
 if (host) {
@@ -228,6 +251,8 @@ const pages = {
   settings: { title: "設定", icon: line("M4 6h7M15 6h1M4 14h1M9 14h7M13 4v4M7 12v4"), draw: settingsPage },
 };
 let page = "", params = {}, turn = 0, pendingCount = 0;
+let view = {}; // 画面の種類と、種類で変わる文（screen の答え）
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function drawNav() {
   document.getElementById("nav").replaceChildren(...Object.entries(pages).map(([key, p]) =>
@@ -250,7 +275,8 @@ function go(key, args) {
   main.scrollTop = 0;
   main.focus({ preventScroll: true });
   const alive = () => mine === turn;
-  pages[key].draw(root, alive).catch((e) => { if (alive()) root.append(note(e.message, "error")); });
+  ready.then(() => { if (!alive()) return undefined; root.replaceChildren(); return pages[key].draw(root, alive); })
+    .catch((e) => { if (alive()) root.append(note(e.message, "error")); });
 }
 const head = (title, lead) => h("header", {}, h("h1", {}, title), lead && h("p", { class: "lead" }, lead));
 
@@ -278,18 +304,38 @@ async function statusPage(root, alive) {
       if (!alive()) return;
       shown = "";
       body.replaceChildren(note(e.message, "error"));
-      if (!host) return;
+      if (stopped) return;
     }
-    await new Promise((r) => setTimeout(r, 2000));
+    await sleep(2000);
   }
 }
 
-const logButton = () => h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く");
+// トレイの画面では、ログは PC のアプリで開く。ブラウザーの画面では、答えに返った末尾を窓に出す。
+const openLog = () => call("log").then((r) => { if (!host) logBox(r); }).catch((e) => toast(e.message));
+const logButton = () => h("button", { onclick: openLog }, "ログを開く");
+
+function logBox(log) {
+  const d = document.getElementById("dialog");
+  const text = h("pre", { class: "log", tabindex: 0 }, log.text || "ログはまだありません");
+  d.replaceChildren(h("h2", { id: "dialog-title" }, "ログ"), h("code", { class: "sub" }, log.path), text,
+    h("div", { class: "row" }, h("button", { type: "button", class: "primary", autofocus: true, onclick: () => d.close() }, "閉じる")));
+  d.oncancel = null;
+  d.showModal();
+  text.scrollTop = text.scrollHeight;
+}
+
+// quitButton は、ブラウザーの画面だけの「常駐の終了」。確かめに答えてから頼む。
+const quitButton = () => !host && h("button", {
+  class: "quiet danger", onclick: async () => {
+    if (!await confirmBox({ title: "常駐を終了しますか", body: view.quitBody, yes: "常駐を終了", danger: true })) return;
+    try { toast((await call("quit")).text); } catch (e) { toast(e.message); }
+  },
+}, "常駐の終了");
 
 const troubles = (s) => s.troubles.map((t) => note(t, "error"));
 
 function statusCards(s, ui) {
-  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems, ui.done) : "", updateCard(s), h("div", { class: "row" }, logButton())];
+  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems, ui.done) : "", updateCard(s), h("div", { class: "row" }, logButton(), quitButton())];
   const next = [];
   if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
   else if (s.pending > 0) next.push(h("button", { class: "primary", onclick: () => go("pending") }, `どちらを使うか選ぶ（${s.pending} 件）`));
@@ -304,7 +350,7 @@ function statusCards(s, ui) {
       h("div", { class: "hero" }, stateIcon(s.icon),
         h("div", {}, h("h2", {}, s.title + (held ? `（${held} 件を除く）` : "")), said, s.update.failed && h("p", { class: "sub" }, "tomonari の新しい版への入れ替えに失敗しています（詳しくは下の「自動アップデート」）。"),
           lines.length > 0 && (said && s.icon !== "ok" ? h("details", { class: "lines" }, h("summary", {}, "詳しい状態"), h("ul", {}, lines)) : h("ul", {}, lines)),
-          h("div", { class: "row" }, next, logButton())))),
+          h("div", { class: "row" }, next, logButton(), quitButton())))),
   ];
   if (s.problems.length) cards.push(problemsCard(s.problems, ui.done));
   if (s.uncopyable && s.uncopyable.length) cards.push(placesCard(s.uncopyable));
@@ -324,9 +370,9 @@ function statusCards(s, ui) {
 const placesCard = (rows) => h("section", { class: "card" },
   h("header", {}, h("h2", {}, "同期できない場所（1 分より長く続いています）")),
   h("p", { class: "sub" }, "この置き場所のファイルは変えずに待っています。ほかの置き場所とほかの PC との同期は続けています。"),
-  h("table", { class: "places" },
+  h("div", { class: "scroll" }, h("table", { class: "places" },
     h("thead", {}, h("tr", {}, h("th", {}, "項目"), h("th", {}, "置き場所"), h("th", {}, "理由"), h("th", {}, "直し方"))),
-    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.item), h("td", {}, h("code", {}, r.path)), h("td", {}, r.reason), h("td", {}, r.fix))))));
+    h("tbody", {}, rows.map((r) => h("tr", {}, h("td", {}, r.item), h("td", {}, h("code", {}, r.path)), h("td", {}, r.reason), h("td", {}, r.fix)))))));
 
 // summary は、いまの様子が利用者にとって何を意味するかを 1 文で言う。
 function summary(s) {
@@ -444,13 +490,13 @@ function problemDiscard(p, done) {
 // pathField は、置き場所の欄と、エクスプローラーの窓で選ぶボタン。
 function pathField(attrs, kind = () => "file") {
   const input = h("input", { class: "mono", autocomplete: "off", spellcheck: "false", ...attrs });
-  const hint = () => { input.placeholder = kind() === "folder" ? "C:\\Users\\you\\.claude\\skills" : "C:\\Users\\you\\.claude\\CLAUDE.md"; };
+  const hint = () => { input.placeholder = (kind() === "folder" ? view.folderExample : view.fileExample) || ""; };
   hint();
   const pick = h("button", { type: "button", onclick: async () => {
     pick.disabled = true;
     try { const p = await call("browse", { kind: kind() }); if (p) input.value = p; } catch (e) { toast(e.message); } finally { pick.disabled = false; input.focus(); }
   } }, "参照…");
-  return { input, hint, el: h("div", { class: "pick" }, input, pick) };
+  return { input, hint, el: h("div", { class: "pick" }, input, view.picker && pick) };
 }
 
 // 除外の書き方。端末の使い方と同じ例を出す。
@@ -649,7 +695,8 @@ async function compare(names, box, result) {
     box.replaceChildren(note([...rep.waiting.map((w) => (w.name ? w.name + "：" : "") + w.reason), rep.later].filter(Boolean).join("\n"), "warn"));
     return false;
   }
-  if (names.length) toast("違うファイルはありません。同期を始めています");
+  // ブラウザーの画面では、常駐が止まっていることもあるので、同期を始めたとは言わない。
+  if (names.length) toast(host ? "違うファイルはありません。同期を始めています" : "違うファイルはありません");
   return true;
 }
 
@@ -683,7 +730,7 @@ async function pendingPage(root, alive) {
   async function watch() {
     while (alive()) {
       await new Promise((r) => setTimeout(r, 3000));
-      if (!alive()) return;
+      if (!alive() || stopped) return;
       try {
         const rep = await call("pending");
         if (!alive()) return;
@@ -906,14 +953,14 @@ async function devicesPage(root, alive) {
 
 const anotherCard = (s) => h("section", { class: "card" }, h("h2", {}, "別の PC を加えるには"),
   h("ol", { class: "how" },
-    h("li", {}, h("h3", {}, "tomonari を入れる"), h("p", { class: "sub" }, "加えたい PC に tomonari.exe を置いて開くと、タスクトレイにアイコンが出ます（Linux では端末のコマンドで加えます）。")),
+    h("li", {}, h("h3", {}, "tomonari を入れる"), h("p", { class: "sub" }, view.anotherPC)),
     h("li", {}, h("h3", {}, "同じ保管庫につなぐ"), h("p", { class: "sub" }, "設定のページに、下のバケットとリージョン、この PC と同じ合言葉を入れます。AWS プロファイルは、その PC にある、同じ AWS アカウントのものを指定します（名前は PC ごとに違ってかまいません）。")),
     h("li", {}, h("h3", {}, "名前を付けて加える"), h("p", { class: "sub" }, "項目ごとに、その PC での置き場所を指定すると、同期が始まります。"))),
   h("dl", { class: "facts" }, h("div", {}, h("dt", {}, "バケット"), h("dd", {}, h("code", {}, s.bucket))), h("div", {}, h("dt", {}, "リージョン"), h("dd", {}, h("code", {}, s.region)))));
 
 // leave は、参加をやめる。送れない変更が残っていれば、件数を示してもう一度確かめる。
 async function leave(button, err, redraw) {
-  if (!await confirmBox({ title: "この PC の参加をやめますか", body: "この PC の同期と自動アップデートが止まります。ファイルは消えません。タスクトレイのアイコンは残り、いつでも加え直せます。", yes: "参加をやめる", danger: true })) return;
+  if (!await confirmBox({ title: "この PC の参加をやめますか", body: view.leaveBody, yes: "参加をやめる", danger: true })) return;
   await act(button, err, async () => {
     try { await call("leave"); } catch (e) {
       if (e.ask === "leave-offline") {
@@ -951,7 +998,7 @@ async function settingsPage(root, alive) {
         s.setUp ? h("div", { class: "page" }, h("p", { class: "sub" }, `${s.bucket}（${s.region}）`), h("p", { class: "sub" }, `AWS プロファイル：${s.profile || noProfile(s)}`), h("details", {}, h("summary", {}, "入れ直す"), vault)) : vault),
       joinCard(s)));
   }
-  root.append(h("section", { class: "card" }, h("header", {}, h("h2", {}, "ログ"), h("button", { onclick: () => call("log").catch((e) => toast(e.message)) }, "ログを開く")), h("code", { class: "sub" }, s.log)));
+  root.append(h("section", { class: "card" }, h("header", {}, h("h2", {}, "ログ"), logButton()), h("code", { class: "sub" }, s.log)));
 }
 
 function vaultCard(s, done) {
@@ -1026,6 +1073,18 @@ function joinCard(s) {
     }, h("label", { class: "field" }, h("span", {}, "この PC の名前"), name, h("small", {}, "ほかの PC の一覧に出る名前です。")),
       err, h("div", { class: "row" }, button)));
 }
+
+// 最初に、画面の種類を聞く。ブラウザーの画面は、gui-serve に届くまで聞き直す。
+if (!host) document.body.classList.add("browser");
+const ready = (async () => {
+  for (;;) {
+    try { view = await call("screen"); return; } catch (e) {
+      document.querySelector("#main .page")?.replaceChildren(note(e.message, "error"));
+      if (host || stopped) return;
+      await sleep(2000);
+    }
+  }
+})();
 
 window.addEventListener("hashchange", () => go(location.hash.slice(1)));
 go(location.hash.slice(1) || "status");
