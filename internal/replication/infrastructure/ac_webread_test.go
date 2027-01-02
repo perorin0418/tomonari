@@ -242,3 +242,46 @@ func snapshot(t *testing.T, dir string) string {
 	}
 	return b.String()
 }
+
+// AC-0XFB3YT0-12-NO-WAIT（常駐が動いているときと画面の見直しの選び待ちは、ロックを取らず、何も書かず、フォルダーの
+// 選び待ちも返す）
+func TestAC_0XFB3YT0_12_PendingNoWrite(t *testing.T) {
+	w := rinfra.NewWorld()
+	a := w.AddDevice("A", "pass")
+	b := w.AddDevice("B", "pass")
+	w.Settle()
+	a.Write("/home/a/skills/x.md", "shared")
+	a.AddFolder("skills", "/home/a/skills")
+	w.Settle()
+	b.Write("/home/u/skills/x.md", "local")
+	if err := b.SetLocation("skills", "/home/u/skills"); err != nil {
+		t.Fatal(err)
+	}
+	w.Settle()
+	dir := t.TempDir()
+	state := &rinfra.StateFile{Path: filepath.Join(dir, "state.json")}
+	cur, err := b.Engine.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Save(cur); err != nil {
+		t.Fatal(err)
+	}
+	locks := 0
+	b.Engine.Lock = func() (func(), error) { locks++; return func() {}, nil }
+	o := b.Engine.NewObserver(application.ObserverConfig{Store: state, Alive: func() bool { return true }, Items: b.List.PeekSync})
+	ops, before := len(w.Cloud.Ops), snapshot(t, dir)
+	rep, err := o.PendingChoices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := o.PendingRecorded(nil)
+	t.Logf("実際: 選び待ち=%s、覚えだけ=%s、ロック=%d、保管庫への書き込み=%d、状態のファイルの変化=%v、err=%v",
+		pendingNamesOf(rep), pendingNamesOf(recorded), locks, len(w.Cloud.Ops)-ops, before != snapshot(t, dir), err)
+	if err != nil || pendingNamesOf(rep) != "[skills:x.md]" || pendingNamesOf(recorded) != "[skills:x.md]" {
+		t.Fatal("フォルダーの選び待ちを返していません")
+	}
+	if locks != 0 || len(w.Cloud.Ops) != ops || before != snapshot(t, dir) {
+		t.Fatal("読むだけで、ロックを取ったか書いています")
+	}
+}

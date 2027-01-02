@@ -141,6 +141,20 @@ func (o *Observer) PendingChoices() (PendingReport, error) {
 	return v.pendingReport()
 }
 
+// PendingRecorded は、覚えてある選び待ちを、保管庫に触れずに返します（保管庫が応じないときに使う。手元の側だけが分かる）。
+// names があれば、その項目だけを返します。
+func (o *Observer) PendingRecorded(names []domain.ItemName) (PendingReport, error) {
+	v := o.read()
+	v.st = v.st.Clone()
+	v.st.Link = Link{Offline: true}
+	v.DaemonRunning = func() bool { return true } // cutOff：保管庫を読みに行かない
+	if v.Items = o.cfg.Items; v.Items == nil {
+		return PendingReport{}, nil
+	}
+	rep, err := v.pendingReport()
+	return rep.of(names), err
+}
+
 // Folders は、フォルダーの項目の様子を、名前の順に返します。
 func (o *Observer) Folders() ([]FolderView, error) {
 	v := o.read()

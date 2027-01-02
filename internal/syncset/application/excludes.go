@@ -93,7 +93,7 @@ func (s *Service) fillExcludes(it *domain.SyncItem, write bool, failed map[strin
 			} else {
 				kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない（"+werr.Error()+"）"
 			}
-		case !r.Canonical && failed[Problem{FileName: r.file, Item: it.Name, Kind: domain.NotRewritten, Exclude: true}.key()]:
+		case !r.Canonical && !write && (failed[Problem{FileName: r.file, Item: it.Name, Kind: domain.NotRewritten, Exclude: true}.key()] || !rewritable(s.Excludes(it.EntryFile), r.file)):
 			kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない"
 		default:
 			continue

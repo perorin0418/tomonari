@@ -145,6 +145,7 @@ type Service struct {
 	peekProbs []Problem
 	peekRead  bool
 	peekFails int
+	badFails  int // PeekHasBadEntry が続けて読めなかった回数
 	peekErr   error
 }
 
@@ -485,7 +486,7 @@ func (s *Service) reload(write bool) ([]domain.SyncItem, []Problem, error) {
 					r = domain.EntryRead{Exists: true, Err: werr}
 				}
 			}
-			if !r.Canonical && !write && failed[Problem{FileName: file, Item: name, Kind: domain.NotRewritten}.key()] {
+			if !r.Canonical && !write && (failed[Problem{FileName: file, Item: name, Kind: domain.NotRewritten}.key()] || !rewritable(s.Entries, file)) {
 				problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない"})
 				r = domain.EntryRead{Exists: true, Err: errNotRewritten}
 			}
@@ -644,6 +645,16 @@ func (s *Service) peek() ([]domain.SyncItem, []Problem, error) {
 
 var errNotRewritten = errors.New("記載を決まった書き方に書き直せない")
 
+// rewriteProbe は、記載を書き直せるかを、何も書かずに確かめる口です（持たない置き場では、確かめない）。
+type rewriteProbe interface{ CanRewrite(fileName string) error }
+
+// rewritable は、書き直せないと分かる記載でないかを返します。空き容量が無いと、常駐は書き直せなかった覚えも
+// 残せないことがあるので、覚えだけに頼りません。
+func rewritable(store EntryStore, fileName string) bool {
+	p, ok := store.(rewriteProbe)
+	return !ok || p.CanRewrite(fileName) == nil
+}
+
 // notRewritten は、常駐が書き直せなくて知らせを頼んだ記載を、覚えを読むだけで返します。
 func (s *Service) notRewritten() map[string]bool {
 	out := map[string]bool{}
@@ -719,13 +730,29 @@ func again(p Problem, tray bool) string {
 func (s *Service) HasBadEntry() bool { return s.hasBadEntry(true) }
 
 // PeekHasBadEntry は、HasBadEntry を、何も書かず、通知せずに答えます。
-func (s *Service) PeekHasBadEntry() bool { return s.hasBadEntry(false) }
+// 読めないときは直前に読めた結果で答え、続けて読めなければ、あるとします（POL-0XFATGNJ）。
+func (s *Service) PeekHasBadEntry() bool {
+	items, problems, err := s.reload(false)
+	s.peekMu.Lock()
+	defer s.peekMu.Unlock()
+	if err == nil {
+		s.peekItems, s.peekProbs, s.peekRead, s.badFails = items, problems, true, 0
+		return badEntry(problems)
+	}
+	// Peek の失敗とは分けて数える（1 回の要求で両方が呼ばれても、続けて読めないとは数えない）。
+	s.badFails++
+	return !s.peekRead || s.badFails >= 2 || badEntry(s.peekProbs)
+}
 
 func (s *Service) hasBadEntry(write bool) bool {
 	_, problems, err := s.reload(write)
 	if err != nil {
 		return true // 一覧か置き場所を読めず、どの項目も写せない：動いているとは言わない
 	}
+	return badEntry(problems)
+}
+
+func badEntry(problems []Problem) bool {
 	for _, p := range problems {
 		if (p.Exclude || p.Kind != NotRewritten) && !p.Quiet { // 除外を書き直せないときは、フォルダーの同期が止まっている（POL-0006）
 			return true

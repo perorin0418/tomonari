@@ -84,12 +84,25 @@ func (d *Desk) browserStatus(h rapp.SyncHealth, v *StatusView) {
 	}
 }
 
-// browserPending は、選び待ちの一覧です。常駐が動いていないときは、このプロセスで保管庫と比べます（REQ-0XFB3YT0-13）。
+// withRecorded は、比べ終わらずに待つのをやめた結果に、前から覚えてある選び待ちを足します（待つ理由は残す）。
+func (d *Desk) withRecorded(rep rapp.PendingReport, names []rapp.ItemName) (rapp.PendingReport, error) {
+	if d.Browser == nil || !rep.TimedOut {
+		return rep, nil
+	}
+	recorded, err := d.Browser.Observe.PendingRecorded(names)
+	rep.Items = recorded.Items
+	return rep, err
+}
+
+// browserPending は、選び待ちの一覧です。常駐が動いていないときは、このプロセスで保管庫と比べます（REQ-0XFB3YT0-07-JOIN）。
 // 常駐が動いているときと、開いた画面の見直し（watch）では、状態のロックを取らず、何も書きません。
 func (d *Desk) browserPending(watch bool) (any, error) {
 	if !watch && !d.Browser.Observe.Health().Running {
 		rep, err := d.Engine.CompareAlone(d.Sleep)
 		if err != nil {
+			return nil, err
+		}
+		if rep, err = d.withRecorded(rep, nil); err != nil {
 			return nil, err
 		}
 		out := pendingOf(rep)

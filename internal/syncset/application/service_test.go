@@ -48,6 +48,14 @@ func (m *memFS) Write(p string, b []byte) error {
 
 func (m *memFS) Rewrite(p string, b []byte) error { return m.Write(p, b) }
 
+// CanRewrite は、書かずに確かめる口です（空き容量が無ければ書けないと答える）。
+func (m *memFS) CanRewrite(string) error {
+	if m.full {
+		return errors.New("no space left on device")
+	}
+	return nil
+}
+
 type notes struct{ n []string }
 
 func (n *notes) Notify(title, body string) error { n.n = append(n.n, body); return nil }

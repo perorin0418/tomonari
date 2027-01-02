@@ -86,7 +86,7 @@ func (e *Engine) await(names []domain.ItemName, sleep func(time.Duration), alone
 		return a.rep, a.err
 	case <-time.After(time.Second):
 	}
-	var rep PendingReport
+	rep := PendingReport{TimedOut: true}
 	for _, n := range names {
 		rep.Waiting = append(rep.Waiting, WaitingItem{Name: n, Reason: "保管庫とのやり取りがまだ終わっていない"})
 	}

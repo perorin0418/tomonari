@@ -65,6 +65,9 @@ func (e EntryDir) Rewrite(fileName string, data []byte) error {
 	return writeAtomicAt(p, data, 0o600, fi.ModTime())
 }
 
+// CanRewrite は、記載のフォルダーに書けるか（権限・読み取り専用・空き容量）を、何も書かずに確かめます。
+func (e EntryDir) CanRewrite(string) error { return writable(e.Dir) }
+
 // LocationFile は、この PC の置き場所の組を JSON のファイルに持ちます。フォルダーの置き場所は、前の版の tomonari が
 // 読めるように、別のファイルに分けます（spec/detail/model-syncset.md）。
 type LocationFile struct {

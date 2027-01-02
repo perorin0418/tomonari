@@ -45,6 +45,8 @@ type WaitingItem struct {
 type PendingReport struct {
 	Items   []PendingItem
 	Waiting []WaitingItem
+	// TimedOut は、比べ終わらないまま、待つのをやめたことです。
+	TimedOut bool
 }
 
 // Choice は、選び待ちで利用者が選んだものです。

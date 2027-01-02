@@ -343,8 +343,12 @@ func (d *Desk) await(p params) (any, error) {
 	if d.Browser != nil {
 		wait = d.Engine.AwaitChoicesAlone // 常駐が動いていなくても、違うファイルを選べる
 	}
-	rep, err := wait(itemNames(p.Names), d.Sleep)
+	names := itemNames(p.Names)
+	rep, err := wait(names, d.Sleep)
 	if err != nil {
+		return nil, err
+	}
+	if rep, err = d.withRecorded(rep, names); err != nil {
 		return nil, err
 	}
 	out := pendingOf(rep)

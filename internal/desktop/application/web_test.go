@@ -562,9 +562,9 @@ func (o countingOpener) Open(s rapp.Settings) (*rapp.KeyService, error) {
 	return o.Opener.Open(s)
 }
 
-// AC-0XFB3YT0-13-NOT-SET-UP（設定が同じでも、読むだけでない操作の前には部品を作り直す。端末で認証情報や合言葉が
+// INV-0XFAMCVM（設定が同じでも、読むだけでない操作の前には部品を作り直す。端末で認証情報や合言葉が
 // 直されたことに、起動し直さずに追いつく）
-func TestAC_0XFB3YT0_13_Reattach(t *testing.T) {
+func TestINV_0XFAMCVM_Reattach(t *testing.T) {
 	w, _, b := sharing(t)
 	p := openBrowser(t, w, b)
 	opened := 0
@@ -575,4 +575,44 @@ func TestAC_0XFB3YT0_13_Reattach(t *testing.T) {
 	p.do("item add", map[string]any{"name": "b", "kind": "file"})
 	t.Logf("実際: 読み取りの後=%d 回、書く操作の後=%d 回", read, opened)
 	check(t, read == 0 && opened == 1, "部品を作り直す回数が違います")
+}
+
+// AC-0XFB3YT0-26-CHOOSE-LATER（常駐が止まっていて保管庫が応じず、比べ終わらないときも、前から覚えてある選び待ちを、
+// 待つ理由と一緒に示す）
+func TestAC_0XFB3YT0_26_RecordedOnTimeout(t *testing.T) {
+	// 応じないままのやり取りはロックを持ち続けるので、操作ごとに別の場面を作る。
+	for _, op := range []string{"pending", "await"} {
+		t.Run(op, func(t *testing.T) {
+			t.Parallel()
+			w, a, b := sharing(t)
+			b.Write(L2, "local")
+			a.Write(L2, "shared")
+			a.AddItem("c", L2)
+			w.Settle()
+			if err := b.SetLocation("c", L2); err != nil {
+				t.Fatal(err)
+			}
+			w.Settle()
+			b.Stopped = true
+			p := openBrowser(t, w, b)
+			release := make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			b.Trouble.GetErr = func(key string) error {
+				if strings.HasPrefix(key, "f/") {
+					<-release
+				}
+				return nil
+			}
+			var args map[string]any
+			if op == "await" {
+				args = map[string]any{"names": []string{"c"}}
+			}
+			got := p.do(op, args).(map[string]any)
+			items, waiting := got["items"].([]any), got["waiting"].([]any)
+			t.Logf("実際: %s：一覧=%v、比べ待ち=%v、後で=%v", op, items, waiting, got["later"])
+			if len(items) != 1 || items[0].(map[string]any)["name"] != "c" || len(waiting) == 0 {
+				t.Fatal("覚えてある選び待ちか、待つ理由が示されません")
+			}
+		})
+	}
 }
