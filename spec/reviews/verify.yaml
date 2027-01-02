@@ -1,7 +1,7 @@
 format: sdh/review@1
 bundle: verify
-round: 1
-at: "2027-01-02T10:38:40Z"
+round: 2
+at: "2027-01-02T11:19:35Z"
 tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
@@ -55,7 +55,7 @@ files:
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
       blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
     - path: code#field
-      blob: 28e958219ab6017c16ee5d49b0ba3ae426e55386
+      blob: 6d47140689d5e9aeb0456a5d7f0dad6bc4ffdc1c
 reviews:
     - reviewer: code-reviewer
       findings: []
