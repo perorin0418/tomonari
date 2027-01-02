@@ -1,15 +1,15 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: REL-0001-SYNCSET-ITEMS, blob: 3a2914f5312bc8a340c391383033bf0954244ca3 }
-  - { id: REL-0003-DESKTOP-SYNCSET, blob: 3a2914f5312bc8a340c391383033bf0954244ca3 }
-  - { id: REL-0005-DESKTOP-REPLICATION, blob: 3a2914f5312bc8a340c391383033bf0954244ca3 }
-  - { id: REL-0006-UPDATE-REPLICATION, blob: 3a2914f5312bc8a340c391383033bf0954244ca3 }
-  - { id: REL-0007-DESKTOP-UPDATE, blob: 3a2914f5312bc8a340c391383033bf0954244ca3 }
+  - { id: REL-0001-SYNCSET-ITEMS, blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3 }
+  - { id: REL-0003-DESKTOP-SYNCSET, blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3 }
+  - { id: REL-0005-DESKTOP-REPLICATION, blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3 }
+  - { id: REL-0006-UPDATE-REPLICATION, blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3 }
+  - { id: REL-0007-DESKTOP-UPDATE, blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3 }
   - { id: FLOW-0001-ITEM-SHARE, blob: a6557f3e675701a2b68197317fc52f023bd556ae }
   - { id: FLOW-0003-FILE-PROPAGATE, blob: 0fe2d232c049f330140688094d9d43ceda7fc08f }
   - { id: FLOW-0004-SYNC-HEALTH, blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5 }
-  - { id: FLOW-0005-UPDATE-ROLLOUT, blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d }
+  - { id: FLOW-0005-UPDATE-ROLLOUT, blob: c68f3bd626029fc2d360c88ebea2b30f6b191487 }
 ---
 # 戦略設計の詳細
 
@@ -23,7 +23,7 @@ derives_from:
 - これまであった conflict（ぶつかりの解決）は、人から聞いた（STORY-0002）「ぶつかったら常に新しいものを使う」「すべて時刻で決める」で、同期の途中で止めて差分を見せ選ばせる場面が無くなったので、なくした（spec/detail/field.md）。上書きされた版を戻すことは、消す前の版を戻すのと同じ仕組みで replication が持つ。join・置き場所の指定のときに手元のファイルと共有の中身のどちらにするかを選ばせること（人から聞いた「先に知らせて選ばせる」）は、加わる・置き場所を指定する操作に続けて行うもので、選び待ちの状態と選ぶ口は replication が持つ（syncset は置き場所を書くだけ。下の「新しい方の決め方」の選ばせる道筋）。差分を見せて解く受け持ちは要らない。
 
 ### 依存の向き
-- syncset・replication・update は desktop に依存しない（desktop は一番下流）。syncset・replication は update に依存しない。update は syncset・desktop に依存しない。desktop は update の application 層の、様子を読む口だけを使う（REL-0007）。アイコンに出す入れ替え待ちの停止と理由の文は、replication の同期の様子に添えて受け取る（FLOW-0004）。
+- syncset・replication・update は desktop に依存しない（desktop は一番下流）。syncset・replication は update に依存しない。update は syncset・desktop に依存しない。desktop は update の application 層の、読むだけの 2 つの口（自動アップデートの様子と、実行ファイルが入れ替わったか）だけを使う（REL-0007）。アイコンに出す入れ替え待ちの停止と理由の文は、replication の同期の様子に添えて受け取る（FLOW-0004）。
 
 ### 一覧の共有
 - 共有する一覧は、項目ごとに 1 つの小さなファイル（項目の記載）にして、写しが決まった名前の場所に置き、ほかの設定ファイルと同じ規則（FLOW-0003）で全 PC へ写す。写しは中身を読まない。どの項目の記載かは、ファイル名だけで見分ける。
@@ -157,7 +157,7 @@ derives_from:
 - 保管庫を読み書きするのは replication だけなので、求める版の印の保管と、入れ替え待ちの停止を始める・解く口は replication が開き、update が使う（REL-0006）。replication は版の中身を比べない。求める版の印を書き換えるときは、update が今の印を読んで自分の版の方が新しいと確かめ、replication は「読んだときから変わっていなければ書く」（S3 の ETag を使う条件付きの書き込み。中身は見ない）の口で書く。
 - 入れ替え待ちの停止の間は、保管庫からの取り込み・同じ PC の中の写し・保管庫へのすべての書き込みと消去を止め（人から聞いた「PC の中も止める」）、保管庫や置き場所へ書く利用者の操作（端末のコマンドと画面。項目の足し外し、置き場所の指定・外す、置き場所の選び待ちを選ぶ、消す前の版・上書きされた版を戻す、項目の設定ファイルを消す、別の PC を外す、参加をやめる）は理由を示して断る。状態を見るコマンド、印を読むことと書く口、PC を加える操作は動き続ける（印を置けないとだれも動き出せず、加わる前の PC は同期の合言葉を入れないと印を読めないため。E2E-0022 にも書いた）。止める場面は E2E-0022 の (1)〜(3)：印より古い、新しいリリースへの入れ替えに失敗した（人から聞いた：ほかの PC の版に関わらず止める。失敗した版が取り下げられても止めたまま）、動き出した・つながり直した・加わったときに印を確かめ終えていない。
 - 起動の順番は update の application が持つ：replication は入れ替え待ちの停止の状態で動き出し、update が求める版の印を確かめてから、replication に停止を解くよう頼む（E2E-0022）。cmd/tomonari は組み立てるだけ。
-- 法則（戦術設計で laws.yaml に書く）：update は AWS の部品を直接使わない（保管庫は replication の口だけで扱う）。replication・syncset は update に依存しない（update は REL-0006 の下流）。desktop は update の application 層の、様子を読む口だけを使う（REL-0007）。update は syncset・desktop に依存しない（通知の部品は自分の infrastructure に持つ）。
+- 法則（戦術設計で laws.yaml に書く）：update は AWS の部品を直接使わない（保管庫は replication の口だけで扱う）。replication・syncset は update に依存しない（update は REL-0006 の下流）。desktop は update の application 層の、読むだけの 2 つの口（自動アップデートの様子と、実行ファイルが入れ替わったか）だけを使う（REL-0007）。update は syncset・desktop に依存しない（通知の部品は自分の infrastructure に持つ）。
 
 ### 求める版の印と流れ（FLOW-0005）
 - 求める版の印を自分の版に上げる資格があるのは、今動いている実行ファイルの SHA-256 が、取ってくるリポジトリのリリースにある同じ版の自分向けの実行ファイルの値と合う PC だけ（E2E-0023）。自動で入れ替えた PC も、リリースの実行ファイルを手で入れた PC（最初の自動アップデート付きの版を入れたときを含む）も、同じく確かめてから上げる。タグの無い開発用の版・プレリリースの版（版の形だけで、GitHub に問い合わせずに資格が無いと分かる）・リリースに無い版・値と合わない版・自動アップデートを止めた PC は、上げない。
@@ -285,6 +285,6 @@ derives_from:
 
 ### ブラウザーの画面（STORY-0XF9K1KE-GUI-SERVE）
 - AI が決めた：コンテキストは増やさない。ブラウザーの画面は desktop の presentation で、トレイの画面と同じ application 層の口を使う。画面で行う操作の規則が、トレイと Linux で食い違わないようにするため。
-- AI が決めた：gui-serve は常駐とは別のプロセスなので、自動アップデートで実行ファイルが入れ替わっても前の版のまま残る。入れ替わりを update の口で調べ、書く操作を断って終了する。起動し直しを自動にしないのは、開いている画面の操作が別の版に届くのを利用者が知れるようにするため。
+- AI が決めた：gui-serve は常駐とは別のプロセスなので、自動アップデートで実行ファイルが入れ替わっても前の版のまま残る。入れ替わりを update の口で調べ、画面の操作を読み取りも含めてすべて断って終了する。起動し直しを自動にしないのは、開いている画面の操作が別の版に届くのを利用者が知れるようにするため。
 - AI が決めた：新しい流れは作らず、E2E-0013・E2E-0018・E2E-0022・E2E-0025 に gui-serve の場合を足す。gui-serve が受け渡す値は、トレイの画面と同じ流れの値だけのため。
 - AI が決めた：「常駐の終了」もブラウザーの画面に出す（ストーリーの「同じ操作」）。別のプロセスから止める口と、終了後の扱いは REL-0005 に書いた。終了の後、画面から常駐を起動し直す操作は作らず、次のログインか端末で起動する（トレイと同じく、終了の操作しか持たない）。
