@@ -161,7 +161,8 @@ func TestAC_0XFB3YT0_19_OldExe(t *testing.T) {
 // AC-0XFB3YT0-19-OLD-EXE（起動に使ったシンボリックリンクの差し先を付け替えても気づく）
 func TestAC_0XFB3YT0_19_Symlink(t *testing.T) {
 	dir := t.TempDir()
-	v1, v2, link := filepath.Join(dir, "v1"), filepath.Join(dir, "v2"), filepath.Join(dir, "tomonari")
+	// Windows は拡張子の無いファイルを実行ファイルと見なさないので、.exe を付ける。
+	v1, v2, link := filepath.Join(dir, "v1.exe"), filepath.Join(dir, "v2.exe"), filepath.Join(dir, "tomonari.exe")
 	for p, body := range map[string]string{v1: "v1", v2: "v2"} {
 		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
