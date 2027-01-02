@@ -1,94 +1,60 @@
 format: sdh/panel@1
 bundle: model
-story: STORY-0006-EXPLICIT-DELETE
-delegation: "2026-12-28T14:37:11Z"
+story: STORY-0XF9K1KE-GUI-SERVE
+delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2026-12-28T16:09:07Z"
-tool_version: 0.12.0
+at: "2027-01-02T08:37:47Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: 122c6638f424faf0bbecbec265d94d2408be16e9
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: 7704c820c8d29b81898c8121a9177258bdb4316d
     - path: spec/contexts/syncset/model.yaml
       blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/field.yaml
-      blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
+      blob: 574feeede67db38634be314b52a96dc1bc6b4d70
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 722c787574324096434f667da5dd58e3cfbde921
+      blob: 3a2914f5312bc8a340c391383033bf0954244ca3
     - path: spec/strategic/glossary.yaml
-      blob: ca75384ea825aec0fd6d9a65a0e3e1a496442dd6
+      blob: 86c2d80a54de1d9f5edccf16ff1dbc3e4ed6808a
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: |
-          STORY-0006 の want（消すのは画面とコマンドで消す操作をしたときだけ）は、INV-0151（2 つの口・30 日戻せる・項目は残る）、INV-0311（ボタンと確かめの窓）、INV-0150 と INV-0126（ファイルが無い・読めないことでは消さない。確かめた時刻をやめる）で戦術設計まで落ちている。questions の答えも model に反映されている。strategy の段（2 秒待ってから無いときだけ置く、加え直した PC は選ばせずに作り直す、1 分より長く続いたらメニュー・status・画面に出してアイコンと通知は変えない、選び待ちの項目でも消せる、ネットが切れていたら断る、フォルダーごと無ければ作り直してマウントが外れていれば待つ、Windows はマウントを見分けない）、model の段（見せる文に「写す」を使わない）、change の段（フォルダーにも同じ決まり）がそれぞれ入っている。「シンプルにして」の答えは、POL-0154 を今の作り（新しい方にそろえる）のまま残すことで守られている。sdh のエラーと要判断事項は 0 件で、次の機能仕様が迷わず進める。
+      reason: ストーリーの「トレイの画面と同じ操作（参加、一覧と保存先、復元と削除、状態の確認）」は、WebConsole が同じ HTML・JS と画面の操作の口を使うことで満たす形になっています。別プロセスで足りない読み取り・終了の頼み・版の確認の口も replication と update に定義され、人の答え（LAN の別の PC から直接開く・認証なし）と「一時的に起動する」にも合うので、次の工程へ進めてよいと判断します。
       concerns:
-          - spec/detail/model-replication.md の持ち越しに、戦略設計の直しではなく、この工程（model）で直せる食い違いが混じっている。delete.go の untracked→syncing が model の delete_file の from に無いこと、FileChanged イベントがコードに無いこと、の 2 つ。振る舞いは変わらず、ストーリーに背かないので反対の理由にはしないが、機能仕様か実装の工程で model とコードをそろえる段取りを忘れないこと。
-          - spec/reviews/model.yaml で直さずに残した 3 件（用語集の「手元に持つ共有の中身」の定義の違い、MemberPath の値オブジェクトが無いこと、E2E-0003・E2E-0007 との書き方の違い）は、どれも model 側の決め方が正しく振る舞いも決まっているので、持ち越しのままでよいと判断した。ただし、次に戦略設計を直すときに必ず片付けること。
-          - INV-0151 と INV-0152 はとても長く細かい（60 秒の上限、3 回のやり直し、片付け、パスごとの数え方など）。データを失わないための決まりとして筋は通っているが、利用者の「レアケースを考えすぎ」の声を踏まえ、機能仕様では受入基準を主な場面に絞り、細かい分岐を増やさないこと。
-          - sdh check の SIGNOFF-STALE（verify の承認の失効）は、この変更で model と flows を変えたことによる想定どおりのもので、後の工程で承認し直せばよい。
-    - panelist: advocate-2
-      stance: advocate
-      vote: approve
-      reason: 成果物から STORY-0006 へ逆向きにたどり、questions の答えがすべて model に反映されていることを確かめた。消した印を作るのは、消す操作（確かめの口と消す口の 2 つ）のときだけになっている（INV-0151。例外は POL-0154 の、同じパスでファイルとフォルダーがぶつかったときだけ）。ファイルが無いときは 2 秒待ってから作り直し、読めないときやマウントが外れているときは消さずに待って、1 分を超えたら「同期できない場所」として出す（INV-0150・POL-0161）。フォルダーにも同じ決まりを当てた（INV-0152・POL-0151・POL-0153）。「レアケースを考えすぎ。シンプルにして」の答えも、POL-0154 を今の作り（新しい方にそろえ、消えた中身は 30 日戻せる）のまま残すことで守られている。次の工程が実装で迷うほどの欠けは無いので、進めてよい。
-      concerns:
-          - spec/detail/model-replication.md の持ち越し「次に戦略設計を直すときに合わせること」が 20 件ほどある。大半は言葉・code_name・REL の carries の書き直しで、振る舞いは変わらない。ただ、次の 2 件は model とコードが食い違っている。delete.go の settleState には untracked→syncing の移り方（置き場所を指定した直後で、常駐がまだ比べていない項目を消したとき）があるが、model の delete_file の from に untracked が無い。また、model の FileChanged イベントがコードに無い。どちらも戦術設計の範囲なので、実装と検証の工程のうちに model とコードのどちらかにそろえること。持ち越したまま忘れないようにしたい。
-          - 確かめの文と答えの型の名前が、文脈ごとに 3 通りある（replication の DeletePreview・DeleteAnswer、syncset の DeleteCheck・DeleteReply、desktop の DeleteCheckView・DeleteView）。ストーリーへの影響は無いが、用語集で対応を示しておくこと。
-          - 同期できない場所の文は「写す」を使わないと決まった（model の段の人の指摘）。この決まりに沿っているかを、実装と検証の工程のスクリーンショットで確かめること。前からある端末の文に残る「写す」は、この変更では直さないと決まっているので、範囲の外でよい。
-          - sdh check の SIGNOFF-STALE（verify と model）は、後の工程をやり直す前提なので、進める妨げにはならない。未観測の 8 件と仮定の 1 件は中身を見ていない（json を開いていない）。
+          - 'Low: Linux の画面で「常駐の終了」を押すと、画面からは常駐を起動し直せず、次のログインか端末の操作が要ります。トレイの画面にも起動の操作は無いので「同じ操作」の範囲内ですが、「コマンドを覚えずに」の面では、終了の確かめの文で起動の仕方を案内するとよいです（INV-0XFAMDK9-WEB-JOIN-QUIT）。'
+          - 'Low: Host の確認は IP アドレス・localhost・OS のホスト名（.local を含む）だけを通すので、ルーターが付ける別のドメイン名（例：<ホスト名>.lan）で開くと 403 になります。開き方の答えと端末の URL 表示で回避できます（INV-0XFAMD1X-WEB-ACCESS）。'
+          - 'None: sdh check の警告（spec/detail/field.md の失効と、承認の失効）は、後の工程で確認し直すもので、エラーはありません。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: STORY-0006 の want（消すのは画面とコマンドで消す操作をしたときだけ）を、2 つの口に分けて作っている。確かめの口（INV-0151）と消す口で、確かめ・30 日戻せる・項目は一覧に残るを満たす。画面のボタンは INV-0311、コマンドの tomonari item delete は syncset。so_that（一瞬見えないだけで全 PC から消える）は INV-0150 と POL-0151 で解いている。無い・写せない（読めない・マウントが外れている・書けない）は消したとみなさない。2 秒以上無いときだけ、無いときだけ置く形で作り直す。questions の答えとは食い違っていない（ネットが切れていたら断る、選び待ちで消す、加え直した PC は選ばせず作り直す、フォルダーにも同じ決まり、表示はアイコンと通知を変えない、「写す」を使わない文、同じパスのファイルとフォルダーは新しい方にそろえる POL-0154＝『シンプルにして』）。
+      reason: ストーリーの「Windows のトレイの画面と同じ操作」（参加、一覧と保存先の指定、復元と削除、状態の確認）は、同じ HTML・JS と同じ操作の口を使う WebConsole の不変条件でそろい、起動・受け付け・常駐の終了・状態の読み取りも決まっている。質問の答え（LAN の別の PC から開く、認証なし）とも合っていて、次の工程へ進めてよい。
       concerns:
-          - 持ち越し（spec/detail/model-replication.md の 226〜244 行）が約 18 件と多い。ほとんどは用語集・REL・E2E の書き方を合わせるものなので、次に戦略設計を直すときに忘れずに片付ける必要がある。
-          - 持ち越しの中に、戦略設計ではなく model.yaml を直せば済むものが 2 件ある。delete_file の from に untracked を足す件と、FileChanged イベントがコードに無い件。どちらも model とコードが合っていない。直さずに進めるなら、実装と検証の工程で、model とコードのどちらに合わせるかを必ず決めること。
-          - INV-0150・INV-0151・POL-0151 は 1 つの文が非常に長く、条件の漏れを読み手が確かめにくい。振る舞いの欠けは見つけていないので反対の理由にはしないが、受入基準とテストで場面を一つずつ押さえることを勧める。
-          - sdh check の SIGNOFF-STALE（verify の承認の失効）は、この後の工程で承認し直す前提で進めてよいと判断した。未観測 8 件と仮定 1 件の中身は、この資料からは確かめていない。
+          - 'Low: 終了の頼みの扱いが context-map の REL-0005 と食い違う。REL-0005 は「常駐は起動したときに残っている頼みを捨てる」、replication の INV-0XFAMDYP-DAEMON-QUIT-REQUEST は「30 秒以内の頼みには起動した直後でも従う」。後の工程は戦術設計の不変条件に従い、戦略設計を次に直すときに文をそろえる。'
+          - 'Low: 置き場所の欄の入力例が Windows のパスに固定されている（app.js の pathField。「C:\Users\you\...」）。INV-0XFAMCNS の言い換えはタスクトレイと tomonari.exe を指す文だけを対象にしている。Linux の画面では「参照…」が無く手で入力するので、実装で / で始まる例にするとよい。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: STORY-0006 の「消すのは消す操作をしたときだけ」と、各段の答えが戦術設計に入っていることを確かめた。答えとは、無ければ 2 秒たってから作り直す、読めない・マウントが外れているときは待つ、Windows はマウントを見分けない、加え直した PC では選ばせない、選び待ちは消す操作で終える、ネットが切れていれば断る、同期できない場所は 1 分で文にしてアイコンと通知は変えない、利用者に見せる文で「写す」を使わない、フォルダーにも同じ決まり、である。これらは INV-0150・INV-0151・INV-0152・INV-0127・POL-0151・POL-0153・POL-0161・INV-0311 に入っている。STORY-0005 の答え「消したファイルはほかでも消える」を覆したことも、根拠（rationale）に書いてある。ファイルとフォルダーがぶつかる場面は、答え「シンプルにして」のとおり、今の作りのまま特別な仕組みを足していない。差し戻すほどの欠けや食い違いは見つからなかった。
+      reason: ストーリーの「トレイの画面と同じ操作（参加、同期の一覧と保存先、復元と削除、状態の確認）」は WebConsole の不変条件と別プロセス向けの読み取り・終了の口でそろっており、人の答え（LAN の別の PC から開く・認証なし）とも食い違わない。見つけたのは Low だけで、実装の工程は model の不変条件に従えば進められる。
       concerns:
-          - spec/detail/model-replication.md の 226 行目からの持ち越しは「次に戦略設計を直すときに合わせること」という見出しだが、戦術設計（この成果物）の中で直せるものが混ざっている。(a) 237 行目：delete.go の untracked→syncing（置き場所を指定した直後に消したとき）が model の delete_file の from に無い。(b) 236 行目：model の FileChanged イベントがコードに無い。(c) 232 行目：マウントの覚え MountRecord が model の値オブジェクトに無い。どれも審査済みの戦略設計に触れずに直せる。実装と検証の工程で model とコードの食い違いとして見つかるはずなので、遅くとも verify の承認を取り直す前に直すとよい（とくに (a) は、置き場所を指定した直後に消すという起こりうる場面）。
-          - INV-0151 は、確かめた後に届いたほかの PC の版、消す操作の時刻より新しいまだ送っていない手元の書き換え、60 秒の上限と片付け、を 1 つの文で扱っていて重い。「手元の書き換えの方が新しいので消さなかった」は、消す口が呼ばれた後の同じ秒より後の書き換えでしか起きず、まれである。STORY-0006 の答え「レアケースを考えすぎ。シンプルにして」の考えから見ると、足しすぎの気配がある。ただし、利用者の書いた中身を黙って失わないためのものなので、反対はしない。実装でテストが増えすぎるなら、削ることを考えてよい。
-          - sdh check に SIGNOFF-STALE（verify）と、未観測 8 件・仮定 1 件が残っている。今回の資料には中身が無いので、model を進めるのを妨げるものかは確かめていない。verify を取り直すときに中身を確かめる必要がある。
-          - 持ち越しの 244 行目にある verify の段の答え（項目を外して足し直した後に古い中身が届いても、消したままにする）は、用語集と INV-0151 の末尾がまだ追いついていない。今のコードと INV-0101 の文では消したままになるので、振る舞いは答えと合っている。
-    - panelist: skeptic-2
-      stance: skeptic
-      vote: approve
-      reason: |-
-          成果物を見てから、STORY-0006 の「何をしたい」とその後に人が出した答えに照らしました。どれも model に入っていて、食い違いはありません。照らした答えは次のとおりです。
-          - 消す操作でだけ消し、無い・読めないでは消さない（INV-0150、INV-0151、INV-0126 の廃止）
-          - 消す前に確かめ、30 日戻せ、項目は一覧に残る（INV-0311、POL-0009）
-          - 2 秒続けて無いときだけ作り直し、同じ名前のファイルが無いときだけ置く
-          - 加え直した PC では選ばせずに作り直す（INV-0127 の (3) を削除）
-          - 写せない置き場所が 1 分より長く続いたら、メニュー・状態の画面・tomonari status に出し、アイコンと通知は変えない（POL-0161）
-          - 選び待ちで消したときは両方の中身を 30 日残す。ネットが切れていれば断る
-          - フォルダーでも同じ決まりにする（POL-0151、POL-0153、INV-0152）
-          - 「シンプルにして」：種類がぶつかったとき（POL-0154）は今の作りのままで、特別な仕組みを足していない
-          - 利用者に見せる新しい文で「写す」を使わない
-          STORY-0005 の答え「消したファイルはほかでも消える」は、覆したことが rationale に明記されています。差し戻すほどの穴は見つかりませんでした。
-      concerns:
-          - model とコードの食い違いを、「次に戦略設計を直すとき」の持ち越しに入れてあります（spec/detail/model-replication.md 237 行目）。delete.go の settleState には untracked→syncing（置き場所を指定した直後の項目を消したとき）がありますが、replication の model.yaml の delete_file の from にはありません。戦略設計の直しではなく、この戦術設計の中で直せる 1 行です。機能仕様の受入基準とテストは model の遷移表から作られるので、今のうちに from へ untracked を足すことを勧めます。直さないなら、機能仕様の工程で必ず拾うよう申し送ってください。
-          - 236 行目の「model の FileChanged イベントがコードに無い」も同じです。新しく足した delete_file・delete_members などの emits が FileChanged を出すと書いているので、機能仕様で、このイベントを観測する受入基準を作るときに迷います。要るのか要らないのかを決めておくとよいです。
-          - 持ち越しが 20 件近くたまっています（用語集の「手元に持つ共有の中身」の定義の違い、REL-0001・REL-0005 の口が 1 つと書いてあり実際は 2 つになったこと、MemberPath が無いこと、E2E-0003・E2E-0007 の書き方など）。振る舞いは model で決まっているので、今は止めません。ただ、次の工程では用語集・REL と model の両方を読む人が迷います。機能仕様では、model の INV-0150・INV-0151 を正として参照してください。
-          - 「レアケースを考えすぎ。シンプルにして」は、種類がぶつかったとき（POL-0154）への答えで、そこは守られています。一方で、INV-0150・INV-0151・INV-0152 は 1 つの不変条件がとても長くなっています（確かめの口と消す口の版の識別、60 秒の上限、3 回のやり直し、片付け、書きかけの後始末など）。人の意図が全体のシンプルさにも向いている可能性はあるので、機能仕様では受入基準を主な場面に絞り、まれな場面を増やしすぎないよう気を付けてください。
-          - sdh check に SIGNOFF-STALE（verify の承認の失効）が残っています。model を直した結果として予想どおりの警告で、model を進める妨げにはなりません。後の工程で verify を承認し直す必要があります。未観測 8 件・仮定 1 件の中身は、この資料では確かめていません。
+          - 'Low: 確認済みの戦略設計（spec/strategic/context-map.yaml の REL-0005 の (1)）は「常駐は起動したときに残っている頼みを捨てる」とし、INV-0XFAMDYP-DAEMON-QUIT-REQUEST は「30 秒以内の頼みには起動した直後でも従う」としていて逆。AI レビューが残した Low 2 件には含まれていない。機能仕様・実装では INV を正とし、次に戦略設計を直すときに REL-0005 の文を合わせる。'
+          - 'Low: INV-0XFAMD1X-WEB-ACCESS のホスト名の照合に、大文字と小文字を区別しないことが書かれていない。ブラウザーは Host を小文字で送るので、大文字を含むホスト名を完全一致で比べると、PC の名前の URL が 403 になる。機能仕様の受け入れ条件に入れるとよい。'
+          - 'Low: 置き場所の欄の例が Windows のパス（app.js の pathField の C:\Users\...）。INV-0XFAMCNS の文の言い換えはタスクトレイ・tomonari.exe を指す文だけなので、Linux の画面にも Windows の例が出る。'
+          - 'Low: 別プロセスの読み取りで syncset の口が記載を書き直さない・通知しない決まりが、replication の POL-0XFATGNJ にだけ書かれ、syncset の model には無い。実装でこの口を落とさないようにする。'
