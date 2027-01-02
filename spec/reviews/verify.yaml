@@ -1,17 +1,17 @@
 format: sdh/review@1
 bundle: verify
 round: 1
-at: "2026-12-28T18:26:16Z"
-tool_version: 0.12.0
+at: "2027-01-02T10:38:40Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -29,7 +29,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
       blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
@@ -44,18 +44,40 @@ files:
       blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
     - path: spec/features/FEAT-0017-DELETE.yaml
       blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/features/FEAT-0XFB3YT0-GUI-SERVE.yaml
+      blob: 9db9964f01d7cccdfe501165a07d2d99bae31427
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
     - path: code#field
-      blob: e93802a94e2f65a1007383c8859d8c70b94e7751
+      blob: 28e958219ab6017c16ee5d49b0ba3ae426e55386
 reviews:
     - reviewer: code-reviewer
       findings: []
     - reviewer: domain-reviewer
-      findings: []
+      findings:
+          - summary: context-map の REL-0005 と INV-0127 に、常駐が動いていないときに gui-serve が自分で比べて選び待ちを返す呼び出しが書かれていない
+            level: Low
+            basis: confirmed
+            resolution: declined
+            reason: 機能仕様の AC-0XFB3YT0-25 が求める動きで、spec/detail/model-desktop.md に書いた。関係の説明のために戦略設計の確認を失効させない
+          - summary: replication が常駐の終了の要求を受け取る前に update に終了を求める呼び出しが、context-map の REL-0006 に無い
+            level: Low
+            basis: confirmed
+            resolution: declined
+            reason: 依存の向きは変わらず、spec/detail/model-update.md に書いた。戦略設計の確認を失効させない
+          - summary: ブラウザー向けの文の置き換え（browserWords）が、REL-0003 と REL-0005 の説明に無い
+            level: Low
+            basis: confirmed
+            resolution: declined
+            reason: INV-0XFAMCNS が求める表示の言い換えで、受け取る値と依存の向きは変わらない
+          - summary: 用語集に WebConsole と QuitRequest が無い
+            level: None
+            basis: confirmed
+            resolution: declined
+            reason: どちらも戦術設計の中の名前で、利用者に見せる言葉ではない
