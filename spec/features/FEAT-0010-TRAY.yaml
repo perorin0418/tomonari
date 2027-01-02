@@ -49,7 +49,7 @@ requirements:
     rationale: AI が決めた：また加われるようにする。入れ替えの途中で止めると、実行ファイルが無くなりうる（INV-0307・POL-0108）
     touches: { context: replication, elements: [DeviceMembership, POL-0108-ONE-DAEMON], flows: [FLOW-0004-SYNC-HEALTH, FLOW-0005-UPDATE-ROLLOUT] }
   - id: REQ-0010-12-LOG
-    ears: 利用者がトレイのメニューか画面からログを開いたとき、システムは常駐が書いているログのファイルを、OS の既定のアプリで開かなければならない
+    ears: 利用者がトレイのメニューかトレイの画面からログを開いたとき、システムは常駐が書いているログのファイルを、OS の既定のアプリで開かなければならない
     rationale: 人から聞いた：ログを開くことも画面からできるようにする
     touches: { context: desktop, elements: [Tray, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0004-SYNC-HEALTH] }
   - id: REQ-0010-13-UNCOPYABLE-SHOWN
@@ -75,7 +75,7 @@ acceptance:
   - { id: AC-0010-30-OFFLINE-NOTICED, requirement: REQ-0010-04-NOTICED, given: "つながっていて、トレイが出ている", when: "保管庫と知らせの応答が返らない形でつながりを切り、2 分後に戻す。何もしていないときと、設定ファイルの中身を送っている途中のそれぞれで行う", then: "どちらも、切ってから 1 分以内に「つながっていない」が立ち、戻してから 1 分以内に外れる" }
   - { id: AC-0010-16-QUIT, requirement: REQ-0010-05-QUIT, given: "PC B で同期している", when: "トレイを終了し、その後 PC A で a を書き換える", then: "常駐のプロセスが終わり、アイコンが消え、PC B の a は変わらない" }
   - { id: AC-0010-17-QUIT-REPLACING, requirement: REQ-0010-05-QUIT, given: "実行ファイルを入れ替えている途中である", when: "トレイを終了する", then: "置き換えて起動し直すか元に戻し終えてから終わり、決まった場所に実行ファイルがある" }
-  - { id: AC-0010-18-ALL-OPS, requirement: REQ-0010-06-SAME-RULES, given: "端末のコマンドの操作の一覧（画面を開くこと自体と、常駐・版の表示・自動アップデートを止める指定を除く）", when: "画面が呼べる操作の一覧と照らす", then: "どの操作も画面から呼べる" }
+  - { id: AC-0010-18-ALL-OPS, requirement: REQ-0010-06-SAME-RULES, given: "端末のコマンドの操作の一覧（画面を開くこと自体（gui-serve を含む）と、常駐・版の表示・自動アップデートを止める指定を除く）", when: "画面が呼べる操作の一覧と照らす", then: "どの操作も画面から呼べる" }
   - { id: AC-0010-19-SAME-REFUSAL, requirement: REQ-0010-06-SAME-RULES, given: "名前の決まりに合わない項目、使用中の PC の名前、同じファイルの置き場所、30 日を過ぎた版、入れ替え待ちの停止中のやめる操作", when: "それぞれを画面の口と端末のコマンドで行う", then: "どちらも断られ、理由の文が同じである" }
   - { id: AC-0010-20-LEAVE-CONFIRM, requirement: REQ-0010-06-SAME-RULES, given: "ネットが切れていて、送り待ちが 2 件ある", when: "画面から参加をやめ、確かめに「続けない」と答える", then: "送り待ちが 2 件あることが示され、参加はそのまま残る" }
   - { id: AC-0010-21-ONLY-OWN-PAGE, requirement: REQ-0010-06-SAME-RULES, given: "画面が開いている", when: "画面の中身以外（別のサイトのページ）から画面の口を呼ぶ・画面を別のサイトへ移そうとする", then: "どちらも受け付けられない" }
