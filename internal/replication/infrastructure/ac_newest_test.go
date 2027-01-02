@@ -550,7 +550,7 @@ func TestAC_0008_24_NoteCrash(t *testing.T) {
 	b.Trouble.ReplyErr = func(k string) error {
 		if k == key {
 			crashed = true
-			b.Gate.Offline = true
+			b.Gate.Offline.Store(true)
 			return domain.ErrOffline
 		}
 		return nil

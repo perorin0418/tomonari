@@ -198,7 +198,7 @@ func (w *World) Restart(d *Device) *Device {
 }
 
 // AuthFail は、AWS の認証の失敗を始める・終えます。
-func (d *Device) AuthFail(on bool) { d.Gate.Auth = on }
+func (d *Device) AuthFail(on bool) { d.Gate.Auth.Store(on) }
 
 // TestSettings は、試験の場の保管庫の設定です。
 func TestSettings() application.Settings {
@@ -461,10 +461,10 @@ func (d *Device) PendingNotices() int {
 }
 
 // Offline・Online はネットを切る・つなぐ。
-func (d *Device) Offline() { d.Gate.Offline = true }
+func (d *Device) Offline() { d.Gate.Offline.Store(true) }
 
 // Online はネットをつなぎます。
-func (d *Device) Online() { d.Gate.Offline = false }
+func (d *Device) Online() { d.Gate.Offline.Store(false) }
 
 // VaultHasPlain は、保管庫のどこか（名前・中身・タグ）に、平文の s が含まれるかを返します。
 func (w *World) VaultHasPlain(s string) bool {
