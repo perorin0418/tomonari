@@ -4,7 +4,7 @@ story: STORY-0XF9K1KE-GUI-SERVE
 delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2027-01-02T08:28:58Z"
+at: "2027-01-02T08:44:58Z"
 tool_version: 0.12.11
 files:
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
@@ -14,9 +14,9 @@ files:
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
     - path: spec/strategic/context-map.yaml
-      blob: 3a2914f5312bc8a340c391383033bf0954244ca3
+      blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3
     - path: spec/strategic/glossary.yaml
       blob: 86c2d80a54de1d9f5edccf16ff1dbc3e4ed6808a
     - path: spec/strategic/quality.yaml
@@ -25,27 +25,24 @@ votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: STORY-0XF9K1KE の「gui-serve を起動し、ブラウザーの画面でトレイと同じ操作をしたい」に対し、desktop の同じ application 層の口を通す形と、別プロセスで足りない分（常駐の終了、様子の読み取り、ログの表示、版の入れ替わり）が決まっていて、次の工程は迷わず進めます。人の答え（LAN の別 PC から直接開く、認証なし）とも食い違わず、「コマンドを覚えずに設定を変更できる」が解ける形です。
+      reason: Linux でブラウザーの画面から Windows のトレイと同じ操作をするというストーリーと、LAN の別の PC から認証なしで開くという答えに沿った戦略設計のままです。差分の 2 点は E2E-0022、REL-0005、REL-0007、strategy.md、戦術設計のモデルと食い違いがありません（入れ替え後の gui-serve は読み取りも含めて断って終了し、起動し直せば状態を確認できます。終了の頼みは 30 秒以内なら起動直後の常駐も従います）。
       concerns:
-          - 'Low: 待ち受けるアドレスと既定のポートが決まっていません。公開契約は「既定のポートを変えると…」「LAN の外まで広げると…」と書いていますが、値はありません。別の PC から開けるように、機能仕様で決めてください。'
-          - 'Low: FLOW-0004 の E2E-0013 に gui-serve の約束を足しましたが、rationale にはその根拠（AI が決めた、STORY-0XF9K1KE）がありません。'
-          - 'None: sdh check の DETAIL-STALE（detail の derives_from）と SIGNOFF-STALE は、今回の flows と context-map の変更に伴うものです。DETAIL-STALE は詳細の参照の値を更新し、後の工程の承認は各工程で取り直してください。'
+          - 'Low: 要判断事項の前回の記録の理由に古い内容があります。S7 は無くなった conflict を含む 3 コンテキスト、S6 は WSL と Windows を同じ PC とする読み、FLOW-0001 は「外す方を優先」、FLOW-0005 は carries の FileVersion を理由にしています。今の成果物と合わないので、記録するときは下の理由に置き換えてください。'
+          - 'Low: sdh check に spec/detail/field.md の DETAIL-STALE 4 件と、承認・審査の失効（SIGNOFF-STALE）が残っています。エラーではなく次の工程は止まりませんが、確認し直しは必要です。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: ストーリーの「Windows のトレイの画面と同じ操作」は、トレイと同じ application 層の口を使い、別プロセスであるために必要な分(常駐の終了、様子の読み取り、版の入れ替わり、ログの表示)だけを足す形で決まっている。LAN の別 PC から開く・認証なしという人の答えとも食い違わず、「コマンドを覚えずに設定を変更できる」に向けて次の工程へ進める。
+      reason: 今回の 2 点は、「Windows のトレイの画面と同じ操作」（参加・常駐の終了など）をブラウザーから安全に使うための直しで、E2E-0022、context-map の REL-0005・REL-0007、strategy.md、desktop と replication のモデルの記述が揃っています。「コマンドを覚えずに設定を変更できる」を妨げる欠けは見当たらず、戦術設計へ進めてよいと判断します。
       concerns:
-          - 'Low: sdh check に DETAIL-STALE が残っている(strategy.md と field.md)。今回の内容は追記されているが、古さの記録を更新してから次へ進むとよい'
-          - 'Low: gui-serve の待ち受けアドレスと既定ポートが、読んだ範囲では決まっていない。認証が無く、公開契約の change_risk は LAN の外への公開を危険としているので、機能仕様で受入基準にするとよい'
-          - 'Low: 常駐の終了を別プロセスから頼む操作(5 秒以内に正常終了、動いていなければそう答える)の約束は context-map にあり、flows の通しの約束には無い。機能仕様の受入基準で確かめる必要がある'
-          - 'None: E2E-0018 に『ブラウザーが利用者の操作で保存する合言葉は約束の外』の例外が増えたが、rationale には理由が書かれていない(理由は field.md にある)'
+          - 'Low: 終了の頼みは 30 秒以内なら起動直後の常駐も従います。常駐が頼みに気づく前に落ち、30 秒以内に利用者が起動し直すと、一度だけ終了します。もう一度起動すれば回避できます。'
+          - 'Low: 実行ファイルが入れ替わった後の gui-serve は、状態の画面などの読み取りも断って終了します。利用者は起動し直しが必要ですが、理由と起動し直しの案内が画面と端末に出るので、結果には影響しません。'
+          - 'None: 要判断事項の前の対処の理由には、今の中身と合わない記述があります。決めること 4 は「E2E は前回から変わっていない」「carries は仮の値の FileVersion」と書いていますが、今回 E2E-0022 が変わり、FLOW-0005 の carries は RequiredVersion です。決めること 7 はもう無い conflict を挙げています。記録するときは下の理由に差し替えることを勧めます。'
+          - 'None: sdh check の DETAIL-STALE（field.md）と、承認・審査の失効は、変更後の確認し直しを求めるもので、エラーではありません。field.md の書き直しと後の工程の承認は残ります。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: 「Windows のトレイと同じ操作（参加、同期の一覧と保存先の指定、復元と削除、状態の確認）をブラウザーで」に必要な決定はそろっています（desktop の同じ口を使う、別プロセスからの常駐の終了・様子の読み取り・入れ替え後の打ち切り、ログの表示）。認証なしで LAN の別の PC から開くという人の答えとも食い違わず、差し戻すほど（Medium 以上）の問題は見つかりませんでした。
+      reason: STORY-0XF9K1KE の「gui-serve でトレイの画面と同じ操作（状態の確認、常駐の終了を含む）をブラウザーで」と、人の答え（LAN の別 PC から直接、認証なし）に照らして、今回の 2 点（30 秒以内の終了の頼みには起動直後でも従う、版が入れ替わった gui-serve は読み取りも含めて全部断る）は食い違いを生んでいません。REL-0005・REL-0007、E2E-0022、strategy.md、desktop と replication と update のモデルで同じ内容になっていて、Medium 以上の問題は見つかりませんでした。
       concerns:
-          - 'Low: spec/detail/strategy.md の 26 行と 160 行は「desktop は update の様子を読む口だけを使う」のままです。REL-0007 は、実行ファイルが入れ替わったかを答える口も足しています。戦術設計で法則を書くときに 2 つの口を含めてください。'
-          - 'Low: E2E-0013 は gui-serve に 5 秒以内の反映を約束しています。gui-serve が使う Engine.Health() は状態のロックを取り（internal/replication/application/engine.go の begin）、常駐の tickSync はひと回りの間そのロックを持ちます。長い送りの最中は画面の読みが待たされうるので、戦術設計か実装で、読みがロックを待たない形を確かめてください。'
-          - 'Low: 「常駐の終了」の後は、gui-serve だけが動く場面が新しくできます。E2E-0021 と E2E-0007 の「tomonari が動いている」は、常駐が動いていることと読めるように、次に直すときに言葉をそろえてください。'
-          - 'Low: 待ち受けるアドレスの範囲と既定のポートが決まっていません。公開契約は「LAN の外まで広げると」危険と書くだけです。機能仕様で決めてください。field.md の Host・Origin の確認（CSRF と DNS リバインディングを防ぐ）も、受入基準にしてください。'
-          - 'Low: sdh check に DETAIL-STALE が残っています（strategy.md の derives_from の blob が、今回直した関係と流れより古い）。承認の前後で更新してください。承認の失効（SIGNOFF-STALE）は、後の工程で確認し直す前提です。'
+          - 'Low: sdh check の DETAIL-STALE が spec/detail/field.md に残っています（context-map を後から直したため）。参照の値の更新で足り、内容の食い違いは今回の差分の範囲では見つかりませんでした。'
+          - 'Low: 常駐が自動アップデートで起動し直している間（常駐のロックが取られていない間）に画面で「常駐の終了」を押すと、「動いていない」と答えて頼みを残さず、直後に新しい常駐が動き出します。画面は 2 秒ごとに状態を読み直すので、利用者は気づいて押し直せます。'
+          - 'None: 要判断事項の「前の対処」の理由の一部が今の成果物と合いません。決めること 4 は「E2E は前回から変わっていない」「carries は FileVersion の仮の値」（今は E2E-0022 が変わり、carries は RequiredVersion）、決めること 7 は「3 つのコンテキストと conflict」（今は 4 つで conflict は無い）です。そのまま引き継がず、下の理由に差し替えてください。'
