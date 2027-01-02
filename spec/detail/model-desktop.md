@@ -1,9 +1,9 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Tray, blob: 122c6638f424faf0bbecbec265d94d2408be16e9 }
-  - { id: POL-0301-ICON-PRIORITY, blob: 122c6638f424faf0bbecbec265d94d2408be16e9 }
-  - { id: WebConsole, blob: 122c6638f424faf0bbecbec265d94d2408be16e9 }
+  - { id: Tray, blob: fae0232a3f08c6645da2addc102ec1d91291545e }
+  - { id: POL-0301-ICON-PRIORITY, blob: fae0232a3f08c6645da2addc102ec1d91291545e }
+  - { id: WebConsole, blob: fae0232a3f08c6645da2addc102ec1d91291545e }
 ---
 # デスクトップの操作（desktop）の戦術設計の詳細
 
@@ -43,6 +43,7 @@ derives_from:
 - gui-serve はトレイとは別のプロセスで、状態の移り方も違う（常駐のロックを取らない）ので、集約 WebConsole に分けた。画面の操作の口はトレイと共有する。
 - 状態は starting（待ち受ける前）・serving（応答している）・exited（終わった）の 3 つ。
 - 既定のポート 8750 は、よく使われる開発用のポート（3000・5000・8000・8080）を避けて決めた。待ち受けるアドレスを絞る引数は作らない（人の答えが「LAN の別の PC から開く」で、認証なし）。
-- HTTP のサーバーは presentation 層に置き、HTML・JS・CSS はトレイの窓と同じ埋め込みのファイルを使う。JS は、窓では postMessage、ブラウザーでは fetch で同じ形の要求を送る。CSP は同じオリジンへの接続（connect-src 'self'）だけを足す。
-- 要求の検査（Host・Origin）は、操作の口を呼ぶ前に presentation 層で行う。
+- HTTP のサーバーは presentation 層に置き、HTML・JS・CSS はトレイの窓と同じ埋め込みのファイルを使う。JS は、窓では postMessage、ブラウザーでは fetch で同じ形の要求を送る。CSP には同じオリジンへの接続（connect-src 'self'）と、枠に埋め込めない指定（frame-ancestors 'none'）を足し、X-Frame-Options も付ける。
+- 要求の検査（Host・Origin・POST だけ）は、操作の口を呼ぶ前に presentation 層で行う。
+- 画面の種類（トレイかブラウザーか）と、種類で変わる文・置き場所の入力例は、presentation の Go 側が返し、JS はそれを表示する。Go の試験で文を確かめられるようにするため。「参照…」を出さない、確かめの窓、2 秒ごとの読み直しといった JS の動きは、ブラウザーで手で確かめる対象とする（トレイの画面と同じ扱い）。
 - ログを末尾の 1000 行までにするのは、大きいログを毎回すべて送らないため。「常駐の終了」とログの表示は、いまの HTML・JS に無いので足し、ブラウザーで開いたときだけ出す。
