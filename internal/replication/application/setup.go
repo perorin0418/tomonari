@@ -293,6 +293,7 @@ func (e *Engine) use(c *Connection) {
 	e.connSeq++
 	e.otherID = ""
 	e.shown.Store(&c.Cipher)
+	e.seenVault.Store(&c.Vault)
 	e.recv.Store(nil)
 	if e.stopPoll != nil {
 		e.stopPoll() // 前の接続の長いポーリングを待たずに、新しい接続で受け取り始める（REQ-0006-13）

@@ -37,6 +37,11 @@ func (o *output) String() string {
 	return o.b.String()
 }
 
+// sameExe は、実行ファイルが同じかの答えを差し替えます。
+type sameExe func() bool
+
+func (f sameExe) Same() bool { return f() }
+
 // browserPC は、PC の常駐と、同じ PC で動かす別のプロセス（gui-serve）です。
 type browserPC struct {
 	*rinfra.Device
@@ -80,12 +85,12 @@ func openBrowser(t *testing.T, w *rinfra.World, d *rinfra.Device) *browserPC {
 			return uapp.Status{Version: "v1.0.0", Mark: "v1.0.0", Progress: "同期している"}
 		},
 		Browser: &application.Browser{
-			Observe: term.Engine.NewObserver(rapp.ObserverConfig{Store: term.Engine.Store, Alive: alive, BadEntries: d.List.PeekHasBadEntry}),
+			Observe: term.Engine.NewObserver(rapp.ObserverConfig{Store: term.Engine.Store, Alive: alive, Items: d.List.PeekSync, BadEntries: d.List.PeekHasBadEntry}),
 			Log:     func() (string, error) { return p.logText() },
 			Quit:    func() error { return p.quit() },
 		},
 	}
-	p.c = application.NewConsole(desk, func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.same }, p.out)
+	p.c = application.NewConsole(desk, sameExe(func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.same }), p.out)
 	p.c.Every, p.c.Linger = 20*time.Millisecond, 100*time.Millisecond
 	if err := p.c.Serve(); err != nil {
 		t.Fatal(err)
@@ -210,7 +215,7 @@ func TestAC_0XFB3YT0_11_ScreenFollows(t *testing.T) {
 	stopped := p.status()
 	t.Logf("実際: 始め=%v %v、切断=%v %v、停止=%v %v %v", first["title"], first["icon"], offline["title"], offline["icon"], stopped["title"], stopped["icon"], stopped["lines"])
 	lines, _ := json.Marshal(stopped["lines"])
-	check(t, first["title"] == "同期しています" && offline["title"] != first["title"], "切断に追いつきません")
+	check(t, first["title"] == "同期しています" && offline["title"] == "つながっていません", "切断に追いつきません")
 	check(t, stopped["title"] == application.NotRunning && stopped["icon"] != string(domain.IconOK) &&
 		!strings.Contains(string(lines), "同期しています") && !strings.Contains(string(lines), "始めています") && strings.Contains(string(lines), "常駐が動いていません"), "常駐が動いていないことが示されません")
 }
@@ -311,9 +316,20 @@ func TestAC_0XFB3YT0_25_Choose(t *testing.T) {
 	a.Write(L2, "shared")
 	a.AddItem("c", L2)
 	w.Settle()
+	const same = "/home/u/same.md"
+	a.Write(same, "equal")
+	a.AddItem("d", same)
+	w.Settle()
+	b.Write(same, "equal")
 	b.Stopped = true
 	p := openBrowser(t, w, b)
 	started := b.Autostart.Starts
+	p.do("item set-location", map[string]any{"name": "d", "path": same})
+	none := p.do("await", map[string]any{"names": []string{"d"}}).(map[string]any)
+	t.Logf("実際: 違いの無い項目：違うファイル=%v、後で=%v、比べ待ち=%v", none["items"], none["later"], none["waiting"])
+	if len(none["items"].([]any)) != 0 || len(none["waiting"].([]any)) != 0 || none["later"] != nil && none["later"] != "" {
+		t.Fatal("違いの無い項目が、比べ待ちに残ります")
+	}
 	p.do("item set-location", map[string]any{"name": "c", "path": L2})
 	at := w.Clock.Now()
 	got := p.do("await", map[string]any{"names": []string{"c"}}).(map[string]any)
@@ -401,23 +417,45 @@ func TestAC_0XFB3YT0_19_ScreenOldExe(t *testing.T) {
 // AC-0XFB3YT0-20-SHUTDOWN
 func TestAC_0XFB3YT0_20_Shutdown(t *testing.T) {
 	w, _, b := sharing(t)
+	if err := w.PutOldTombstone(b, "a", w.Clock.Now(), w.Clock.Now(), "old", "desk", w.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
 	p := openBrowser(t, w, b)
+	version := p.do("versions", map[string]any{"name": "a"}).([]any)[0].(map[string]any)["id"].(string)
+	state := func() string {
+		st, err := b.Engine.Store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		j, _ := json.Marshal(st)
+		return string(j)
+	}
+	before := state()
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan string, 1)
-	saved := false
-	p.quit = func() error { close(entered); <-release; saved = true; return nil }
+	var once sync.Once
+	b.Trouble.PutErr = func(string) error {
+		once.Do(func() { close(entered); <-release })
+		return nil
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ended := make(chan error, 1)
 	go func() { ended <- p.c.Run(ctx) }()
-	go func() { done <- p.raw("quit", nil) }()
-	<-entered
+	go func() { done <- p.raw("restore", map[string]any{"name": "a", "version": version}) }()
+	select {
+	case <-entered:
+	case answer := <-done:
+		t.Fatal("戻す操作が、保管庫へ送らずに終わりました：", answer)
+	}
 	cancel()
 	time.Sleep(100 * time.Millisecond)
 	later := p.call("item remove", map[string]any{"name": "a"})
 	early := len(ended) > 0
 	close(release)
 	answer, err := <-done, <-ended
-	t.Logf("実際: 後の操作=%v %v、先に終わった=%v、進行中の答え=%s、保存=%v、終わり=%v、端末=%q", later["ok"], later["error"], early, answer, saved, err, p.out)
-	check(t, later["ok"] == false && later["error"] == application.ClosingText && !early && saved && strings.Contains(answer, `"ok":true`) && err == nil && p.ItemState("a") != "", "進行中の操作を終えるまで待っていないか、新しい操作を受け付けました")
+	content, _ := b.Read(L1)
+	saved := state() != before
+	t.Logf("実際: 後の操作=%v %v、先に終わった=%v、進行中の答え=%s、手元の中身=%q、状態を保存した=%v、終わり=%v、端末=%q", later["ok"], later["error"], early, answer, content, saved, err, p.out)
+	check(t, later["ok"] == false && later["error"] == application.ClosingText && !early && saved && content == "old" && strings.Contains(answer, `"ok":true`) && err == nil && p.ItemState("a") != "", "進行中の操作を終えるまで待っていないか、新しい操作を受け付けました")
 }
 
 // AC-0XFB3YT0-21-LOG
@@ -482,4 +520,59 @@ func TestAC_0XFB3YT0_25_ChooseFolder(t *testing.T) {
 	t.Logf("実際: 違うファイル=%d 件（%s）、比べ待ち=%v、手元の中身=%q、常駐の起動=%d→%d", len(items), took, got["waiting"], content, started, b.Autostart.Starts)
 	check(t, len(items) == 1 && took <= 30*time.Second, "30 秒以内に、違うファイルが示されません")
 	check(t, content == "local" && b.Autostart.Starts == started, "選ぶ前に書き換えたか、常駐を起動しました")
+}
+
+// AC-0XFB3YT0-26-CHOOSE-LATER（常駐が動いていないときに比べ終わらなければ、後で画面が比べる）
+func TestAC_0XFB3YT0_26_ChooseLaterStopped(t *testing.T) {
+	w, a, b := sharing(t)
+	b.Write(L2, "local")
+	a.Write(L2, "shared")
+	a.AddItem("c", L2)
+	w.Settle()
+	b.Stopped = true
+	p := openBrowser(t, w, b)
+	b.Offline()
+	p.do("item set-location", map[string]any{"name": "c", "path": L2})
+	got := p.do("await", map[string]any{"names": []string{"c"}}).(map[string]any)
+	later, _ := got["later"].(string)
+	t.Logf("実際: 比べ待ち=%v、後で=%q", got["waiting"], later)
+	check(t, strings.Contains(later, "状態の画面") && len(got["waiting"].([]any)) > 0, "理由と、後で状態の画面から選べることが示されません")
+	b.Online()
+	s := p.status()
+	t.Logf("実際: 画面から比べられる=%v、選び待ち=%v", s["compareHere"], s["pending"])
+	check(t, s["compareHere"] == true, "状態の画面から比べられません")
+	list := p.do("pending", nil).(map[string]any)["items"].([]any)
+	s = p.status()
+	t.Logf("実際: 一覧=%d 件、選び待ち=%v", len(list), s["pending"])
+	if len(list) != 1 || s["pending"] != 1.0 {
+		t.Fatal("状態の画面から選べません")
+	}
+	p.do("choose", map[string]any{"name": "c", "shared": true, "token": list[0].(map[string]any)["token"]})
+	check(t, b.Has(L2, "shared"), "選んだとおりになりません")
+}
+
+// countingOpener は、保管庫の部品を作った回数を数えます。
+type countingOpener struct {
+	rapp.Opener
+	opened *int
+}
+
+func (o countingOpener) Open(s rapp.Settings) (*rapp.KeyService, error) {
+	*o.opened++
+	return o.Opener.Open(s)
+}
+
+// AC-0XFB3YT0-13-NOT-SET-UP（設定が同じでも、読むだけでない操作の前には部品を作り直す。端末で認証情報や合言葉が
+// 直されたことに、起動し直さずに追いつく）
+func TestAC_0XFB3YT0_13_Reattach(t *testing.T) {
+	w, _, b := sharing(t)
+	p := openBrowser(t, w, b)
+	opened := 0
+	p.c.Desk.Vault.Opener = countingOpener{p.c.Desk.Vault.Opener, &opened}
+	p.status()
+	p.do("item list", map[string]any{"all": true})
+	read := opened
+	p.do("item add", map[string]any{"name": "b", "kind": "file"})
+	t.Logf("実際: 読み取りの後=%d 回、書く操作の後=%d 回", read, opened)
+	check(t, read == 0 && opened == 1, "部品を作り直す回数が違います")
 }

@@ -334,14 +334,18 @@ const quitButton = () => !host && h("button", {
 
 const troubles = (s) => s.troubles.map((t) => note(t, "error"));
 
+// notJoinedState は、ブラウザーの画面で、加わっていないときにも様子を見せる。常駐が動いていないことは、ここに出る。
+const notJoinedState = (s) => !host && h("section", { class: "card" }, h("h2", {}, s.title), h("ul", {}, s.lines.filter((l) => l !== s.title).map((l) => h("li", {}, l))));
+
 function statusCards(s, ui) {
-  if (s.icon === "not-joined") return [...troubles(s), welcomeCard(s), s.problems.length ? problemsCard(s.problems, ui.done) : "", updateCard(s), h("div", { class: "row" }, logButton(), quitButton())];
+  if (s.icon === "not-joined") return [...troubles(s), notJoinedState(s) || "", welcomeCard(s), s.problems.length ? problemsCard(s.problems, ui.done) : "", updateCard(s), h("div", { class: "row" }, logButton(), quitButton())];
   const next = [];
   if (!s.joined) next.push(h("button", { class: "primary", onclick: () => go("settings") }, s.removed ? "もう一度加える" : "この PC を同期に加える"));
   else if (s.pending > 0) next.push(h("button", { class: "primary", onclick: () => go("pending") }, `どちらを使うか選ぶ（${s.pending} 件）`));
   else if (s.unlisted) { /* 一覧を読めない：足すことも勧めない */ }
   else if (s.items === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "同期する項目を足す"));
   else if (s.placed === 0) next.push(h("button", { class: "primary", onclick: () => go("items") }, "置き場所を指定する"));
+  if (s.compareHere) next.push(h("button", { onclick: () => go("pending") }, "保管庫と比べて、違うファイルを選ぶ"));
   if (s.icon === "offline") next.push(h("button", { onclick: () => go("settings") }, "設定を確かめる"));
   const held = s.icon === "ok" ? s.list.filter((i) => i.stopped || i.waiting.length).length : 0; // 見出しだけ読んでも、すべてがそろったと思わせない
   const said = summary(s), lines = s.lines.filter((l) => l !== s.title).map((l) => h("li", {}, l));
@@ -732,7 +736,7 @@ async function pendingPage(root, alive) {
       await new Promise((r) => setTimeout(r, 3000));
       if (!alive() || stopped) return;
       try {
-        const rep = await call("pending");
+        const rep = await call("pending", { watch: true });
         if (!alive()) return;
         if (rep.items.every((i) => i.shared.known)) { first = rep; await draw(); return; }
       } catch { /* つながるまで待つ */ }
@@ -1084,6 +1088,16 @@ const ready = (async () => {
       await sleep(2000);
     }
   }
+})();
+
+// ブラウザーの画面は、どのページを開いていても、実行ファイルが置き換わったことに 5 秒以内に気づく。
+if (!host) (async () => {
+  while (!stopped) {
+    await sleep(3000);
+    try { await call("screen"); } catch { /* 届かないことは、各ページが示す */ }
+  }
+  document.getElementById("dialog").close();
+  document.getElementById("main").replaceChildren(h("div", { class: "page" }, note(stopped.message, "error")));
 })();
 
 window.addEventListener("hashchange", () => go(location.hash.slice(1)));

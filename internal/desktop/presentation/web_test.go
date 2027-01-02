@@ -40,6 +40,11 @@ func (o *output) Write(p []byte) (int, error) {
 	return o.b.Write(p)
 }
 
+// sameExe は、実行ファイルが同じかの答えを差し替えます。
+type sameExe func() bool
+
+func (f sameExe) Same() bool { return f() }
+
 // console は、d の PC の画面の受け持ちを組み立てます。
 func console(w *rinfra.World, d *rinfra.Device, out *output) *application.Console {
 	alive := func() bool { return !d.Stopped }
@@ -48,12 +53,12 @@ func console(w *rinfra.World, d *rinfra.Device, out *output) *application.Consol
 		Hostname: func() (string, error) { return "MyBox", nil },
 		Update:   func() uapp.Status { return uapp.Status{Version: "v1.0.0"} },
 		Browser: &application.Browser{
-			Observe: d.Engine.NewObserver(rapp.ObserverConfig{Store: d.Engine.Store, Alive: alive, BadEntries: d.List.PeekHasBadEntry}),
+			Observe: d.Engine.NewObserver(rapp.ObserverConfig{Store: d.Engine.Store, Alive: alive, Items: d.List.PeekSync, BadEntries: d.List.PeekHasBadEntry}),
 			Log:     func() (string, error) { return "", nil },
 			Quit:    func() error { return nil },
 		},
 	}
-	return application.NewConsole(desk, func() bool { return true }, out)
+	return application.NewConsole(desk, sameExe(func() bool { return true }), out)
 }
 
 // serve は、d の PC で画面を配ります。
@@ -372,5 +377,35 @@ func TestAC_0XFB3YT0_03_Windows(t *testing.T) {
 	t.Logf("実際: 誤り=%v", err) // コマンドは、誤りを示して終了コード 1 で終わる
 	if err == nil || !strings.Contains(err.Error(), "タスクトレイ") {
 		t.Fatal("タスクトレイの画面を案内していません")
+	}
+}
+
+// AC-0XFB3YT0-04-ALL-OPS（どの操作も POST で呼べて、配る画面はトレイと同じ中身）
+func TestAC_0XFB3YT0_04_Post(t *testing.T) {
+	w, d := joined(t)
+	s := serve(t, w, d, &output{})
+	var refused []string
+	ops := 0
+	for _, name := range application.Operations() {
+		if name == "browse" { // 選ぶ窓は、ブラウザーの画面に無い（AC-0XFB3YT0-06）
+			continue
+		}
+		ops++
+		r := op(t, s, name, "{}")
+		if r.status != http.StatusOK || strings.Contains(r.body, "知らない操作") {
+			refused = append(refused, name)
+		}
+	}
+	var differ []string
+	for _, f := range []string{"/", "/index.html", "/app.js", "/style.css", "/logo.svg"} {
+		got := send(t, s, request{method: http.MethodGet, path: f})
+		want, status, _ := presentation.Serve("https://tomonari.invalid" + f)
+		if got.status != status || got.body != string(want) {
+			differ = append(differ, f)
+		}
+	}
+	t.Logf("実際: 呼んだ操作=%d、呼べないもの=%v、トレイと違うファイル=%v", ops, refused, differ)
+	if ops < 15 || len(refused) > 0 || len(differ) > 0 {
+		t.Fatal("POST で呼べない操作があるか、画面がトレイと違います")
 	}
 }

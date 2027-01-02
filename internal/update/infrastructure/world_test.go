@@ -201,11 +201,11 @@ func (i *installer) Stage(b []byte) error                   { i.staged = b; retu
 func (i *installer) Trial() (string, error)                 { return versionOf(i.staged), i.TrialErr }
 func (i *installer) Discard()                               { i.staged = nil }
 func (i *installer) Swap() error {
-	if i.RenameErr != nil {
-		return i.RenameErr
-	}
 	if i.OnSwap != nil {
 		i.OnSwap()
+	}
+	if i.RenameErr != nil {
+		return i.RenameErr
 	}
 	i.old, i.exe, i.staged = i.exe, i.staged, nil
 	return nil

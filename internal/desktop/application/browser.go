@@ -84,6 +84,27 @@ func (d *Desk) browserStatus(h rapp.SyncHealth, v *StatusView) {
 	}
 }
 
+// browserPending は、選び待ちの一覧です。常駐が動いていないときは、このプロセスで保管庫と比べます（REQ-0XFB3YT0-13）。
+// 常駐が動いているときと、開いた画面の見直し（watch）では、状態のロックを取らず、何も書きません。
+func (d *Desk) browserPending(watch bool) (any, error) {
+	if !watch && !d.Browser.Observe.Health().Running {
+		rep, err := d.Engine.CompareAlone(d.Sleep)
+		if err != nil {
+			return nil, err
+		}
+		out := pendingOf(rep)
+		if len(out.Waiting) > 0 {
+			out.Later = d.later()
+		}
+		return out, nil
+	}
+	rep, err := d.Browser.Observe.PendingChoices()
+	if err != nil {
+		return nil, err
+	}
+	return pendingOf(rep), nil
+}
+
 // 上流の文のうち、Linux のブラウザーに合わないところです（INV-0XFAMCNS・REQ-0XFB3YT0-12）。
 var browserWords = strings.NewReplacer(
 	"タスクトレイの tomonari の画面の", "画面の",

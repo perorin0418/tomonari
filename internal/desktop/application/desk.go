@@ -64,6 +64,7 @@ type params struct {
 	Paths      []string          `json:"paths"`    // 消す操作で選んだ、フォルダーの中のパス（無ければ中のすべて）
 	All        bool              `json:"all"`      // 対象外のファイルをすべて出す
 	Together   bool              `json:"together"` // 一緒に消したものをまとめて戻す
+	Watch      bool              `json:"watch"`    // 開いた画面が、共有の中身を見られるようになったかを見直すだけ
 }
 
 // operations は、画面から呼べる操作です。端末のコマンドと同じ名前を付けます（AC-0010-18）。
@@ -160,6 +161,12 @@ func (d *Desk) status(p params) (any, error) {
 		v.Unlisted, list = true, ItemsView{Problems: []ProblemView{}}
 	}
 	l := list.(ItemsView)
+	if d.Browser != nil {
+		if t := d.Items.PeekTrouble(); t != "" {
+			v.Troubles = append(v.Troubles, t)
+		}
+		v.CompareHere = !src.Health().Running && v.Joined
+	}
 	v.Problems = l.Problems
 	for _, it := range l.Items {
 		if it.State != string(ssapp.Removed) {
@@ -171,6 +178,7 @@ func (d *Desk) status(p params) (any, error) {
 		}
 	}
 	v.Pending = len(src.PendingNames())
+	v.CompareHere = v.CompareHere && v.Placed > 0 && v.Pending == 0
 	v.Uncopyable = []UncopyableView{}
 	for _, u := range h.Uncopyable {
 		v.Uncopyable = append(v.Uncopyable, UncopyableView{Item: u.Item, Path: u.Path, Reason: u.Reason, Fix: u.Fix})
@@ -318,7 +326,10 @@ func (d *Desk) setLocation(p params) (any, error) {
 	return ItemView{Name: domain.ItemName(ev.ItemName), State: string(ev.State), Kind: string(ev.Kind)}, err
 }
 
-func (d *Desk) pending(params) (any, error) {
+func (d *Desk) pending(p params) (any, error) {
+	if d.Browser != nil {
+		return d.browserPending(p.Watch)
+	}
 	rep, err := d.Engine.PendingChoices()
 	if err != nil {
 		return nil, err

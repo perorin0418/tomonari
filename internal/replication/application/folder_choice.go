@@ -54,7 +54,7 @@ func (e *Engine) openFolder(name domain.ItemName) (f *domain.FolderReplica, r *f
 	for e.scanFolder(f, r); slices.ContainsFunc(r.usable(f), func(root string) bool { return len(r.trees[root].unread) > 0 }); {
 		e.scanFolder(f, r)
 	}
-	if e.st.Link.cut() || e.Cipher == nil {
+	if e.cutOff() || e.Cipher == nil {
 		return f, r, false, nil
 	}
 	job := e.listJob(f, r)

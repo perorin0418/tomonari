@@ -19,6 +19,8 @@ type ObserverConfig struct {
 	Alive func() bool
 	// BadEntries は、形が誤っている項目があるかを、何も書かずに返します（無ければ無いとみなす）。
 	BadEntries func() bool
+	// Items は、同期の一覧を、何も書かず、通知せずに返します（無ければ、選び待ちを読めない）。
+	Items func() ([]domain.SyncItem, error)
 }
 
 // Observer は、常駐でないプロセスの読み取りの口です。状態のロックを取らず、何も書かず、通知もしません（POL-0XFATGNJ）。
@@ -120,6 +122,25 @@ func (o *Observer) Troubles() []string { return o.read().troubles() }
 // PendingNames は、選び待ちの項目の名前です。
 func (o *Observer) PendingNames() []domain.ItemName { return o.read().pendingNames() }
 
+// PendingChoices は、選び待ちの項目と、まだ比べていない項目を返します。状態のロックを取らず、何も書きません。
+// 保管庫は、中身を読むだけです。
+func (o *Observer) PendingChoices() (PendingReport, error) {
+	v := o.read()
+	v.st = v.st.Clone() // 比べる途中の覚えは、残さない
+	alive := o.cfg.Alive != nil && o.cfg.Alive()
+	v.DaemonRunning = func() bool { return alive }
+	if alive && o.cfg.Link != nil {
+		if l, ok, err := o.cfg.Link.Load(); err == nil && ok {
+			v.st.Link = l
+		}
+	}
+	v.Items = o.cfg.Items
+	if v.Vault = o.e.shownVault(); v.Vault == nil || v.Items == nil {
+		return PendingReport{}, nil
+	}
+	return v.pendingReport()
+}
+
 // Folders は、フォルダーの項目の様子を、名前の順に返します。
 func (o *Observer) Folders() ([]FolderView, error) {
 	v := o.read()
@@ -142,6 +163,18 @@ func (e *Engine) shownCipher() domain.Cipher {
 	}
 	defer e.mu.Unlock()
 	return e.Cipher
+}
+
+// shownVault は、状態のロックを待たずに、今の保管庫の部品を返します。
+func (e *Engine) shownVault() domain.Vault {
+	if v := e.seenVault.Load(); v != nil {
+		return *v
+	}
+	if !e.mu.TryLock() {
+		return nil
+	}
+	defer e.mu.Unlock()
+	return e.Vault
 }
 
 // KeyReady は、今の鍵があるかを返します（状態のロックを待ちません）。

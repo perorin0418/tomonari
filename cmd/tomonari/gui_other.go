@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	dapp "github.com/perorin0418/tomonari/internal/desktop/application"
@@ -49,19 +48,21 @@ func serveGUI(ctx context.Context, port int, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// 実行ファイルの場所は、置き換わる前の今、求めておく。
+	return a.serveGUI(ctx, port, out)
+}
+
+func (a *app) serveGUI(ctx context.Context, port int, out io.Writer) error {
+	// 実行ファイルの中身と場所は、置き換わる前の今、求めておく。
+	const self = "/proc/self/exe"
 	exe, err := os.Executable()
 	if err != nil {
-		return err
-	}
-	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
 	hostname, err := os.Hostname()
 	if err != nil {
 		return err
 	}
-	console := dapp.NewConsole(a.browserDesk(), uinfra.NewExecutable(exe).Same, out)
+	console := dapp.NewConsole(a.browserDesk(), uinfra.NewExecutable(self, uinfra.LaunchPath(os.Args[0], self, exe)), out)
 	return dpres.Server{Port: port, Hostname: hostname, Addresses: lanAddresses()}.Serve(ctx, console, out)
 }
 
@@ -79,7 +80,7 @@ func (a *app) browserDesk() *dapp.Desk {
 		Browser: &dapp.Browser{
 			Observe: a.engine.NewObserver(rapp.ObserverConfig{
 				Store: &rinfra.StateFile{Path: a.paths.State()}, Link: rinfra.LinkFile{Path: a.paths.Link()},
-				Alive: a.lock.Alive, BadEntries: a.list.PeekHasBadEntry,
+				Alive: a.lock.Alive, Items: a.list.PeekSync, BadEntries: a.list.PeekHasBadEntry,
 			}),
 			Quit: (&rapp.Quitter{Store: rinfra.QuitFile{Path: a.paths.Quit()}, Alive: a.lock.Alive}).Request,
 			Log:  func() (string, error) { return dinfra.Tail(a.paths.Log(), logLines) },

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/perorin0418/tomonari/internal/syncset/domain"
 )
@@ -138,6 +139,13 @@ type Service struct {
 	Tray bool
 
 	unsaved map[string]string // 通知の覚えを書けないときの、動いている間だけの覚え
+
+	peekMu    sync.Mutex
+	peekItems []domain.SyncItem // Peek が直前に読めた一覧
+	peekProbs []Problem
+	peekRead  bool
+	peekFails int
+	peekErr   error
 }
 
 // lock は、ロックを取ります。
@@ -451,6 +459,10 @@ func (s *Service) reload(write bool) ([]domain.SyncItem, []Problem, error) {
 	var items []domain.SyncItem
 	var problems []Problem
 	kinds := map[string]string{}
+	var failed map[string]bool // 書かずに読むときの、常駐が書き直せなかったと覚えた記載
+	if !write {
+		failed = s.notRewritten()
+	}
 	for file, data := range files {
 		var readErr error
 		if data == nil {
@@ -473,6 +485,10 @@ func (s *Service) reload(write bool) ([]domain.SyncItem, []Problem, error) {
 					r = domain.EntryRead{Exists: true, Err: werr}
 				}
 			}
+			if !r.Canonical && !write && failed[Problem{FileName: file, Item: name, Kind: domain.NotRewritten}.key()] {
+				problems = append(problems, Problem{FileName: file, Item: name, Kind: domain.NotRewritten, Reason: "記載を決まった書き方に書き直せない"})
+				r = domain.EntryRead{Exists: true, Err: errNotRewritten}
+			}
 		}
 		it := domain.SyncItem{Name: name, State: r.State(), Kind: r.Kind(), Locations: locs.Of(name), EntryFile: file}
 		it.Overlapping = overlaps[name]
@@ -481,7 +497,7 @@ func (s *Service) reload(write bool) ([]domain.SyncItem, []Problem, error) {
 			it.KindMismatched = locs.OfKind(name, otherKind(it.Kind))
 		}
 		if it.State == domain.Listed && it.Kind == domain.FolderItem {
-			bad, err := s.fillExcludes(&it, write)
+			bad, err := s.fillExcludes(&it, write, failed)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -586,12 +602,64 @@ func (s *Service) List() ([]ItemView, []Problem, error) {
 }
 
 // Peek は、List と同じ一覧を、何も書かず、通知せず、ロックを取らずに返します（常駐でないプロセスが読む口。POL-0XFATGNJ）。
+// 読めないときは直前に読めた一覧を返し、続けて読めなければ、理由を PeekTrouble が返します。
 func (s *Service) Peek() ([]ItemView, []Problem, error) {
-	items, problems, err := s.reload(false)
+	items, problems, err := s.peek()
 	if err != nil {
 		return nil, nil, err
 	}
 	return s.views(items), problems, nil
+}
+
+// PeekSync は、Peek と同じ読み方で、SyncItem を返します。
+func (s *Service) PeekSync() ([]domain.SyncItem, error) {
+	items, _, err := s.peek()
+	return items, err
+}
+
+// PeekTrouble は、Peek が続けて読めないでいる理由です（無ければ空）。
+func (s *Service) PeekTrouble() string {
+	s.peekMu.Lock()
+	defer s.peekMu.Unlock()
+	if s.peekErr == nil || s.peekFails < 2 {
+		return ""
+	}
+	return "同期する項目の一覧を読めません：" + s.peekErr.Error()
+}
+
+func (s *Service) peek() ([]domain.SyncItem, []Problem, error) {
+	items, problems, err := s.reload(false)
+	s.peekMu.Lock()
+	defer s.peekMu.Unlock()
+	if err != nil {
+		s.peekFails, s.peekErr = s.peekFails+1, err
+		if !s.peekRead {
+			return nil, nil, err
+		}
+		return slices.Clone(s.peekItems), slices.Clone(s.peekProbs), nil
+	}
+	s.peekItems, s.peekProbs, s.peekRead, s.peekFails, s.peekErr = items, problems, true, 0, nil
+	return slices.Clone(items), slices.Clone(problems), nil
+}
+
+var errNotRewritten = errors.New("記載を決まった書き方に書き直せない")
+
+// notRewritten は、常駐が書き直せなくて知らせを頼んだ記載を、覚えを読むだけで返します。
+func (s *Service) notRewritten() map[string]bool {
+	out := map[string]bool{}
+	if s.Memory == nil {
+		return out
+	}
+	seen, err := s.Memory.Notified()
+	if err != nil {
+		return out
+	}
+	for k, kind := range seen {
+		if domain.ProblemKind(kind) == domain.NotRewritten {
+			out[k] = true
+		}
+	}
+	return out
 }
 
 func (s *Service) views(items []domain.SyncItem) []ItemView {

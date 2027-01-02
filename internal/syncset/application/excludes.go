@@ -75,7 +75,7 @@ func (s *Service) writeExclude(itemFile string, e domain.ExcludeEntry) error {
 
 // fillExcludes は、一覧にあるフォルダーの項目に、除外を入れます。1 つでも読めなければ「読めない」とし、
 // 読めた分だけを渡しません（POL-0006-BAD-EXCLUDE-STOPS-ITEM）。
-func (s *Service) fillExcludes(it *domain.SyncItem, write bool) ([]Problem, error) {
+func (s *Service) fillExcludes(it *domain.SyncItem, write bool, failed map[string]bool) ([]Problem, error) {
 	recs, err := s.readExcludes(it.Name, it.EntryFile)
 	if err != nil { // 除外のフォルダーを開けない：この項目だけを止める（POL-0006・E2E-0012）
 		it.ExcludesUnreadable = true
@@ -93,6 +93,8 @@ func (s *Service) fillExcludes(it *domain.SyncItem, write bool) ([]Problem, erro
 			} else {
 				kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない（"+werr.Error()+"）"
 			}
+		case !r.Canonical && failed[Problem{FileName: r.file, Item: it.Name, Kind: domain.NotRewritten, Exclude: true}.key()]:
+			kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない"
 		default:
 			continue
 		}

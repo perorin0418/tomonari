@@ -33,9 +33,7 @@ func TestAC_0XFB3YT0_18_QuitReplacing(t *testing.T) {
 			case "置き換える":
 				p.inst.OnSwap = func() { p.inst.OnSwap = nil; block() }
 				if fail {
-					p.inst.RenameErr = errDenied
-					p.inst.OnSwap = nil
-					p.gh.OnDownload = func() { p.gh.OnDownload = nil; block() }
+					p.inst.RenameErr = errDenied // 置き換えの途中で頼まれた後、名前の付け替えが失敗する
 				}
 			}
 			w.publish("v1.1.0")
@@ -50,18 +48,35 @@ func TestAC_0XFB3YT0_18_QuitReplacing(t *testing.T) {
 			close(quit)
 			early := false
 			select {
-			case <-ended:
+			case err := <-ended:
 				early = true
+				if err != nil {
+					t.Fatal(err)
+				}
 			case <-time.After(700 * time.Millisecond):
 			}
 			close(resume)
+			var ranErr error
 			if !early {
-				<-ended
+				ranErr = <-ended
 			}
 			time.Sleep(200 * time.Millisecond)
 			t.Logf("実際: 段階=%s、失敗=%v、受けた=%v、済む前に終わった=%v、実行ファイル=%q、起動し直した回数=%d、残った別名=%q、状態=%s", at, fail, accepted, early, p.inst.exe, p.inst.Restarts, p.inst.staged, p.u.State())
-			if !accepted || p.inst.Restarts != 0 || len(p.inst.exe) == 0 || len(p.inst.staged) != 0 {
-				t.Fatal("起動し直さずに終わっていないか、実行ファイルが残っていません")
+			want := "v1.0.0"
+			if at == "置き換える" && !fail {
+				want = "v1.1.0"
+			}
+			got, progress := versionOf(p.inst.exe), p.status().Progress
+			t.Logf("実際: 中身の版=%s、終わりの誤り=%v、進み具合=%q", got, ranErr, progress)
+			if !accepted || p.inst.Restarts != 0 || got != want || len(p.inst.staged) != 0 {
+				t.Fatal("起動し直さずに終わっていないか、実行ファイルが違います")
+			}
+			// 取ってくる途中は、まだ何も置き換えていないので、待たずに終わってよい。
+			if at != "取ってくる" && (early || ranErr != nil) {
+				t.Fatal("置き換えが済むのを待たずに終わったか、誤りで終わりました")
+			}
+			if progress == "起動し直している" {
+				t.Fatal("起動し直さないのに、起動し直していると見せます")
 			}
 		}
 	}
@@ -121,7 +136,7 @@ func TestAC_0XFB3YT0_19_OldExe(t *testing.T) {
 		}
 	}
 	write(path, "v1")
-	exe := uinfra.NewExecutable(path)
+	exe := uinfra.NewExecutable(path, path)
 	first := exe.Same()
 	write(path+".new", "v2")
 	if err := os.Rename(path, path+".old"); err != nil {
@@ -137,8 +152,36 @@ func TestAC_0XFB3YT0_19_OldExe(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone := exe.Same()
-	t.Logf("実際: 起動した直後=%v、置き換えた後=%v、同じ中身に戻した=%v、無いとき=%v、初めから読めない=%v", first, replaced, back, gone, uinfra.NewExecutable(path).Same())
-	if !first || replaced || !back || gone || uinfra.NewExecutable(path).Same() {
+	t.Logf("実際: 起動した直後=%v、置き換えた後=%v、同じ中身に戻した=%v、無いとき=%v、初めから読めない=%v", first, replaced, back, gone, uinfra.NewExecutable(path, path).Same())
+	if !first || replaced || !back || gone || uinfra.NewExecutable(path, path).Same() {
 		t.Fatal("同じ実行ファイルかの答えが違います")
+	}
+}
+
+// AC-0XFB3YT0-19-OLD-EXE（起動に使ったシンボリックリンクの差し先を付け替えても気づく）
+func TestAC_0XFB3YT0_19_Symlink(t *testing.T) {
+	dir := t.TempDir()
+	v1, v2, link := filepath.Join(dir, "v1"), filepath.Join(dir, "v2"), filepath.Join(dir, "tomonari")
+	for p, body := range map[string]string{v1: "v1", v2: "v2"} {
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(v1, link); err != nil {
+		t.Skip("シンボリックリンクを作れません：", err)
+	}
+	launched := uinfra.LaunchPath(link, v1, "fallback")
+	exe := uinfra.NewExecutable(v1, launched)
+	first := exe.Same()
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(v2, link); err != nil {
+		t.Fatal(err)
+	}
+	other := uinfra.LaunchPath(v2, v1, "fallback")
+	t.Logf("実際: 起動に使った場所=%q、直後=%v、差し替えた後=%v、別のファイルを指す arg0=%q", launched, first, exe.Same(), other)
+	if launched != link || !first || exe.Same() || other != "fallback" {
+		t.Fatal("差し替えに気づきません")
 	}
 }

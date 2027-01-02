@@ -66,6 +66,7 @@ type Updater struct {
 	failed      string      // 入れ替えに失敗した版
 	notices     []string    // まだ頼んでいない通知
 	aborted     bool        // 終了を頼まれて、始めた入れ替えをやめた
+	stopped     bool        // 終了するので、起動し直さずに終わる
 	closing     atomic.Bool // 常駐を終えるところ（mu を待たずに立てる）
 	paused      bool        // 同期に加わっていないので、止めている
 	qmu         sync.Mutex  // quit と asking を守る（同期が止まるのを待つ間も終了の頼みを受けられるよう、mu と分ける）
@@ -156,6 +157,14 @@ func (u *Updater) giveUp() {
 	if u.maySync() {
 		u.report(u.Host.RequestRelease(u.holdNumber))
 	}
+}
+
+// stopWithoutRestart は、起動し直さずに終わることを覚えます（残る様子を「起動し直している」にしないため）。
+func (u *Updater) stopWithoutRestart() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.stopped = true
+	u.save()
 }
 
 func (u *Updater) setMark(m Mark) {
@@ -390,6 +399,9 @@ func (u *Updater) status() Status {
 	case domain.Restarting, domain.Restarted:
 		s.Progress = "起動し直している"
 		s.Reason = u.rollout.RefuseReason()
+		if u.stopped {
+			s.Progress, s.Reason = "終了するので起動し直していない", ""
+		}
 	}
 	return s
 }
@@ -714,7 +726,8 @@ func (u *Updater) replace() {
 	}
 	if u.closing.Load() {
 		u.Install.Discard() // 同期が止まるのを待つ間に、終了を頼まれた：まだ置き換えていないので、始めずに終わる
-		if syncing {        // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
+		u.stopWithoutRestart()
+		if syncing { // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
 			u.giveUp()
 		}
 		return
@@ -727,9 +740,7 @@ func (u *Updater) replace() {
 	}
 	if !u.askRestart() {
 		// 終了を頼まれた：置き換えた実行ファイルは残し、起動し直さずに終わる。自分が止めた分は戻す（INV-0XFAMDYP）。
-		u.mu.Lock()
-		u.save()
-		u.mu.Unlock()
+		u.stopWithoutRestart()
 		if syncing {
 			u.giveUp()
 		}

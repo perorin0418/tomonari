@@ -106,6 +106,7 @@ type Engine struct {
 	recv      atomic.Pointer[receiverParts] // 受け取りの部品が、状態のロックを取れないときに使う控え
 	verified  atomic.Uint64                 // 同じ AWS アカウントだと確かめた部品（connSeq+1。0 は無し）
 	shown     atomic.Pointer[domain.Cipher] // 読み取りの口が、状態のロックを取らずに読む鍵
+	seenVault atomic.Pointer[domain.Vault]  // 同じく、保管庫の部品
 
 	mu               sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
 	st               *State

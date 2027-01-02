@@ -9,6 +9,7 @@ import (
 	"time"
 
 	rapp "github.com/perorin0418/tomonari/internal/replication/application"
+	uapp "github.com/perorin0418/tomonari/internal/update/application"
 
 	"github.com/perorin0418/tomonari/internal/desktop/domain"
 )
@@ -29,8 +30,8 @@ var readOps = map[string]bool{"status": true, "item list": true, "screen": true,
 // Console は、ブラウザーの画面の操作を受ける口です（集約 WebConsole）。
 type Console struct {
 	Desk *Desk // Browser を持つ
-	// Same は、実行ファイルが起動したときと同じかを返します。
-	Same func() bool
+	// Exe は、実行ファイルが起動したときと同じかを返します。
+	Exe uapp.RunningExecutable
 	// Out は、端末への出力です。
 	Out io.Writer
 	// Every は、実行ファイルを見る間隔です。
@@ -44,6 +45,7 @@ type Console struct {
 	replaced chan struct{} // 入れ替わりに気づいたら閉じる
 	old      bool
 	running  int
+	writing  int // そのうち、読むだけでない操作
 	inflight sync.WaitGroup
 
 	prep    sync.Mutex // 部品の用意
@@ -56,8 +58,8 @@ type Console struct {
 }
 
 // NewConsole は、desk の操作をブラウザーに出す口を作ります。desk.Browser は必ず要ります。
-func NewConsole(desk *Desk, same func() bool, out io.Writer) *Console {
-	c := &Console{Desk: desk, Same: same, Out: out, Every: 2 * time.Second, Linger: 10 * time.Second, web: domain.NewWebConsole(), replaced: make(chan struct{})}
+func NewConsole(desk *Desk, exe uapp.RunningExecutable, out io.Writer) *Console {
+	c := &Console{Desk: desk, Exe: exe, Out: out, Every: 2 * time.Second, Linger: 10 * time.Second, web: domain.NewWebConsole(), replaced: make(chan struct{})}
 	desk.Browser.Trouble = func() string {
 		c.trouble.Lock()
 		defer c.trouble.Unlock()
@@ -75,7 +77,7 @@ func (c *Console) State() domain.WebState {
 
 // Serve は、待ち受けられたので、保管庫の部品を用意して応答を始めます。用意できなくても始めます（INV-0XFAMCVM）。
 func (c *Console) Serve() error {
-	c.prepare()
+	c.prepare(false)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.web.Serve()
@@ -89,7 +91,8 @@ func (c *Console) RefuseStart() error {
 }
 
 // prepare は、保管庫の部品が用意できていないか、設定が変わったときに用意し直します（INV-0XFAMCVM）。
-func (c *Console) prepare() {
+// again なら、設定が同じでも用意し直します。端末で AWS の認証情報や合言葉が直されていることがあるためです。
+func (c *Console) prepare(again bool) {
 	c.prep.Lock()
 	defer c.prep.Unlock()
 	note := func(text string) {
@@ -103,7 +106,7 @@ func (c *Console) prepare() {
 		note("")
 		return
 	}
-	if c.ready && set == c.set {
+	if !again && c.ready && set == c.set {
 		return
 	}
 	err = c.Desk.Vault.Attach()
@@ -115,9 +118,10 @@ func (c *Console) prepare() {
 	note("")
 }
 
-// enter は、操作を 1 つ受け付けます。断るなら、その答えを返します。
-func (c *Console) enter() (first bool, refused *Reply) {
-	same := c.Same()
+// enter は、操作を 1 つ受け付けます。断るなら、その答えを返します。alone は、同じ種類（読むだけか、そうでないか）で、
+// ほかに進行中の操作が無いことです。読むだけの操作では、どの操作も無いことです。
+func (c *Console) enter(read bool) (alone bool, refused *Reply) {
+	same := c.Exe.Same()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !same {
@@ -131,12 +135,19 @@ func (c *Console) enter() (first bool, refused *Reply) {
 	}
 	c.inflight.Add(1)
 	c.running++
-	return c.running == 1, nil
+	if read {
+		return c.running == 1, nil
+	}
+	c.writing++
+	return c.writing == 1, nil
 }
 
-func (c *Console) leave() {
+func (c *Console) leave(read bool) {
 	c.mu.Lock()
 	c.running--
+	if !read {
+		c.writing--
+	}
 	c.mu.Unlock()
 	c.inflight.Done()
 }
@@ -151,6 +162,15 @@ func (c *Console) replace() {
 	fmt.Fprintln(c.Out, "tomonari: 実行ファイルが置き換わったので終了します。もう一度 tomonari gui-serve を実行してください")
 }
 
+// reads は、何も書かない操作かを返します。選び待ちは、開いた画面の見直し（watch）だけが読むだけです。
+func (r request) reads() bool {
+	if r.Op == "pending" {
+		var p params
+		return json.Unmarshal(r.Args, &p) == nil && p.Watch
+	}
+	return readOps[r.Op]
+}
+
 // Handle は、画面からの頼みの JSON を行って、答えの JSON を返します。読めない頼みには答えません（空を返す）。
 // 頼みの中身には合言葉が入りうるので、どこにも出しません（INV-0XFAMD7R）。
 func (c *Console) Handle(message []byte) string {
@@ -158,15 +178,17 @@ func (c *Console) Handle(message []byte) string {
 	if err := json.Unmarshal(message, &r); err != nil || r.Op == "" {
 		return ""
 	}
-	first, refused := c.enter()
+	read := r.reads()
+	alone, refused := c.enter(read)
 	if refused != nil {
 		refused.ID = r.ID
 		return encode(*refused)
 	}
-	defer c.leave()
-	// 読み直しは、ほかの操作が無いときだけ用意し直す（操作の途中では、待たされる）。
-	if !readOps[r.Op] || first {
-		c.prepare()
+	defer c.leave(read)
+	// 読み直しは、ほかの操作が無いときだけ用意し直す（操作の途中では、待たされる）。読むだけでない操作は、ほかに
+	// 進行中の書く操作が無ければ、設定が同じでも作り直す。
+	if !read || alone {
+		c.prepare(!read && alone)
 	}
 	return encode(c.Desk.answer(r))
 }
@@ -188,7 +210,7 @@ wait:
 			}
 			break wait
 		case <-tick.C:
-			if !c.Same() {
+			if !c.Exe.Same() {
 				c.mu.Lock()
 				c.replace()
 				c.mu.Unlock()
