@@ -4,15 +4,15 @@ story: STORY-0XF9K1KE-GUI-SERVE
 delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2027-01-02T08:37:47Z"
+at: "2027-01-02T08:48:00Z"
 tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: 122c6638f424faf0bbecbec265d94d2408be16e9
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 7704c820c8d29b81898c8121a9177258bdb4316d
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
       blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/field.yaml
@@ -24,11 +24,11 @@ files:
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 3a2914f5312bc8a340c391383033bf0954244ca3
+      blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3
     - path: spec/strategic/glossary.yaml
       blob: 86c2d80a54de1d9f5edccf16ff1dbc3e4ed6808a
     - path: spec/strategic/quality.yaml
@@ -37,24 +37,21 @@ votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: ストーリーの「トレイの画面と同じ操作（参加、一覧と保存先、復元と削除、状態の確認）」は、WebConsole が同じ HTML・JS と画面の操作の口を使うことで満たす形になっています。別プロセスで足りない読み取り・終了の頼み・版の確認の口も replication と update に定義され、人の答え（LAN の別の PC から直接開く・認証なし）と「一時的に起動する」にも合うので、次の工程へ進めてよいと判断します。
+      reason: ストーリーの「トレイの画面と同じ操作（参加、同期の一覧と保存先、復元と削除、状態の確認）」は、WebConsole が同じ HTML・JS と操作の口を使うことで満たされ、今回の差分でトレイのメニューにしか無い操作（選び待ちを後から選ぶ、常駐の終了）も状態の画面に置くと決まりました。人の答え（LAN の別の PC から直接開く・認証なし）と「一時的に起動する」とも食い違わず、次の工程へ進めてよいと判断します。
       concerns:
-          - 'Low: Linux の画面で「常駐の終了」を押すと、画面からは常駐を起動し直せず、次のログインか端末の操作が要ります。トレイの画面にも起動の操作は無いので「同じ操作」の範囲内ですが、「コマンドを覚えずに」の面では、終了の確かめの文で起動の仕方を案内するとよいです（INV-0XFAMDK9-WEB-JOIN-QUIT）。'
-          - 'Low: Host の確認は IP アドレス・localhost・OS のホスト名（.local を含む）だけを通すので、ルーターが付ける別のドメイン名（例：<ホスト名>.lan）で開くと 403 になります。開き方の答えと端末の URL 表示で回避できます（INV-0XFAMD1X-WEB-ACCESS）。'
-          - 'None: sdh check の警告（spec/detail/field.md の失効と、承認の失効）は、後の工程で確認し直すもので、エラーはありません。'
+          - 'None: sdh check は条件付きの合格で、残る警告は spec/detail/field.md の DETAIL-STALE と後の工程の SIGNOFF-STALE だけです。要判断事項はなく、AI レビューの指摘もありません。後の工程で確認し直せば足ります。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: ストーリーの「Windows のトレイの画面と同じ操作」（参加、一覧と保存先の指定、復元と削除、状態の確認）は、同じ HTML・JS と同じ操作の口を使う WebConsole の不変条件でそろい、起動・受け付け・常駐の終了・状態の読み取りも決まっている。質問の答え（LAN の別の PC から開く、認証なし）とも合っていて、次の工程へ進めてよい。
+      reason: ストーリーの「Windows のトレイの画面と同じ操作」（参加、一覧と保存先の指定、復元と削除、状態の確認）は WebConsole の不変条件と別プロセス向けの読み取り・終了の口でそろい、答え（LAN の別の PC から直接開く・認証なし）とも食い違わない。今回の差分（SIGHUP、POST だけと枠への埋め込みの禁止、ホスト名の大文字と小文字、選び待ちを状態の画面に置く、記載を書き直さない決まりを syncset にも書く）はこの形を崩さず、前の合議の Low（REL-0005 との食い違いなど）も解消しているので、次へ進めてよい。
       concerns:
-          - 'Low: 終了の頼みの扱いが context-map の REL-0005 と食い違う。REL-0005 は「常駐は起動したときに残っている頼みを捨てる」、replication の INV-0XFAMDYP-DAEMON-QUIT-REQUEST は「30 秒以内の頼みには起動した直後でも従う」。後の工程は戦術設計の不変条件に従い、戦略設計を次に直すときに文をそろえる。'
-          - 'Low: 置き場所の欄の入力例が Windows のパスに固定されている（app.js の pathField。「C:\Users\you\...」）。INV-0XFAMCNS の言い換えはタスクトレイと tomonari.exe を指す文だけを対象にしている。Linux の画面では「参照…」が無く手で入力するので、実装で / で始まる例にするとよい。'
+          - 'Low: spec/detail/model-desktop.md の「AI が決めたこと」の最初の項目に「集約はトレイ（Tray）1 つにした」が残り、後の節で WebConsole を集約に分けたことと食い違う。後の工程は model.yaml に従えば迷わない。'
+          - 'Low: Host の検査は IP アドレス・localhost・OS のホスト名（.local を含む）だけを通すので、ルーターが付ける別のドメイン名（<ホスト名>.lan など）で開くと 403 になる。端末に出る URL で回避できる（INV-0XFAMD1X-WEB-ACCESS）。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: ストーリーの「トレイの画面と同じ操作（参加、同期の一覧と保存先、復元と削除、状態の確認）」は WebConsole の不変条件と別プロセス向けの読み取り・終了の口でそろっており、人の答え（LAN の別の PC から開く・認証なし）とも食い違わない。見つけたのは Low だけで、実装の工程は model の不変条件に従えば進められる。
+      reason: 「Windows のトレイの画面と同じ操作（参加、同期の一覧と保存先の指定、ファイルの復元と削除、状態の確認）」は、WebConsole の不変条件でそろっています。今回の差分（SIGHUP、POST だけと枠への埋め込み禁止、トレイのメニューにしか無い操作を状態の画面に置く、終了の頼みと入れ替えの扱い）も、人の答え（LAN の別の PC から直接開く・認証なし）や「一時的に起動する」と食い違いません。差し戻すほどの問題は見つかりませんでした。
       concerns:
-          - 'Low: 確認済みの戦略設計（spec/strategic/context-map.yaml の REL-0005 の (1)）は「常駐は起動したときに残っている頼みを捨てる」とし、INV-0XFAMDYP-DAEMON-QUIT-REQUEST は「30 秒以内の頼みには起動した直後でも従う」としていて逆。AI レビューが残した Low 2 件には含まれていない。機能仕様・実装では INV を正とし、次に戦略設計を直すときに REL-0005 の文を合わせる。'
-          - 'Low: INV-0XFAMD1X-WEB-ACCESS のホスト名の照合に、大文字と小文字を区別しないことが書かれていない。ブラウザーは Host を小文字で送るので、大文字を含むホスト名を完全一致で比べると、PC の名前の URL が 403 になる。機能仕様の受け入れ条件に入れるとよい。'
-          - 'Low: 置き場所の欄の例が Windows のパス（app.js の pathField の C:\Users\...）。INV-0XFAMCNS の文の言い換えはタスクトレイ・tomonari.exe を指す文だけなので、Linux の画面にも Windows の例が出る。'
-          - 'Low: 別プロセスの読み取りで syncset の口が記載を書き直さない・通知しない決まりが、replication の POL-0XFATGNJ にだけ書かれ、syncset の model には無い。実装でこの口を落とさないようにする。'
+          - 'Low: Host の確認は IP アドレス・localhost・OS のホスト名（.local を含む）だけを通すため、ルーターが付ける別のドメイン名（<ホスト名>.lan など）で開くと 403 になります。端末に出す URL か IP アドレスで回避できます（INV-0XFAMD1X-WEB-ACCESS）。'
+          - 'None: spec/detail/model-desktop.md の「AI が決めたこと」の冒頭は「集約はトレイ（Tray）1 つにした」のままで、後の節の「集約 WebConsole に分けた」と読み比べると食い違います。model.yaml は 2 集約なので、後の工程の判断には影響しません。'
+          - 'None: 前の合議で挙がった REL-0005 と終了の頼みの不変条件の食い違いは、context-map.yaml を見る限り解消しています（30 秒を超えた頼みは捨て、30 秒以内は起動直後でも従う）。'

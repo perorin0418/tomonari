@@ -2,15 +2,15 @@ format: sdh/signoff@1
 kind: approval
 bundle: model
 by: ai-panel
-at: "2027-01-02T08:37:47Z"
+at: "2027-01-02T08:48:00Z"
 tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: 122c6638f424faf0bbecbec265d94d2408be16e9
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 7704c820c8d29b81898c8121a9177258bdb4316d
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
       blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/field.yaml
@@ -22,14 +22,14 @@ files:
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
       blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 3a2914f5312bc8a340c391383033bf0954244ca3
+      blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3
     - path: spec/strategic/glossary.yaml
       blob: 86c2d80a54de1d9f5edccf16ff1dbc3e4ed6808a
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
-round: 1
+round: 2
 epoch: 1
