@@ -15,7 +15,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # -race を付けたテストは遅いので、テストの名前を 8 つに分けて、別々のジョブで並列に実行する。
+  # 名前の順に 1 つずつ割り振るので、どのテストもどれか 1 つのジョブで必ず実行される。
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        if: matrix.shard == 0
+        run: go vet ./...
+      - name: テスト
+        shell: bash # pipefail を有効にして、一覧の取得の失敗を見落とさない
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+        run: |
+          names=$(go test -list . ./... | grep -E '^(Test|Example|Fuzz)' | LC_ALL=C sort -u |
+            awk -v n="$SHARDS" -v k="$SHARD" '(NR - 1) % n == k' | paste -sd '|' -)
+          test -n "$names"
+          go test -race -timeout 30m -run "^($names)\$" ./...
+
   release:
+    needs: test
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -33,10 +61,6 @@ jobs:
             echo "::error::$TAG は v1.2.3 の形ではありません"
             exit 1
           fi
-      - name: テスト
-        run: |
-          go vet ./...
-          go test -race -timeout 60m ./...
       - name: 実行ファイルを作る
         run: |
           mkdir dist

@@ -318,21 +318,22 @@ func TestAC_0010_30_OfflineNoticed(t *testing.T) {
 			p.Trouble.OnSend = func(d time.Duration) {
 				if d >= 5*time.Second && cut.IsZero() {
 					cut = w.now()
-					p.Gate.Hang = true
+					p.Gate.Hang.Store(true)
 				}
 			}
 			p.Write(L1, "big")
 			w.run(3 * time.Second)
 		} else {
 			cut = w.now()
-			p.Gate.Hang = true
+			p.Gate.Hang.Store(true)
 			w.run(500 * time.Millisecond)
 		}
 		for w.now().Sub(cut) < 2*time.Minute {
 			w.run(500 * time.Millisecond)
 		}
 		restored := w.now()
-		p.Gate.Hang, p.Trouble.SendTime = false, 0
+		p.Gate.Hang.Store(false)
+		p.Trouble.SendTime = 0
 		w.until(2*time.Minute, func() bool { return !back.IsZero() })
 		t.Logf("実際: 送っている途中=%v、切ってから気づくまで=%s、戻してから外れるまで=%s、アイコン=%s", uploading, noticed.Sub(cut), back.Sub(restored), tr.icon)
 		w.want(!noticed.IsZero() && noticed.Sub(cut) <= time.Minute && !back.IsZero() && back.Sub(restored) <= time.Minute, "1 分以内に気づきません")

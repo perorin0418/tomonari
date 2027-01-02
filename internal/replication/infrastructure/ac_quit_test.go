@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,10 +116,10 @@ func TestQuitLeftForRestartedDaemon(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
-	asked := 0
-	_ = (&application.Daemon{Engine: s.d.Engine, Quit: s.file, OnQuit: func() bool { asked++; return false }}).Run(ctx)
-	t.Logf("実際: 入口に聞いた回数=%d、頼みが残っている=%v", asked, s.left())
-	if asked == 0 || !s.left() {
+	var asked atomic.Int32 // Run が戻った後も、終了の頼みを見る goroutine が呼ぶことがある
+	_ = (&application.Daemon{Engine: s.d.Engine, Quit: s.file, OnQuit: func() bool { asked.Add(1); return false }}).Run(ctx)
+	t.Logf("実際: 入口に聞いた回数=%d、頼みが残っている=%v", asked.Load(), s.left())
+	if asked.Load() == 0 || !s.left() {
 		t.Fatal("起動し直しの間の頼みを失いました")
 	}
 }

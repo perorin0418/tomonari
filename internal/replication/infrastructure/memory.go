@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/perorin0418/tomonari/internal/replication/domain"
@@ -44,16 +45,16 @@ func (c *DeviceClock) Now() time.Time { return c.Base.Now().Add(c.Ahead) }
 
 // NetGate は、PC ごとのネットのつながりです。
 type NetGate struct {
-	Offline bool
+	Offline atomic.Bool
 	// Hang は、応答が返らない形で切れていることです。呼び出しは、時間の上限まで待ってから誤りになります。
-	Hang bool
+	Hang atomic.Bool
 	// Auth は、AWS の認証に失敗することです。
-	Auth bool
+	Auth atomic.Bool
 }
 
 // err は、つながっていないときの誤りです。
 func (g *NetGate) err() error {
-	if g.Auth {
+	if g.Auth.Load() {
 		return fmt.Errorf("%w：%w", domain.ErrOffline, domain.ErrAuth)
 	}
 	return domain.ErrOffline
@@ -64,11 +65,11 @@ func (g *NetGate) off(c *FakeClock, limit time.Duration) bool {
 	if g == nil {
 		return false
 	}
-	if g.Hang {
+	if g.Hang.Load() {
 		c.Advance(limit)
 		return true
 	}
-	return g.Offline || g.Auth
+	return g.Offline.Load() || g.Auth.Load()
 }
 
 // MemoryCloud は、試験の場の S3・SNS・SQS です（全 PC で共有）。
@@ -159,7 +160,7 @@ type MemoryVault struct {
 
 // ClockSkew は、この PC の時計が保管庫の時計よりどれだけ進んでいるかです。
 func (v MemoryVault) ClockSkew() (time.Duration, bool) {
-	if v.Gate != nil && (v.Gate.Offline || v.Gate.Hang || v.Gate.Auth) || v.Clock == nil || v.Cloud.Clock == nil {
+	if v.Gate != nil && (v.Gate.Offline.Load() || v.Gate.Hang.Load() || v.Gate.Auth.Load()) || v.Clock == nil || v.Cloud.Clock == nil {
 		return 0, false
 	}
 	return v.Clock.Now().Sub(v.Cloud.Clock.Now()), true
@@ -306,7 +307,7 @@ func (v MemoryVault) off() bool { return v.Gate.off(v.Cloud.Clock, callTimeout) 
 
 // Get は中身を読みます。
 func (v MemoryVault) Get(key string) (domain.VaultObject, error) {
-	if v.Gate != nil && v.Gate.Hang && strings.HasPrefix(key, "u/") {
+	if v.Gate != nil && v.Gate.Hang.Load() && strings.HasPrefix(key, "u/") {
 		v.Cloud.Clock.Advance(5 * time.Second) // 印の読み取りは、短く打ち切る
 		return domain.VaultObject{}, fmt.Errorf("%w（%w）", domain.ErrOffline, domain.ErrNoAnswer)
 	}
