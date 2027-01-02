@@ -1,0 +1,9 @@
+format: sdh/story@1
+id: STORY-0XF9K1KE-GUI-SERVE
+title: Linux でブラウザーの画面から操作する
+as: "Linux で tomonari を使う開発者"
+want: "tomonari gui-serve のようなコマンドで簡易サーバーを一時的に起動し、ブラウザーの画面で、Windows のトレイの画面と同じ操作（参加、同期の一覧と保存先の指定、ファイルの復元と削除、状態の確認など）をしたい"
+so_that: "コマンドを覚えずに設定を変更できるから"
+questions:
+  - { stage: story, q: "gui-serve の画面は、どこのブラウザーから開きますか", a: "LAN内の別PCから直接。LANは自宅などの安全な環境であることを前提として、認証は実装しない。" }
+  - { stage: story, q: "この作業の審査・承認を、人が都度行うか、AI の合議に任せるか", a: "AI の合議に任せる" }
