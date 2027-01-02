@@ -1,40 +1,42 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: VaultKey, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: ReplicaFile, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: DeletedBackup, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: FirstMark, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: FolderReplica, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: DeviceMembership, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0102-LOCAL-FIRST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0103-RECONCILE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0106-HEALTH-NOTICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0108-ONE-DAEMON, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0109-CLOCK-SKEW, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0110-OVERWRITE-NOTICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: VersionMark, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: SyncGate, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0140-MARK-RECHECK, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0141-HOLD-STOPS-ALL, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0142-START-HELD, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0145-MEMBER-AS-FILE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0146-FOLDER-REPLICA, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0147-FOLDER-PLACE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0150-SKIPPED, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0151-DRIVE-LOST, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0152-FIRST-BATCH-MARK, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0153-FOLDER-CHOICE, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0154-FOLDER-ROUND, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0155-BULK-IN-SLICES, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0156-EXCLUDED-PURGED, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0157-RESTORE-TOGETHER, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0158-KIND-CONFLICT, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0159-EXEC-BIT, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
-  - { id: POL-0160-MEMBER-PATH, blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c }
+  - { id: VaultKey, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: ReplicaFile, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: DeletedBackup, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: FirstMark, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: FolderReplica, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: DeviceMembership, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0102-LOCAL-FIRST, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0103-RECONCILE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0106-HEALTH-NOTICE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0108-ONE-DAEMON, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0109-CLOCK-SKEW, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0110-OVERWRITE-NOTICE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: VersionMark, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: SyncGate, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0140-MARK-RECHECK, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0141-HOLD-STOPS-ALL, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0142-START-HELD, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0144-UPDATE-OUTSIDE-SYNC, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0145-MEMBER-AS-FILE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0146-FOLDER-REPLICA, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0147-FOLDER-PLACE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0148-EXCLUDES-READ-FIRST, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0149-NOT-SYNCED-KEEPS-BASE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0150-SKIPPED, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0151-DRIVE-LOST, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0152-FIRST-BATCH-MARK, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0153-FOLDER-CHOICE, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0154-FOLDER-ROUND, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0155-BULK-IN-SLICES, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0156-EXCLUDED-PURGED, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0157-RESTORE-TOGETHER, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0158-KIND-CONFLICT, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0159-EXEC-BIT, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0160-MEMBER-PATH, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: QuitRequest, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
+  - { id: POL-0XFATGNJ-OTHER-PROCESS-READ, blob: 7704c820c8d29b81898c8121a9177258bdb4316d }
 ---
 # 写し（replication）の戦術設計の詳細
 
@@ -244,3 +246,9 @@ derives_from:
   - 消した後に項目を外して足し直し、消す前の古い中身を持つ PC が先に送ってきたときは、消したままにする（STORY-0006 の verify の段の答え）。今のコードはこの動きなので、用語集の「消した印」に「項目を外して足し直しても、消す操作より古い中身では消した印を上書きしない」と足し、INV-0151 の末尾の文をこれに合わせて書き直す。
 - FLOW-0001 の E2E-0002 と spec/detail/strategy.md の「外した方が新しければ…同期をやめたと通知する」の段の「その PC に同期をやめたと通知する」は、POL-0110 のとおり「外したときに保管庫へ届いていなかった変更があった PC に」と読む。次に戦略設計を直すときに文に足す。
 - 利用者に見せる文の言葉：新しく足す文（同期できない場所・確かめの文・消す口の答え）では「写す」を使わない（STORY-0006 の model の段）。前からある端末の文（internal/syncset/presentation/cli.go の「この PC で写すには…」、internal/replication/presentation/pending.go の「選ぶまで、その項目は写しません」など）は、この変更では直さない。
+
+## ブラウザーの画面の分（STORY-0XF9K1KE-GUI-SERVE）
+
+- 終了の頼みは、PC の中の状態のフォルダーの小さなファイルにする。シグナル（プロセス ID）は、ID の使い回しで別のプロセスに届きうるので使わない。
+- 常駐は 1 秒から 5 秒の間隔でこのファイルを確かめる。ファイルには頼んだ時刻を書く。30 秒を超えた頼みを捨てるのは、処理されずに残った頼みで、次に起動した常駐が終わらないようにするため。30 秒以内は、自動アップデートの起動し直しの間に届いた頼みを、起動した常駐が引き継げる長さ。起動し直しかどうかを見分ける印は作らない。
+- 状態の画面の読み取りは、状態のファイルを原子的な置き換え（書いてから名前を変える）で書いている前提で、ロックを取らずに読む。そうでなければ、実装で置き換えの書き方にそろえる。

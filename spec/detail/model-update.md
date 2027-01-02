@@ -1,10 +1,10 @@
 ---
 format: sdh/detail@1
 derives_from:
-  - { id: Rollout, blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2 }
-  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2 }
-  - { id: POL-0502-ACT-ON-MARK, blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2 }
-  - { id: UpdateHold, blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2 }
+  - { id: Rollout, blob: 657ec27f8be4f229a63ae7723ed71601e133da67 }
+  - { id: POL-0501-CHECK-EVERY-THIRTY, blob: 657ec27f8be4f229a63ae7723ed71601e133da67 }
+  - { id: POL-0502-ACT-ON-MARK, blob: 657ec27f8be4f229a63ae7723ed71601e133da67 }
+  - { id: UpdateHold, blob: 657ec27f8be4f229a63ae7723ed71601e133da67 }
 ---
 # 自動アップデート（update）の戦術設計の詳細
 
@@ -37,3 +37,7 @@ derives_from:
 - 印を上げるのは、書く直前にもう一度比べて、まだ上げてよいときだけにする（待っている間に自分の版が取り下げられることがあるため）。
 - 加わっているかは、入口が渡す Active の口を update が自分で読む（イベントでは受け取らない）。
 - 通知と案内の文は、トレイのある PC（Windows）では画面のページの名前で、無い PC では端末のコマンドで示す。
+
+## ブラウザーの画面の分（STORY-0XF9K1KE-GUI-SERVE）
+
+- 「実行ファイルが入れ替わったか」は、起動したときに自分の実行ファイルのパスと SHA-256 を覚え、問われるたびにそのパスのファイルを読み直して比べる。5 秒ごとに全体を読まないよう、大きさと更新時刻が変わっていなければ前の値を使う。

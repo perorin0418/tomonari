@@ -1,51 +1,39 @@
 format: sdh/review@1
 bundle: model
 round: 1
-at: "2026-12-28T16:06:45Z"
-tool_version: 0.12.0
+at: "2027-01-02T08:35:25Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: 122c6638f424faf0bbecbec265d94d2408be16e9
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: 7704c820c8d29b81898c8121a9177258bdb4316d
     - path: spec/contexts/syncset/model.yaml
       blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/field.yaml
-      blob: 8bb55803b584c1c6a91afb901d613d7a32d2f4e9
+      blob: 574feeede67db38634be314b52a96dc1bc6b4d70
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: 03b7edb1eb0c2a7746236b3398446f321d66e02d
     - path: spec/laws.yaml
       blob: 16dcec2d3137ffd20131cf493d28f6b6b8f91387
     - path: spec/strategic/context-map.yaml
-      blob: 722c787574324096434f667da5dd58e3cfbde921
+      blob: 3a2914f5312bc8a340c391383033bf0954244ca3
     - path: spec/strategic/glossary.yaml
-      blob: ca75384ea825aec0fd6d9a65a0e3e1a496442dd6
+      blob: 86c2d80a54de1d9f5edccf16ff1dbc3e4ed6808a
     - path: spec/strategic/quality.yaml
       blob: 2ff465242e26d81fababd87586d5ee742ddd02a0
 reviews:
     - reviewer: spec-reviewer
       findings: []
     - reviewer: domain-reviewer
-      findings:
-          - summary: 用語集の「手元に持つ共有の中身」の定義が、INV-0150・POL-0151 の決め方（先に写した書き換えを含む）と違う
-            at: spec/strategic/glossary.yaml
-            resolution: declined
-            reason: INV-0150・POL-0151 の括弧に違いを書いた。用語集は審査済みの戦略設計にあり、振る舞いは model で決まっているので、spec/detail/model-replication.md の持ち越しに入れた（人の指示「シンプルにして」）
+      findings: []
     - reviewer: flow-reviewer
-      findings:
-          - summary: 中のパスの値オブジェクト MemberPath が無く、用語集の code_name と REL-0001・REL-0005 の carries に書かれていない
-            at: spec/contexts/replication/model.yaml
-            resolution: declined
-            reason: 作ると context-map を直すことになり、戦略設計の審査がやり直しになる。中のパスは画面に出す文と口の引数で、振る舞いは POL-0160 と受入基準で決まるので、spec/detail/model-replication.md の持ち越しに入れた
-          - summary: 写し直す中身の決め方が、E2E-0003・E2E-0007・用語集と INV-0150 で違う
-            at: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-            resolution: declined
-            reason: 戦術設計の決め方（先に写した書き換えを古い中身で戻さない）が正しく、通しの約束の書き方を合わせるのは戦略設計の直し。振る舞いは変わらないので、spec/detail/model-replication.md の持ち越しに入れた
+      findings: []
