@@ -1,17 +1,17 @@
 format: sdh/review@1
 bundle: feature
 round: 1
-at: "2026-12-28T16:12:37Z"
-tool_version: 0.12.0
+at: "2027-01-02T08:50:03Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -29,7 +29,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
       blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
@@ -44,20 +44,28 @@ files:
       blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
     - path: spec/features/FEAT-0017-DELETE.yaml
       blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/features/FEAT-0XFB3YT0-GUI-SERVE.yaml
+      blob: 9db9964f01d7cccdfe501165a07d2d99bae31427
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
 reviews:
     - reviewer: spec-reviewer
-      findings:
-          - summary: まれな場面の受入基準が多すぎる（FEAT-0002 の AC-0002-14・17・20・24・26・27・30・31・32・34、FEAT-0017 の REQ-0017-08・13 と AC-0017-13・18・23・25・26・27・28・39・44）。人の指示「シンプルにして」から削る候補
-            at: spec/features/FEAT-0017-DELETE.yaml
-            resolution: declined
-            reason: 前の作業で実装し、テストも通っている受入基準で、削っても製品の振る舞いは変わらず、テストを消す手間が増えるだけ。人の「シンプルにして」は、設計に仕組みを足さないことと読んだ
-    - reviewer: domain-reviewer
       findings: []
+    - reviewer: domain-reviewer
+      findings:
+          - summary: context-map の REL-0003 に常駐でないプロセス向けの読み取りが書かれておらず、REQ-0XFB3YT0-05 の touches にも syncset の要素が無い
+            level: Low
+            basis: confirmed
+            resolution: declined
+            reason: 読み取りで記載を書き直さない決まりは POL-0001 に書いてあり振る舞いは決まる。戦略設計の確認を失効させてまで足さない
+          - summary: desktop の INV-0XFAMCVM-WEB-LIFETIME だけ「保管庫の部品」のままで、機能仕様の「AWS の部品」とそろわない
+            level: Low
+            basis: confirmed
+            resolution: declined
+            reason: 指すものは同じで振る舞いは変わらない。言い回しのために戦術設計の確認を失効させない

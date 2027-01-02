@@ -1,7 +1,6 @@
 package application
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"time"
@@ -97,16 +96,7 @@ func (e *Engine) publishHealth() {
 	case e.online:
 		e.st.Link, e.linkErr = Link{}, nil
 	case e.linkErr != nil:
-		auth := errors.Is(e.linkErr, domain.ErrAuth)
-		text := "保管庫につながっていない"
-		if auth {
-			text = "AWS の認証に失敗している（認証情報の期限や設定を確かめてください）"
-		}
-		var why notReady
-		if errors.As(e.linkErr, &why) {
-			text = "保管庫を使う準備ができない（" + why.Error() + "）"
-		}
-		e.st.Link = Link{Offline: true, Auth: auth, Text: text}
+		e.st.Link = linkOf(e.linkErr)
 	}
 	if e.st.Membership.State == domain.Joined {
 		e.st.Uncopyable = e.uncopyableRows() // 1 分より長く同期できない置き場所（POL-0161）
@@ -117,7 +107,9 @@ func (e *Engine) publishHealth() {
 	h.Running = true
 	same := e.lastHealth != nil && reflect.DeepEqual(*e.lastHealth, h)
 	e.lastHealth = &h
+	link := e.st.Link
 	done()
+	e.reportLink(link)
 	if !same && e.OnHealth != nil {
 		e.OnHealth(domain.SyncHealthChanged{Health: h})
 	}

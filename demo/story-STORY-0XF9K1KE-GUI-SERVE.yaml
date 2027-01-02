@@ -1,0 +1,249 @@
+# 端末の出力は、このストーリーのコードをビルドし、テスト用の Linux のコンテナ（ホスト名 linux-pc、AWS の設定なし）で実行した結果。
+# 画面の画像は、GitHub Actions の Windows で撮った、トレイの画面のスクリーンショット。gui-serve をブラウザーで表示して撮ったものではない。
+format: "sdh/demo@1"
+kind: "story"
+story: "STORY-0XF9K1KE-GUI-SERVE"
+title: "Linux でブラウザーの画面から操作する"
+summary: "Linux の tomonari はコマンドだけで操作していたので、設定を変えるたびに、コマンドの書き方を調べる必要がありました。今は tomonari gui-serve を実行すると、ブラウザーの画面で操作できます。"
+readings:
+  - { word: "tomonari gui-serve", say: "トモナリ ジーユーアイ サーブ" }
+  - { word: "gui-serve", say: "ジーユーアイ サーブ" }
+  - { word: "tomonari", say: "トモナリ" }
+  - { word: "Claude Code", say: "クロードコード" }
+  - { word: "CLAUDE.md", say: "クロードエムディー" }
+  - { word: "claude-md", say: "クロードエムディー" }
+  - { word: "Windows", say: "ウィンドウズ" }
+  - { word: "Linux", say: "リナックス" }
+  - { word: "AWS", say: "エーダブリューエス" }
+  - { word: "S3", say: "エススリー" }
+  - { word: "PC", say: "ピーシー" }
+  - { word: "2 台", say: "にだい" }
+  - { word: "desk", say: "デスク" }
+  - { word: "laptop", say: "ラップトップ" }
+  - { word: "LAN", say: "ラン" }
+  - { word: "URL", say: "ユーアールエル" }
+  - { word: "Ctrl+C", say: "コントロールシー" }
+  - { word: "HTTP", say: "エイチティーティーピー" }
+  - { word: "IP", say: "アイピー" }
+  - { word: "localhost", say: "ローカルホスト" }
+scenes:
+  - title: "tomonari とは"
+    lines:
+      - { text: "tomonari は、設定ファイルを複数の PC で同期するツールです。", focus: "desk tom note" }
+      - { text: "同期とは、すべての PC で、ファイルを同じ内容にそろえることです。", focus: "sync" }
+      - { text: "たとえば、AI ツールの Claude Code に渡す指示を書いた、CLAUDE.md というファイルに使います。", focus: "desk note" }
+      - { text: "この紹介で扱うのは、Linux の PC で tomonari を操作する方法です。" }
+    points: ["PC を何台も使う開発者が使います"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="desk"><b>Windows の PC</b><code>CLAUDE.md</code></div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b" data-k="tom"><b>tomonari</b>S3 を通して<br>やり取りする</div>
+        <span class="a"><i>⇄</i></span>
+        <div class="b ok" data-k="note"><b>Linux の PC</b><code>CLAUDE.md</code></div></div><div class="m" data-k="sync"><b>同期</b>：すべての PC で、ファイルを同じ内容にそろえること</div>
+      caption: "Windows の PC と Linux の PC で、同じ設定ファイルを tomonari が同期する図"
+  - title: "これまで困っていたこと"
+    lines:
+      - { text: "Windows には画面がありますが、Linux では、文字で命令を入力するコマンドだけで操作していました。", focus: "win lin" }
+      - { text: "PC の参加、保存場所の指定、以前の内容への復元には、それぞれ別のコマンドがあります。", focus: "lin" }
+      - { text: "たまにしか使わないので、設定を変えるたびに、コマンドの書き方を調べる必要がありました。", focus: "lin" }
+      - { text: "そこで、Linux でも、ブラウザーの画面で操作できるようにしました。" }
+    points: ["Linux では、操作のたびにコマンドを調べていました"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="f"><div class="b ok" data-k="win"><b>Windows</b>タスクトレイから画面を開いて操作する</div>
+        <div class="b ng" data-k="lin"><b>Linux</b>コマンドを調べて入力する<br><code>tomonari join …</code><br><code>tomonari item set-location …</code><br><code>tomonari restore …</code></div></div>
+      caption: "これまでの操作の方法。Windows は画面、Linux はコマンドだけ"
+  - title: "gui-serve を実行して、URL を開く"
+    lines:
+      - { text: "では、始めてみます。Linux の PC の端末で、tomonari gui-serve を実行します。" }
+      - { text: "画面を配る簡易サーバーが起動して、開くための URL が 3 つ表示されます。", focus: "4-7" }
+      - { text: "同じ PC なら localhost の URL を、別の PC なら、ホスト名か IP アドレスの URL をブラウザーで開きます。", focus: "5-7" }
+      - { text: "認証はありません。同じ LAN の誰でも操作できることが、ここにも表示されます。", focus: "8" }
+      - { text: "使い終わったら、Ctrl+C を押してサーバーを終了します。", focus: "9" }
+      - { text: "番号の 8750 を別のプログラムが使っているときは、--port で別の番号を指定できます。" }
+    points: ["開く URL が端末に表示されます", "使うときだけ起動して、Ctrl+C で終了します"]
+    screen:
+      kind: "terminal"
+      body: |-
+        【実行したコマンド】
+        $ tomonari gui-serve
+        【結果】
+        次の URL をブラウザーで開いてください。
+          http://localhost:8750/
+          http://linux-pc:8750/
+          http://172.17.0.10:8750/
+        認証はありません。同じ LAN の誰でも、この画面から操作できます。
+        終了するには Ctrl+C を押してください。
+      caption: "テスト用の Linux のコンテナで tomonari gui-serve を実行した出力。IP アドレスはコンテナのもの"
+  - title: "PC を同期に参加させる"
+    lines:
+      - { text: "ここから先の画像は、Windows のトレイの画面です。ブラウザーには、同じ作りの画面が表示されます。" }
+      - { text: "まず、バケットとリージョン、つまり S3 のどこに保存するかを入力します。", focus: "25.5,32,68,10" }
+      - { text: "AWS プロファイルは、AWS のログイン情報を選ぶ欄です。空のままでも接続できます。", focus: "25.5,43.5,68,16" }
+      - { text: "合言葉は、ファイルを暗号化するためのパスワードです。どの PC でも同じものを入力します。", focus: "25.5,62,68,14" }
+      - { text: "「つなぐ」を押して接続できたら、下の欄で PC に名前を付けて、参加します。", focus: "25,75.5,8,7" }
+      - { text: "参加すると、同期を担当する常駐、つまり裏で動き続けるプログラムが、自動で起動するようになります。" }
+    points: ["端末のコマンドを覚えずに参加できます"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-join.png"
+      caption: "参加の画面（Windows のトレイの画面）。S3 の場所、AWS プロファイル、合言葉を入力する欄がある"
+  - title: "項目の一覧と、保存場所の指定"
+    lines:
+      - { text: "項目とは、名前を付けて登録した、同期するファイルやフォルダーのことです。" }
+      - { text: "一覧には、項目ごとに、この PC での保存場所が表示されます。", focus: "24,28,71,43" }
+      - { text: "保存場所が未定の項目は、このボタンから指定すると、同期の対象になります。", focus: "60,43.5,15,7" }
+      - { text: "ブラウザーの画面には「参照」ボタンがないので、gui-serve を実行した PC のパスを入力します。" }
+      - { text: "右上の「項目を足す」から、新しいファイルやフォルダーを登録できます。", focus: "84,20,11,7" }
+      - { text: "「ファイルを消す」を押すと、確認の後に、すべての PC から設定ファイルを削除します。", focus: "81,28.5,9,21" }
+      - { text: "右端の「…」からは、項目を一覧から削除できます。", focus: "90.5,28.5,4,43" }
+    points: ["保存場所は、パスを入力して指定します", "項目の追加と削除も画面でできます"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-items.png"
+      caption: "同期する項目の画面（Windows のトレイの画面）。3 件の項目と、保存場所、操作のボタンが並ぶ"
+  - title: "内容が違うファイルは、比較して選ぶ"
+    lines:
+      - { text: "保存場所に内容の違うファイルがあるときは、どちらを使うかを画面で選びます。" }
+      - { text: "左が、この PC のファイルです。右が、ほかの PC と共有している内容です。", focus: "25,31,69,29" }
+      - { text: "下には、違う行が色分けで表示されます。", focus: "25,67,69,33" }
+      - { text: "使うほうのボタンを押すと、同期が始まります。", focus: "26.5,52,48,7" }
+      - { text: "使わなかったほうの内容も、30 日間は復元できます。", focus: "25,62,45,5" }
+    points: ["選ぶまで、その項目は同期されません"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-pending.png"
+      caption: "選び待ちの画面（Windows のトレイの画面）。この PC の内容と共有の内容、違う行が表示されている"
+  - title: "状態の確認と、常駐の終了"
+    lines:
+      - { text: "「状態」の画面では、同期の状態を確認できます。開いている間は、2 秒ごとに読み直します。" }
+      - { text: "同期できているときは「同期しています」と表示されます。", focus: "23.5,14,72,21.5" }
+      - { text: "PC の名前、同期している件数、まだ送信していない件数も分かります。", focus: "23.5,39,72,23" }
+      - { text: "「ログを開く」を押すと、ブラウザーの画面には、ログの末尾がそのまま表示されます。", focus: "32,26,10,8" }
+      - { text: "常駐が動いていないときは「常駐が動いていません」と表示されます。" }
+      - { text: "ブラウザーの画面だけに「常駐の終了」ボタンがあり、同期と自動アップデートを停止できます。" }
+      - { text: "停止した常駐は、画面からは起動できません。次のログインか、端末のコマンドで起動します。" }
+    points: ["同期の状態と、送信していない件数が分かります"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-ok.png"
+      caption: "状態の画面（Windows のトレイの画面）。ブラウザーの画面には、これに加えて「常駐の終了」ボタンがある"
+  - title: "以前の内容に復元する"
+    lines:
+      - { text: "間違えて上書きや削除をしたときは、「前の版に戻す」の画面で復元します。" }
+      - { text: "まず、項目を選びます。", focus: "24.5,18,69,10" }
+      - { text: "以前の内容が、日時と、作った PC の名前と一緒に並びます。", focus: "24.5,29,69,14" }
+      - { text: "「中身を見る」を押すと、今の内容との違いが表示されます。", focus: "24.5,43,69,33" }
+      - { text: "「戻す」を押して確認に答えると、すべての PC がその内容になります。", focus: "87.5,36,6,7" }
+    points: ["30 日以内の内容を復元できます"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-restore.png"
+      caption: "前の版に戻す画面（Windows のトレイの画面）。1 件目の内容を開いて、今との違いを表示している"
+  - title: "同期している PC を管理する"
+    lines:
+      - { text: "「同期している PC」の画面には、参加しているすべての PC が並びます。" }
+      - { text: "なくした PC は「外す」を押すと、その PC の同期を停止できます。", focus: "25,30,69,12" }
+      - { text: "いま操作している PC の同期をやめるときは、「参加をやめる」を押します。", focus: "25,17,69,12" }
+      - { text: "下は、別の PC を追加する手順です。ブラウザーの画面では、Linux 向けの文になります。", focus: "24,46,71,47" }
+    points: ["PC の登録の解除も、画面でできます"]
+    screen:
+      kind: "image"
+      src: "assets/gui-serve-devices.png"
+      caption: "同期している PC の画面（Windows のトレイの画面）。laptop と desk の 2 台が並んでいる"
+  - title: "認証が無いことに注意する"
+    lines:
+      - { text: "使う前に知っておく必要があることがあります。この画面には、認証がありません。", focus: "a" }
+      - { text: "URL に接続できる人は誰でも、設定の変更、ファイルの削除、ログの閲覧ができます。", focus: "a" }
+      - { text: "通信は暗号化していない HTTP です。画面で入力した合言葉も、暗号化せずにネットワークを流れます。", focus: "b" }
+      - { text: "自宅のような安全な LAN でだけ起動し、使い終わったら Ctrl+C で終了してください。", focus: "c" }
+      - { text: "ほかの Web サイトのページが、ブラウザーを使ってこの画面を操作しようとする要求は、断ります。", focus: "d" }
+      - { text: "これは認証の代わりにはなりません。LAN の中の人の操作は防げません。", focus: "d" }
+    points: ["同じ LAN の誰でも操作できます", "合言葉は暗号化せずに流れます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t"><tr data-k="a"><th>認証</th><td>ありません。URL に接続できる人は誰でも操作できます（ファイルを全 PC から削除する操作も含みます）</td></tr>
+        <tr data-k="b"><th>通信</th><td>HTTP です。合言葉を含めて、暗号化せずに流れます</td></tr>
+        <tr data-k="c"><th>使い方</th><td>安全な LAN でだけ起動し、使い終わったら <code>Ctrl+C</code> で終了します</td></tr>
+        <tr data-k="d"><th>断る要求</th><td>ほかの Web サイトのページからの操作。LAN の中の人の操作は防げません</td></tr></table></div>
+      caption: "gui-serve を使うときの注意"
+  - title: "まとめ"
+    lines:
+      - { text: "最後に、これまでと今を比較します。" }
+      - { text: "Linux でも、参加、保存場所の指定、復元、削除、状態の確認を、画面で操作できます。", focus: "r1" }
+      - { text: "コマンドは、tomonari gui-serve の 1 つを覚えれば始められます。", focus: "r2" }
+      - { text: "テストは通っていますが、gui-serve の画面を実際のブラウザーで表示した確認は、まだです。", focus: "y1" }
+      - { text: "別の PC からの接続と、本物の AWS への接続も、まだ確認していません。", focus: "y2" }
+    points: ["Linux でも画面で設定を変えられます"]
+    screen:
+      kind: "html"
+      body: |-
+        <style>
+        html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+        .f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+        .b b{display:block;margin-bottom:4px}
+        .ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+        .a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+        .n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+        code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+        .p{padding:14px 18px}
+        .t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+        .t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+        .y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+        @media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+        </style>
+        <div class="p"><table class="t"><tr><th>これまで（Linux）</th><th>今</th></tr>
+        <tr data-k="r1"><td>操作ごとにコマンドを調べて入力する</td><td>ブラウザーの画面で操作する</td></tr>
+        <tr data-k="r2"><td>使うコマンドが操作ごとに違う</td><td><code>tomonari gui-serve</code> を実行して URL を開く</td></tr></table>
+        <ul class="y"><li data-k="y1">gui-serve の画面を実際のブラウザーで表示した確認は、まだしていません。この紹介の画像は、Windows のトレイの画面です</li><li data-k="y2">別の PC からの接続、本物の AWS への接続は、まだ確認していません</li></ul></div>
+      caption: "これまでと今の比較表。下は、まだ確認していないこと"

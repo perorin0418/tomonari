@@ -1,20 +1,20 @@
 format: sdh/panel@1
 bundle: change:CHG-0001-EXPLICIT-DELETE
-story: STORY-0006-EXPLICIT-DELETE
-delegation: "2026-12-28T14:37:11Z"
+story: STORY-0XF9K1KE-GUI-SERVE
+delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2026-12-28T19:12:14Z"
-tool_version: 0.12.0
+at: "2027-01-02T11:25:26Z"
+tool_version: 0.12.11
 files:
     - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
       blob: 1e8c15fcf179812d2bf261e85aa61e3ce7c1972d
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
       blob: 14912f34d743a476cebb99e98ab90db44be77bb6
     - path: spec/features/FEAT-0004-RESTORE.yaml
@@ -28,7 +28,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
       blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0
     - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
@@ -42,49 +42,34 @@ files:
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/strategic/context-map.yaml
-      blob: 722c787574324096434f667da5dd58e3cfbde921
+      blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: ストーリーの「何をしたい」（消すのは画面の「ファイルを消す」と tomonari item delete <名前> のときだけ、読めない・見えないでは消さない）と「なぜなら」（一瞬見えなかっただけで全 PC から消える）に対して、変更要求は出典 OBS-0001 の原因（1 回の見回りで ENOENT になれば消したと判定する）を決まりごと変えている。questions の答え（作り直し、2 秒の待ち、同期できない場所の表示、選び待ち、ネットが切れているときの断り、フォルダーの同期にもそろえる、レアケースはシンプルに、OBS-0001 で消えたファイルは自動で戻さない）は、すべて rationale に出ていて、食い違いは見つからない。受領証の受入基準 560 件はすべて pass で、strategy・model・feature・verify はすでに合議を通っているので、進めてよい。
+      reason: 変更要求は 2026-12-28 の承認から内容が変わっておらず、その後の差分（STORY-0XF9K1KE-GUI-SERVE）は全 PC から消す経路を消す操作以外に増やしていないため、STORY-0006 の「消すのは画面やコマンドで消す操作をしたときだけ」はそのまま満たされます。gui-serve の画面にも消す前の確かめ（INV-0311、INV-0XFAMCNS 経由）が当てはまり、受入基準は 588 件すべて pass です。
       concerns:
-          - 受け容れた危険として、mergerfs のようにハードリンクを作れない場所では、作り直す途中のファイルが一瞬ほかのプログラムから見える。OBS-0001 の環境そのもの（fuse.mergerfs と Claude Code）に当たるので、リリースの説明にこの危険を書いておくのがよい。作り直しのときだけなので、反対はしない。
-          - 版が混ざる間は、古い版（自動アップデートを止めた PC、自動アップデートを持たない PC）が消した印を置き続け、OBS-0001 と同じことが起きうる。対処は手で入れ替えることと、消す前の版から戻すことだけ。リリースの説明に、入れ替えの手順と、戻せる期限（2027-01-27 ごろまで）を必ず書くこと。
-          - AI レビューで直さなかった指摘（REQ-0004-04 の「版が混ざる間」の対象が、自動アップデートを止めた PC だけ）は、rationale と言葉が食い違ったまま残っている。振る舞いは変わらず、持ち越しにも入っているので許容する。あとで直すこと。
-    - panelist: advocate-2
-      stance: advocate
-      vote: approve
-      reason: 変更要求から逆向きにたどった。出典 OBS-0001 の困りごと（一瞬見えないだけで全 PC から消えた）に対して、ストーリーの want「消すのは tomonari の消す操作をしたときだけ」がそのまま決まりになっている（無いときは作り直す、読めないときは待つ、item delete と「ファイルを消す」ボタン、30 日戻せる）。STORY-0006 の questions の答え（2 秒以上続けて無いとき、選ばせずに作り直す、1 分より長く続いたら知らせる、選び待ちとネットが切れたときの扱い、フォルダー単位の同期でも同じ決まりにする、レアケースはシンプルにする、OBS-0001 で消えたファイルを自動では戻さない、古い版を画面で知らせない）と rationale が 1 つずつ合っていて、食い違いは無い。受領証は受入基準 560 件すべて pass（Windows を含む）、前の工程は合議で確認済み、sdh check にエラーは無く、次へ進めてよい。
-      concerns:
-          - 全 PC が入れ替わるまでは、古い版の PC がファイルの無さを見て消した印を置き続け、OBS-0001 と同じことが起こりうる。消す前の版から戻せること、手で入れ替えることがリリースの説明に書かれるかは、リリースのときに確かめる必要がある。OBS-0001 で消えたファイルの戻し方と期限（2027-01-27 ごろまで）も同じ。
-          - AI レビューで直さずに残した 1 件目（REQ-0004-04 の「版が混ざる間」の対象に、自動アップデートを持たない版の PC が入っていない）は、振る舞いが変わらず持ち越しの記録もあるので止める理由にはしない。ただし機能仕様の文と rationale の食い違いはそのまま残る。
-          - sdh check の警告 ENV-DECLARED（internal/update/infrastructure/hide_other.go で os/exec を使っているのに環境契約が無い）は、この変更と関係が薄い。進めてよいが、別に片付けるべき。
+          - 'Low: C2 の今の件数は 16 件ですが、前の対処の理由は「たどれない 15 件」と書いています。増えた 1 件がどれかは資料に無いので、再承認の理由は 16 件に合わせて書き直すのがよいです。'
+          - 'Low: gui-serve は認証が無いため、LAN の中の人はだれでも画面から消す操作ができます。認証をしないことは STORY-0XF9K1KE の人の答えで、消すのは消す操作のままであり、30 日戻せます。'
+          - 'Low: REQ-0004-04 の版が混ざる間の対象が、変更要求の rationale より狭いままです（AI レビューで確認済みで、直さずに残した指摘。振る舞いは変わりません）。'
+          - 'None: sdh check の DETAIL-STALE 4 件は AI の領域の spec/detail/field.md の古さで、この変更要求の決定は変えません。SIGNOFF-STALE は今回の再承認で解消する見込みです。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: ストーリー STORY-0006 の「何をしたい」（消すのは tomonari の消す操作をしたときだけ。見えない・読めないだけでは消さない）について、変更要求は OBS-0001 の原因（ファイルが無いと 1 回見えただけで消したと判定する REQ-0002-05 の決まり）そのものを置き換えています。questions の答え（消す操作の形、作り直し、2 秒の待ち、選び待ち、オフラインで断る、フォルダーごと作り直す、STORY-0005 にもそろえる、OBS-0001 で消えたファイルは自動で戻さない、レアケースはシンプルに）は、どれも rationale に食い違いなく入っています。受入基準 560 件はすべて pass し（Windows を含む）、sdh のエラーは残っていません。ロールバックの手順と、受け容れた危険も書かれているので、進めてよいと判断します。
+      reason: STORY-0006 の「消すのは画面やコマンドで消す操作をしたときだけ、読めない・見えないでは消さない」と、一瞬見えないだけで全 PC から消える困りごとに、変更要求（内容は不変）は引き続き応えている。後から入った gui-serve の差分はファイルの無さを削除とみなす経路を足しておらず、ブラウザー画面にも削除の確かめ（INV-0311）が INV-0XFAMCNS で当てはまる。
       concerns:
-          - ENV-DECLARED の警告（internal/update/infrastructure/hide_other.go が os/exec でプロセスを起動するのに、環境契約が無い）が残っています。この変更の中心（replication）とは別の update コンテキストなので止める理由にはしませんが、別の変更で environment_contracts に書くかを決めておくべきです。
-          - 版が混ざる間は、自動アップデートを止めた PC や古い版の PC が、ファイルが無いことを消したとみなし続けます。そのため OBS-0001 と同じことがまた起こりえます。画面では知らせないと決めたので、リリースの説明に次の 3 つを必ず書くことが前提です：全 PC を入れ替えること、OBS-0001 で消えたファイルの戻し方、戻せる期限（2027-01-27 ごろ）。
-          - AI レビューで直さずに残した指摘のうち、REQ-0004-04 の「版が混ざる間」の対象が rationale より狭いことは、振る舞いに影響しません。ただし文の食い違いなので、持ち越し（spec/detail/model-replication.md）のとおり、後で直してください。
+          - 'Low: gui-serve は認証が無いので、LAN 内で届く人は「ファイルを消す」で全 PC から消せる。別ストーリーで人が「LAN は安全な前提で認証なし」と答えており、context-map の change_risk にも書かれ、消す前の版は 30 日戻せるので、止める理由にしない。'
+          - 'Low: OBS-0001 で消えたファイルを戻せるのは 2027-01-27 ごろまで（今日から約 25 日）。戻し方と期限をリリースの説明に書くという変更要求の決まりを、期限内に果たす必要がある。'
+          - 'Low: C2 の前の記録は「15 件」の説明で、今の 16 件を説明していない。認め直すときは、増えた 1 件も理由に含めて記録を書き直すのがよい。'
+          - 'None: sdh check に spec/detail/field.md の DETAIL-STALE が 4 件ある。AI の領域の詳細が古いという警告で、この変更要求の決まりは変わらない。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: ストーリー STORY-0006 の「消すのは tomonari の画面やコマンドで消す操作をしたときだけ。読めない・見えないでは消さない」を、変更要求の rationale・kind（modify）・affects がそのまま受けている。questions の答えはすべて rationale に入っていて、食い違いは見つからない（作り直す、読めないときは待つ、2 秒の判定、加え直した PC、1 分で状態に出す、選び待ち、ネットが切れているとき、フォルダーごと無いとき、verify の段の足し直し、change の段の自動では戻さない・古い版は画面で知らせない・フォルダー単位の同期にもそろえる、strategy の段の「シンプルにして」）。出典の OBS-0001（ENOENT が 1 回出ただけで消したと判定する、マウントが外れている間も同じ）にも、原因の決まり（REQ-0002-05）を変えることで正面から応えている。受領証は 560 件すべて pass で、sdh check にエラーは無い。
+      reason: 変更要求の内容は承認時と同じで、GUI-SERVE の差分を STORY-0006 の「消すのは tomonari の画面やコマンドで消す操作をしたときだけ」に照らしても、覆す変更はありません。ブラウザーの画面はトレイと同じ HTML・JS と application 層の口を通すので（INV-0XFAMCNS-WEB-SAME-OPERATIONS、REL-0005）、消す操作の確かめ・断り方と、同期できない場所の表示（E2E-0013）はそのまま当てはまります。
       concerns:
-          - OBS-0001 で消えた claude-setting を戻せるのは、30 日の期限（2027-01-27 ごろ）まで。リリースの説明に戻し方と期限を書くのは決まっているが、リリースが遅れると期限が切れる。早く出すこと、リリースの説明に確かに書くことを、次の作業で守ってほしい。
-          - 版が混ざる間は、自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が、消した印を置き続ける。その間は OBS-0001 と同じことがまた起きうる。受け容れた危険として書かれており、消えたファイルは 30 日戻せるので差し戻す理由にはしない。ただ、全 PC を手で入れ替えることは、リリースの説明に必ず書く必要がある。
-          - AI レビューで直さずに残した REQ-0004-04 の食い違い（版が混ざる間の対象が、自動アップデートを止めた PC だけ）は、振る舞いが変わらないので受け容れた。ただ、持ち越し（spec/detail/model-replication.md）から外れないようにしてほしい。sdh check の警告 ENV-DECLARED（update の os/exec）は今回の変更とは関係が無い。
-    - panelist: skeptic-2
-      stance: skeptic
-      vote: approve
-      reason: 変更要求から出典とストーリーへ逆にたどって確かめた。消すのは tomonari の消す操作をしたときだけで、ファイルが無い・読めない・マウントが外れているときは消さずに作り直すか待つ。これは OBS-0001 の状況（mergerfs、Claude Code が中身を変えずに書き直す）とストーリーの want・so_that に正面から応えている。questions の答えは story・strategy・model・verify・change の各段とも rationale に反映されていて、食い違いは見つからなかった。2 秒の待ち、選び待ち、ネットが切れているときに断ること、フォルダーごと無いときに作り直すこと、Windows の扱い、フォルダー単位の同期をそろえること、ファイルとフォルダーがぶつかる例外（「シンプルにして」）が該当する。
-      concerns:
-          - 版が混ざる間の危険が残る。自動アップデートを止めた PC と、自動アップデートを持たない v0.2.0 以前の PC が残っている間は、ファイルが無いことで消した印を置き続け、新しい版の PC もそれに従って消す。ストーリーの困りごとはこの間は解けない。変更要求は「30 日戻せる。全 PC を手で入れ替える」として受け容れ、画面では知らせないと決めている。リリースの説明に、手で入れ替える必要があることと、OBS-0001 で消えたファイルを tomonari restore で戻す手順・期限（2027-01-27 ごろ）を必ず書くこと。
-          - INV-0126 は ID を残したまま、意味を「確かめた時刻を覚えない」へ反転させている。rationale には書いてあるが、追うときに取り違えやすい。差し戻すほどではない。
-          - REQ-0004-04 の「版が混ざる間」の対象が、自動アップデートを止めた PC だけになっていて、rationale と食い違う（AI レビューで直さずに残した指摘）。振る舞いは変わらず持ち越しにも入っているので許容するが、次に機能仕様を触るときに直すこと。
+          - 'Low: C2 の前の対処は「たどれない 15 件」と書いていますが、今回は 16 件です。spec/resolutions/change-CHG-0001-EXPLICIT-DELETE.yaml も 15 件の記録なので、記録し直すときは 16 件にして、増えた 1 件が何かを理由に書いてください。受け取った資料には一覧が無く、私は増えた 1 件を確かめていません。'
+          - 'None: sdh check の DETAIL-STALE 4 件（spec/detail/field.md が古い）は、context-map の後の変更によるもので、CHG-0001 の判定には影響しません。'

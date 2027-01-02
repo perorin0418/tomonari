@@ -49,6 +49,8 @@ func (p Paths) Notified() string   { return filepath.Join(p.Dir, "notified.json"
 func (p Paths) Update() string     { return filepath.Join(p.Dir, "update.json") }
 func (p Paths) DaemonLock() string { return filepath.Join(p.Dir, "daemon.lock") }
 func (p Paths) Log() string        { return filepath.Join(p.Dir, "daemon.log") }
+func (p Paths) Quit() string       { return filepath.Join(p.Dir, "quit.json") }
+func (p Paths) Link() string       { return filepath.Join(p.Dir, "link.json") }
 
 // WebView は、画面の部品（WebView2）が自分のファイルを置くフォルダーです。ほかの PC へ移すものではないので、
 // 利用者のフォルダーのうち、この PC だけのもの（%LocalAppData%）に置きます。

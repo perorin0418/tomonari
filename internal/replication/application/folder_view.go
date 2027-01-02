@@ -220,8 +220,12 @@ func (e *Engine) Folders() ([]FolderView, error) {
 		return nil, err
 	}
 	defer done()
+	return e.folderViews(), nil
+}
+
+func (e *Engine) folderViews() []FolderView {
 	if e.st.Membership.State != domain.Joined {
-		return nil, nil
+		return nil
 	}
 	var out []FolderView
 	for _, f := range e.folderList() {
@@ -230,7 +234,7 @@ func (e *Engine) Folders() ([]FolderView, error) {
 		}
 		out = append(out, e.viewOf(f))
 	}
-	return out, nil
+	return out
 }
 
 func (e *Engine) viewOf(f *domain.FolderReplica) FolderView {

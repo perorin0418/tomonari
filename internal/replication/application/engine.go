@@ -98,6 +98,15 @@ type Engine struct {
 	Mono domain.Clock
 	// StatTimeout は、置き場所の見え方を待つ長さです（無ければ StatLimit。INV-0150）。
 	StatTimeout time.Duration
+	// LinkReport は、常駐がつながりの様子の変化を、見回りの終わりを待たずに残す場所です（無ければ残さない）。
+	LinkReport LinkStore
+
+	linkMu    sync.Mutex
+	linkSaved *Link                         // いちばん新しく残した様子
+	recv      atomic.Pointer[receiverParts] // 受け取りの部品が、状態のロックを取れないときに使う控え
+	verified  atomic.Uint64                 // 同じ AWS アカウントだと確かめた部品（connSeq+1。0 は無し）
+	shown     atomic.Pointer[domain.Cipher] // 読み取りの口が、状態のロックを取らずに読む鍵
+	seenVault atomic.Pointer[domain.Vault]  // 同じく、保管庫の部品
 
 	mu               sync.Mutex // 常駐の中で、受け取りの部品と見回りが同時に状態を触らないため
 	st               *State
@@ -444,6 +453,11 @@ type Received struct {
 func (e *Engine) QueueRef() string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	return e.queueRef()
+}
+
+// queueRef は QueueRef の中身です（e.mu を持って呼ぶ）。
+func (e *Engine) queueRef() string {
 	if e.st == nil {
 		st, err := e.Store.Load()
 		if err != nil {
@@ -862,6 +876,10 @@ func (e *Engine) Troubles() []string {
 		return nil
 	}
 	defer done()
+	return e.troubles()
+}
+
+func (e *Engine) troubles() []string {
 	if e.st.Membership.State != domain.Joined {
 		return nil
 	}

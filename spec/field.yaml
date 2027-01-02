@@ -38,7 +38,7 @@ out_of_field:
   - item: 利用者が書く同期の一覧の中身、AWS の接続先・認証情報、同期の暗号化の合言葉
     reason: 運用で利用者が登録するデータで、リポジトリに無い
   - item: GitHub の Releases と API の内部の振る舞い（リリースの一覧の返し方、実行ファイルごとの SHA-256 の値（digest）の求め方、問い合わせの回数の上限、ファイルの配り方）
-    reason: 外部のサービスでソースが無く、観測できない。代わりに、リリースを取ってくる部品を差し替えられる作りにして手元のテストで確かめ、実際の GitHub を相手にした結合テストで、使う操作の振る舞いを確かめる
+    reason: 外部のサービスでソースが無く、観測できない。代わりに、リリースを取ってくる部品を差し替えられる作りにしてローカルのテストで確認し、実際の GitHub に対する振る舞いは、更新の確認が失敗したときの通知と、リリース後の手動の確認で確認する
   - item: リリースを作る仕組み（.github/workflows の GitHub Actions）
     reason: GitHub Actions の上で動く設定で、sdh コマンドの読み方に無い。代わりに、Actions は、すべての OS と CPU 向けの実行ファイルを下書きのリリースに置き、GitHub の API が出す値（SHA-256 の digest）が手元で求めた SHA-256 とすべて合ったときだけ公開し（値が無い・合わない実行ファイルがあれば公開しない）、最初のリリースは手でも確かめる。確かめる側（tomonari）は手元のテストで確かめる
   - item: 動いている実行ファイルを OS の上で置き換えて起動し直すこと（Windows で動いている実行ファイルの名前の付け替え、systemd・ログイン時のタスクからの起動し直し）
@@ -46,8 +46,106 @@ out_of_field:
   - item: Windows のタスクトレイのアイコン・メニューと、画面の窓（WebView2）が実際に表示され、押せること。WebView2 の実行環境の内部の振る舞い
     reason: OS と外部の部品（トレイの部品、WebView2 の実行環境）の振る舞いで、sdh コマンドは観測できない。代わりに、画面で行う操作の中身（何を表示し、押したら何をするか、入力の確かめ）は desktop の application 層に置いて手元のテストで確かめ、表示と押せることは Windows の PC での手動の確かめで確認する
   - item: 画面の窓に埋め込む HTML・JS（internal/desktop/presentation の中。表示と、Go の口の呼び出しだけを置く）
-    reason: sdh コマンドの読み方（telescope の go）が読まない。入力の確かめや表示する中身の組み立ては Go の desktop の application 層に置いてテストで確かめ、HTML・JS には業務の規則を置かない。表示は Windows の PC での手動の確かめで確認する
+    reason: sdh コマンドの読み方（telescope の go）が読まない。入力の確かめや表示する中身の組み立ては Go の desktop の application 層に置いてテストで確かめ、HTML・JS には業務の規則を置かない。表示は Windows の PC での手動の確かめで確認する。tomonari gui-serve では同じ HTML・JS を利用者のブラウザーが読み込むので、HTTP 経由の呼び出しと表示は、Linux で gui-serve を起動してブラウザーで手動で確認する
   - item: cmd/tomonari（起動の入口。端末のコマンドと、Windows ではトレイを付けた常駐。各コンテキストの部品を組み立てるだけ）
     reason: どのコンテキストにも属さない組み立ての部品で、業務の規則を持たない（いま残っている、自動アップデートを回すループ・終わるときに待つ手順・停止の間に項目の変更を断る判断は、実装の工程で internal へ移す）。振る舞いは、各コンテキストのテストと、入口から通す結合テストで確かめる。Windows でトレイを付けて起動することと、ログイン時に立ち上がることは、GitHub Actions の windows-latest で組み立てられることを確かめたうえで、Windows の PC での手動の確かめで確認する（黒い端末の窓が残らないこと、エクスプローラーから開くとトレイが出ること、入れ替わった後にアイコンが 1 つだけ出直すことを含む）
+  - item: tomonari gui-serve の画面を開く利用者のブラウザーの振る舞いと、LAN の別の PC からの到達（OS のファイアウォール、ルーター）
+    reason: ブラウザーとネットワークは利用者の環境で、sdh コマンドは観測できない。代わりに、HTTP の要求を受けて何をするかはローカルのテストで確認し、別の PC のブラウザーから開けることは手動で確認する
   - item: internal/conflict/（ぶつかりの解決の旧コード。移行中）
     reason: 人から聞いた（STORY-0002）：ぶつかったら常に新しい方を使うので、ぶつかりの解決の区切りをなくした。旧コードは実装の工程で消すか replication へ移すまで残り、cmd/tomonari から組み立てられて動き続ける。それまでは既存のテストで確かめ、実装の工程で視野から消す
+external_contracts:
+  - name: Amazon S3 の API
+    kind: Web API
+    provider: AWS
+    contexts: [replication]
+    check: AWS を相手にした結合テスト
+    items:
+      - { name: PutObject, description: オブジェクトを書く }
+      - { name: GetObject, description: オブジェクトを読む }
+      - { name: ListObjectsV2, description: オブジェクトの一覧を読む }
+      - { name: DeleteObject, description: オブジェクトを削除する }
+      - { name: GetBucketLifecycleConfiguration, description: ライフサイクルの設定を読む }
+      - { name: PutBucketLifecycleConfiguration, description: ライフサイクルの設定を書く }
+      - { name: DeleteBucketLifecycle, description: ライフサイクルの設定を削除する }
+      - { name: GetBucketNotificationConfiguration, description: イベント通知の設定を読む }
+      - { name: PutBucketNotificationConfiguration, description: イベント通知の設定を書く }
+  - name: Amazon SNS の API
+    kind: Web API
+    provider: AWS
+    contexts: [replication]
+    check: AWS を相手にした結合テスト
+    items:
+      - { name: CreateTopic, description: トピックを作る }
+      - { name: SetTopicAttributes, description: トピックのアクセス権を設定する }
+      - { name: Subscribe, description: キューを購読させる }
+      - { name: Unsubscribe, description: 購読をやめる }
+  - name: Amazon SQS の API
+    kind: Web API
+    provider: AWS
+    contexts: [replication]
+    check: AWS を相手にした結合テスト
+    items:
+      - { name: CreateQueue, description: PC ごとのキューを作る }
+      - { name: GetQueueAttributes, description: キューの属性を読む }
+      - { name: SetQueueAttributes, description: キューの属性を書く }
+      - { name: ReceiveMessage, description: 変更の通知を受け取る }
+      - { name: DeleteMessageBatch, description: 受け取った通知を削除する }
+      - { name: DeleteQueue, description: キューを削除する }
+  - name: AWS STS の API
+    kind: Web API
+    provider: AWS
+    contexts: [replication]
+    check: AWS を相手にした結合テスト
+    items:
+      - { name: GetCallerIdentity, description: 使っている認証情報のアカウントを調べる }
+  - name: GitHub の Releases の API
+    kind: Web API
+    provider: GitHub
+    contexts: [update]
+    check: 更新の確認が失敗したときの通知と、リリース後の手動の確認
+    items:
+      - { name: "GET /repos/{owner}/{repo}/releases", description: 公開されているバージョンと、実行ファイルの SHA-256 を読む }
+      - { name: "GET（browser_download_url）", description: 公開されている実行ファイルをダウンロードする }
+environment_contracts:
+  - id: ENV-0XF9YDD2-SYSTEMD
+    statement: systemctl --user で、ユーザーサービスの再読み込み・有効化・起動・停止と無効化・有効かの確認・起動し直しができる
+    used_in: [runtime]
+    contexts: [replication, update]
+    environments: [linux]
+    breaks: ログインしても同期の常駐が起動しない。自動アップデートの後に常駐が起動し直さない
+    verify: { by: manual, procedure: Linux で tomonari の参加の後にログインし直し、常駐が起動していることを確認する。新しいバージョンを公開し、常駐が起動し直すことを確認する }
+  - id: ENV-0XF9YDM4-SCHTASKS
+    statement: schtasks でログイン時のタスクを登録・確認・実行・削除でき、PowerShell から終了を待って起動し直せる
+    used_in: [runtime]
+    contexts: [replication, update]
+    environments: [windows]
+    breaks: ログインしても同期の常駐が起動しない。自動アップデートの後に常駐が起動し直さない
+    verify: { by: manual, procedure: Windows で参加の後にログインし直し、常駐が起動していることを確認する。新しいバージョンを公開し、常駐が起動し直すことを確認する }
+  - id: ENV-0XF9YDTH-SELFRESTART
+    statement: 動いている実行ファイルの名前を変え、元の名前に別の実行ファイルを置ける
+    used_in: [runtime]
+    contexts: [update]
+    environments: [linux, windows]
+    breaks: 自動アップデートで実行ファイルを置き換えられない
+    verify: { by: manual, procedure: 各 OS で常駐を動かしたまま新しいバージョンを公開し、バージョンが上がることを確認する }
+  - id: ENV-0XF9YE0D-NOTIFY
+    statement: Linux では notify-send、Windows では PowerShell からのトースト通知で、デスクトップに通知が出る
+    used_in: [runtime]
+    contexts: [replication, update]
+    environments: [linux, windows]
+    breaks: 利用者が通知に気づけない（Linux で notify-send が無いときは、標準エラー出力に書く）
+    verify: { by: manual, procedure: 各 OS で通知が出る操作をし、画面に表示されることを確認する }
+  - id: ENV-0XF9YE66-KEYRING
+    statement: OS の資格情報の保管（Windows の資格情報マネージャー、Linux の Secret Service）に、値を保存して読み出せる
+    used_in: [runtime]
+    contexts: [replication]
+    environments: [linux, windows]
+    breaks: 参加のときに OS の保管に保存できた鍵を常駐が読み出せず、同期が始まらない（保管の仕組みが使えないときは、利用者だけが読めるファイルに保管する）
+    verify: { by: manual, procedure: 各 OS で参加し、常駐を起動し直しても同期が続くことを確認する }
+  - id: ENV-0XF9YECG-ORIGIN
+    statement: 利用者のブラウザーは、同じ送り元への POST の要求に、Host と一致する Origin ヘッダーを付ける
+    used_in: [runtime]
+    contexts: [desktop]
+    environments: [linux]
+    breaks: gui-serve の画面からの操作が、すべて断られる
+    verify: { by: manual, procedure: Linux で gui-serve を起動し、別の PC のブラウザーで画面を開いて、設定を変える操作ができることを確認する }

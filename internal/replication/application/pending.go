@@ -45,6 +45,8 @@ type WaitingItem struct {
 type PendingReport struct {
 	Items   []PendingItem
 	Waiting []WaitingItem
+	// TimedOut は、比べ終わらないまま、待つのをやめたことです。
+	TimedOut bool
 }
 
 // Choice は、選び待ちで利用者が選んだものです。
@@ -104,7 +106,7 @@ func (e *Engine) pendingItem(rf *domain.ReplicaFile, t target) (PendingItem, err
 		}
 		it.Locals = append(it.Locals, PendingSide{Location: ls.loc, Exists: ls.exists, Content: b, At: ls.mod})
 	}
-	if e.st.Link.cut() {
+	if e.cutOff() {
 		return it, nil // つながっていない：応答を待たずに、手元の側だけを見せる
 	}
 	v, err := e.getVault(t.kind, t.name)
@@ -125,6 +127,11 @@ func (e *Engine) PendingChoices() (PendingReport, error) {
 		return PendingReport{}, err
 	}
 	defer done()
+	return e.pendingReport()
+}
+
+// pendingReport は、PendingChoices の中身です（状態のロックと保存は、呼ぶ側がします）。
+func (e *Engine) pendingReport() (PendingReport, error) {
 	var rep PendingReport
 	if e.st.Membership.State != domain.Joined || e.Cipher == nil {
 		return rep, nil
@@ -191,7 +198,7 @@ func (e *Engine) waitReason() string {
 		return "常駐が動いていない"
 	case e.st.Gate.Held:
 		return e.st.Gate.Why()
-	case e.st.Link.cut():
+	case e.cutOff():
 		return e.st.Link.Text
 	}
 	return "保管庫の中身と比べているところ"
@@ -381,6 +388,10 @@ func (e *Engine) PendingNames() []domain.ItemName {
 		return nil
 	}
 	defer done()
+	return e.pendingNames()
+}
+
+func (e *Engine) pendingNames() []domain.ItemName {
 	var out []domain.ItemName
 	for _, rf := range e.st.Replicas {
 		if rf.Pending != nil {

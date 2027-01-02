@@ -60,6 +60,45 @@ aggregates:
       - name: quit
         from: [running]
         to: exited
+  - name: WebConsole
+    root: WebConsole
+    states: [starting, serving, exited]
+    terminal: [exited]
+    invariants:
+      - id: INV-0XFAMCNS-WEB-SAME-OPERATIONS
+        statement: gui-serve のブラウザーの画面は、トレイの画面と同じ HTML・JS と、同じ画面の操作の口を使い、トレイと画面の不変条件（INV-0301・INV-0302・INV-0308〜INV-0311）と、置き場所の選び待ちの扱い（INV-0307 の、30 秒まで待って違うファイルを見せて選ばせる部分。join の後と置き場所の指定の後の両方）は、この画面にも当てはまる。トレイのメニューにしか無い操作（選び待ちを後から選ぶ、常駐の終了）は、状態の画面に置く。ファイルやフォルダーを選ぶ窓（「参照…」）は出さず、パスは文字で入力させて、gui-serve が動く PC のパスとして扱う。「ログを開く」では、gui-serve が動く PC のログの中身を読んで画面に出す。タスクトレイ・tomonari.exe を指す画面と答えの文は、ブラウザーの画面では、この画面と端末のコマンドを指す文にする。「常駐の終了」は押したら確かめてから呼び、ログは末尾の 1000 行までを出す
+        rationale: ストーリー STORY-0XF9K1KE-GUI-SERVE から：Windows のトレイの画面と同じ操作をブラウザーでしたい。AI が決めた：別の PC のブラウザーからは gui-serve が動く PC の窓を開けないため（spec/detail/field.md）
+      - id: INV-0XFAMCVM-WEB-LIFETIME
+        statement: gui-serve は、Ctrl+C（SIGINT・SIGTERM）か SIGHUP（nohup で無視しているときは無視のまま）で終わるまで HTTP サーバーを動かす。自動起動に登録せず、常駐のロック（replication の POL-0108）を取らない（常駐と並んで動く）。指定のポートで待ち受けられなければ、理由を出して終了コード 1 で exited に移る。Windows では、サーバーを起動せず、トレイの画面を使うよう案内して終わる。保管庫の設定が済んでいない・加わっていない・外された PC でも、保管庫の部品を用意できなくても、待ち受けを始めて、理由を画面に出す。用意できていないか、保管庫の設定が変わったときは、次の操作の前に用意し直す。終了するときは、新しい操作を受け付けず、進行中の操作が済んでから exited に移る
+        rationale: ストーリー STORY-0XF9K1KE-GUI-SERVE から：簡易サーバーを一時的に起動する。AI が決めた：常駐のロックを取ると、画面を開いている間、同期が止まるため
+      - id: INV-0XFAMD1X-WEB-ACCESS
+        statement: ネットワークのすべてのインターフェースで待ち受け（既定のポートは 8750。--port で 1〜65535 を指定できる）、開く URL（localhost・この PC の OS のホスト名・LAN の IP アドレス）を端末に出す。認証はしない。Host ヘッダーが IP アドレス・localhost・この PC の OS のホスト名（.local を付けた形を含む）のどれでもない要求（ホスト名の大文字と小文字は区別しない）と、画面の操作の呼び出しで Origin が無いか Host と一致しないものは、何も変えずに 403 で断り、開き方を答える。画面の操作は読み取りも含めて全部 POST だけで受け付け、GET は画面の静的ファイルだけを返す。すべての応答に、ほかのサイトが枠（iframe）に埋め込めないヘッダー（Content-Security-Policy の frame-ancestors を 'none' にし、X-Frame-Options を DENY にする）を付ける
+        rationale: 人から聞いた（STORY-0XF9K1KE）：LAN の中の別の PC から直接開く。LAN は自宅などの安全な環境である前提で、認証は実装しない。AI が決めた：認証が無くても、利用者が開いた別のサイトがブラウザー経由で操作すること（CSRF・DNS リバインディング）は防ぐ
+      - id: INV-0XFAMD7R-WEB-PASSPHRASE
+        statement: 画面から送られた合言葉は、replication の口へ渡し終えたら捨てる。サーバーはファイル・ログ・応答・Cookie・ブラウザーの保存領域のどこにも残さず、要求の本文をログに出さない。入力欄は伏せ字にして自動入力を切る（ブラウザーが利用者の操作で保存する分は、この決まりの外）
+        rationale: 人から聞いた：合言葉は保管庫に置かない（STORY-0001）。AI が決めた：INV-0302 と同じことを、HTTP で受け取る画面にも求める（E2E-0018）
+      - id: INV-0XFAMDDH-WEB-STATUS
+        statement: 画面を開いている間、2 秒ごとに replication の常駐でないプロセス向けの読み取りの口（POL-0XFATGNJ-OTHER-PROCESS-READ）から、状態の画面に出す内容と、常駐が動いているかを読み直し、メニューに出す文をすべて画面に出す。常駐が動いていなければ、見出しに「常駐が動いていません」と出し、「同期しています」「始めています」は出さない。自動アップデートの様子は、PC の中に覚えた値を読み、端末の状態のコマンドと同じ中身で出す
+        rationale: ストーリー STORY-0XF9K1KE-GUI-SERVE から：状態の確認をしたい。AI が決めた：別のプロセスには SyncHealthChanged が届かないので読み直す。2 秒ごとなら、変わってから 5 秒以内に出る（E2E-0013）
+      - id: INV-0XFAMDK9-WEB-JOIN-QUIT
+        statement: 画面から join したときは、端末のコマンドで join したときと同じに扱う（INV-0131）。置き場所の指定では常駐を起動せず、動いている常駐が気づいて始める。画面の「常駐の終了」は replication の終了を頼む口を呼び、返った答え（頼んだ・動いていない）をそのまま見せる。終了の後も gui-serve は動き続ける
+        rationale: ストーリー STORY-0XF9K1KE-GUI-SERVE から：トレイの画面と同じ操作（参加、終了）をしたい。AI が決めた：gui-serve は常駐ではないので、常駐の開始と終了は別のプロセスに頼む（REL-0005）
+      - id: INV-0XFAMDS0-WEB-OLD-EXECUTABLE
+        statement: 5 秒ごとと、画面の操作の呼び出しを受けるたびに、update の口で、このプロセスの実行ファイルが今入れてあるものと同じかを問う。同じでなければ、画面の操作は読み取りも含めてすべて断り（replication の口を呼ばない）、起動し直すよう画面と端末に出して、進行中の操作が済んでから（ほかに操作が無ければ 1 分以内に）exited に移る
+        rationale: ストーリー STORY-0003-AUTO-UPDATE から：古い版と新しい版が混ざって同期が食い違うのを防ぐ（E2E-0022）。AI が決めた：gui-serve は自分を起動し直さない。一時的に起動するサーバーなので、利用者が起動し直せば足りる
+    commands:
+      - name: serve
+        from: [starting]
+        to: serving
+      - name: refuse_start
+        from: [starting]
+        to: exited
+      - name: stop
+        from: [serving]
+        to: exited
+      - name: exit_for_replaced
+        from: [serving]
+        to: exited
 policies:
   - id: POL-0301-ICON-PRIORITY
     name: IconPriority

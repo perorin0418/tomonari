@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="sdh demo">
+<meta name="sdh-demo-digest" content="2e1c2096dac1cbba">
+<title>Linux でブラウザーの画面から操作する</title>
+<style>
+:root{--bg:#f6f5f1;--fg:#1d1d1b;--mute:#6b6a64;--card:#fff;--line:#dedbd2;--accent:#2f6f5e;--accent2:#c2673a;--term:#1c1f24;--termfg:#d8dee9}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#ecebe6;--mute:#a19f97;--card:#202226;--line:#34363b;--accent:#6cc2a6;--accent2:#e39a6f;--term:#0f1114}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
+body{display:flex;flex-direction:column}
+.stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.slide{position:absolute;inset:0;padding:clamp(12px,2.4vw,30px) clamp(16px,3.4vw,44px);display:flex;flex-direction:column;gap:16px;opacity:0;transform:translateX(40px);transition:opacity .6s ease,transform .6s ease;pointer-events:none}
+.slide.on{opacity:1;transform:none;pointer-events:auto}
+.slide.off{transform:translateX(-40px)}
+.title-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
+.kind{color:var(--accent);font-weight:700;letter-spacing:.08em;margin:0}
+h1{font-size:clamp(28px,5vw,52px);margin:.2em 0;line-height:1.25}
+.story{font-size:clamp(16px,2.2vw,22px);line-height:1.8;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
+.summary{word-break:auto-phrase;color:var(--mute);font-size:clamp(15px,1.8vw,19px);line-height:1.8}
+.on .story,.on .summary,.on h1{animation:rise .8s ease both}
+.on .story{animation-delay:.6s}.on .summary{animation-delay:.3s}
+.title-slide .summary{color:var(--fg);font-size:clamp(17px,2.4vw,24px)}
+.title-slide .story{font-size:clamp(14px,1.7vw,17px);color:var(--mute)}
+.ask{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--accent2);margin-bottom:2px}
+.chapter-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}
+.chapter-slide .kind{color:var(--accent2)}
+.ln.step{display:block;margin:.7em 0 .2em;padding:2px 8px;border-left:3px solid #7fb3e6;background:rgba(127,179,230,.14);color:#cfe3f7;font-weight:700}.ln.step:first-child{margin-top:0}
+.toc-slide{justify-content:center;align-items:flex-start;max-width:900px;margin:0 auto}.toc-slide .kind{color:var(--accent2)}
+.toc{list-style:none;padding:0;margin:.6em 0 0;display:grid;gap:14px;font-size:clamp(18px,2.6vw,26px)}.toc li{display:flex;align-items:center;gap:14px}.on .toc li{animation:rise .6s ease both}.on .toc li:nth-child(2){animation-delay:.2s}.on .toc li:nth-child(3){animation-delay:.4s}.on .toc li:nth-child(n+4){animation-delay:.6s}
+.problem{font-size:clamp(18px,2.6vw,26px);line-height:1.7;border-left:4px solid var(--accent2);padding:.2em 0 .2em 1em;margin:.4em 0}
+.more{color:var(--mute);font-size:14px}.more a{color:var(--accent)}
+.on .problem{animation:rise .8s ease both .3s}.on .more{animation:rise .8s ease both .7s}
+.chap{font-size:13px;font-weight:700;color:var(--accent2);border:1px solid var(--accent2);border-radius:12px;padding:1px 10px;flex:none}
+header{display:flex;align-items:center;gap:12px}
+.no{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;flex:none}
+h2{margin:0;font-size:clamp(20px,3vw,30px)}
+.body{flex:1;min-height:0;display:flex;gap:24px;align-items:stretch}
+.pair{flex:2;display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:0}
+.screen{flex:2;margin:0;display:flex;flex-direction:column;min-height:0;position:relative}
+.pair .screen{flex:none;height:100%}
+.tag{position:absolute;top:-10px;left:12px;z-index:2;background:var(--accent2);color:#fff;font-size:13px;font-weight:700;padding:2px 10px;border-radius:12px}
+.pair .screen:last-child .tag{background:var(--accent)}
+.win{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.on .win{animation:pop .7s cubic-bezier(.2,.8,.2,1) both .15s}
+.bar{height:28px;flex:none;display:flex;gap:6px;align-items:center;padding:0 10px;border-bottom:1px solid var(--line)}
+.bar i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.win iframe{flex:1;width:100%;border:0;background:#fff}
+.term{background:var(--term);border-color:#000}
+.term .bar{border-color:#2a2e35}
+.term pre{flex:1;min-height:0;margin:0;padding:14px 16px;color:var(--termfg);font:clamp(14px,1.5vw,17px)/1.6 ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap}
+.ln{display:block;opacity:0}
+.on .ln{animation:type .3s steps(12) both;animation-delay:calc(.2s + var(--i)*.05s)}
+.ln.cmd{color:#a3e6c8}
+figcaption{color:var(--mute);font-size:14px;margin-top:8px}
+.points{flex:0 0 clamp(200px,23%,290px);margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;justify-content:center;min-height:0;overflow-y:auto}
+.body:not(:has(.screen)) .points{flex:1}
+.points li{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:10px 14px;line-height:1.6;opacity:0}
+.on .points li{animation:rise .6s ease both;animation-delay:calc(.8s + var(--j)*.35s)}
+/* 字幕：今話しているセリフだけを出す。高さを決めておき、セリフが替わっても画面が動かないようにする */
+.talk{flex:none;background:#24262b;color:#fff;padding:10px clamp(14px,3vw,40px) 8px;display:flex;flex-direction:column;gap:6px;align-items:center}
+.cap{margin:0;width:100%;max-width:1000px;min-height:3.2em;display:flex;align-items:center;justify-content:center;text-align:center;text-wrap:balance;word-break:auto-phrase;font-size:clamp(17px,2.1vw,23px);line-height:1.6}
+.cap.in{animation:cue .25s ease both}
+.cues{display:flex;gap:6px;align-items:center;min-height:14px;color:#b9bdc6;font-size:12px}
+.cues button{width:22px;height:14px;padding:4px 0;border:0;background:none;cursor:pointer}
+.cues button::before{content:"";display:block;height:6px;border-radius:3px;background:#5a5e68}
+.cues button.past::before{background:#9aa0ab}.cues button.now::before{background:#ffb347}
+.sen{display:block}
+.sen,.toc li{transition:opacity .25s}.dim .sen,.toc.dim li{opacity:.4!important}.dim .sen.now,.toc.dim li.now{opacity:1!important}
+.term.dim .ln{opacity:.5!important;transition:opacity .25s}.term.dim .ln.now{opacity:1!important;background:rgba(255,179,71,.18);box-shadow:-3px 0 0 #ffb347}
+.spot{position:absolute;border:3px solid #e08a00;border-radius:8px;box-shadow:0 0 0 9999px rgba(20,22,26,.42);pointer-events:none;transition:all .3s ease}
+.shot{position:relative;flex:1;min-height:0;overflow:hidden;background:#fff}.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:all .35s ease}
+.controls{flex:none;min-height:56px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line);background:var(--card)}
+.controls button{font:inherit;font-size:14px;background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+.controls button:hover{border-color:var(--accent)}
+.controls button:disabled{opacity:.4;cursor:default}
+#play{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;min-width:8.5em}
+.controls button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.slide .points li,.slide .win{cursor:pointer}
+.slide .points li.hit{border-left-color:var(--accent2);background:var(--bg)}
+.progress{flex:1;min-width:60px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .4s ease}
+.pos{color:var(--mute);font-size:13px;min-width:54px;text-align:right}
+.credit{color:var(--mute);font-size:12px;white-space:nowrap}
+@media (max-width:760px){.credit{display:none}}
+@keyframes cue{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes type{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 0 0 0)}}
+/* 狭い画面：図の下に要点を並べる。スライドは縦にはみ出させず、図を枠に合わせて縮める */
+@media (max-width:760px){.slide{gap:10px}.body{flex-direction:column;gap:8px}.screen{flex:1 1 0}.pair{flex:1 1 0;grid-template-columns:1fr;grid-template-rows:1fr 1fr}.points{flex:none;gap:4px;overflow:visible}.points li{padding:4px 10px;font-size:13px}figcaption{margin-top:4px;font-size:12px}.controls .w{display:none}#play{min-width:7em}}
+@media (max-height:480px){.slide{gap:8px}.points li{padding:4px 10px;font-size:13px}.cap{min-height:1.6em;font-size:16px}.controls .w{display:none}figcaption{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ln,.points li{opacity:1}}
+.pz{display:inline-block;width:.75em;height:.85em;border:solid currentColor;border-width:0 .25em;vertical-align:-.06em;margin-right:.15em}</style>
+</head>
+<body>
+<main class="stage" id="stage"><section class="slide title-slide" data-lines="[{&quot;t&quot;:&quot;Linux でブラウザーの画面から操作する。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/e2378e5dfc884b94.mp3&quot;,&quot;ms&quot;:3150,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;Linux の tomonari はコマンドだけで操作していたので、設定を変えるたびに、コマンドの書き方を調べる必要がありました。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/44114190191ccd86.mp3&quot;,&quot;ms&quot;:9300,&quot;x&quot;:0,&quot;f&quot;:&quot;s:0&quot;},{&quot;t&quot;:&quot;今は tomonari gui-serve を実行すると、ブラウザーの画面で操作できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/73402f4775c473d6.mp3&quot;,&quot;ms&quot;:6300,&quot;x&quot;:0,&quot;f&quot;:&quot;s:1&quot;}]"><p class="kind">要望ごとの紹介</p><h1>Linux でブラウザーの画面から操作する</h1><p class="summary"><span class="sen">Linux の tomonari はコマンドだけで操作していたので、設定を変えるたびに、コマンドの書き方を調べる必要がありました。</span><span class="sen">今は tomonari gui-serve を実行すると、ブラウザーの画面で操作できます。</span></p></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;tomonari は、設定ファイルを複数の PC で同期するツールです。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/bf4bb4deb9ff1d12.mp3&quot;,&quot;ms&quot;:4950,&quot;x&quot;:0,&quot;f&quot;:&quot;desk tom note&quot;},{&quot;t&quot;:&quot;同期とは、すべての PC で、ファイルを同じ内容にそろえることです。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/b30c85148cef6e5a.mp3&quot;,&quot;ms&quot;:4800,&quot;x&quot;:0,&quot;f&quot;:&quot;sync&quot;},{&quot;t&quot;:&quot;たとえば、AI ツールの Claude Code に渡す指示を書いた、CLAUDE.md というファイルに使います。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/16acb4c6d41afa3e.mp3&quot;,&quot;ms&quot;:7950,&quot;x&quot;:0,&quot;f&quot;:&quot;desk note&quot;},{&quot;t&quot;:&quot;この紹介で扱うのは、Linux の PC で tomonari を操作する方法です。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/990eadc0bfda6856.mp3&quot;,&quot;ms&quot;:5550,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">1</span><h2>tomonari とは</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="allow-same-origin" tabindex="-1" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}[data-k]{transition:opacity .25s,box-shadow .25s}.sdh-dim [data-k]{opacity:.45}.sdh-dim [data-k].sdh-f,.sdh-dim [data-k].sdh-f [data-k],.sdh-dim [data-k].sdh-p{opacity:1}[data-k].sdh-f{box-shadow:0 0 0 3px #e08a00;border-radius:8px}&lt;/style&gt;&lt;style&gt;
+html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+.f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.b b{display:block;margin-bottom:4px}
+.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+.a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+.n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+.p{padding:14px 18px}
+.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+@media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+&lt;/style&gt;
+&lt;div class=&quot;f&quot;&gt;&lt;div class=&quot;b ok&quot; data-k=&quot;desk&quot;&gt;&lt;b&gt;Windows の PC&lt;/b&gt;&lt;code&gt;CLAUDE.md&lt;/code&gt;&lt;/div&gt;
+&lt;span class=&quot;a&quot;&gt;&lt;i&gt;⇄&lt;/i&gt;&lt;/span&gt;
+&lt;div class=&quot;b&quot; data-k=&quot;tom&quot;&gt;&lt;b&gt;tomonari&lt;/b&gt;S3 を通して&lt;br&gt;やり取りする&lt;/div&gt;
+&lt;span class=&quot;a&quot;&gt;&lt;i&gt;⇄&lt;/i&gt;&lt;/span&gt;
+&lt;div class=&quot;b ok&quot; data-k=&quot;note&quot;&gt;&lt;b&gt;Linux の PC&lt;/b&gt;&lt;code&gt;CLAUDE.md&lt;/code&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;m&quot; data-k=&quot;sync&quot;&gt;&lt;b&gt;同期&lt;/b&gt;：すべての PC で、ファイルを同じ内容にそろえること&lt;/div&gt;"></iframe></div><figcaption>Windows の PC と Linux の PC で、同じ設定ファイルを tomonari が同期する図</figcaption></figure><ul class="points"><li style="--j:0">PC を何台も使う開発者が使います</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;Windows には画面がありますが、Linux では、文字で命令を入力するコマンドだけで操作していました。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/263fedee372635fe.mp3&quot;,&quot;ms&quot;:7800,&quot;x&quot;:0,&quot;f&quot;:&quot;win lin&quot;},{&quot;t&quot;:&quot;PC の参加、保存場所の指定、以前の内容への復元には、それぞれ別のコマンドがあります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/1fd88ca34bfa12cf.mp3&quot;,&quot;ms&quot;:6300,&quot;x&quot;:0,&quot;f&quot;:&quot;lin&quot;},{&quot;t&quot;:&quot;たまにしか使わないので、設定を変えるたびに、コマンドの書き方を調べる必要がありました。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/ec7f257280028b60.mp3&quot;,&quot;ms&quot;:6450,&quot;x&quot;:0,&quot;f&quot;:&quot;lin&quot;},{&quot;t&quot;:&quot;そこで、Linux でも、ブラウザーの画面で操作できるようにしました。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/8829ef5b5b287420.mp3&quot;,&quot;ms&quot;:5100,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">2</span><h2>これまで困っていたこと</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="allow-same-origin" tabindex="-1" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}[data-k]{transition:opacity .25s,box-shadow .25s}.sdh-dim [data-k]{opacity:.45}.sdh-dim [data-k].sdh-f,.sdh-dim [data-k].sdh-f [data-k],.sdh-dim [data-k].sdh-p{opacity:1}[data-k].sdh-f{box-shadow:0 0 0 3px #e08a00;border-radius:8px}&lt;/style&gt;&lt;style&gt;
+html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+.f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.b b{display:block;margin-bottom:4px}
+.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+.a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+.n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+.p{padding:14px 18px}
+.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+@media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+&lt;/style&gt;
+&lt;div class=&quot;f&quot;&gt;&lt;div class=&quot;b ok&quot; data-k=&quot;win&quot;&gt;&lt;b&gt;Windows&lt;/b&gt;タスクトレイから画面を開いて操作する&lt;/div&gt;
+&lt;div class=&quot;b ng&quot; data-k=&quot;lin&quot;&gt;&lt;b&gt;Linux&lt;/b&gt;コマンドを調べて入力する&lt;br&gt;&lt;code&gt;tomonari join …&lt;/code&gt;&lt;br&gt;&lt;code&gt;tomonari item set-location …&lt;/code&gt;&lt;br&gt;&lt;code&gt;tomonari restore …&lt;/code&gt;&lt;/div&gt;&lt;/div&gt;"></iframe></div><figcaption>これまでの操作の方法。Windows は画面、Linux はコマンドだけ</figcaption></figure><ul class="points"><li style="--j:0">Linux では、操作のたびにコマンドを調べていました</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;では、始めてみます。Linux の PC の端末で、tomonari gui-serve を実行します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/4958609b9ba14508.mp3&quot;,&quot;ms&quot;:7050,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;画面を配る簡易サーバーが起動して、開くための URL が 3 つ表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/10229e406037e590.mp3&quot;,&quot;ms&quot;:5250,&quot;x&quot;:0,&quot;f&quot;:&quot;4-7&quot;},{&quot;t&quot;:&quot;同じ PC なら localhost の URL を、別の PC なら、ホスト名か IP アドレスの URL をブラウザーで開きます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/654d4c6f54ca09db.mp3&quot;,&quot;ms&quot;:8250,&quot;x&quot;:0,&quot;f&quot;:&quot;5-7&quot;},{&quot;t&quot;:&quot;認証はありません。同じ LAN の誰でも操作できることが、ここにも表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/1906c5664f345ed7.mp3&quot;,&quot;ms&quot;:5700,&quot;x&quot;:0,&quot;f&quot;:&quot;8&quot;},{&quot;t&quot;:&quot;使い終わったら、Ctrl+C を押してサーバーを終了します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/2aff53c10e9db9d6.mp3&quot;,&quot;ms&quot;:4350,&quot;x&quot;:0,&quot;f&quot;:&quot;9&quot;},{&quot;t&quot;:&quot;番号の 8750 を別のプログラムが使っているときは、--port で別の番号を指定できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/443c6dd75415de5d.mp3&quot;,&quot;ms&quot;:6600,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">3</span><h2>gui-serve を実行して、URL を開く</h2></header><div class="body"><figure class="screen"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><pre><span class="ln step" style="--i:0">【実行したコマンド】</span><span class="ln cmd" style="--i:1">$ tomonari gui-serve</span><span class="ln step" style="--i:2">【結果】</span><span class="ln out" style="--i:3">次の URL をブラウザーで開いてください。</span><span class="ln out" style="--i:4">  http://localhost:8750/</span><span class="ln out" style="--i:5">  http://linux-pc:8750/</span><span class="ln out" style="--i:6">  http://172.17.0.10:8750/</span><span class="ln out" style="--i:7">認証はありません。同じ LAN の誰でも、この画面から操作できます。</span><span class="ln out" style="--i:8">終了するには Ctrl+C を押してください。</span></pre></div><figcaption>テスト用の Linux のコンテナで tomonari gui-serve を実行した出力。IP アドレスはコンテナのもの</figcaption></figure><ul class="points"><li style="--j:0">開く URL が端末に表示されます</li><li style="--j:1">使うときだけ起動して、Ctrl+C で終了します</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;ここから先の画像は、Windows のトレイの画面です。ブラウザーには、同じ作りの画面が表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/72fa63602aebcd32.mp3&quot;,&quot;ms&quot;:7500,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;まず、バケットとリージョン、つまり S3 のどこに保存するかを入力します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/aa5e1a3f7e830140.mp3&quot;,&quot;ms&quot;:5250,&quot;x&quot;:0,&quot;f&quot;:&quot;25.5,32,68,10&quot;},{&quot;t&quot;:&quot;AWS プロファイルは、AWS のログイン情報を選ぶ欄です。空のままでも接続できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/eacd1ad45eda64a1.mp3&quot;,&quot;ms&quot;:6150,&quot;x&quot;:0,&quot;f&quot;:&quot;25.5,43.5,68,16&quot;},{&quot;t&quot;:&quot;合言葉は、ファイルを暗号化するためのパスワードです。どの PC でも同じものを入力します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/e30f6928d0cbb7cd.mp3&quot;,&quot;ms&quot;:6450,&quot;x&quot;:0,&quot;f&quot;:&quot;25.5,62,68,14&quot;},{&quot;t&quot;:&quot;「つなぐ」を押して接続できたら、下の欄で PC に名前を付けて、参加します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/158bcc95620ca782.mp3&quot;,&quot;ms&quot;:5400,&quot;x&quot;:0,&quot;f&quot;:&quot;25,75.5,8,7&quot;},{&quot;t&quot;:&quot;参加すると、同期を担当する常駐、つまり裏で動き続けるプログラムが、自動で起動するようになります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/5cf4164e435372f2.mp3&quot;,&quot;ms&quot;:7200,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">4</span><h2>PC を同期に参加させる</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-join.png" alt="参加の画面（Windows のトレイの画面）。S3 の場所、AWS プロファイル、合言葉を入力する欄がある"></div></div><figcaption>参加の画面（Windows のトレイの画面）。S3 の場所、AWS プロファイル、合言葉を入力する欄がある</figcaption></figure><ul class="points"><li style="--j:0">端末のコマンドを覚えずに参加できます</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;項目とは、名前を付けて登録した、同期するファイルやフォルダーのことです。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/1ecbdbbcfbfafb5b.mp3&quot;,&quot;ms&quot;:5400,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;一覧には、項目ごとに、この PC での保存場所が表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/94961000a12a2fb8.mp3&quot;,&quot;ms&quot;:4350,&quot;x&quot;:0,&quot;f&quot;:&quot;24,28,71,43&quot;},{&quot;t&quot;:&quot;保存場所が未定の項目は、このボタンから指定すると、同期の対象になります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/8f2e7c82a180627b.mp3&quot;,&quot;ms&quot;:5400,&quot;x&quot;:0,&quot;f&quot;:&quot;60,43.5,15,7&quot;},{&quot;t&quot;:&quot;ブラウザーの画面には「参照」ボタンがないので、gui-serve を実行した PC のパスを入力します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/9341e20c4be19545.mp3&quot;,&quot;ms&quot;:7350,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;右上の「項目を足す」から、新しいファイルやフォルダーを登録できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/ec379b9548a39f70.mp3&quot;,&quot;ms&quot;:5100,&quot;x&quot;:0,&quot;f&quot;:&quot;84,20,11,7&quot;},{&quot;t&quot;:&quot;「ファイルを消す」を押すと、確認の後に、すべての PC から設定ファイルを削除します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/b30534d1992a43fc.mp3&quot;,&quot;ms&quot;:6150,&quot;x&quot;:0,&quot;f&quot;:&quot;81,28.5,9,21&quot;},{&quot;t&quot;:&quot;右端の「…」からは、項目を一覧から削除できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/714a677448cf1698.mp3&quot;,&quot;ms&quot;:3600,&quot;x&quot;:0,&quot;f&quot;:&quot;90.5,28.5,4,43&quot;}]"><header><span class="no">5</span><h2>項目の一覧と、保存場所の指定</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-items.png" alt="同期する項目の画面（Windows のトレイの画面）。3 件の項目と、保存場所、操作のボタンが並ぶ"></div></div><figcaption>同期する項目の画面（Windows のトレイの画面）。3 件の項目と、保存場所、操作のボタンが並ぶ</figcaption></figure><ul class="points"><li style="--j:0">保存場所は、パスを入力して指定します</li><li style="--j:1">項目の追加と削除も画面でできます</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;保存場所に内容の違うファイルがあるときは、どちらを使うかを画面で選びます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/5d1bc3f7ea5dba45.mp3&quot;,&quot;ms&quot;:5550,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;左が、この PC のファイルです。右が、ほかの PC と共有している内容です。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/806e5e3d92869a2b.mp3&quot;,&quot;ms&quot;:5250,&quot;x&quot;:0,&quot;f&quot;:&quot;25,31,69,29&quot;},{&quot;t&quot;:&quot;下には、違う行が色分けで表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/86bcb8f380e5b4f9.mp3&quot;,&quot;ms&quot;:2850,&quot;x&quot;:0,&quot;f&quot;:&quot;25,67,69,33&quot;},{&quot;t&quot;:&quot;使うほうのボタンを押すと、同期が始まります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/2dd21aeefbf2f8e4.mp3&quot;,&quot;ms&quot;:3300,&quot;x&quot;:0,&quot;f&quot;:&quot;26.5,52,48,7&quot;},{&quot;t&quot;:&quot;使わなかったほうの内容も、30 日間は復元できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/cfa6bbf24ce55b35.mp3&quot;,&quot;ms&quot;:3750,&quot;x&quot;:0,&quot;f&quot;:&quot;25,62,45,5&quot;}]"><header><span class="no">6</span><h2>内容が違うファイルは、比較して選ぶ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-pending.png" alt="選び待ちの画面（Windows のトレイの画面）。この PC の内容と共有の内容、違う行が表示されている"></div></div><figcaption>選び待ちの画面（Windows のトレイの画面）。この PC の内容と共有の内容、違う行が表示されている</figcaption></figure><ul class="points"><li style="--j:0">選ぶまで、その項目は同期されません</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;「状態」の画面では、同期の状態を確認できます。開いている間は、2 秒ごとに読み直します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/c6b9b5e305d906bb.mp3&quot;,&quot;ms&quot;:6450,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;同期できているときは「同期しています」と表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/afb1db7cfc903578.mp3&quot;,&quot;ms&quot;:4050,&quot;x&quot;:0,&quot;f&quot;:&quot;23.5,14,72,21.5&quot;},{&quot;t&quot;:&quot;PC の名前、同期している件数、まだ送信していない件数も分かります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/31197f7eb399943f.mp3&quot;,&quot;ms&quot;:4950,&quot;x&quot;:0,&quot;f&quot;:&quot;23.5,39,72,23&quot;},{&quot;t&quot;:&quot;「ログを開く」を押すと、ブラウザーの画面には、ログの末尾がそのまま表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/98cca47255bb4c60.mp3&quot;,&quot;ms&quot;:6000,&quot;x&quot;:0,&quot;f&quot;:&quot;32,26,10,8&quot;},{&quot;t&quot;:&quot;常駐が動いていないときは「常駐が動いていません」と表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/c02f17fc2e6d0029.mp3&quot;,&quot;ms&quot;:4800,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;ブラウザーの画面だけに「常駐の終了」ボタンがあり、同期と自動アップデートを停止できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/29c29fa4e07a2143.mp3&quot;,&quot;ms&quot;:6600,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;停止した常駐は、画面からは起動できません。次のログインか、端末のコマンドで起動します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/0e2abb8442ffdf91.mp3&quot;,&quot;ms&quot;:6450,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;}]"><header><span class="no">7</span><h2>状態の確認と、常駐の終了</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-ok.png" alt="状態の画面（Windows のトレイの画面）。ブラウザーの画面には、これに加えて「常駐の終了」ボタンがある"></div></div><figcaption>状態の画面（Windows のトレイの画面）。ブラウザーの画面には、これに加えて「常駐の終了」ボタンがある</figcaption></figure><ul class="points"><li style="--j:0">同期の状態と、送信していない件数が分かります</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;間違えて上書きや削除をしたときは、「前の版に戻す」の画面で復元します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/0082cc5e7d632d11.mp3&quot;,&quot;ms&quot;:5250,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;まず、項目を選びます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/b44f05b7e3e28be6.mp3&quot;,&quot;ms&quot;:1650,&quot;x&quot;:0,&quot;f&quot;:&quot;24.5,18,69,10&quot;},{&quot;t&quot;:&quot;以前の内容が、日時と、作った PC の名前と一緒に並びます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/8a45fa511de1c70c.mp3&quot;,&quot;ms&quot;:4200,&quot;x&quot;:0,&quot;f&quot;:&quot;24.5,29,69,14&quot;},{&quot;t&quot;:&quot;「中身を見る」を押すと、今の内容との違いが表示されます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/199b4bc534896566.mp3&quot;,&quot;ms&quot;:4200,&quot;x&quot;:0,&quot;f&quot;:&quot;24.5,43,69,33&quot;},{&quot;t&quot;:&quot;「戻す」を押して確認に答えると、すべての PC がその内容になります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/c3a93c69ef55caf3.mp3&quot;,&quot;ms&quot;:4950,&quot;x&quot;:0,&quot;f&quot;:&quot;87.5,36,6,7&quot;}]"><header><span class="no">8</span><h2>以前の内容に復元する</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-restore.png" alt="前の版に戻す画面（Windows のトレイの画面）。1 件目の内容を開いて、今との違いを表示している"></div></div><figcaption>前の版に戻す画面（Windows のトレイの画面）。1 件目の内容を開いて、今との違いを表示している</figcaption></figure><ul class="points"><li style="--j:0">30 日以内の内容を復元できます</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;「同期している PC」の画面には、参加しているすべての PC が並びます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/787a6666da02db90.mp3&quot;,&quot;ms&quot;:5100,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;なくした PC は「外す」を押すと、その PC の同期を停止できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/e0918eb1c3afd634.mp3&quot;,&quot;ms&quot;:4650,&quot;x&quot;:0,&quot;f&quot;:&quot;25,30,69,12&quot;},{&quot;t&quot;:&quot;いま操作している PC の同期をやめるときは、「参加をやめる」を押します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/1117d0e111d29fe4.mp3&quot;,&quot;ms&quot;:5250,&quot;x&quot;:0,&quot;f&quot;:&quot;25,17,69,12&quot;},{&quot;t&quot;:&quot;下は、別の PC を追加する手順です。ブラウザーの画面では、Linux 向けの文になります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/e7a800ef7040f2aa.mp3&quot;,&quot;ms&quot;:6450,&quot;x&quot;:0,&quot;f&quot;:&quot;24,46,71,47&quot;}]"><header><span class="no">9</span><h2>同期している PC を管理する</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="shot"><img src="assets/gui-serve-devices.png" alt="同期している PC の画面（Windows のトレイの画面）。laptop と desk の 2 台が並んでいる"></div></div><figcaption>同期している PC の画面（Windows のトレイの画面）。laptop と desk の 2 台が並んでいる</figcaption></figure><ul class="points"><li style="--j:0">PC の登録の解除も、画面でできます</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;使う前に知っておく必要があることがあります。この画面には、認証がありません。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/99250528f1a4d9d8.mp3&quot;,&quot;ms&quot;:5700,&quot;x&quot;:0,&quot;f&quot;:&quot;a&quot;},{&quot;t&quot;:&quot;URL に接続できる人は誰でも、設定の変更、ファイルの削除、ログの閲覧ができます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/43b6d30ae239a9fe.mp3&quot;,&quot;ms&quot;:6000,&quot;x&quot;:0,&quot;f&quot;:&quot;a&quot;},{&quot;t&quot;:&quot;通信は暗号化していない HTTP です。画面で入力した合言葉も、暗号化せずにネットワークを流れます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/57ecf1f50c3657de.mp3&quot;,&quot;ms&quot;:7200,&quot;x&quot;:0,&quot;f&quot;:&quot;b&quot;},{&quot;t&quot;:&quot;自宅のような安全な LAN でだけ起動し、使い終わったら Ctrl+C で終了してください。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/60a4214618d4bb62.mp3&quot;,&quot;ms&quot;:6300,&quot;x&quot;:0,&quot;f&quot;:&quot;c&quot;},{&quot;t&quot;:&quot;ほかの Web サイトのページが、ブラウザーを使ってこの画面を操作しようとする要求は、断ります。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/a6df5b9e5eb9fb7b.mp3&quot;,&quot;ms&quot;:6900,&quot;x&quot;:0,&quot;f&quot;:&quot;d&quot;},{&quot;t&quot;:&quot;これは認証の代わりにはなりません。LAN の中の人の操作は防げません。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/0da23eb95efa80ea.mp3&quot;,&quot;ms&quot;:5100,&quot;x&quot;:0,&quot;f&quot;:&quot;d&quot;}]"><header><span class="no">10</span><h2>認証が無いことに注意する</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="allow-same-origin" tabindex="-1" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}[data-k]{transition:opacity .25s,box-shadow .25s}.sdh-dim [data-k]{opacity:.45}.sdh-dim [data-k].sdh-f,.sdh-dim [data-k].sdh-f [data-k],.sdh-dim [data-k].sdh-p{opacity:1}[data-k].sdh-f{box-shadow:0 0 0 3px #e08a00;border-radius:8px}&lt;/style&gt;&lt;style&gt;
+html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+.f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.b b{display:block;margin-bottom:4px}
+.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+.a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+.n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+.p{padding:14px 18px}
+.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+@media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+&lt;/style&gt;
+&lt;div class=&quot;p&quot;&gt;&lt;table class=&quot;t&quot;&gt;&lt;tr data-k=&quot;a&quot;&gt;&lt;th&gt;認証&lt;/th&gt;&lt;td&gt;ありません。URL に接続できる人は誰でも操作できます（ファイルを全 PC から削除する操作も含みます）&lt;/td&gt;&lt;/tr&gt;
+&lt;tr data-k=&quot;b&quot;&gt;&lt;th&gt;通信&lt;/th&gt;&lt;td&gt;HTTP です。合言葉を含めて、暗号化せずに流れます&lt;/td&gt;&lt;/tr&gt;
+&lt;tr data-k=&quot;c&quot;&gt;&lt;th&gt;使い方&lt;/th&gt;&lt;td&gt;安全な LAN でだけ起動し、使い終わったら &lt;code&gt;Ctrl+C&lt;/code&gt; で終了します&lt;/td&gt;&lt;/tr&gt;
+&lt;tr data-k=&quot;d&quot;&gt;&lt;th&gt;断る要求&lt;/th&gt;&lt;td&gt;ほかの Web サイトのページからの操作。LAN の中の人の操作は防げません&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;&lt;/div&gt;"></iframe></div><figcaption>gui-serve を使うときの注意</figcaption></figure><ul class="points"><li style="--j:0">同じ LAN の誰でも操作できます</li><li style="--j:1">合言葉は暗号化せずに流れます</li></ul></div></section><section class="slide" data-lines="[{&quot;t&quot;:&quot;最後に、これまでと今を比較します。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/6dfc7ef20ee7d7eb.mp3&quot;,&quot;ms&quot;:2550,&quot;x&quot;:0,&quot;f&quot;:&quot;&quot;},{&quot;t&quot;:&quot;Linux でも、参加、保存場所の指定、復元、削除、状態の確認を、画面で操作できます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/1c5170ec8062e2b7.mp3&quot;,&quot;ms&quot;:6300,&quot;x&quot;:0,&quot;f&quot;:&quot;r1&quot;},{&quot;t&quot;:&quot;コマンドは、tomonari gui-serve の 1 つを覚えれば始められます。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/af0e77b5fa6c2458.mp3&quot;,&quot;ms&quot;:5700,&quot;x&quot;:0,&quot;f&quot;:&quot;r2&quot;},{&quot;t&quot;:&quot;テストは通っていますが、gui-serve の画面を実際のブラウザーで表示した確認は、まだです。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/abd6e025895fd87c.mp3&quot;,&quot;ms&quot;:7050,&quot;x&quot;:0,&quot;f&quot;:&quot;y1&quot;},{&quot;t&quot;:&quot;別の PC からの接続と、本物の AWS への接続も、まだ確認していません。&quot;,&quot;a&quot;:&quot;audio/story-STORY-0XF9K1KE-GUI-SERVE/f360b6c3f86aab59.mp3&quot;,&quot;ms&quot;:5100,&quot;x&quot;:0,&quot;f&quot;:&quot;y2&quot;}]"><header><span class="no">11</span><h2>まとめ</h2></header><div class="body"><figure class="screen"><div class="win"><div class="bar"><i></i><i></i><i></i></div><iframe sandbox="allow-same-origin" tabindex="-1" srcdoc="&lt;!doctype html&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;body{margin:0;font-family:system-ui,sans-serif}[data-k]{transition:opacity .25s,box-shadow .25s}.sdh-dim [data-k]{opacity:.45}.sdh-dim [data-k].sdh-f,.sdh-dim [data-k].sdh-f [data-k],.sdh-dim [data-k].sdh-p{opacity:1}[data-k].sdh-f{box-shadow:0 0 0 3px #e08a00;border-radius:8px}&lt;/style&gt;&lt;style&gt;
+html{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+.f{display:flex;gap:14px;align-items:center;justify-content:center;padding:18px;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.b{flex:1;border:1.5px solid #cbd5d0;border-radius:10px;padding:12px 16px;min-width:0;overflow-wrap:anywhere}
+.b b{display:block;margin-bottom:4px}
+.ok{border-color:#0b7a5b;background:#eef7f3}.ng{border-color:#b45309;background:#fdf3e7}
+.a{flex:none;max-width:8.5em;text-align:center;color:#5b6b64;font-size:13px}.a i{display:block;font-style:normal;font-size:24px;line-height:1.2}
+.n{color:#0b7a5b;font-weight:700}.m{margin:0 18px 16px;padding:12px 16px;border-radius:10px;background:#f1f4f2;color:#17201c;font-size:14px;line-height:1.7}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.93em}
+.p{padding:14px 18px}
+.t{width:100%;border-collapse:collapse;background:#fff;color:#17201c;font-size:15px;line-height:1.6}
+.t th,.t td{border:1px solid #d9e0dc;padding:8px 12px;text-align:left;vertical-align:top;overflow-wrap:anywhere}.t th{background:#eef2f0}
+.y{margin:12px 0 0;padding-left:1.3em;line-height:1.7;font-size:14px;color:#9a4707}
+@media (max-width:560px){.f{flex-direction:column;align-items:stretch}.a{max-width:none}.a i{transform:rotate(90deg)}}
+&lt;/style&gt;
+&lt;div class=&quot;p&quot;&gt;&lt;table class=&quot;t&quot;&gt;&lt;tr&gt;&lt;th&gt;これまで（Linux）&lt;/th&gt;&lt;th&gt;今&lt;/th&gt;&lt;/tr&gt;
+&lt;tr data-k=&quot;r1&quot;&gt;&lt;td&gt;操作ごとにコマンドを調べて入力する&lt;/td&gt;&lt;td&gt;ブラウザーの画面で操作する&lt;/td&gt;&lt;/tr&gt;
+&lt;tr data-k=&quot;r2&quot;&gt;&lt;td&gt;使うコマンドが操作ごとに違う&lt;/td&gt;&lt;td&gt;&lt;code&gt;tomonari gui-serve&lt;/code&gt; を実行して URL を開く&lt;/td&gt;&lt;/tr&gt;&lt;/table&gt;
+&lt;ul class=&quot;y&quot;&gt;&lt;li data-k=&quot;y1&quot;&gt;gui-serve の画面を実際のブラウザーで表示した確認は、まだしていません。この紹介の画像は、Windows のトレイの画面です&lt;/li&gt;&lt;li data-k=&quot;y2&quot;&gt;別の PC からの接続、本物の AWS への接続は、まだ確認していません&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;"></iframe></div><figcaption>これまでと今の比較表。下は、まだ確認していないこと</figcaption></figure><ul class="points"><li style="--j:0">Linux でも画面で設定を変えられます</li></ul></div></section></main>
+<section class="talk" aria-label="字幕"><p class="cap" id="cap" aria-live="polite"></p><div class="cues" id="cues"></div></section>
+<nav class="controls" aria-label="再生">
+<button id="sprev" title="前のスライド（↑・PageUp）" aria-label="前のスライド">|◀<span class="w"> 前のスライド</span></button>
+<button id="prev" title="前のセリフ（←）" aria-label="前のセリフ">◀<span class="w"> 前のセリフ</span></button>
+<button id="play" title="再生・一時停止（Space）。一時停止した所から再開します">▶ 再生</button>
+<button id="next" title="次のセリフ（→）" aria-label="次のセリフ"><span class="w">次のセリフ </span>▶</button>
+<button id="snext" title="次のスライド（↓・PageDown）" aria-label="次のスライド"><span class="w">次のスライド </span>▶|</button>
+<button id="voice" title="読み上げ（VOICEVOX）">◉ 読み上げ：オン</button>
+<button id="snd" title="スライドが替わるときなどに短い音を鳴らす" aria-pressed="true">♪ 音</button>
+<div class="progress"><div id="bar"></div></div>
+<span class="pos" id="pos">1 / 12</span>
+<span class="credit">音声：VOICEVOX:四国めたん</span>
+</nav>
+<audio id="au" preload="auto"></audio>
+<script>
+(function(){
+  var $=function(x){return document.getElementById(x)},slides=[].slice.call(document.querySelectorAll('.slide')),voice=true,audio=$('au');
+  var L=slides.map(function(s){return JSON.parse(s.dataset.lines||'[]')});
+  var bar=document.getElementById('bar'),pos=document.getElementById('pos'),play=document.getElementById('play'),vbtn=document.getElementById('voice'),sbtn=document.getElementById('snd');
+  // 効果音（Web Audio の短い音）。設計資料の図と同じ設定（sdh-snd）を覚えて共有する
+  var SND=true,AC=null;try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){}
+  function tone(f,d,type,vol,dl){if(!SND)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();var t=AC.currentTime+(dl||0),o=AC.createOscillator(),g=AC.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.07,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+d+0.05)}catch(e){}}
+  var FX={tick:function(){tone(1046,0.07,'sine',0.04)},step:function(k){tone(392*Math.pow(2,(k%8)/5),0.22,'triangle',0.05)},start:function(){tone(523,0.18,'sine',0.06);tone(784,0.22,'sine',0.06,0.1)},end:function(){tone(659,0.3,'sine',0.07);tone(784,0.3,'sine',0.07,0.12);tone(1047,0.5,'sine',0.07,0.24)}};
+  function syncSnd(){sbtn.setAttribute('aria-pressed',SND);sbtn.textContent=SND?'♪ 効果音：オン':'♪ 効果音：オフ'}
+  sbtn.onclick=function(){SND=!SND;try{localStorage.setItem('sdh-snd',SND?'1':'0')}catch(e){}syncSnd();FX.tick()};syncSnd();
+  // 要点や画面を押すと、そこを光らせる（クリックで確かめながら見られる）
+  document.addEventListener('click',function(e){var li=e.target.closest&&e.target.closest('.slide.on .points li,.slide.on .win');if(!li)return;li.classList.remove('hit');void li.offsetWidth;li.classList.add('hit')});
+  // ---- 再生 ----
+  // i：スライド、j：セリフ。1 つのセリフは「話す（talk）→ 間（gap）」の順に進む。
+  // mode：stop（止まっている）・play（続けて進む）・once（手で送ったので、そのセリフだけ話す）
+  // 一時停止は、音声なら再生の位置を、待ち時間なら残りを覚えておき、そこから再開する。
+  var GAP=350,TURN=900,i=0,j=0,mode='stop',phase='talk',timer=null,left=0,t0=0,cb=null,loaded=false;
+  function line(){return L[i][j]||{t:'',a:'',ms:1200,x:0,f:''}}
+  function wait(ms,f){clearTimeout(timer);cb=f;left=ms;t0=Date.now();timer=setTimeout(function(){timer=null;cb=null;f()},ms)}
+  function halt(){if(timer){clearTimeout(timer);timer=null;left=Math.max(0,left-(Date.now()-t0))}audio.pause()}
+  function setMode(m){mode=m;play.innerHTML=m==='stop'?'▶ 再生':'<i class="pz"></i> 一時停止'}
+  // セリフの頭に置く（まだ話さない）
+  function put(si,li){
+    halt();cb=null;phase='talk';loaded=false;
+    var ns=Math.max(0,Math.min(slides.length-1,si)),turn=ns!==i;i=ns;j=Math.max(0,Math.min(L[i].length-1,li));
+    if(turn)FX.step(i);
+    slides.forEach(function(s,k){s.classList.toggle('on',k===i);s.classList.toggle('off',k<i)});
+    bar.style.width=(slides.length>1?i/(slides.length-1)*100:100)+'%';
+    pos.textContent='スライド '+(i+1)+' / '+slides.length;
+    var c=$('cap');c.textContent=line().t;c.classList.remove('in');void c.offsetWidth;c.classList.add('in');
+    cues();point();
+    $('sprev').disabled=i===0;$('prev').disabled=i===0&&j===0;$('snext').disabled=i===slides.length-1;$('next').disabled=i===slides.length-1&&j===L[i].length-1;
+  }
+  function cues(){var q=$('cues');q.textContent='';if(L[i].length<2)return;L[i].forEach(function(l,k){var b=document.createElement('button');b.type='button';b.className=k<j?'past':k===j?'now':'';b.title='セリフ '+(k+1)+'：'+l.t;b.setAttribute('aria-label',b.title);b.onclick=function(){jump(i,k)};q.appendChild(b)});var n=document.createElement('span');n.textContent='セリフ '+(j+1)+' / '+L[i].length;q.appendChild(n)}
+  // 話す（続きがあれば続きから）
+  function talk(){
+    if(phase==='gap'){wait(left,after);return}
+    if(cb&&!loaded){wait(left,cb);return}
+    var l=line();
+    if(!(voice&&l.a)){wait(l.ms,spoke);return}
+    if(!loaded){audio.src=l.a;loaded=true}
+    audio.onended=audio.onerror=function(){loaded=false;spoke()};
+    var at=i+':'+j,p=audio.play();
+    if(p&&p.catch)p.catch(function(e){if(at!==i+':'+j||mode==='stop'||(e&&e.name==='AbortError'))return;if(e&&e.name==='NotAllowedError'){setMode('stop');blocked(true);return}loaded=false;wait(line().ms,spoke)});
+  }
+  function spoke(){phase='gap';if(mode==='once'){phase='gap';left=0;setMode('stop');return}wait((j===L[i].length-1?TURN:GAP)+(line().x||0),after)}
+  function after(){
+    if(j<L[i].length-1){put(i,j+1);talk()}
+    else if(i<slides.length-1){put(i+1,0);talk()}
+    else{setMode('stop');phase='end';FX.end()}
+  }
+  function start(){blocked(false);if(phase==='end')put(0,0);setMode('play');talk()}
+  function pause(){halt();setMode('stop')}
+  // 手で送る：再生中ならそこから続け、止まっていれば、そのセリフだけ話す（次へは進まない）
+  function jump(si,li){var m=mode;put(si,li);blocked(false);if(m!=='play'&&!voice){setMode('stop');return}setMode(m==='play'?'play':'once');talk()}
+  function next(){if(j<L[i].length-1)jump(i,j+1);else if(i<slides.length-1)jump(i+1,0)}
+  function prev(){if(j>0)jump(i,j-1);else if(i>0)jump(i-1,L[i-1].length-1)}
+  function slide(d){var n=i+d;if(d<0&&j>0)n=i;if(n>=0&&n<slides.length)jump(n,0)}
+  // ---- 今話している所を強調する ----
+  function docOf(f){try{return f.contentDocument}catch(e){return null}}
+  function point(){
+    var s=slides[i],f=line().f,ks=f?f.split(/\s+/):[];
+    s.querySelectorAll('.now').forEach(function(x){x.classList.remove('now')});
+    s.querySelectorAll('.dim').forEach(function(x){x.classList.remove('dim')});
+    s.querySelectorAll('.spot').forEach(function(x){x.remove()});
+    var m=/^(s|li):(\d+)$/.exec(f);
+    if(m){var box=s.querySelector(m[1]==='s'?'.summary':'.toc'),el=box&&box.children[+m[2]];if(el){box.classList.add('dim');el.classList.add('now')}return}
+    var w=[].slice.call(s.querySelectorAll('.win')).pop();if(!w)return;
+    if(w.classList.contains('term')){if(!ks.length)return;w.classList.add('dim');var ln=w.querySelectorAll('.ln'),first=null;ks.forEach(function(k){var r=k.split('-');for(var n=+r[0];n<=+(r[1]||r[0]);n++)if(ln[n-1]){ln[n-1].classList.add('now');first=first||ln[n-1]}});if(first)first.scrollIntoView({block:'nearest'});return}
+    var fr=w.querySelector('iframe');
+    if(fr){var d=docOf(fr);if(!d||!d.body)return;d.body.classList.toggle('sdh-dim',!!ks.length);d.querySelectorAll('.sdh-f,.sdh-p').forEach(function(x){x.classList.remove('sdh-f','sdh-p')});ks.forEach(function(k){d.querySelectorAll('[data-k="'+k+'"]').forEach(function(x,n){x.classList.add('sdh-f');for(var p=x.parentElement;p;p=p.parentElement)if(p.dataset&&p.dataset.k)p.classList.add('sdh-p');if(!n&&x.scrollIntoView)x.scrollIntoView({block:'nearest'})})});return}
+    var im=w.querySelector('.shot img');
+    if(!im||!im.naturalWidth)return;
+    // 画面の写真は、強調する所があれば、そこを拡大して見せる（無ければ全体を見せる）
+    var B=im.parentElement,bw=B.clientWidth,bh=B.clientHeight,k=Math.min(bw/im.naturalWidth,bh/im.naturalHeight),v=ks.length?ks[0].split(',').map(Number):null,z=1;
+    if(v)z=Math.max(1,Math.min(2.2,.9*bw/(im.naturalWidth*k*v[2]/100),.86*bh/(im.naturalHeight*k*v[3]/100)));
+    var W=im.naturalWidth*k*z,H=im.naturalHeight*k*z,at=function(all,box,mid){return all<=box?(box-all)/2:Math.min(0,Math.max(box-all,box/2-mid))};
+    var X=at(W,bw,v?W*(v[0]+v[2]/2)/100:0),Y=at(H,bh,v?H*(v[1]+v[3]/2)/100:0);
+    im.style.cssText='left:'+X+'px;top:'+Y+'px;width:'+W+'px;height:'+H+'px';
+    if(v){var e=document.createElement('div');e.className='spot';e.style.cssText='left:'+(X+W*v[0]/100)+'px;top:'+(Y+H*v[1]/100)+'px;width:'+W*v[2]/100+'px;height:'+H*v[3]/100+'px';B.appendChild(e)}
+  }
+  // 図と端末の文字を、枠に収まるいちばん大きい大きさにする（はみ出さず、余りも少なくする）
+  function fit(){
+    document.querySelectorAll('.win iframe').forEach(function(f){var d=docOf(f);if(!d||!d.body||!f.clientHeight)return;var b=d.body,z=Math.max(.7,Math.min(1.7,f.clientWidth/600)); /* 幅の割に大きくしすぎると、図の文が細かく折れる */
+      var over=function(){return b.getBoundingClientRect().height>f.clientHeight+1||d.documentElement.scrollWidth>f.clientWidth+1};
+      for(b.style.zoom=z;z>.4&&over();){z-=.05;b.style.zoom=z}});
+    document.querySelectorAll('.term pre').forEach(function(p){if(!p.clientHeight)return;var table=[].slice.call(p.querySelectorAll('.ln')).filter(function(l){return/\S {2,}\S/.test(l.textContent)});
+      // 空白で桁をそろえた行（一覧表）は、途中で折れると読めないので、折れない大きさまで下げる
+      var torn=function(){return table.some(function(l){return l.getClientRects().length>1||l.getBoundingClientRect().height>2.4*parseFloat(getComputedStyle(l).fontSize)})};
+      for(var n=21;n>=10;n-=.5){p.style.fontSize=n+'px';if(p.scrollHeight<=p.clientHeight+1&&!torn())break}});
+  }
+  document.querySelectorAll('.win iframe').forEach(function(f){f.addEventListener('load',function(){fit();point()});var d=docOf(f);if(d)d.addEventListener('keydown',key)});
+  document.querySelectorAll('.shot img').forEach(function(m){m.addEventListener('load',point)});
+  window.addEventListener('resize',function(){fit();point()});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fit();point()});
+  // ブラウザーが音声の自動再生を止めたとき：止まった理由と、押すボタンを画面に出す（押せば、そこから続く）
+  var note=null;
+  function blocked(on){if(on&&!note){note=document.createElement('div');note.setAttribute('role','status');note.style.cssText='position:fixed;left:50%;top:14px;transform:translateX(-50%);max-width:92%;background:#fff3df;color:#5a3300;border:1px solid #e0b060;border-radius:8px;padding:10px 14px;font-size:15px;z-index:9;box-shadow:0 2px 8px rgba(0,0,0,.15)';note.textContent='ブラウザーが、音声の自動の再生を止めました。下の「▶ 再生」を押すと、始まります。';document.body.appendChild(note);play.style.outline='3px solid #e08a00'}else if(!on&&note){note.remove();note=null;play.style.outline=''}}
+  $('prev').onclick=prev;$('next').onclick=next;$('sprev').onclick=function(){slide(-1)};$('snext').onclick=function(){slide(1)};
+  play.onclick=function(){if(mode==='stop')start();else pause()};
+  vbtn.onclick=function(){voice=!voice;vbtn.textContent=voice?'◉ 読み上げ：オン':'○ 読み上げ：オフ';var m=mode;if(m!=='stop'&&phase==='talk'){put(i,j);if(m==='play'){setMode(m);talk()}else setMode('stop')}};
+  if(!L.some(function(x){return x.some(function(l){return l.a})})){vbtn.textContent='○ 音声なし（字幕だけ）';vbtn.disabled=true}
+  function key(e){
+    if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target||{}).tagName||''))return;
+    var k=e.key,f=k==='ArrowRight'?(e.shiftKey?function(){slide(1)}:next):k==='ArrowLeft'?(e.shiftKey?function(){slide(-1)}:prev):k==='ArrowDown'||k==='PageDown'?function(){slide(1)}:k==='ArrowUp'||k==='PageUp'?function(){slide(-1)}:k===' '?play.onclick:null;
+    if(f){e.preventDefault();f()}
+  }
+  document.addEventListener('keydown',key);
+  // デモのページ（sdh explain）の中で開いているときは、章の「詳しく見る」で、ページの木の選択も移す
+  document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.more a');if(!a||window.parent===window)return;e.preventDefault();try{window.parent.postMessage({sdhDemo:a.getAttribute('href')},'*')}catch(x){location.href=a.href}});
+  // デモのページ（sdh explain）で紹介を押したとき：最初から再生する
+  window.addEventListener('message',function(e){var d=e.data;if(d&&d.sdhPlay){put(0,0);window.focus();start()}});
+  SND=false;put(0,0);fit();try{SND=localStorage.getItem('sdh-snd')!=='0'}catch(e){SND=true}
+})();
+</script>
+</body>
+</html>

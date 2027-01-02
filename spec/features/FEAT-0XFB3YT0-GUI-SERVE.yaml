@@ -1,0 +1,83 @@
+format: sdh/feature@1
+id: FEAT-0XFB3YT0-GUI-SERVE
+title: Linux でブラウザーの画面から操作する
+purpose: Linux で tomonari を使う開発者が、コマンドを覚えずに、参加・同期の一覧と置き場所・復元と削除・状態の確認を画面で行って設定を変えられるようにする（ストーリー STORY-0XF9K1KE-GUI-SERVE）
+stories: [STORY-0XF9K1KE-GUI-SERVE]
+requirements:
+  - id: REQ-0XFB3YT0-01-START
+    ears: "Linux で利用者が tomonari gui-serve を実行したとき、システムは常駐のロックを取らず自動起動にも登録せずに、HTTP で画面を配信して開く URL（localhost・この PC の OS のホスト名・LAN の IP アドレス）を端末に出し、Ctrl+C・SIGTERM・SIGHUP で終わるまで配信し続けなければならない。既定のポートは 8750 で、--port で 1〜65535 を指定できる。待ち受けられないときは理由を出して終了コード 1 で終わる。Windows では、配信せず、トレイの画面を使うよう案内して終了コード 1 で終わる"
+    rationale: "ストーリー STORY-0XF9K1KE-GUI-SERVE から：簡易サーバーを一時的に起動する。AI が決めた：常駐のロックを取ると画面を開いている間の同期が止まるため取らない"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCVM-WEB-LIFETIME], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0XFB3YT0-02-SAME-OPERATIONS
+    ears: "利用者がブラウザーの画面から操作したとき、システムはトレイの画面と同じ操作の口と同じ規則で受け付け、断るときは端末のコマンドと同じ理由を示さなければならない。ファイルやフォルダーを選ぶ窓（「参照…」）は出さず、入力したパスは gui-serve が動く PC のパスとして扱わなければならない"
+    rationale: "ストーリー STORY-0XF9K1KE-GUI-SERVE から：Windows のトレイの画面と同じ操作をしたい。AI が決めた：別の PC のブラウザーからは窓を開けない"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCNS-WEB-SAME-OPERATIONS, INV-0301-NO-BUSINESS-RULES], flows: [FLOW-0001-ITEM-SHARE, FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-03-ACCESS
+    ears: "画面の配信中に要求を受けたとき、システムは認証を求めずに受け付けなければならない。ただし、Host ヘッダーが IP アドレス・localhost・この PC の OS のホスト名（.local を付けた形を含み、大文字と小文字は区別しない）のどれでもない要求と、画面の操作の呼び出しで Origin が無いか Host と一致しないものは、何も変えずに 403 で断り、開き方を答えなければならない。画面の操作は読み取りも含めて POST だけで受け付け、すべての応答にほかのサイトが枠に埋め込めないヘッダーを付けなければならない"
+    rationale: "人から聞いた（STORY-0XF9K1KE）：LAN の別の PC から直接開き、認証は実装しない。AI が決めた：利用者が開いた別のサイトから操作されること（CSRF・DNS リバインディング）は防ぐ。ブラウザーはホスト名を小文字で送る"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMD1X-WEB-ACCESS], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-04-PASSPHRASE
+    ears: "利用者がブラウザーの画面で合言葉を入れたとき、システムはそれを鍵を作ることだけに使い、ファイル・ログ・応答・Cookie・ブラウザーの保存領域に残してはならない。入力欄は伏せ字にして自動入力を切らなければならない"
+    rationale: "人から聞いた：合言葉は保管庫に置かない。AI が決めた：画面から入れても残らないようにする（E2E-0018）"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMD7R-WEB-PASSPHRASE], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-05-STATUS
+    ears: "ブラウザーの画面を開いている間、システムは 2 秒ごとに同期の様子と常駐が動いているかを読み直し、様子が変わってから 5 秒以内に画面に出さなければならない。自動アップデートの様子は、端末の status と同じ中身で出さなければならない。常駐が動いていないときは「常駐が動いていません」と出し、「同期しています」「始めています」を出してはならない。読み直しは、常駐が長い送りをしている間も待たされず、状態のファイル・保管庫・項目の記載・通知の覚えに書いてはならない"
+    rationale: "ストーリー STORY-0XF9K1KE-GUI-SERVE から：状態の確認をしたい。AI が決めた：別のプロセスに変化の通知は届かないので読み直し、常駐の書き込みを上書きしないように書かずに読む（E2E-0013）"
+    touches: { context: replication, elements: [SyncHealth, POL-0XFATGNJ-OTHER-PROCESS-READ, INV-0XFAMDDH-WEB-STATUS, INV-0XFAMEAB-UPDATE-READ-PORTS], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0XFB3YT0-06-NOT-SET-UP
+    ears: "保管庫の設定が済んでいない・加わっていない・外された PC、またはAWS の部品を用意できない PC で gui-serve を起動したとき、システムは終わらずに画面を配信して理由を示し、設定と参加の操作を受け付け、参加した PC では gui-serve を起動し直さなくても項目の一覧と状態を出さなければならない"
+    rationale: "AI が決めた：設定と参加を画面から行うには、参加の前に画面が開く必要がある（トレイの INV-0303 と同じ）"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCVM-WEB-LIFETIME], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-07-JOIN
+    ears: "利用者がブラウザーの画面から参加か置き場所の指定をしたとき、システムは端末のコマンドで参加したときと同じように扱い、参加でも置き場所の指定でも 30 秒まで比べ終わるのを待って、違うファイルを一覧で見せて選ばせなければならない。30 秒で済まないときは理由を示し、選ばずに閉じた分も含めて、状態の画面からいつでも選べなければならない"
+    rationale: "ストーリー STORY-0XF9K1KE-GUI-SERVE から：参加と置き場所の指定をしたい。人から聞いた（STORY-0002）：違うファイルは一覧で見せて選ばせる"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMDK9-WEB-JOIN-QUIT, INV-0307-JOIN-LEAVE-DAEMON], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-08-QUIT
+    ears: "利用者がブラウザーの画面の「常駐の終了」を押して確かめに答えたとき、システムは、常駐が動いていれば 5 秒以内に気づかせて同期と自動アップデートを止めて終わらせ、動いていなければ何も残さずに動いていないと答えなければならない。実行ファイルの入れ替えの途中なら置き換えるか元に戻し終えてから起動し直さずに終わり、自動起動の登録は残し、gui-serve は動き続けなければならない。30 秒を超えて残った頼みには、次に起動した常駐は従ってはならない"
+    rationale: "ストーリー STORY-0XF9K1KE-GUI-SERVE から：トレイの「終了」と同じ操作をしたい。AI が決めた：残った頼みで次の常駐がすぐ終わらないようにする"
+    touches: { context: replication, elements: [QuitRequest, INV-0XFAMDYP-DAEMON-QUIT-REQUEST, INV-0XFAMDK9-WEB-JOIN-QUIT], flows: [FLOW-0004-SYNC-HEALTH, FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0XFB3YT0-09-OLD-EXECUTABLE
+    ears: "gui-serve の実行ファイルが入れ替わったとき、システムは 5 秒以内と、操作の呼び出しを受けるたびに気づき、画面の操作を読み取りも含めてすべて断り、起動し直すよう画面と端末に出し（画面は読み直しをやめて文を残す）、進行中の操作を終えて（ほかに操作が無ければ 1 分以内に）終わらなければならない"
+    rationale: "ストーリー STORY-0003-AUTO-UPDATE から：古い版と新しい版が混ざって同期が食い違うのを防ぐ（E2E-0022）"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMDS0-WEB-OLD-EXECUTABLE], flows: [FLOW-0005-UPDATE-ROLLOUT] }
+  - id: REQ-0XFB3YT0-10-SHUTDOWN
+    ears: "操作の途中で Ctrl+C・SIGTERM・SIGHUP を受けたとき、システムは新しい操作を受け付けず、進行中の操作が済んでから終わらなければならない"
+    rationale: "AI が決めた：保管庫には書いたのに PC の中の状態が保存されない、という中途半端な結果を作らない"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCVM-WEB-LIFETIME], flows: [FLOW-0003-FILE-PROPAGATE] }
+  - id: REQ-0XFB3YT0-11-LOG
+    ears: "利用者がブラウザーの画面からログを開いたとき、システムは gui-serve が動く PC のログの末尾の 1000 行までを画面に出さなければならない"
+    rationale: "人から聞いた（STORY-0002）：ログを開くことも画面からできるようにする。AI が決めた：別の PC のブラウザーにはファイルを開かせられないので中身を出す"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCNS-WEB-SAME-OPERATIONS], flows: [FLOW-0004-SYNC-HEALTH] }
+  - id: REQ-0XFB3YT0-12-LINUX-TEXT
+    ears: "ブラウザーの画面を出すとき、システムはタスクトレイ・tomonari.exe を指す文を出さず、この画面と端末のコマンドを指す文にし、置き場所の入力例は / で始まるパスにしなければならない"
+    rationale: "AI が決めた：Linux の利用者に、存在しないトレイや Windows のパスを案内しない"
+    touches: { context: desktop, elements: [WebConsole, INV-0XFAMCNS-WEB-SAME-OPERATIONS], flows: [FLOW-0004-SYNC-HEALTH] }
+acceptance:
+  - { id: AC-0XFB3YT0-01-START, requirement: REQ-0XFB3YT0-01-START, given: "加わっている Linux の PC で、常駐が動いている", when: "tomonari gui-serve を実行し、表示された URL を開く。その後 Ctrl+C を押す", then: "localhost・OS のホスト名・LAN の IP アドレスのポート 8750 の URL が端末に出て画面が配信され、常駐は同期を続け、自動起動の登録は変わらず、終了コード 0 で終わってポートが閉じる" }
+  - { id: AC-0XFB3YT0-02-PORT, requirement: REQ-0XFB3YT0-01-START, given: "ポート 9000 を別のプロセスが使っている", when: "--port 9000、--port 0、--port 65536 でそれぞれ実行する", then: "どれも理由が出て終了コード 1 で終わり、--port 9001 なら 9001 で配信する" }
+  - { id: AC-0XFB3YT0-03-WINDOWS, requirement: REQ-0XFB3YT0-01-START, given: "Windows の PC", when: "tomonari gui-serve を実行する", then: "どのポートでも待ち受けず、トレイの画面を使う案内が出て、終了コード 1 で終わる" }
+  - { id: AC-0XFB3YT0-04-ALL-OPS, requirement: REQ-0XFB3YT0-02-SAME-OPERATIONS, given: "gui-serve が配信している", when: "端末のコマンドの操作の一覧（画面を開くこと自体（gui-serve を含む）と、常駐・版の表示・自動アップデートを止める指定を除く）を、HTTP で呼べる操作と照らす", then: "どの操作も POST で呼べて、配信する画面はトレイと同じ HTML・JS である" }
+  - { id: AC-0XFB3YT0-05-SAME-REFUSAL, requirement: REQ-0XFB3YT0-02-SAME-OPERATIONS, given: "名前の決まりに合わない項目、使用中の PC の名前、同じファイルの置き場所、30 日を過ぎた版", when: "それぞれをブラウザーの画面の口と端末のコマンドで行う", then: "どちらも断られ、理由の文が同じである" }
+  - { id: AC-0XFB3YT0-06-NO-PICKER, requirement: REQ-0XFB3YT0-02-SAME-OPERATIONS, given: "gui-serve が配信している", when: "画面の種類を読み、選ぶ窓を開く操作を呼び、置き場所をパスの文字で指定する", then: "画面の種類は「ブラウザー」で、選ぶ窓を開く操作は無く（呼んでも選ぶ部品は呼ばれない）、gui-serve の PC のそのパスが置き場所になる" }
+  - { id: AC-0XFB3YT0-07-HOST, requirement: REQ-0XFB3YT0-03-ACCESS, given: "ホスト名が MyBox の PC で配信している", when: "Host を 192.168.1.20:8750・localhost:8750・mybox:8750・MyBox.local:8750・evil.example:8750 にして画面を読む", then: "evil.example だけが 403 で、開き方が返り、ほかは 200 になる" }
+  - { id: AC-0XFB3YT0-08-ORIGIN, requirement: REQ-0XFB3YT0-03-ACCESS, given: "配信していて、項目が 1 件ある", when: "その項目を外す呼び出しを、Origin 無し・Origin が別のサイト・Origin が Host と同じ、で行う", then: "前の 2 つは 403 で項目は残り、3 つ目だけが受け付けられる" }
+  - { id: AC-0XFB3YT0-23-METHOD, requirement: REQ-0XFB3YT0-03-ACCESS, given: "配信していて、項目が 1 件ある", when: "項目を外す操作と状態を読む操作を GET で呼び、画面の HTML を GET で読む", then: "GET の操作は何も実行されずに断られて項目は残り、HTML は返り、どの応答にも枠への埋め込みを禁じるヘッダーが付く" }
+  - { id: AC-0XFB3YT0-09-NO-AUTH, requirement: REQ-0XFB3YT0-03-ACCESS, given: "別の PC のブラウザーに相当する、認証情報を何も持たない要求", when: "同じ Origin で状態を読み、操作を呼ぶ", then: "認証を求められずに受け付けられる" }
+  - { id: AC-0XFB3YT0-10-PASSPHRASE, requirement: REQ-0XFB3YT0-04-PASSPHRASE, given: "画面の口から合言葉 himitsu-no-kotoba を送って参加した", when: "tomonari が書いたすべてのファイル・ログ・HTTP の応答とヘッダー・画面の HTML と JS を調べる", then: "合言葉はどこにも無く、Cookie とブラウザーの保存領域を使わず、入力欄は伏せ字で自動入力が切ってある" }
+  - { id: AC-0XFB3YT0-11-FOLLOW, requirement: REQ-0XFB3YT0-05-STATUS, given: "常駐が同期していて、送りが途中で止まっている", when: "常駐の様子を「つながっていない」にし、状態を読み続け、その後に常駐を止める", then: "それぞれ 5 秒以内に、読み取りの答えの見出しが「つながっていない」の文になり、次に「常駐が動いていません」になって「同期しています」「始めています」は含まれない" }
+  - { id: AC-0XFB3YT0-12-NO-WAIT, requirement: REQ-0XFB3YT0-05-STATUS, given: "常駐が状態のロックを持ったまま送りを続けていて、参加をやめた書き残しもある", when: "画面が状態と項目の一覧を読み直す", then: "2 秒以内に応答が返り、状態のファイル・保管庫・項目の記載・通知の覚えは変わらず、通知は出ない" }
+  - { id: AC-0XFB3YT0-24-UPDATE, requirement: REQ-0XFB3YT0-05-STATUS, given: "自動アップデートに失敗した理由が記録されている", when: "状態を読み、端末で tomonari status を実行する", then: "答えに今の版・求める版・失敗の理由があり、端末と同じ中身である" }
+  - { id: AC-0XFB3YT0-13-NOT-SET-UP, requirement: REQ-0XFB3YT0-06-NOT-SET-UP, given: "まだ設定していない Linux の PC", when: "gui-serve を起動し、画面から保管庫の設定と参加を済ませて、状態を読む", then: "起動して理由が出て、参加の後は gui-serve を起動し直さずに項目の一覧と状態が出る" }
+  - { id: AC-0XFB3YT0-14-REMOVED, requirement: REQ-0XFB3YT0-06-NOT-SET-UP, given: "ほかの PC から外された PC と、AWS の部品を作れない PC", when: "それぞれで gui-serve を起動する", then: "どちらも配信が始まり、画面に理由が出る" }
+  - { id: AC-0XFB3YT0-15-JOIN, requirement: REQ-0XFB3YT0-07-JOIN, given: "共有と違うファイルがある Linux の PC で、常駐は動いていない", when: "画面から参加する", then: "常駐の自動起動の登録と起動が端末の参加と同じに行われ、置き場所が残る加え直しなら 30 秒以内に違うファイルが答えに入り、選んだとおりになる" }
+  - { id: AC-0XFB3YT0-25-CHOOSE, requirement: REQ-0XFB3YT0-07-JOIN, given: "参加済みで常駐が止まっていて、共有と違うファイルがある", when: "画面から置き場所を指定し、比べが 30 秒以内に終わる", then: "違うファイルの一覧が答えに入り、選んだとおりになり、常駐は起動されない" }
+  - { id: AC-0XFB3YT0-26-CHOOSE-LATER, requirement: REQ-0XFB3YT0-07-JOIN, given: "比べが 30 秒で終わらないか、選ばずに閉じた項目がある", when: "状態を読み、そこに出た選び待ちの一覧を開いて選ぶ", then: "時間切れの答えには理由と状態の画面で選べることがあり、状態の答えから選び待ちの項目を開けて、選んだとおりになる" }
+  - { id: AC-0XFB3YT0-16-QUIT, requirement: REQ-0XFB3YT0-08-QUIT, given: "常駐と gui-serve が動いている", when: "画面の「常駐の終了」の操作を呼ぶ", then: "頼んだという答えが返り、5 秒以内に常駐が終了コード 0 で終わり、自動起動の登録は残り、gui-serve は動き続けて状態の読み取りが「常駐が動いていません」になる" }
+  - { id: AC-0XFB3YT0-17-QUIT-STALE, requirement: REQ-0XFB3YT0-08-QUIT, given: "常駐が動いていない", when: "画面から終了を頼み、その後に常駐を起動する", then: "「動いていない」と答えて何も残らず、起動した常駐は動き続ける" }
+  - { id: AC-0XFB3YT0-27-QUIT-OLD, requirement: REQ-0XFB3YT0-08-QUIT, given: "31 秒前に残した終了の頼みがある", when: "常駐を起動する", then: "常駐は頼みを捨てて動き続ける" }
+  - { id: AC-0XFB3YT0-28-QUIT-FRESH, requirement: REQ-0XFB3YT0-08-QUIT, given: "5 秒前に残した終了の頼みがある", when: "常駐を起動する", then: "常駐は起動した直後に頼みに従って終了コード 0 で終わる" }
+  - { id: AC-0XFB3YT0-18-QUIT-REPLACING, requirement: REQ-0XFB3YT0-08-QUIT, given: "常駐が実行ファイルを入れ替えている途中", when: "画面から終了を頼む", then: "置き換えるか元に戻し終えてから起動し直さずに終了コード 0 で終わり、決まった場所に実行ファイルがある" }
+  - { id: AC-0XFB3YT0-19-OLD-EXE, requirement: REQ-0XFB3YT0-09-OLD-EXECUTABLE, given: "gui-serve が配信している", when: "実行ファイルを別の中身に置き換え、項目を外す呼び出しと状態の読み取りを行う", then: "どちらも起動し直すよう答えて断られ、項目は残り、端末にも出て、1 分以内に終わる" }
+  - { id: AC-0XFB3YT0-20-SHUTDOWN, requirement: REQ-0XFB3YT0-10-SHUTDOWN, given: "画面から戻す操作が進行中", when: "SIGTERM か SIGHUP を送り、その後に別の操作を呼ぶ", then: "後の操作は受け付けず、進行中の操作が終わって状態が保存されてからプロセスが終わる" }
+  - { id: AC-0XFB3YT0-21-LOG, requirement: REQ-0XFB3YT0-11-LOG, given: "1500 行のログがある", when: "画面のログを開く操作を呼ぶ", then: "末尾の 1000 行が答えに返り、OS のアプリは起動されない" }
+  - { id: AC-0XFB3YT0-22-TEXT, requirement: REQ-0XFB3YT0-12-LINUX-TEXT, given: "gui-serve が配信している", when: "サーバーが返す画面の文と置き場所の入力例、加わる前・参加の後・置き場所の指定の各操作の答えの文を調べる", then: "「タスクトレイ」「tomonari.exe」「C:\\」は含まれず、置き場所の入力例は / で始まる" }

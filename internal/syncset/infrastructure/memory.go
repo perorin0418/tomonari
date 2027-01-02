@@ -55,6 +55,14 @@ func (d DirStore) Rewrite(fileName string, data []byte) error {
 	return d.FS.Rewrite(path.Join(d.Dir, fileName), data)
 }
 
+// CanRewrite は、記載を書き直せるかを、何も書かずに確かめます（確かめられない置き場では nil）。
+func (d DirStore) CanRewrite(fileName string) error {
+	if p, ok := d.FS.(interface{ CanRewrite(string) error }); ok {
+		return p.CanRewrite(path.Join(d.Dir, fileName))
+	}
+	return nil
+}
+
 // MemoryLocations は、試験のための置き場所の組です。
 type MemoryLocations struct{ d *domain.DeviceLocations }
 

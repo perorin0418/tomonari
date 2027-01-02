@@ -91,6 +91,8 @@ type StatusView struct {
 	Troubles []string        `json:"troubles"` // 読めなかったもの（設定・置き場所のファイル）
 	// Uncopyable は、1 分より長く同期できない置き場所の表です（写しが作った欄のまま。tomonari status と同じ中身）。
 	Uncopyable []UncopyableView `json:"uncopyable"`
+	// CompareHere は、常駐が止まっていて、画面から保管庫と比べて選べることです（ブラウザーの画面だけ）。
+	CompareHere bool `json:"compareHere,omitempty"`
 }
 
 // UncopyableView は、状態の画面の「同期できない場所」の表の 1 行です。

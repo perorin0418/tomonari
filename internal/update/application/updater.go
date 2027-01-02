@@ -66,8 +66,12 @@ type Updater struct {
 	failed      string      // 入れ替えに失敗した版
 	notices     []string    // まだ頼んでいない通知
 	aborted     bool        // 終了を頼まれて、始めた入れ替えをやめた
+	stopped     bool        // 終了するので、起動し直さずに終わる
 	closing     atomic.Bool // 常駐を終えるところ（mu を待たずに立てる）
 	paused      bool        // 同期に加わっていないので、止めている
+	qmu         sync.Mutex  // quit と asking を守る（同期が止まるのを待つ間も終了の頼みを受けられるよう、mu と分ける）
+	quit        bool        // 終了の頼みを受けた：置き換えても起動し直さない
+	asking      bool        // 起動し直しを頼むところか、頼み終えた
 	saveFailed  time.Time   // 覚えを書けない誤りを、最後に知らせた時刻
 
 	done chan struct{}
@@ -153,6 +157,14 @@ func (u *Updater) giveUp() {
 	if u.maySync() {
 		u.report(u.Host.RequestRelease(u.holdNumber))
 	}
+}
+
+// stopWithoutRestart は、起動し直さずに終わることを覚えます（残る様子を「起動し直している」にしないため）。
+func (u *Updater) stopWithoutRestart() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.stopped = true
+	u.save()
 }
 
 func (u *Updater) setMark(m Mark) {
@@ -387,6 +399,9 @@ func (u *Updater) status() Status {
 	case domain.Restarting, domain.Restarted:
 		s.Progress = "起動し直している"
 		s.Reason = u.rollout.RefuseReason()
+		if u.stopped {
+			s.Progress, s.Reason = "終了するので起動し直していない", ""
+		}
 	}
 	return s
 }
@@ -711,7 +726,8 @@ func (u *Updater) replace() {
 	}
 	if u.closing.Load() {
 		u.Install.Discard() // 同期が止まるのを待つ間に、終了を頼まれた：まだ置き換えていないので、始めずに終わる
-		if syncing {        // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
+		u.stopWithoutRestart()
+		if syncing { // 自分が止めた分を戻す（残すと、常駐が動いていない間、端末のコマンドを断り続ける）。前から止まっていたなら、そのまま
 			u.giveUp()
 		}
 		return
@@ -722,7 +738,18 @@ func (u *Updater) replace() {
 		u.fail(rel.Version, domain.ErrReplace)
 		return
 	}
+	if !u.askRestart() {
+		// 終了を頼まれた：置き換えた実行ファイルは残し、起動し直さずに終わる。自分が止めた分は戻す（INV-0XFAMDYP）。
+		u.stopWithoutRestart()
+		if syncing {
+			u.giveUp()
+		}
+		return
+	}
 	if err := u.Install.Restart(); err != nil {
+		u.qmu.Lock()
+		u.asking = false
+		u.qmu.Unlock()
 		u.report(err)
 		u.report(u.Install.Rollback())
 		u.fail(rel.Version, domain.ErrRestart)
@@ -819,6 +846,27 @@ func (u *Updater) notify() {
 	for _, body := range list {
 		u.report(u.Notifier.Notify("tomonari を新しい版に入れ替えられません", body))
 	}
+}
+
+// Quit は、常駐でないプロセスからの終了の頼みを受けられるかを返します。受けたら、新しい入れ替えは始めず、
+// 置き換えている途中なら起動し直さずに終わります。起動し直しを頼むところなら受けず、起動した常駐に任せます。
+func (u *Updater) Quit() (accepted bool) {
+	u.qmu.Lock()
+	defer u.qmu.Unlock()
+	if u.asking {
+		return false
+	}
+	u.quit = true
+	u.closing.Store(true)
+	return true
+}
+
+// askRestart は、終了の頼みを受けていなければ、起動し直しを頼むところに入ります。
+func (u *Updater) askRestart() bool {
+	u.qmu.Lock()
+	defer u.qmu.Unlock()
+	u.asking = !u.quit
+	return u.asking
 }
 
 // Close は、常駐を終えることを伝えます。もう置き換え始めていれば true を返すので、Step が終わるまで待ちます。

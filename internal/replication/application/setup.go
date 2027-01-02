@@ -292,6 +292,9 @@ func (e *Engine) use(c *Connection) {
 	e.online, e.wrapped, e.callNotices = false, nil, nil
 	e.connSeq++
 	e.otherID = ""
+	e.shown.Store(&c.Cipher)
+	e.seenVault.Store(&c.Vault)
+	e.recv.Store(nil)
 	if e.stopPoll != nil {
 		e.stopPoll() // 前の接続の長いポーリングを待たずに、新しい接続で受け取り始める（REQ-0006-13）
 	}
@@ -407,14 +410,28 @@ func (n connected) same(c *Connection) bool {
 	return n.ready && c.ID == n.id && c.Cipher != nil && c.Cipher.ObjectName("same", "key") == n.key
 }
 
-// receiver は、知らせを受け取る部品・キュー・どの接続のものかを返します。
+// receiverParts は、受け取りの部品・キュー・どの接続のものかです。
+type receiverParts struct {
+	notices domain.Notices
+	queue   string
+	seq     uint64
+}
+
+// receiver は、知らせを受け取る部品・キュー・どの接続のものかを返します。長い送りの間は、前に返したものを返します。
 func (e *Engine) receiver() (domain.Notices, string, uint64) {
-	q := e.QueueRef()
-	e.mu.Lock()
+	if !e.tryLock() {
+		if p := e.recv.Load(); p != nil {
+			return p.notices, p.queue, p.seq
+		}
+		e.mu.Lock()
+	}
 	defer e.mu.Unlock()
+	q := e.queueRef()
 	if e.Notices == nil {
+		e.recv.Store(nil)
 		return nil, "", 0
 	}
+	e.recv.Store(&receiverParts{e.Notices, q, e.connSeq})
 	return e.Notices, q, e.connSeq
 }
 

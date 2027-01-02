@@ -17,6 +17,22 @@ const daemonStart = 5 * time.Second
 // 長くても AwaitLimit だけ待って、選び待ちと、まだ比べていない項目の理由を返します。読めない項目と形の誤った項目は待ちません。
 // sleep は、次に見るまで待つ部品です（無ければ本物の時計で待つ）。
 func (e *Engine) AwaitChoices(names []domain.ItemName, sleep func(time.Duration)) (PendingReport, error) {
+	return e.await(names, sleep, nil, daemonStart)
+}
+
+// AwaitChoicesAlone は、AwaitChoices と同じに待ちますが、常駐が動いていなければ、このプロセスで保管庫と比べます
+// （ブラウザーの画面。比べる常駐が無くても、違うファイルを選べるように。compare_stopped.go）。
+func (e *Engine) AwaitChoicesAlone(names []domain.ItemName, sleep func(time.Duration)) (PendingReport, error) {
+	return e.await(names, sleep, e.compareStopped, daemonStart)
+}
+
+// CompareAlone は、常駐が動いていないときに選び待ちを開くためのもので、常駐の起動を待たずに、このプロセスで比べます。
+func (e *Engine) CompareAlone(sleep func(time.Duration)) (PendingReport, error) {
+	return e.await(nil, sleep, e.compareStopped, 0)
+}
+
+// await の alone は、常駐の代わりに比べる部品です（無ければ、常駐が動いていなければ待つのをやめる）。
+func (e *Engine) await(names []domain.ItemName, sleep func(time.Duration), alone func([]domain.ItemName) (bool, *comparison, error), start time.Duration) (PendingReport, error) {
 	if sleep == nil {
 		sleep = time.Sleep
 	}
@@ -29,19 +45,35 @@ func (e *Engine) AwaitChoices(names []domain.ItemName, sleep func(time.Duration)
 	defer end.Stop()
 	go func() {
 		const step = 500 * time.Millisecond
-		for waited := time.Duration(0); waited < AwaitLimit; waited += step {
+		var mine *comparison
+		began := time.Now()
+		for waited := time.Duration(0); waited < AwaitLimit && time.Since(began) < AwaitLimit-time.Second; waited += step {
 			busy, err := e.comparing(names)
 			if err != nil {
 				got <- answer{err: err}
 				return
 			}
-			if !busy || waited >= daemonStart && e.DaemonRunning != nil && !e.DaemonRunning() {
-				break // 比べ終えたか、比べる常駐が動いていない（待っても終わらない）
+			if !busy {
+				break
+			}
+			if waited >= start && e.DaemonRunning != nil && !e.DaemonRunning() {
+				if alone == nil {
+					break // 比べる常駐が動いていない（待っても終わらない）
+				}
+				retry, c, err := alone(names)
+				mine = c
+				if err != nil {
+					got <- answer{err: err}
+					return
+				}
+				if !retry {
+					break
+				}
 			}
 			sleep(step)
 		}
 		rep, err := e.PendingChoices()
-		got <- answer{rep.of(names), err}
+		got <- answer{mine.apply(rep).of(names), err}
 	}()
 	select {
 	case a := <-got:
@@ -54,7 +86,7 @@ func (e *Engine) AwaitChoices(names []domain.ItemName, sleep func(time.Duration)
 		return a.rep, a.err
 	case <-time.After(time.Second):
 	}
-	var rep PendingReport
+	rep := PendingReport{TimedOut: true}
 	for _, n := range names {
 		rep.Waiting = append(rep.Waiting, WaitingItem{Name: n, Reason: "保管庫とのやり取りがまだ終わっていない"})
 	}

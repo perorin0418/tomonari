@@ -1,20 +1,20 @@
 format: sdh/panel@1
 bundle: verify
-story: STORY-0006-EXPLICIT-DELETE
-delegation: "2026-12-28T14:37:11Z"
+story: STORY-0XF9K1KE-GUI-SERVE
+delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2026-12-28T18:28:36Z"
-tool_version: 0.12.0
+at: "2027-01-02T11:22:11Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -32,7 +32,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
       blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
@@ -47,52 +47,39 @@ files:
       blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
     - path: spec/features/FEAT-0017-DELETE.yaml
       blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/features/FEAT-0XFB3YT0-GUI-SERVE.yaml
+      blob: 9db9964f01d7cccdfe501165a07d2d99bae31427
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: ストーリーの「何をしたい」（消すのは画面やコマンドで消す操作をしたときだけ）に照らして見ました。画面には項目ごとに「ファイルを消す」が付いています（07-items.png）。FEAT-0008 には「置き場所でファイルが無いことは、消したこととして比べてはならない」と明記されています。受入基準 560 件すべて pass で、Windows の CI も fail 0 なので、困りごと（一瞬見えないだけで全 PC から消える）は解ける形です。フォルダーにも同じ決まりを当てています（FEAT-0013）。ファイルとフォルダーがぶつかったときは、答えの「シンプルにして」どおり新しい方にそろえて 30 日残すだけで（FEAT-0013 の 24 行目）、人の答えとの食い違いはありません。
+      reason: 「gui-serve で一時的にサーバーを起動し、LAN の別の PC のブラウザーから認証なしで、トレイと同じ操作をする」というストーリーに、受入基準のテスト（受領証 588/588 pass、fail 0）と web.go の実装が応えています。ストーリーに背く欠けは、読んだ範囲では見つかりませんでした。
       concerns:
-          - SIGNOFF-STALE の警告は、合議で確かめた spec/ の変更の後に承認を記録し直していないためです。合議が通ったら sdh approve verify で解消してください。
-          - 画面の写しには、フォルダーの項目と消すファイルを選ぶ窓が入っていません（確認窓の写し 12-confirm.png も「参加をやめる」のもの）。振る舞いは TestAC_0017_34・38 などの試験で確かめてあるので進めてよいと判断しますが、出せるなら次回は写しも残すとよいです。
-          - フォルダーを消せない置き場所では、ファイルを書かずに飛ばしたものとして出す例外が FEAT-0013 の 24 行目に残っています。これは消えないように守る側の最小の扱いで、「シンプルにして」の範囲内と見ました。
-    - panelist: advocate-2
-      stance: advocate
-      vote: approve
-      reason: 先に成果物を読み、それをストーリーに照らした。want（消すのは画面とコマンドの消す操作をしたときだけ。読めない・見えないでは消さない）は、FEAT-0017 の消す操作と、無いファイルを作り直す・読めないときは待つ AC（受入基準）として作られている。TestAC_0017 は 72 件あり、フォルダーの消す操作とその画面の経路も試している。受領証では受入基準 560/560 が pass、fail 0、go vet の指摘 0 で、AI レビューも 3 回目に全員が指摘なしになった。questions の答えとも食い違いは見つからなかった（フォルダーにも同じ決まりを当てる、「シンプルにして」、2 秒の猶予、選び待ちでの消す、ネットが切れているときは断る）。
-      concerns:
-          - sdh check に SIGNOFF-STALE（承認の後に spec が変わった）の警告が残っている。spec は合議で確認済みなので、進めるときに sdh approve verify で記録し直す必要がある。
-          - 画面の写しには、フォルダーの項目と、消すファイルを選ぶ窓が入っていない。見た目は目で確かめておらず、根拠は画面の経路の試験（TestAC_0017_34・38 など）だけになる。
-          - 「シンプルにして」の答えは、FEAT-0013 の REQ-0013-05 が「新しい方にそろえ、負けた方を 30 日残す」のままで、特別な仕組みを足していないことで満たしていると見た。AC-0013-12（除外に当たるファイルが残るときは飛ばしたものとして出す）は、前からある除外の扱いで、今回足したものではないと読んだ。
+          - 'Low: README.md の 6 行目は「Linux では端末のコマンドで使います」のままで、gui-serve の説明がありません。コマンドの使い方の表示（cmd/tomonari/main.go の 93 行目）には載っているので、ドキュメントとコードの食い違いです。結果には影響しませんが、「コマンドを覚えずに」という利用者が気づけるように、README に追記することを勧めます。'
+          - 'None: 実ブラウザーでの表示（CSP・スマートフォン幅）と、別の PC からの接続は未確認です。コードを読んだ範囲では、index.html に重ねて効く meta の CSP は無く、HTTP の応答の CSP に connect-src ''self'' があります。app.js はブラウザーでは fetch で /op を呼び、安全な接続（HTTPS）が要る API は検索で見つかりませんでした。依頼者に、出す前に一度 LAN の別の PC から開くことを勧めてください。'
+          - 'None: sdh check の DETAIL-STALE と SIGNOFF-STALE（verify、change:CHG-0001-EXPLICIT-DELETE）は、記録の後にファイルが変わったという警告です。verify は今回の確認の対象です。CHG-0001 の承認の失効は別の工程成果物なので、呼び出し元で扱いを確認してください。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: ストーリーの want（消す操作をしたときだけ消し、読めない・見えないでは消さない）と、問いへの答え（item delete と画面の「ファイルを消す」、確認と 30 日戻せること、無いときは作り直す、フォルダーにも同じ決まり、ネットが切れていれば断る、フォルダーとファイルがぶつかったら「シンプルに新しい方」）に照らして読みました。受領証では受入基準 560 件がすべて pass で、Windows も CI（GitHub Actions）の run 52356289500 で fail 0 です。AI レビューの 1 回目と 2 回目の指摘は直してあり、3 回目は指摘なしでした。so_that の「勝手に全 PC から消えて設定が欠ける」不安を解く形になっていて、次へ進めてよいと判断します。
+      reason: ストーリーの「tomonari gui-serve で一時的にサーバーを起動し、LAN の別の PC のブラウザーから認証なしで、トレイと同じ操作（参加・一覧と保存先の指定・復元と削除・状態確認）をする」は、トレイと共有する画面と操作の口、Host・Origin・POST の確認、受入基準のテスト（受領証で 588 件すべて pass）で実現に向かっています。実ブラウザーでの表示と別 PC からの接続は手動で確かめていませんが、コードを読んだ範囲と CI で撮ったトレイ画面の写しには、次へ進むのを止める欠けを確認していません。
       concerns:
-          - sdh check の SIGNOFF-STALE は、spec を直した後で承認の記録が古くなったという警告です。今回の合議の後に sdh approve verify で記録し直す必要があります。未観測 8 件と仮定 1 件は資料に中身が無く、私は確かめていません。
-          - 画面の写しに、フォルダーの項目と、消すファイルを選ぶ窓が入っていません。振る舞いは TestAC_0017_34・38 などの画面の経路のテストで確かめているとされますが、見た目は人が目で確かめていません。
-          - OBS-0001（今回の障害）で消えた claude-setting は自動では戻りません。戻す手順をリリースの説明に書くことを忘れないでください（答えたのは AI で、人は答えていません）。
+          - 'Low: 受領証のテストコマンドが、このセッション限りの scratchpad の ci2/test-Windows/test-Windows.json を cat で読んでいます。作業場所が掃除されると同じコマンドを再実行できません。出どころは run ID 53289361670 を受領証か記録に残して追えるようにしてください。'
+          - 'Low: 実ブラウザーでの表示（CSP・スマートフォン幅）と別の PC からの接続（ENV-0XF9YECG-ORIGIN の手動確認）が未実施です。欠陥を確認したわけではありません。使い始めるときに一度、別の PC から開いて参加か置き場所の指定まで操作することを勧めます。依頼者にも未確認であることを伝えてください。'
+          - 'None: sdh check の DETAIL-STALE（field.md）と SIGNOFF-STALE（verify と change:CHG-0001）が残っています。verify は今回の合議で記録し直すものです。change:CHG-0001 の承認の失効は別に確認が要ります。AI の合議だけで済んだ扱いにしないでください。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: ストーリーの want（消すのは消す操作をしたときだけ。読めない・見えないでは消さない）は、次の 3 つで確かめられています。消す操作（コマンドと画面、AC-0017-01〜29）、見えないファイルの作り直しとマウントが外れたときの待機（REQ-0002-09・10、AC-0002-19・26・27・31 など）、questions の答えのとおりフォルダーにも同じ決まりを当てたこと（AC-0017-30〜44）。受領証は 560/560 が pass、go vet の指摘は 0、Windows の CI も fail 0 です。「シンプルにして」の答え（特別な仕組みを足さない）に反して余分な仕組みを足した跡は、仕様を見た範囲では見つかりませんでした。
+      reason: ストーリーの「gui-serve で起動し、LAN の別 PC のブラウザーから認証なしで、トレイと同じ操作（参加・一覧と保存先・復元と削除・状態の確認）をする」は、 操作の口・HTTP・画面を読んだ範囲で実現しており、問いの答え（認証なし）とも食い違いません。 Medium 以上の、実際に起きると確認できた不具合は見つかりませんでした。
       concerns:
-          - sdh check の SIGNOFF-STALE（verify の承認の失効）は、承認の後に spec が変わったために出ています。合議で通したら、sdh approve verify で記録し直して警告を消してください。
-          - 画面の写しには、フォルダーの項目と、消すファイルを選ぶ窓が入っていません。選ぶ窓の振る舞いは TestAC_0017_34・38 などの画面の経路の試験だけで確かめているので、次に CI の写しを撮るときに足すことを勧めます。差し戻すほどではありません。
-          - 受領証のコマンドが読んでいるのは、scratchpad（このセッション用の一時置き場）に置いた外のファイル（ci-52356289500/test-Windows.json）です。そのファイルは後から消える場所にあります。そのため、記録の側に run ID 52356289500 と head SHA 326566d が残っていること（resolve の対処欄にはあります）を、出どころを追える唯一の手がかりとして保ってください。
-    - panelist: skeptic-2
-      stance: skeptic
-      vote: approve
-      reason: 'ストーリーの「消す操作をしたときだけ消す」と「読めない・見えないでは消さない」について、受領証（commit 326566d、dirty: false）で受入基準 560 件がすべて pass でした。FEAT-0017 では、フォルダーの中の指定・すべて・除外・選び待ち・ネットが切れているときの断り・途中で失敗したときのやり直しに受入基準があり、change の段の答え（フォルダーにも同じ決まり）に合っています。strategy の段の答え「シンプルにして」（フォルダーとファイルのぶつかりは新しい方にそろえる）に対して特別な仕組みを足した形跡は見当たらず、AI レビューの 3 回目も指摘なしなので、差し戻す理由はありません。'
-      concerns:
-          - sdh check の SIGNOFF-STALE（verify の承認の後に spec が変わった）が残っています。合議で通った後は sdh approve verify で記録し直し、警告を消してから進めてください。
-          - 画面の写しに、フォルダーの「ファイルを消す」と消すファイルを選ぶ窓が入っていません。振る舞いは TestAC_0017_34・38 などの画面の経路の試験で確かめているので許容しますが、見た目そのものは誰も見ていません。
-          - 受領証のコマンドが読む Windows の結果は scratchpad（/tmp の下の ci-52356289500/test-Windows.json）にあり、時間がたつと消えます。あとで確かめ直せるのは GitHub Actions の成果物が保持されている間だけです。
+          - 'Low: README.md 6 行目が「Linux では端末のコマンドで使います」のままで、gui-serve の使い方（起動・URL・認証が無いこと・Ctrl+C）がどこにもありません。コードと食い違っています。コマンド自体は tomonari help と起動時の端末の表示で分かりますが、出す前に足すことを勧めます'
+          - 'Low: 実ブラウザーでの表示（CSP・スマートフォン幅）と、別の PC のブラウザーからの接続は未確認です。受け取った画面の写しはトレイのもので、ブラウザー版の確認にはなりません。リリース前に依頼者が一度開いて確かめることを勧めます'
+          - 'Low: gui-serve は要求を並行に処理しますが、test.yml の go test には -race が無いため、この commit の CI では並行時の競合は調べていません（release.yml では -race を付けています）。読んだ範囲で競合は確認していません'
+          - 'None: cmd/tomonari/gui_windows.go と internal/desktop/presentation/serve.go の Unsupported のコメントは REQ-0XFB3YT0-02 を指していますが、機能仕様で Windows の扱いを定めているのは REQ-0XFB3YT0-01-START です'

@@ -2,17 +2,17 @@ format: sdh/signoff@1
 kind: approval
 bundle: change:CHG-0001-EXPLICIT-DELETE
 by: ai-panel
-at: "2026-12-28T19:12:14Z"
-tool_version: 0.12.0
+at: "2027-01-02T11:25:26Z"
+tool_version: 0.12.11
 files:
     - path: spec/changes/CHG-0001-EXPLICIT-DELETE.yaml
       blob: 1e8c15fcf179812d2bf261e85aa61e3ce7c1972d
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
       blob: 14912f34d743a476cebb99e98ab90db44be77bb6
     - path: spec/features/FEAT-0004-RESTORE.yaml
@@ -26,7 +26,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0013-FOLDER-DELIVER.yaml
       blob: e09055551cc4eb2c8b2cf39e2580043610bcafe0
     - path: spec/features/FEAT-0014-FOLDER-FIRST.yaml
@@ -40,8 +40,8 @@ files:
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/strategic/context-map.yaml
-      blob: 722c787574324096434f667da5dd58e3cfbde921
+      blob: c29ad2800f107e884606e8fffec3cb0f074a2ff3

@@ -75,7 +75,7 @@ func (s *Service) writeExclude(itemFile string, e domain.ExcludeEntry) error {
 
 // fillExcludes は、一覧にあるフォルダーの項目に、除外を入れます。1 つでも読めなければ「読めない」とし、
 // 読めた分だけを渡しません（POL-0006-BAD-EXCLUDE-STOPS-ITEM）。
-func (s *Service) fillExcludes(it *domain.SyncItem) ([]Problem, error) {
+func (s *Service) fillExcludes(it *domain.SyncItem, write bool, failed map[string]bool) ([]Problem, error) {
 	recs, err := s.readExcludes(it.Name, it.EntryFile)
 	if err != nil { // 除外のフォルダーを開けない：この項目だけを止める（POL-0006・E2E-0012）
 		it.ExcludesUnreadable = true
@@ -87,12 +87,14 @@ func (s *Service) fillExcludes(it *domain.SyncItem) ([]Problem, error) {
 		switch {
 		case r.Err != nil:
 			reason = "除外の記載が読めない（" + r.Err.Error() + "）"
-		case !r.Canonical:
+		case !r.Canonical && write:
 			if werr := s.Excludes(it.EntryFile).Rewrite(r.file, r.Entry.Encode()); werr == nil {
 				continue
 			} else {
 				kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない（"+werr.Error()+"）"
 			}
+		case !r.Canonical && !write && (failed[Problem{FileName: r.file, Item: it.Name, Kind: domain.NotRewritten, Exclude: true}.key()] || !rewritable(s.Excludes(it.EntryFile), r.file)):
+			kind, reason = domain.NotRewritten, "除外の記載を決まった書き方に書き直せない"
 		default:
 			continue
 		}
@@ -248,8 +250,8 @@ func otherKind(k domain.ItemKind) domain.ItemKind {
 }
 
 // rememberKinds は、最後に正しく読めた種類を覚え、形の誤った記載に、種類の手がかりを添えます（INV-0009）。
-func (s *Service) rememberKinds(files map[string][]byte, now map[string]string, problems []Problem) error {
-	if s.Kinds != nil {
+func (s *Service) rememberKinds(files map[string][]byte, now map[string]string, problems []Problem, write bool) error {
+	if s.Kinds != nil && write {
 		old, err := s.Kinds.Kinds()
 		if err != nil {
 			return err

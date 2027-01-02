@@ -90,6 +90,7 @@ PC:
   tomonari leave [--yes]                          この PC の参加をやめる
   tomonari daemon [--no-auto-update]              常駐する（Windows ではトレイも出る。join で自動起動に登録されます）
                                                   --no-auto-update は、自動アップデートだけを止めます（同期は続けます）
+  tomonari gui-serve [--port <番号>]              ブラウザーで操作する画面を一時的に配る（Linux だけ。Ctrl+C で終了）
   tomonari version                                この実行ファイルの版を見る
 
 AWS の認証情報は、環境変数か AWS のプロファイルから読みます（tomonari のファイルには書きません）。
@@ -222,6 +223,9 @@ func run(args []string) error {
 	case "resolve":
 		return errors.New("resolve は無くなりました。選ぶのを待っている項目は tomonari choose <名前> (--local <置き場所> | --shared) で選びます")
 	}
+	if cmd == "gui-serve" {
+		return guiServe(rest) // 保管庫の部品を用意できなくても動かし、理由は画面に出す
+	}
 	a, err := build()
 	if err != nil {
 		return err
@@ -318,6 +322,8 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 	a.engine.DaemonRunning = func() bool { return true }
 	a.engine.Events = rapp.NoticeSender{Notify: rinfra.DesktopNotifier{}.Notify, OnError: onError, Tray: trayAvailable}
 	a.engine.Reconnect = a.vault.Connect
+	// 常駐でないプロセス（ブラウザーの画面）は、つながりの様子と終了の頼みを、ファイルでやり取りする。
+	a.engine.LinkReport = rinfra.LinkFile{Path: a.paths.Link()}
 	// 実行ファイルの場所は、置き換える前の今、求めておく。
 	exe, err := os.Executable()
 	if err != nil {
@@ -338,7 +344,8 @@ func (a *app) service(ctx context.Context, noUpdate, stay bool, logger *log.Logg
 		return nil, err
 	}
 	uinfra.Connect(a.engine, up)
-	d := &rapp.Daemon{Engine: a.engine, OnError: onError, Done: up.Done(), Stay: stay}
+	d := &rapp.Daemon{Engine: a.engine, OnError: onError, Done: up.Done(), Stay: stay,
+		Quit: rinfra.QuitFile{Path: a.paths.Quit()}, OnQuit: up.Quit}
 	return &service{up: up, log: logger, run: func(ctx context.Context) error {
 		logger.Printf("常駐を始めます（版 %s）", version)
 		defer logger.Println("常駐を終えます")

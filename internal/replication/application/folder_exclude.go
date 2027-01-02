@@ -520,7 +520,7 @@ func (e *Engine) CountExcluded(name domain.ItemName, patterns []string) (Exclude
 		return n, err
 	}
 	hit := func(p string) bool { return match(p, false) }
-	if e.st.Link.cut() {
+	if e.cutOff() {
 		return n, ErrCountOffline
 	}
 	paths, err := e.pathsIn(f, prefixMember)

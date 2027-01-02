@@ -9,3 +9,19 @@ entries:
       by: ai-panel
       at: "2026-12-21T06:10:53Z"
       via: panel
+    - key: R10:req-REQ-0001-01-ADD
+      rule: R10
+      title: どの機能が依存しているかを書いていない外部の公開契約が 5 件あります。書かずに進めてよいですか。
+      how: accepted
+      note: そのままでよい。依存する機能を書いていないのは追跡用の付記の欠けで、gui-serve の公開契約は context-map の public_contracts に内容と変えたときの危険が書かれており、振る舞いの決まりは変わらない。
+      by: ai-panel
+      at: "2027-01-02T08:51:19Z"
+      via: panel
+    - key: R11:req-REQ-0001-01-ADD
+      rule: R11
+      title: どの機能が依存しているかを書いていない、動作で使う環境契約が 6 件あります。書かずに進めてよいですか。
+      how: accepted
+      note: そのままでよい。6 件とも field.yaml に壊れたときの影響と手の確認の手順があり、gui-serve 向けの ENV-0XF9YECG-ORIGIN も breaks で対象が分かる。
+      by: ai-panel
+      at: "2027-01-02T08:51:19Z"
+      via: panel
