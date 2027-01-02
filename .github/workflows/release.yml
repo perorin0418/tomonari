@@ -6,7 +6,6 @@ name: release
 on:
   push:
     tags: ["v*"]
-    branches: ["fix/test-race"] # 一時
 
 permissions:
   contents: write
