@@ -1,20 +1,20 @@
 format: sdh/panel@1
 bundle: feature
-story: STORY-0006-EXPLICIT-DELETE
-delegation: "2026-12-28T14:37:11Z"
+story: STORY-0XF9K1KE-GUI-SERVE
+delegation: "2027-01-02T08:14:51Z"
 round: 1
 result: approved
-at: "2026-12-28T16:14:47Z"
-tool_version: 0.12.0
+at: "2027-01-02T08:51:19Z"
+tool_version: 0.12.11
 files:
     - path: spec/contexts/desktop/model.yaml
-      blob: fe2f31936453631af94eb6e8c6ec1b48bf7673f4
+      blob: fae0232a3f08c6645da2addc102ec1d91291545e
     - path: spec/contexts/replication/model.yaml
-      blob: 9c0bf05956f93d0f311a284d59a17f37fa2b6e8c
+      blob: f758399db0473967f60eb438135bd561a8055cd8
     - path: spec/contexts/syncset/model.yaml
-      blob: 1f2f8544da3834d55d09e4edb5eff21e337bcc13
+      blob: 6af7842c5dfa54077fd0512af8257b8d60baa960
     - path: spec/contexts/update/model.yaml
-      blob: 433dd90e50a1d5883d067f64fefe33c959b85ab2
+      blob: 657ec27f8be4f229a63ae7723ed71601e133da67
     - path: spec/features/FEAT-0001-ITEM-LIST.yaml
       blob: 92e8c38ecfc8f86ebf6f2c916c13f2d9eb375d40
     - path: spec/features/FEAT-0002-PROPAGATE.yaml
@@ -32,7 +32,7 @@ files:
     - path: spec/features/FEAT-0009-PENDING-CHOICE.yaml
       blob: 5e9cc40c1060647a5c9b57a6a7ebc802e4801f30
     - path: spec/features/FEAT-0010-TRAY.yaml
-      blob: ac9fa1f95d883163c9de6b8d42848f1f7aed12a4
+      blob: f2ad545a2fa93e6f6880e32dd9633060af9be514
     - path: spec/features/FEAT-0011-FOLDER-ITEM.yaml
       blob: 34f1130edc114dbc2dc792a383e394231d977173
     - path: spec/features/FEAT-0012-EXCLUDE.yaml
@@ -47,53 +47,40 @@ files:
       blob: 0603d7fa1009ceeff7146591c7de1c498a5adbb6
     - path: spec/features/FEAT-0017-DELETE.yaml
       blob: a6466a6e3d9cb5945a35a5562233ad8cd2a610e3
+    - path: spec/features/FEAT-0XFB3YT0-GUI-SERVE.yaml
+      blob: 9db9964f01d7cccdfe501165a07d2d99bae31427
     - path: spec/flows/FLOW-0001-ITEM-SHARE.yaml
       blob: a6557f3e675701a2b68197317fc52f023bd556ae
     - path: spec/flows/FLOW-0003-FILE-PROPAGATE.yaml
-      blob: 00a601dd368fe9904089de20567e4eb20b5d660d
+      blob: 0fe2d232c049f330140688094d9d43ceda7fc08f
     - path: spec/flows/FLOW-0004-SYNC-HEALTH.yaml
-      blob: e532c1f096403300b14738564cba1b426b404369
+      blob: 45f908080c088ff4f4a39ad23025c4d1c2c35bd5
     - path: spec/flows/FLOW-0005-UPDATE-ROLLOUT.yaml
-      blob: ed0f880655904386efa3f041e2d48707c0b25706
+      blob: c68f3bd626029fc2d360c88ebea2b30f6b191487
 votes:
     - panelist: advocate-1
       stance: advocate
       vote: approve
-      reason: ストーリー STORY-0006 の「消すのは消す操作をしたときだけ」が機能仕様に揃っています。消す操作は FEAT-0017 の REQ-0017-01〜03（コマンド・ボタン・確かめの文・30 日戻せる・項目は一覧に残る）にあり、「見えないだけでは消さない」は REQ-0002-09・10、REQ-0013-02、REQ-0015-01・03 の、作り直して待つ形になっています。strategy・change の段の答え（2 秒以上続けて無いときだけ作り直す、ネットが切れていれば断る、選び待ちは終えて両方を 30 日残す、フォルダーも同じ決まり、STORY-0005 の答えを覆す）とも食い違いが無く、次の工程へ進めます。
+      reason: ストーリー STORY-0XF9K1KE-GUI-SERVE の「一時的な簡易サーバーで、トレイの画面と同じ操作をブラウザーで」は、REQ-01（起動と終了）、REQ-02 と AC-04（全操作を同じ口と規則で）、REQ-05（状態の確認）、REQ-07（参加と選び待ち）に揃っています。人の答え「LAN内の別PCから直接、認証は実装しない」とも REQ-03 が食い違わないので、次の工程へ進めます。
       concerns:
-          - spec-reviewer が「まれな場面の受入基準が多い」と指摘し、作業者は直さずに残しました（declined）。人の「シンプルにして」（strategy の段の最後の答え）は仕組みの追加についての答えで、すでに実装して通っている受入基準なので、残す理由には納得できます。ただ、FEAT-0017 は 44 件と重く、実装の工程でテストを保つ費用が増えます。
-          - AC-TEST の警告（AC-0015-08 など、消した受入基準を指す main のテスト）は、実装の工程でテストを直して必ず消してください。SIGNOFF-STALE は、この合議の結果を記録すれば解けます。
-          - ENV-DECLARED の警告（internal/update の os/exec）は今回の変更とは関係なく、進める妨げにはなりません。
-    - panelist: advocate-2
-      stance: advocate
-      vote: approve
-      reason: |
-          成果物から逆にたどると、STORY-0006 の「消すのは消す操作をしたときだけ」が、ファイルの項目では FEAT-0002 の REQ-0002-05（消すのは FEAT-0017 の操作だけ）と、ファイルが無いときに作り直す要求・読めないときは待つ要求に書かれている。フォルダーの項目でも FEAT-0013 の REQ-0013-02 と FEAT-0015（作り直す・待つ）に書かれ、「なぜなら」（一瞬見えないだけで全 PC から消える）を解く形になっている。questions の答え（item delete と「ファイルを消す」ボタン、確かめ、30 日戻せる、項目は一覧に残る、ネットが切れていれば断る、選び待ちも終える、2 秒続いたら作り直す、加え直しでは選ばせない、「写す」を見せない、フォルダーでもそろえる、STORY-0005 の答えを覆す）は FEAT-0017 の REQ-0017-01〜22 と CHG-0001 に対応がある。食い違いは見当たらない。
-      concerns:
-          - FEAT-0017 には、まれな場面の受入基準（AC-0017-13・18・23・25〜28・39・44 など）が多い。人の答え「シンプルにして」に対して重く見える。ただ、AI レビューで「仕組みは足さず、テストが通っている既存の受入基準は残す」として残した理由は筋が通っており、進めるのを止める理由にはしない。
-          - main のテストが、消した受入基準（AC-0015-08 など）を指しているという AC-TEST の警告が残っている。実装の工程で、テストを直してこの警告を必ず消すこと。SIGNOFF-STALE は今回の変更による当然の失効で、合議が通れば記録し直せばよい。
-          - CHG-0001 の rollback と rationale はとても長く、要点が埋もれている。人が読み返すときに分かりにくいが、中身に欠けは無い（書き方の問題）。
+          - 'Low: REQ-0XFB3YT0-03-ACCESS の Host の決まりでは、ルーターが付ける完全修飾名（例 mybox.lan）で開くと 403 になる。開き方が返り、IP アドレスや .local では開けるので、進める妨げにはしない。'
+          - 'Low: 画面の JavaScript の動き（2 秒ごとの読み直し、常駐の終了の確かめ、古い実行ファイルで読み直しを止める）は手の確認だけになる。実装の工程で、Linux の別の PC のブラウザーで必ず確かめて記録してほしい。'
+          - 'None: sdh check の DETAIL-STALE と SIGNOFF-STALE は、今回の変更と前の承認の失効によるもので、機能仕様の中身の欠けではない。'
     - panelist: neutral-1
       stance: neutral
       vote: approve
-      reason: ストーリー STORY-0006 の「消すのは消す操作をしたときだけ、見えないだけでは消さない」と、change の段の答え「フォルダーでも同じ決まりにそろえる」が、機能仕様に反映されています。FEAT-0013（REQ-0013-02 を、無くなったら消す決まりから、消さずに作り直す決まり ABSENT-RESTORE に置き換え）、FEAT-0014（加え直した PC で選ばせずに作り直す。REQ-0014-04・10）、FEAT-0017（REQ-0017-14 の `tomonari item delete <名前> [<中のパス>...]` と画面の選ぶ窓）で確かめました。STORY-0005 の答えを覆したことは、rationale に出どころ付きで書いてあり、strategy の段の答え（2 秒待つ・同じ名前のファイルが無いときだけ置く・ネットが切れていたら断る・選び待ちは終える）とも食い違いはありません。
+      reason: ストーリーの「gui-serve で一時的にサーバーを起動し、LAN 内の別 PC のブラウザーからトレイと同じ操作をする」は、REQ-01・02・05・06・07・08・11 と受入基準でそろっている。人の答え「認証は実装しない」は REQ-03（認証なし、別サイトからの操作だけ防ぐ）と食い違わず、次の工程へ進めてよい。
       concerns:
-          - spec-reviewer の指摘「まれな場面の受入基準（AC）が多すぎる」は、直さずに残されています（declined）。人の答え「シンプルにして」は、仕組みを足さないことと読んだ、という理由です。この読み方は筋が通っていますが、今回フォルダー向けに足した AC（AC-0017-36・39 など）も多いので、実装の工程で検証の手間が膨らまないか見ておく必要があります。
-          - AC-0013-04 の場合（置き場所のフォルダーの名前を変える）、新しい名前のフォルダー skills-old がそのまま残ったうえで、元の skills も作り直されます。同じ中身が 2 か所に残りますが、ストーリーの答え（rm で消しても戻ってくる）どおりの結果なので、反対の理由にはしていません。
-          - sdh check の警告のうち、承認の失効（SIGNOFF-STALE）は今回の変更で起きる想定どおりのものです。消した AC を main のテストがまだ指している警告（AC-TEST）は、実装の工程でテストを直して消すことになっています。実装の工程で、この 2 つが残っていないか確かめてください。
+          - 'Low: ルーターが付けた名前（mybox.lan、mybox.home.arpa など）で別の PC から開くと、REQ-0XFB3YT0-03 により 403 になる。開き方が返り、IP アドレスで回避できる。'
+          - 'Low: AC-0XFB3YT0-22-TEXT は、同じ HTML・JS を使う前提（AC-04）のもとで、調べる範囲に静的な app.js の Windows 向けの文（app.js 909 行の tomonari.exe・タスクトレイ）を含むかが読み取りにくい。実装では、ブラウザーの画面にその文が出ないことを確認する必要がある。'
+          - 'Low: AC-0XFB3YT0-05-SAME-REFUSAL には、AC-0010-19 にある「入れ替え待ちの停止中のやめる操作」が無い。同じ操作の口を使うので、結果への影響は見込まない。'
+          - 'None: sdh check の DETAIL-STALE（field.md）と SIGNOFF-STALE は、変更に伴う詳細の更新と再確認の待ちで、機能仕様の中身の欠けではない。'
     - panelist: skeptic-1
       stance: skeptic
       vote: approve
-      reason: ストーリー STORY-0006 の want（消すのは画面とコマンドの消す操作をしたときだけ。見えない・読めないことでは消さない）は、FEAT-0017 の REQ-0017-01〜22 と FEAT-0002 の REQ-0002-05・09〜11 で実現に向かっている。questions の答え（確かめを求める、30 日戻せる、項目は一覧に残る、rm で消しても戻る、2 秒続けて無いときだけ置く、ネットが切れていれば断る、選び待ちも終える、マウントが外れていれば待つ、加え直した PC でも選ばせない、フォルダーでも同じ決まり）とは食い違っていない。STORY-0005 の答え「消したファイルはほかでも消える」を覆したことは、FEAT-0013・0014 と CHG-0001 の理由に、change の段の答えとして書いてある。次の工程（実装）が迷う曖昧さも見つからなかった。
+      reason: ストーリー STORY-0XF9K1KE-GUI-SERVE の「Windows のトレイの画面と同じ操作を、LAN の別の PC のブラウザーから、認証なしで」は、REQ-0XFB3YT0-01〜12 と受入基準で実現に向かっている（起動、同じ操作の口、参加と選び待ち、状態、常駐の終了、ログ）。人の 2 つの答えとの食い違いは無く、次の工程を止める曖昧さも見つからなかった。
       concerns:
-          - spec/reviews/feature.yaml で、まれな場面の受入基準（AC-0017-13・25・26・27・28 や AC-0002 の後半など）を削る指摘を declined にしている。人の「シンプルにして」は strategy の段の 1 つの問い（フォルダーとファイルのぶつかり）への答えなので、「設計に仕組みを足さない」と読んだことは許容できる。ただし実装の工程では、これらを理由に仕組みを足さないことを確かめてほしい。
-          - v0.2.0 以前の PC が混ざる間は、ファイルが無いことで全 PC から消える動きが残る（REQ-0004-04、CHG-0001）。change の段で AI が「画面では知らせない」と決めたとおりだが、ストーリーの「なぜなら」（勝手に消えると安心して使えない）を、入れ替えが終わるまでは完全には満たさない。リリースの説明に、入れ替えを促す手順を必ず書いてほしい。
-          - フォルダーの中で名前を変えたり大文字と小文字を変えたりすると、元の名前が作り直されて両方が残る（AC-0013-04・REQ-0013-08）。答え「rm で消しても戻る」から導けるが、利用者には意外な動きになりうるので、案内の文で伝えたほうがよい（差し戻す理由にはしない）。
-    - panelist: skeptic-2
-      stance: skeptic
-      vote: approve
-      reason: 成果物からストーリーへ逆にたどって確かめた。FEAT-0017 には、STORY-0006 の答えがそのまま入っている。中身は、item delete コマンドと「ファイルを消す」ボタン、実行前の確かめ、30 日戻せること、項目が一覧に残ること、ネットが切れているときは断ること、選び待ちを終えてから消すことの 6 点。FEAT-0002（REQ-0002-09・10）と FEAT-0013・0014・0015 は、ファイルが「無い・読めない・マウントが外れている」ときを消したとみなさず作り直すか待つ形にそろっていて、STORY-0005 の答え（「消したファイルはほかでも消える」「フォルダーごと無ければほかでも消す」）を覆したことも根拠の欄に明記されているので、ストーリーの困りごと（一瞬見えないだけで全 PC から消える）は解ける。
-      concerns:
-          - AC-0013-12（x をフォルダーからファイルに変えると、ほかの PC の x/a.md が消える）は、消す操作をしていないのに中のファイルが消える場面。ただ、strategy の段で人が「シンプルにして、今の作りのまま新しい方にそろえる」と答えているので、差し戻しはしない。実装の工程で、消えた中身が 30 日戻せることをテストで確かめてほしい。
-          - REQ-0013-03 の後半は、利用者が置いたファイルを、消す操作の時刻より古ければ消す決まり。verify の段の答え（古い中身は消したままにする）と合っているが、利用者が手で戻したファイルが消えるので、文で知らせる手当てがあるかを実装の工程で見てほしい。
-          - 前の機能仕様で消した受入基準（AC-0015-08 など）を、main のテストがまだ指している（sdh check の AC-TEST の警告）。実装の工程で必ず直すこと。もう一つの ENV-DECLARED の警告（update の hide_other.go が os/exec でプロセスを起動するのに、環境契約が無い）は、今回の変更とは関係が薄いので、別に扱えばよい。
+          - 'Low: REQ-0XFB3YT0-03 の Host の許可は、IP・localhost・OS のホスト名（.local 付きを含む）だけ。ルーターの DNS の接尾辞を付けた名前（例 mybox.lan）で開くと 403 になる。IP アドレスの URL が端末に出て、403 で開き方も返るので、回避できる'
+          - 'Low: REQ-0XFB3YT0-11 と AC-0XFB3YT0-21 は「gui-serve が動く PC のログ」とだけ書き、どのログかを言っていない。spec/detail/strategy.md の「常駐が書いているログのファイル」とコード（daemon.log）で決まるので、実装ではこれを使えばよい'
+          - 'Low: AC-0XFB3YT0-05-SAME-REFUSAL には、AC-0010-19 にある「入れ替え待ちの停止中のやめる操作」が無い。実装の工程で、gui-serve の口でも端末と同じに断ることをテストで確かめるとよい'
+          - 'None: SIGNOFF-STALE は今回の変更による失効。DETAIL-STALE（spec/detail/field.md）は警告で、機能仕様の中身には影響しない。change と verify の承認の失効は、後の工程で解く必要がある'
