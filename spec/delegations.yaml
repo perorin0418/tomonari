@@ -30,3 +30,7 @@ delegations:
       at: "2027-01-02T08:14:51Z"
       until: completed
       confirmed_at: "2027-01-02T11:22:11Z"
+      completed_at: "2027-01-02T12:10:01Z"
+      completed:
+          - bundle: verify
+            at: "2027-01-02T11:22:11Z"
